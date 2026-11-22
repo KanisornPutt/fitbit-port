@@ -1,0 +1,20 @@
+# Tunable thresholds and weights for the metrics layer.
+# Placeholder defaults — recalibrate during the tuning phase (see
+# docs/v.0.1/raw/requirements.md) once 2-4 weeks of real data exist.
+
+baselines:
+  window_days: 28
+  min_nights_required: 7
+
+anomaly_flags:
+  z_score_threshold: 2.0
+  consecutive_nights_before_flag: 2
+
+recovery_score:
+  weights:
+    hrv: 0.4
+    resting_heart_rate: 0.3
+    sleep: 0.3
+
+sleep:
+  debt_window_days: 7
