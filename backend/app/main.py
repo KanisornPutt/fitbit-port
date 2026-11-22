@@ -1,22 +1,53 @@
+import logging
 from contextlib import asynccontextmanager
 
+from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from fastapi import FastAPI
 
 from app.api import auth as auth_router
+from app.api import journal as journal_router
+from app.api import sleep as sleep_router
+from app.api import summary as summary_router
 from app.api import sync as sync_router
+from app.api import trends as trends_router
+from app.api import vitals as vitals_router
+from app.config import settings
 from app.db.session import init_db
+from app.sync.worker import sync_all
+
+logger = logging.getLogger(__name__)
+
+
+async def _scheduled_sync() -> None:
+    try:
+        await sync_all()
+    except RuntimeError:
+        # Not authenticated yet — nothing to sync until the user connects.
+        logger.info("skipping scheduled sync: not authenticated")
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_db()
-    yield
+    scheduler = AsyncIOScheduler(timezone=settings.timezone)
+    scheduler.add_job(_scheduled_sync, "interval", minutes=settings.sync_interval_minutes)
+    scheduler.start()
+    await _scheduled_sync()  # also sync once on app start, per FR-008
+    try:
+        yield
+    finally:
+        scheduler.shutdown(wait=False)
 
 
 app = FastAPI(title="FitBit Port API", version="0.1.0", lifespan=lifespan)
 
 app.include_router(auth_router.router)
 app.include_router(sync_router.router)
+app.include_router(summary_router.router)
+app.include_router(sleep_router.router)
+app.include_router(vitals_router.router)
+app.include_router(trends_router.router)
+app.include_router(journal_router.router)
 
 
 @app.get("/health")

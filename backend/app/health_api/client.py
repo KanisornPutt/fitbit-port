@@ -3,17 +3,102 @@
 One method per data type listed in docs/v.0.1/raw/requirements.md. Handles
 paging, 429 backoff, and converts timestamps to `settings.timezone`.
 
-Phase 1 only needs enough of this to call `users/me/identity` (see
-app/api/auth.py). The per-data-type methods are Phase 2.
+Endpoint shapes below were confirmed two ways: against
+https://developers.google.com/health/reference/rest/v4/users.dataTypes.dataPoints
+and by live calls against this account's stored token (see
+backend/tests/fixtures/health_api/*.json, which are modeled on those real
+responses). Two things worth knowing if this drifts from the docs later:
+
+- `heart-rate` samples from this account/device never carry
+  `metadata.motionContext` — the field is simply absent, not an error.
+  `get_heart_rate` tolerates its absence (FR-005's motion_context column is
+  nullable for exactly this reason).
+- `daily-heart-rate-zones` is the device's zone *definitions*
+  (min/max bpm per zone for that day), not time spent per zone — that's
+  `time-in-heart-rate-zone` instead.
 """
 
 import asyncio
+import time
+from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo
 
 import httpx
 
-from app.auth.token_store import StoredToken, load_token
+from app.auth.oauth import refresh_access_token
+from app.auth.token_store import StoredToken, load_token, save_token
+from app.config import settings
 
 BASE_URL = "https://health.googleapis.com/v4"
+LOCAL_TZ = ZoneInfo(settings.timezone)
+
+MAX_RETRY_ATTEMPTS = 5
+LIST_PAGE_SIZE = 1000
+DAILY_ROLLUP_PAGE_SIZE = 90
+
+
+class HealthApiError(Exception):
+    """A Google Health API call failed after exhausting retries, or with a
+    non-retryable status (anything but 429)."""
+
+
+def _parse_utc(ts: str) -> datetime:
+    return datetime.fromisoformat(ts.replace("Z", "+00:00"))
+
+
+def _to_local(ts: str) -> datetime:
+    return _parse_utc(ts).astimezone(LOCAL_TZ)
+
+
+def _civil_date(d: dict) -> date:
+    return date(d["year"], d["month"], d["day"])
+
+
+def _civil_date_body(d: date) -> dict:
+    return {"date": {"year": d.year, "month": d.month, "day": d.day}}
+
+
+def _rfc3339(dt: datetime) -> str:
+    return dt.astimezone(ZoneInfo("UTC")).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _interval_filter(field: str, start: datetime, end: datetime) -> str:
+    return (
+        f'{field}.interval.start_time >= "{_rfc3339(start)}" '
+        f'AND {field}.interval.start_time < "{_rfc3339(end)}"'
+    )
+
+
+def _sample_filter(field: str, start: datetime, end: datetime) -> str:
+    return (
+        f'{field}.sample_time.physical_time >= "{_rfc3339(start)}" '
+        f'AND {field}.sample_time.physical_time < "{_rfc3339(end)}"'
+    )
+
+
+def _daily_filter(field: str, start: datetime, end: datetime) -> str:
+    return f'{field}.date >= "{start.date()}" AND {field}.date < "{end.date()}"'
+
+
+def _session_filter(field: str, start: datetime, end: datetime) -> str:
+    # Session types (exercise, i.e. "workouts") filter on civil start date,
+    # not physical start_time — the latter returns 400
+    # INVALID_DATA_POINT_FILTER_DATA_TYPE_MEMBER (confirmed live). Sleep is
+    # the one other session type, and it has its own filter rules entirely
+    # (see get_sleep_sessions).
+    return (
+        f'{field}.interval.civil_start_time >= "{start.date()}" '
+        f'AND {field}.interval.civil_start_time < "{end.date()}"'
+    )
+
+
+def _date_chunks(start: date, end: date, max_days: int):
+    """Split [start, end) into consecutive chunks no longer than `max_days`."""
+    chunk_start = start
+    while chunk_start < end:
+        chunk_end = min(chunk_start + timedelta(days=max_days), end)
+        yield chunk_start, chunk_end
+        chunk_start = chunk_end
 
 
 class HealthApiClient:
@@ -22,22 +107,373 @@ class HealthApiClient:
         if not self._token:
             raise RuntimeError("Not authenticated — call /auth/login first.")
 
-    async def _get(self, path: str, params: dict | None = None) -> dict:
-        async with httpx.AsyncClient(base_url=BASE_URL) as client:
-            for attempt in range(5):
-                response = await client.get(
+    async def _ensure_fresh_access_token(self) -> None:
+        # The access token is short-lived (~1h) and a full sync (16 data
+        # types, each possibly chunked over a long backfill) easily outlives
+        # that — confirmed live: a 90-day backfill hit 401 UNAUTHENTICATED
+        # partway through. The refresh token itself is unrelated to this and
+        # still valid (NFR-007's "reconnect recommended" is about *that*
+        # expiring after ~7 days in Testing mode, tracked by `obtained_at`).
+        if not self._token.is_expired:
+            return
+        data = await refresh_access_token(self._token.refresh_token)
+        now = time.time()
+        self._token = StoredToken(
+            access_token=data["access_token"],
+            refresh_token=data.get("refresh_token", self._token.refresh_token),
+            expires_at=now + data.get("expires_in", 3600),
+            obtained_at=self._token.obtained_at,
+        )
+        save_token(self._token)
+
+    async def _request(
+        self, method: str, path: str, *, params: dict | None = None, json_body: dict | None = None
+    ) -> dict:
+        await self._ensure_fresh_access_token()
+        async with httpx.AsyncClient(base_url=BASE_URL, timeout=30) as client:
+            for attempt in range(MAX_RETRY_ATTEMPTS):
+                response = await client.request(
+                    method,
                     path,
                     params=params,
+                    json=json_body,
                     headers={"Authorization": f"Bearer {self._token.access_token}"},
                 )
                 if response.status_code == 429:
                     retry_after = int(response.headers.get("Retry-After", 2**attempt))
                     await asyncio.sleep(retry_after)
                     continue
-                response.raise_for_status()
+                if response.status_code == 401 and attempt == 0:
+                    # Defensive fallback for clock skew: is_expired said fresh,
+                    # Google disagreed. Force one refresh and retry.
+                    self._token = StoredToken(**{**self._token.__dict__, "expires_at": 0})
+                    await self._ensure_fresh_access_token()
+                    continue
+                if response.is_error:
+                    raise HealthApiError(
+                        f"{method} {path} -> {response.status_code}: {response.text[:300]}"
+                    )
                 return response.json()
-        raise RuntimeError("Google Health API rate limit exceeded after retries")
+        raise HealthApiError(f"{method} {path}: rate limit exceeded after {MAX_RETRY_ATTEMPTS} retries")
 
-    # TODO (Phase 2): steps, heart_rate, hrv, spo2, respiratory_rate, skin_temp,
-    # sleep_sessions, workouts, afib_notifications — one method each, per
-    # requirements.md's data-types table.
+    async def _list(
+        self, data_type: str, filter_expr: str | None, *, reconcile: bool = False
+    ) -> list[dict]:
+        suffix = ":reconcile" if reconcile else ""
+        path = f"users/me/dataTypes/{data_type}/dataPoints{suffix}"
+        params: dict = {"pageSize": LIST_PAGE_SIZE}
+        if filter_expr:
+            params["filter"] = filter_expr
+
+        points: list[dict] = []
+        while True:
+            body = await self._request("GET", path, params=params)
+            points.extend(body.get("dataPoints", []))
+            next_token = body.get("nextPageToken")
+            if not next_token:
+                return points
+            params["pageToken"] = next_token
+
+    async def _daily_rollup(
+        self, data_type: str, start: date, end: date, *, max_window_days: int | None = None
+    ) -> list[dict]:
+        points: list[dict] = []
+        for chunk_start, chunk_end in _date_chunks(start, end, max_window_days or (end - start).days or 1):
+            path = f"users/me/dataTypes/{data_type}/dataPoints:dailyRollUp"
+            body = {
+                "range": {"start": _civil_date_body(chunk_start), "end": _civil_date_body(chunk_end)},
+                "windowSizeDays": 1,
+                "pageSize": DAILY_ROLLUP_PAGE_SIZE,
+            }
+            while True:
+                response = await self._request("POST", path, json_body=body)
+                points.extend(response.get("rollupDataPoints", []))
+                next_token = response.get("nextPageToken")
+                if not next_token:
+                    break
+                body["pageToken"] = next_token
+        return points
+
+    # -- Activity (24/7) --------------------------------------------------
+
+    async def get_steps(self, start: datetime, end: datetime) -> list[dict]:
+        raw = await self._list("steps", _interval_filter("steps", start, end))
+        return [
+            {
+                "start": _to_local(p["steps"]["interval"]["startTime"]),
+                "end": _to_local(p["steps"]["interval"]["endTime"]),
+                "count": int(p["steps"]["count"]),
+            }
+            for p in raw
+        ]
+
+    async def get_active_zone_minutes(self, start: datetime, end: datetime) -> list[dict]:
+        raw = await self._list(
+            "active-zone-minutes", _interval_filter("active_zone_minutes", start, end)
+        )
+        return [
+            {
+                "start": _to_local(p["activeZoneMinutes"]["interval"]["startTime"]),
+                "end": _to_local(p["activeZoneMinutes"]["interval"]["endTime"]),
+                "zone": p["activeZoneMinutes"]["heartRateZone"],
+                "minutes": int(p["activeZoneMinutes"]["activeZoneMinutes"]),
+            }
+            for p in raw
+        ]
+
+    async def get_time_in_heart_rate_zone(self, start: datetime, end: datetime) -> list[dict]:
+        raw = await self._list(
+            "time-in-heart-rate-zone", _interval_filter("time_in_heart_rate_zone", start, end)
+        )
+        return [
+            {
+                "start": _to_local(p["timeInHeartRateZone"]["interval"]["startTime"]),
+                "end": _to_local(p["timeInHeartRateZone"]["interval"]["endTime"]),
+                "zone": p["timeInHeartRateZone"]["heartRateZoneType"],
+            }
+            for p in raw
+        ]
+
+    async def get_distance(self, start: datetime, end: datetime) -> list[dict]:
+        raw = await self._list("distance", _interval_filter("distance", start, end))
+        return [
+            {
+                "start": _to_local(p["distance"]["interval"]["startTime"]),
+                "end": _to_local(p["distance"]["interval"]["endTime"]),
+                "millimeters": int(p["distance"]["millimeters"]),
+            }
+            for p in raw
+        ]
+
+    async def get_active_energy_burned(self, start: datetime, end: datetime) -> list[dict]:
+        raw = await self._list(
+            "active-energy-burned", _interval_filter("active_energy_burned", start, end)
+        )
+        return [
+            {
+                "start": _to_local(p["activeEnergyBurned"]["interval"]["startTime"]),
+                "end": _to_local(p["activeEnergyBurned"]["interval"]["endTime"]),
+                "kcal": float(p["activeEnergyBurned"]["kcal"]),
+            }
+            for p in raw
+        ]
+
+    async def get_total_calories(self, start: datetime, end: datetime) -> list[dict]:
+        # total-calories is one of the rollup types capped at a 14-day range
+        # per request (confirmed live: a wider range 400s with
+        # INVALID_ROLLUP_QUERY_DURATION).
+        raw = await self._daily_rollup("total-calories", start.date(), end.date(), max_window_days=14)
+        return [
+            {
+                "date": _civil_date(p["civilStartTime"]["date"]),
+                "kcal": p["totalCalories"]["kcalSum"],
+            }
+            for p in raw
+            if "totalCalories" in p
+        ]
+
+    async def get_workouts(self, start: datetime, end: datetime) -> list[dict]:
+        raw = await self._list("exercise", _session_filter("exercise", start, end))
+        out = []
+        for p in raw:
+            exercise = p["exercise"]
+            out.append(
+                {
+                    "id": p["name"].rsplit("/", 1)[-1],
+                    "start": _to_local(exercise["interval"]["startTime"]),
+                    "end": _to_local(exercise["interval"]["endTime"]),
+                    "exercise_type": exercise.get("exerciseType"),
+                    "display_name": exercise.get("displayName"),
+                    "metrics_summary": exercise.get("metricsSummary", {}),
+                }
+            )
+        return out
+
+    # -- Heart --------------------------------------------------------------
+
+    async def get_heart_rate(self, start: datetime, end: datetime) -> list[dict]:
+        raw = await self._list("heart-rate", _sample_filter("heart_rate", start, end))
+        out = []
+        for p in raw:
+            hr = p["heartRate"]
+            out.append(
+                {
+                    "timestamp": _to_local(hr["sampleTime"]["physicalTime"]),
+                    "bpm": int(hr["beatsPerMinute"]),
+                    "motion_context": hr.get("metadata", {}).get("motionContext"),
+                }
+            )
+        return out
+
+    async def get_daily_resting_heart_rate(self, start: datetime, end: datetime) -> list[dict]:
+        raw = await self._list(
+            "daily-resting-heart-rate", _daily_filter("daily_resting_heart_rate", start, end)
+        )
+        return [
+            {
+                "date": _civil_date(p["dailyRestingHeartRate"]["date"]),
+                "bpm": int(p["dailyRestingHeartRate"]["beatsPerMinute"]),
+            }
+            for p in raw
+        ]
+
+    async def get_heart_rate_variability(self, start: datetime, end: datetime) -> list[dict]:
+        raw = await self._list(
+            "heart-rate-variability", _sample_filter("heart_rate_variability", start, end)
+        )
+        return [
+            {
+                "timestamp": _to_local(p["heartRateVariability"]["sampleTime"]["physicalTime"]),
+                "milliseconds": p["heartRateVariability"][
+                    "rootMeanSquareOfSuccessiveDifferencesMilliseconds"
+                ],
+            }
+            for p in raw
+        ]
+
+    async def get_daily_heart_rate_variability(self, start: datetime, end: datetime) -> list[dict]:
+        raw = await self._list(
+            "daily-heart-rate-variability",
+            _daily_filter("daily_heart_rate_variability", start, end),
+        )
+        return [
+            {
+                "date": _civil_date(p["dailyHeartRateVariability"]["date"]),
+                "milliseconds": p["dailyHeartRateVariability"][
+                    "averageHeartRateVariabilityMilliseconds"
+                ],
+            }
+            for p in raw
+        ]
+
+    async def get_daily_heart_rate_zones(self, start: datetime, end: datetime) -> list[dict]:
+        raw = await self._list(
+            "daily-heart-rate-zones", _daily_filter("daily_heart_rate_zones", start, end)
+        )
+        out = []
+        for p in raw:
+            dhz = p["dailyHeartRateZones"]
+            out.append(
+                {
+                    "date": _civil_date(dhz["date"]),
+                    "zones": [
+                        {
+                            "zone": z["heartRateZoneType"],
+                            "min_bpm": int(z["minBeatsPerMinute"]),
+                            "max_bpm": int(z["maxBeatsPerMinute"]),
+                        }
+                        for z in dhz.get("heartRateZones", [])
+                    ],
+                }
+            )
+        return out
+
+    # -- Overnight vitals -----------------------------------------------------
+
+    async def get_oxygen_saturation(self, start: datetime, end: datetime) -> list[dict]:
+        raw = await self._list("oxygen-saturation", _sample_filter("oxygen_saturation", start, end))
+        return [
+            {
+                "timestamp": _to_local(p["oxygenSaturation"]["sampleTime"]["physicalTime"]),
+                "percentage": p["oxygenSaturation"]["percentage"],
+            }
+            for p in raw
+        ]
+
+    async def get_daily_oxygen_saturation(self, start: datetime, end: datetime) -> list[dict]:
+        raw = await self._list(
+            "daily-oxygen-saturation", _daily_filter("daily_oxygen_saturation", start, end)
+        )
+        return [
+            {
+                "date": _civil_date(p["dailyOxygenSaturation"]["date"]),
+                "average_percentage": p["dailyOxygenSaturation"]["averagePercentage"],
+            }
+            for p in raw
+        ]
+
+    async def get_daily_respiratory_rate(self, start: datetime, end: datetime) -> list[dict]:
+        raw = await self._list(
+            "daily-respiratory-rate", _daily_filter("daily_respiratory_rate", start, end)
+        )
+        return [
+            {
+                "date": _civil_date(p["dailyRespiratoryRate"]["date"]),
+                "breaths_per_minute": p["dailyRespiratoryRate"]["breathsPerMinute"],
+            }
+            for p in raw
+        ]
+
+    async def get_daily_sleep_temperature_derivations(
+        self, start: datetime, end: datetime
+    ) -> list[dict]:
+        raw = await self._list(
+            "daily-sleep-temperature-derivations",
+            _daily_filter("daily_sleep_temperature_derivations", start, end),
+        )
+        return [
+            {
+                "date": _civil_date(p["dailySleepTemperatureDerivations"]["date"]),
+                "nightly_celsius": p["dailySleepTemperatureDerivations"]["nightlyTemperatureCelsius"],
+                "baseline_celsius": p["dailySleepTemperatureDerivations"]["baselineTemperatureCelsius"],
+            }
+            for p in raw
+        ]
+
+    # -- Sleep ----------------------------------------------------------------
+
+    async def get_sleep_sessions(self, start: datetime, end: datetime) -> list[dict]:
+        # `list` returns every overlapping source's record for sleep; Google's
+        # own docs recommend `reconcile` instead to avoid double-counting.
+        # Sleep's filter only supports AND on interval.civil_end_time (an OR,
+        # or filtering on start_time, both 400 INVALID_ARGUMENT).
+        filt = (
+            f'sleep.interval.civil_end_time >= "{start.date()}" '
+            f'AND sleep.interval.civil_end_time < "{end.date()}"'
+        )
+        raw = await self._list("sleep", filt, reconcile=True)
+        out = []
+        for p in raw:
+            sleep = p["sleep"]
+            out.append(
+                {
+                    "id": p["dataPointName"].rsplit("/", 1)[-1],
+                    "start": _to_local(sleep["interval"]["startTime"]),
+                    "end": _to_local(sleep["interval"]["endTime"]),
+                    "type": sleep.get("type"),
+                    "stages": [
+                        {
+                            "start": _to_local(s["startTime"]),
+                            "end": _to_local(s["endTime"]),
+                            "type": s["type"],
+                        }
+                        for s in sleep.get("stages", [])
+                    ],
+                    "summary": sleep.get("summary", {}),
+                }
+            )
+        return out
+
+    # -- Rhythm -----------------------------------------------------------
+
+    async def get_afib_notifications(self, start: datetime, end: datetime) -> list[dict]:
+        # No real notification has ever been observed on this account, and
+        # Google's data-types docs don't publish the dataPoint field shape
+        # for this type the way they do for the others — so this stays
+        # deliberately permissive: pass the raw point through, with best-
+        # effort local-time conversion of any ISO-8601 leaf strings it has.
+        raw = await self._list("irregular-rhythm-notification", None)
+        return [_localize_strings(p) for p in raw]
+
+
+def _localize_strings(value):
+    if isinstance(value, dict):
+        return {k: _localize_strings(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_localize_strings(v) for v in value]
+    if isinstance(value, str):
+        try:
+            return _to_local(value)
+        except ValueError:
+            return value
+    return value

@@ -1,0 +1,18 @@
+{
+  "dataPoints": [
+    {
+      "dataPointName": "users/test-user/dataTypes/sleep/dataPoints/sleep-001",
+      "sleep": {
+        "interval": {"startTime": "2026-11-20T19:24:00Z", "endTime": "2026-11-21T06:00:00Z"},
+        "type": "STAGES",
+        "stages": [
+          {"startTime": "2026-11-20T19:24:00Z", "endTime": "2026-11-20T19:26:00Z", "type": "AWAKE"},
+          {"startTime": "2026-11-20T19:26:00Z", "endTime": "2026-11-20T19:39:00Z", "type": "LIGHT"},
+          {"startTime": "2026-11-20T19:39:00Z", "endTime": "2026-11-20T20:10:00Z", "type": "DEEP"}
+        ],
+        "summary": {"minutesInSleepPeriod": "636", "minutesAsleep": "600", "minutesAwake": "36"}
+      }
+    }
+  ],
+  "nextPageToken": ""
+}

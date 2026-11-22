@@ -1,0 +1,66 @@
+import json
+from datetime import datetime, timedelta
+
+from fastapi.testclient import TestClient
+
+from app.api._queries import TZ
+from app.main import app
+
+
+def _insert_session(tmp_db, session_id: str, start: datetime, end: datetime) -> None:
+    tmp_db.execute(
+        "INSERT INTO sleep_sessions (id, start_time, end_time, payload_json) VALUES (?, ?, ?, ?)",
+        (
+            session_id,
+            start.isoformat(),
+            end.isoformat(),
+            json.dumps(
+                {
+                    "type": "STAGES",
+                    "stages": [
+                        {"start": start.isoformat(), "end": (start + timedelta(hours=1)).isoformat(), "type": "LIGHT"},
+                        {"start": (start + timedelta(hours=1)).isoformat(), "end": end.isoformat(), "type": "DEEP"},
+                    ],
+                    "summary": {},
+                }
+            ),
+        ),
+    )
+
+
+def test_sleep_returns_sessions_newest_first_with_duration_and_stages(tmp_db):
+    now = datetime.now(TZ)
+    _insert_session(tmp_db, "older", now - timedelta(days=2, hours=8), now - timedelta(days=2))
+    _insert_session(tmp_db, "newer", now - timedelta(hours=7), now)
+    tmp_db.commit()
+
+    response = TestClient(app).get("/api/sleep")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert [s["id"] for s in body["sessions"]] == ["newer", "older"]
+    assert body["sessions"][0]["duration_minutes"] == 420.0
+    assert body["sessions"][0]["stage_minutes"] == {"LIGHT": 60.0, "DEEP": 360.0}
+
+
+def test_sleep_computes_7day_average_and_debt(tmp_db):
+    now = datetime.now(TZ)
+    _insert_session(tmp_db, "night-1", now - timedelta(hours=8), now)
+    _insert_session(tmp_db, "night-2", now - timedelta(days=1, hours=6), now - timedelta(days=1))
+    tmp_db.commit()
+
+    response = TestClient(app).get("/api/sleep")
+    body = response.json()
+
+    assert body["avg_duration_minutes_7d"] == 420.0  # (480 + 360) / 2
+    assert body["sleep_debt_minutes_7d"] == 120.0  # (480-480) + (480-360)
+
+
+def test_sleep_handles_no_sessions(tmp_db):
+    response = TestClient(app).get("/api/sleep")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["sessions"] == []
+    assert body["avg_duration_minutes_7d"] is None
+    assert body["bedtime_consistency_stddev_minutes_7d"] is None

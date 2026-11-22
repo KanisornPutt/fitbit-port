@@ -1,0 +1,14 @@
+{
+  "rollupDataPoints": [
+    {
+      "civilStartTime": {"date": {"year": 2026, "month": 11, "day": 21}, "time": {}},
+      "civilEndTime": {"date": {"year": 2026, "month": 11, "day": 22}, "time": {}},
+      "totalCalories": {"kcalSum": 2273.27}
+    },
+    {
+      "civilStartTime": {"date": {"year": 2026, "month": 11, "day": 20}, "time": {}},
+      "civilEndTime": {"date": {"year": 2026, "month": 11, "day": 21}, "time": {}},
+      "totalCalories": {"kcalSum": 2104.5}
+    }
+  ]
+}

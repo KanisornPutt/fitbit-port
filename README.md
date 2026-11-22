@@ -35,6 +35,17 @@ make frontend  # React dashboard on :5173 (proxies /api and /auth to :8000)
 Open `http://localhost:8000/auth/login` (or the Settings page in the
 dashboard) to connect your Google Health account.
 
+## Coach MCP server
+
+```bash
+make mcp  # starts backend/mcp_server/server.py over stdio
+```
+
+Exposes `coach_tools.log_journal` (FR-011/FR-029) over MCP so you can log the
+daily journal from Claude Desktop or Claude Code instead of opening the
+dashboard. See [docs/mcp-server-setup.md](docs/mcp-server-setup.md) for how
+to register it.
+
 ## Tests
 
 ```bash

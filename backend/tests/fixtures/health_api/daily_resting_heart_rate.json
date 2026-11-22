@@ -1,0 +1,12 @@
+{
+  "dataPoints": [
+    {
+      "dataSource": {"recordingMethod": "DERIVED", "device": {"displayName": "Fitbit Air"}, "platform": "FITBIT"},
+      "dailyRestingHeartRate": {
+        "date": {"year": 2026, "month": 11, "day": 21},
+        "beatsPerMinute": "58"
+      }
+    }
+  ],
+  "nextPageToken": ""
+}

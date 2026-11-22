@@ -1,0 +1,229 @@
+"""Idempotent upserts from normalized Health API records into SQLite.
+
+Every write here is keyed on a natural identifier (timestamp, session id,
+date+metric) per FR-007, and happens in the same transaction as the
+`sync_state` cursor update (see worker.py) so a crash mid-sync can't leave
+the cursor ahead of data that was never committed.
+"""
+
+import json
+import sqlite3
+from collections import defaultdict
+from datetime import date, datetime
+
+
+def _date_key(dt: datetime) -> str:
+    return dt.date().isoformat()
+
+
+def upsert_heart_rate(conn: sqlite3.Connection, records: list[dict]) -> int:
+    for r in records:
+        conn.execute(
+            """
+            INSERT INTO heart_rate (timestamp, bpm, motion_context)
+            VALUES (?, ?, ?)
+            ON CONFLICT(timestamp) DO UPDATE SET
+                bpm = excluded.bpm, motion_context = excluded.motion_context
+            """,
+            (r["timestamp"].isoformat(), r["bpm"], r["motion_context"]),
+        )
+    return len(records)
+
+
+def upsert_sleep_sessions(conn: sqlite3.Connection, records: list[dict]) -> int:
+    for r in records:
+        payload = {
+            "type": r["type"],
+            "stages": [
+                {"start": s["start"].isoformat(), "end": s["end"].isoformat(), "type": s["type"]}
+                for s in r["stages"]
+            ],
+            "summary": r["summary"],
+        }
+        conn.execute(
+            """
+            INSERT INTO sleep_sessions (id, start_time, end_time, payload_json)
+            VALUES (?, ?, ?, ?)
+            ON CONFLICT(id) DO UPDATE SET
+                start_time = excluded.start_time,
+                end_time = excluded.end_time,
+                payload_json = excluded.payload_json
+            """,
+            (r["id"], r["start"].isoformat(), r["end"].isoformat(), json.dumps(payload)),
+        )
+    return len(records)
+
+
+def upsert_workouts(conn: sqlite3.Connection, records: list[dict]) -> int:
+    for r in records:
+        payload = {
+            "exercise_type": r["exercise_type"],
+            "display_name": r["display_name"],
+            "metrics_summary": r["metrics_summary"],
+        }
+        conn.execute(
+            """
+            INSERT INTO workouts (id, start_time, end_time, payload_json)
+            VALUES (?, ?, ?, ?)
+            ON CONFLICT(id) DO UPDATE SET
+                start_time = excluded.start_time,
+                end_time = excluded.end_time,
+                payload_json = excluded.payload_json
+            """,
+            (r["id"], r["start"].isoformat(), r["end"].isoformat(), json.dumps(payload)),
+        )
+    return len(records)
+
+
+def _upsert_vitals(conn: sqlite3.Connection, date_str: str, metric: str, value: float) -> None:
+    conn.execute(
+        """
+        INSERT INTO vitals_daily (date, metric, value)
+        VALUES (?, ?, ?)
+        ON CONFLICT(date, metric) DO UPDATE SET value = excluded.value
+        """,
+        (date_str, metric, value),
+    )
+
+
+def upsert_daily_resting_heart_rate(conn: sqlite3.Connection, records: list[dict]) -> int:
+    for r in records:
+        _upsert_vitals(conn, r["date"].isoformat(), "resting_heart_rate_bpm", r["bpm"])
+    return len(records)
+
+
+def upsert_daily_heart_rate_variability(conn: sqlite3.Connection, records: list[dict]) -> int:
+    for r in records:
+        _upsert_vitals(conn, r["date"].isoformat(), "heart_rate_variability_ms", r["milliseconds"])
+    return len(records)
+
+
+def upsert_daily_heart_rate_zones(conn: sqlite3.Connection, records: list[dict]) -> int:
+    count = 0
+    for r in records:
+        date_str = r["date"].isoformat()
+        for zone in r["zones"]:
+            prefix = f"heart_rate_zone_{zone['zone'].lower()}"
+            _upsert_vitals(conn, date_str, f"{prefix}_min_bpm", zone["min_bpm"])
+            _upsert_vitals(conn, date_str, f"{prefix}_max_bpm", zone["max_bpm"])
+            count += 1
+    return count
+
+
+def upsert_daily_oxygen_saturation(conn: sqlite3.Connection, records: list[dict]) -> int:
+    for r in records:
+        _upsert_vitals(conn, r["date"].isoformat(), "oxygen_saturation_avg_pct", r["average_percentage"])
+    return len(records)
+
+
+def upsert_daily_respiratory_rate(conn: sqlite3.Connection, records: list[dict]) -> int:
+    for r in records:
+        _upsert_vitals(conn, r["date"].isoformat(), "respiratory_rate_breaths_per_min", r["breaths_per_minute"])
+    return len(records)
+
+
+def upsert_daily_sleep_temperature_derivations(conn: sqlite3.Connection, records: list[dict]) -> int:
+    for r in records:
+        date_str = r["date"].isoformat()
+        _upsert_vitals(conn, date_str, "skin_temp_nightly_celsius", r["nightly_celsius"])
+        _upsert_vitals(conn, date_str, "skin_temp_baseline_celsius", r["baseline_celsius"])
+    return len(records)
+
+
+def _daily_summary_patch(conn: sqlite3.Connection, patches: dict[str, dict]) -> None:
+    """Merge `patches` (date-string -> {key: value}) into daily_summary.payload_json.
+
+    Each patched date's record always covers every raw point for that date in
+    the current fetch window (the API returns the complete set for a range,
+    not a delta), so overwriting those specific keys is idempotent — re-running
+    the same window produces the same payload, per FR-007.
+    """
+    for date_str, updates in patches.items():
+        row = conn.execute(
+            "SELECT payload_json FROM daily_summary WHERE date = ?", (date_str,)
+        ).fetchone()
+        payload = json.loads(row[0]) if row else {}
+        payload.update(updates)
+        conn.execute(
+            """
+            INSERT INTO daily_summary (date, payload_json) VALUES (?, ?)
+            ON CONFLICT(date) DO UPDATE SET payload_json = excluded.payload_json
+            """,
+            (date_str, json.dumps(payload)),
+        )
+
+
+def upsert_steps(conn: sqlite3.Connection, records: list[dict]) -> int:
+    totals: dict[str, int] = defaultdict(int)
+    for r in records:
+        totals[_date_key(r["start"])] += r["count"]
+    _daily_summary_patch(conn, {d: {"steps": total} for d, total in totals.items()})
+    return len(records)
+
+
+def upsert_distance(conn: sqlite3.Connection, records: list[dict]) -> int:
+    totals: dict[str, int] = defaultdict(int)
+    for r in records:
+        totals[_date_key(r["start"])] += r["millimeters"]
+    _daily_summary_patch(conn, {d: {"distance_mm": total} for d, total in totals.items()})
+    return len(records)
+
+
+def upsert_active_energy_burned(conn: sqlite3.Connection, records: list[dict]) -> int:
+    totals: dict[str, float] = defaultdict(float)
+    for r in records:
+        totals[_date_key(r["start"])] += r["kcal"]
+    _daily_summary_patch(conn, {d: {"active_energy_kcal": round(total, 2)} for d, total in totals.items()})
+    return len(records)
+
+
+def upsert_total_calories(conn: sqlite3.Connection, records: list[dict]) -> int:
+    patches = {r["date"].isoformat(): {"total_calories_kcal": r["kcal"]} for r in records}
+    _daily_summary_patch(conn, patches)
+    return len(records)
+
+
+def upsert_active_zone_minutes(conn: sqlite3.Connection, records: list[dict]) -> int:
+    totals: dict[str, dict[str, int]] = defaultdict(lambda: defaultdict(int))
+    for r in records:
+        totals[_date_key(r["start"])][r["zone"]] += r["minutes"]
+    patches = {d: {"active_zone_minutes_by_zone": dict(zones)} for d, zones in totals.items()}
+    _daily_summary_patch(conn, patches)
+    return len(records)
+
+
+def upsert_time_in_heart_rate_zone(conn: sqlite3.Connection, records: list[dict]) -> int:
+    totals: dict[str, dict[str, float]] = defaultdict(lambda: defaultdict(float))
+    for r in records:
+        minutes = (r["end"] - r["start"]).total_seconds() / 60
+        totals[_date_key(r["start"])][r["zone"]] += minutes
+    patches = {
+        d: {"time_in_heart_rate_zone_minutes": {z: round(m, 2) for z, m in zones.items()}}
+        for d, zones in totals.items()
+    }
+    _daily_summary_patch(conn, patches)
+    return len(records)
+
+
+def upsert_afib_notifications(conn: sqlite3.Connection, records: list[dict]) -> int:
+    if not records:
+        return 0
+    today = date.today().isoformat()
+    row = conn.execute("SELECT payload_json FROM daily_summary WHERE date = ?", (today,)).fetchone()
+    payload = json.loads(row[0]) if row else {}
+    existing = payload.get("afib_notifications", [])
+    serialized = {json.dumps(r, default=str, sort_keys=True) for r in existing}
+    for r in records:
+        key = json.dumps(r, default=str, sort_keys=True)
+        if key not in serialized:
+            existing.append(json.loads(json.dumps(r, default=str)))
+            serialized.add(key)
+    payload["afib_notifications"] = existing
+    conn.execute(
+        """
+        INSERT INTO daily_summary (date, payload_json) VALUES (?, ?)
+        ON CONFLICT(date) DO UPDATE SET payload_json = excluded.payload_json
+        """,
+        (today, json.dumps(payload)),
+    )
+    return len(records)

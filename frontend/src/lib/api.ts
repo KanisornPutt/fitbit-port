@@ -1,0 +1,103 @@
+export type MetricSummary = {
+  metric: string
+  points: { date: string; value: number }[]
+  latest: number | null
+  avg_7d: number | null
+  avg_28d: number | null
+}
+
+export type SleepSummary = {
+  id: string
+  start_time: string
+  end_time: string
+  type: string | null
+  duration_minutes: number
+  stage_minutes: Record<string, number>
+}
+
+export type SummaryResponse = {
+  date: string
+  last_night_sleep: SleepSummary | null
+  vitals: Record<string, MetricSummary>
+  today_activity: { steps: number | null; active_energy_kcal: number | null }
+}
+
+export async function fetchSummary(): Promise<SummaryResponse> {
+  const res = await fetch('/api/summary')
+  if (!res.ok) throw new Error('failed to load summary')
+  return res.json()
+}
+
+export type SleepResponse = {
+  sessions: SleepSummary[]
+  avg_duration_minutes_7d: number | null
+  avg_duration_minutes_28d: number | null
+  sleep_debt_minutes_7d: number | null
+  bedtime_consistency_stddev_minutes_7d: number | null
+  wake_time_consistency_stddev_minutes_7d: number | null
+}
+
+export async function fetchSleep(days = 28): Promise<SleepResponse> {
+  const res = await fetch(`/api/sleep?days=${days}`)
+  if (!res.ok) throw new Error('failed to load sleep')
+  return res.json()
+}
+
+export type VitalsResponse = {
+  days: number
+  metrics: Record<string, MetricSummary>
+}
+
+export async function fetchVitals(days = 28): Promise<VitalsResponse> {
+  const res = await fetch(`/api/vitals?days=${days}`)
+  if (!res.ok) throw new Error('failed to load vitals')
+  return res.json()
+}
+
+export async function fetchTrend(metric: string, days = 28): Promise<MetricSummary> {
+  const res = await fetch(`/api/trends?metric=${metric}&days=${days}`)
+  if (!res.ok) throw new Error(`failed to load trend for ${metric}`)
+  return res.json()
+}
+
+export type Workout = {
+  id: string
+  start_time: string
+  end_time: string
+  exercise_type: string | null
+  display_name: string | null
+  metrics_summary: Record<string, unknown> | null
+}
+
+export async function fetchWorkoutTrend(days = 28): Promise<{ days: number; workouts: Workout[] }> {
+  const res = await fetch(`/api/trends/workouts?days=${days}`)
+  if (!res.ok) throw new Error('failed to load workouts')
+  return res.json()
+}
+
+export type JournalEntry = {
+  date: string
+  caffeine: boolean
+  alcohol: boolean
+  late_meal: boolean
+  stress: boolean
+  gym: boolean
+  note: string
+  felt_rating: number
+}
+
+export async function fetchJournal(days = 30): Promise<{ entries: JournalEntry[] }> {
+  const res = await fetch(`/api/journal?days=${days}`)
+  if (!res.ok) throw new Error('failed to load journal')
+  return res.json()
+}
+
+export async function postJournal(entry: JournalEntry): Promise<JournalEntry> {
+  const res = await fetch('/api/journal', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(entry),
+  })
+  if (!res.ok) throw new Error('failed to save journal entry')
+  return res.json()
+}

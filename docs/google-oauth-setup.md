@@ -28,9 +28,17 @@ Before any API call will work, your account must be linked on your phone:
 2. User type: **External**.
 3. App name: anything (e.g. "FitBit Port — personal").
 4. Support email: your email.
-5. Scopes: add the Health API read-only scopes you need (activity, health
-   metrics, sleep, irn) — see `docs/v.0.1/raw/requirements.md` for the
-   mapping of data types to scopes. All are "Restricted" scopes.
+5. Scopes: on the **Data Access** tab, add the Google Health API scopes
+   this app uses (matching `app/config.py`):
+   - `.../auth/googlehealth.activity_and_fitness.readonly`
+   - `.../auth/googlehealth.health_metrics_and_measurements.readonly`
+   - `.../auth/googlehealth.sleep.readonly`
+   - `.../auth/googlehealth.irn.readonly`
+
+   The console also offers `nutrition`, `reproductive_health`,
+   `logged_symptoms`, `mindfulness`, `ecg`, and `location` — skip those
+   unless you plan to use them (keep to "request only what you use").
+   All are "Restricted" scopes.
 6. **Publishing status: leave it in "Testing"** — do not submit for
    verification. Verification is a slow process meant for apps with real
    external users; Testing mode is intended for exactly this personal-use

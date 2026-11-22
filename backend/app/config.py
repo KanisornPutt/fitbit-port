@@ -14,16 +14,26 @@ class Settings(BaseSettings):
     google_client_secret: str = ""
     google_oauth_redirect_uri: str = "http://localhost:8000/auth/callback"
     google_oauth_scopes: list[str] = [
-        "https://www.googleapis.com/auth/health.activity.read",
-        "https://www.googleapis.com/auth/health.metrics.read",
-        "https://www.googleapis.com/auth/health.sleep.read",
-        "https://www.googleapis.com/auth/health.irn.read",
+        "https://www.googleapis.com/auth/googlehealth.activity_and_fitness.readonly",
+        "https://www.googleapis.com/auth/googlehealth.health_metrics_and_measurements.readonly",
+        "https://www.googleapis.com/auth/googlehealth.sleep.readonly",
+        "https://www.googleapis.com/auth/googlehealth.irn.readonly",
     ]
 
     database_url: str = f"sqlite:///{DATA_DIR / 'fitbit.db'}"
     timezone: str = "Asia/Bangkok"
 
     sync_interval_minutes: int = 30
+    sync_backfill_days: int = 90
+    """How far back to backfill on first sync for a data type with no `sync_state` row."""
+    sync_overlap_days: int = 2
+    """Re-fetch this many days before the last cursor on every sync, so today's
+    still-accumulating daily aggregates (and any late-arriving device data) get
+    refreshed instead of frozen after the first sync that touches that day."""
+    sync_chunk_days: int = 7
+    """Fetch and commit this many days at a time within a sync window, instead
+    of the whole window in one shot — bounds memory for a long backfill at
+    1-minute resolution and limits how much work a crash mid-sync can lose."""
 
     token_encryption_key: str = ""
     """Fernet key for encrypting the token row when the OS keyring is unavailable.

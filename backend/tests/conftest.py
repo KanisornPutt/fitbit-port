@@ -1,0 +1,50 @@
+import json
+import sqlite3
+from pathlib import Path
+
+import pytest
+
+from app.auth.token_store import StoredToken
+from app.db import session as db_session
+from app.health_api.client import HealthApiClient
+
+FIXTURES_DIR = Path(__file__).parent / "fixtures" / "health_api"
+
+
+def load_fixture(name: str) -> dict:
+    return json.loads((FIXTURES_DIR / f"{name}.json").read_text())
+
+
+@pytest.fixture
+def fake_token() -> StoredToken:
+    return StoredToken(
+        access_token="fake-access-token",
+        refresh_token="fake-refresh-token",
+        expires_at=9999999999.0,
+        obtained_at=0.0,
+    )
+
+
+@pytest.fixture
+def client(fake_token) -> HealthApiClient:
+    return HealthApiClient(token=fake_token)
+
+
+@pytest.fixture
+def expired_client() -> HealthApiClient:
+    expired_token = StoredToken(
+        access_token="stale-access-token",
+        refresh_token="fake-refresh-token",
+        expires_at=0.0,
+        obtained_at=0.0,
+    )
+    return HealthApiClient(token=expired_token)
+
+
+@pytest.fixture
+def tmp_db(tmp_path, monkeypatch) -> sqlite3.Connection:
+    db_path = tmp_path / "fitbit-test.db"
+    monkeypatch.setattr(db_session, "DB_PATH", db_path)
+    db_session.init_db()
+    with db_session.get_connection() as conn:
+        yield conn
