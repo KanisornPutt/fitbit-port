@@ -26,10 +26,11 @@ def _series_values(conn: sqlite3.Connection, metric: str, days: int) -> list[flo
 def _sleep_durations_minutes(conn: sqlite3.Connection, window_days: int) -> list[float]:
     """Nightly sleep duration isn't one of app.api._queries's ALL_METRICS
     (it's derived from sleep_sessions' start/end, not a stored scalar), so
-    it's pulled directly here."""
+    it's pulled directly here. Windowed/ordered by wake (end) time, the
+    same night-attribution rule as /api/sleep (FR-023)."""
     cutoff = cutoff_str(window_days)
     rows = conn.execute(
-        "SELECT start_time, end_time FROM sleep_sessions WHERE start_time >= ? ORDER BY start_time",
+        "SELECT start_time, end_time FROM sleep_sessions WHERE end_time >= ? ORDER BY end_time",
         (cutoff,),
     ).fetchall()
     durations = []

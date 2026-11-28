@@ -35,6 +35,12 @@
   color-scheme: dark;
 }
 
+/* The document is the scroll container. Reserve the scrollbar's width on
+   every page so short (non-scrolling) pages don't shift ~15px sideways. */
+html {
+  scrollbar-gutter: stable;
+}
+
 body {
   margin: 0;
   background-color: var(--color-bg-page);

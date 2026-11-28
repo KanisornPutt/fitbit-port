@@ -11,7 +11,12 @@ export type SleepSummary = {
   start_time: string
   end_time: string
   type: string | null
+  /** Local wake date the night is attributed to (FR-023). */
+  night_date: string
+  /** Session span (bedtime -> wake), AWAKE intervals included. */
   duration_minutes: number
+  /** Time actually asleep (non-AWAKE stages); null when no stages. */
+  asleep_minutes: number | null
   stage_minutes: Record<string, number>
   time_to_bed: string | null
   time_in_bed_minutes: number | null
@@ -25,12 +30,26 @@ export type RecoveryScore = {
   status: 'ok' | 'insufficient_data'
 }
 
+export type SummarySleep = {
+  id: string
+  start_time: string
+  end_time: string
+  night_date: string
+  type: string | null
+  duration_minutes: number
+  stage_minutes: Record<string, number>
+}
+
 export type SummaryResponse = {
   date: string
-  last_night_sleep: SleepSummary | null
+  /** Most recent session, only if it ended recently enough to be "last night". */
+  last_night_sleep: SummarySleep | null
+  /** Most recent completed session within the past week, whatever its date. */
+  latest_sleep: SummarySleep | null
   vitals: Record<string, MetricSummary>
   today_activity: { steps: number | null; active_energy_kcal: number | null }
   recovery: RecoveryScore
+  anomaly_flags: Record<string, AnomalyFlag>
 }
 
 export async function fetchSummary(): Promise<SummaryResponse> {
@@ -192,7 +211,12 @@ export type Goal = {
   target: number
   created_at: string
   current: number | null
+  current_date: string | null
+  direction: 'higher' | 'lower'
   progress: number | null
+  met: boolean | null
+  /** Today's still-accumulating value (steps etc.), not a final verdict. */
+  in_progress: boolean
 }
 
 export async function fetchGoals(): Promise<{ goals: Goal[] }> {

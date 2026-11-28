@@ -23,13 +23,19 @@ function GoalCard({ goal }: { goal: Goal }) {
       <ProgressRing
         progress={goal.progress ?? 0}
         label={hasData ? `${Math.round((goal.progress ?? 0) * 100)}%` : '—'}
-        color={hasData && (goal.progress ?? 0) >= 1 ? 'var(--color-status-green)' : 'var(--color-accent)'}
+        // Goal-met (direction-aware) comes from the backend. Today's
+        // still-accumulating value never gets a pass/fail colour.
+        color={hasData && goal.met && !goal.in_progress ? 'var(--color-status-green)' : 'var(--color-accent)'}
       />
       <div>
         <SectionLabel>{label}</SectionLabel>
         <div className="font-mono text-lg text-text-primary">
           {hasData ? goal.current : '—'} <span className="text-text-muted">/ {goal.target}</span>
         </div>
+        {hasData && goal.direction === 'lower' && (
+          <div className="mt-1 text-xs text-text-muted">Lower is better</div>
+        )}
+        {hasData && goal.in_progress && <div className="mt-1 text-xs text-text-muted">Today so far · in progress</div>}
         {!hasData && <div className="mt-1 text-xs text-text-muted">No synced data yet for this metric.</div>}
       </div>
     </Card>

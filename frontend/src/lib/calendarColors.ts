@@ -56,8 +56,11 @@ export function sleepLabelForDuration(
 export function activityColorForSteps(
   steps: number | null | undefined,
   goalSteps: number | null | undefined,
+  inProgress = false,
 ): DayColor {
   if (steps === null || steps === undefined) return 'empty'
+  // Today is still accumulating: no pass/fail verdict until it's over.
+  if (inProgress) return 'neutral'
   if (goalSteps === null || goalSteps === undefined) return 'neutral'
   return steps >= goalSteps ? 'green' : 'red'
 }
@@ -69,7 +72,9 @@ export function activityColorForSteps(
 export function activityIntensityForSteps(
   steps: number | null | undefined,
   goalSteps: number | null | undefined,
+  inProgress = false,
 ): DayIntensity {
+  if (inProgress) return 1
   if (steps === null || steps === undefined || goalSteps === null || goalSteps === undefined || goalSteps <= 0) {
     return 1
   }
@@ -80,13 +85,14 @@ export function activityIntensityForSteps(
 }
 
 /** FR-028a: the dot's summary label — steps over/under goal, e.g. "+2.3k" or
-    "-800". No goal set -> the raw step count. */
+    "-800". No goal set, or today (still in progress) -> the raw step count. */
 export function activityLabelForSteps(
   steps: number | null | undefined,
   goalSteps: number | null | undefined,
+  inProgress = false,
 ): string | null {
   if (steps === null || steps === undefined) return null
-  if (goalSteps === null || goalSteps === undefined) return String(steps)
+  if (inProgress || goalSteps === null || goalSteps === undefined) return String(steps)
   const delta = steps - goalSteps
   const sign = delta >= 0 ? '+' : '-'
   const magnitude = Math.abs(delta)

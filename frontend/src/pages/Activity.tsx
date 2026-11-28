@@ -7,7 +7,8 @@ import { fetchGoals, fetchTrend, fetchWorkoutTrend, type Workout } from '../lib/
 import { activityColorForSteps, activityIntensityForSteps, activityLabelForSteps } from '../lib/calendarColors'
 
 function dateKey(d: Date): string {
-  return d.toISOString().slice(0, 10)
+  // Local date (toISOString is UTC and lags a day before 07:00 in Bangkok).
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
 function TrendCard({
@@ -76,6 +77,8 @@ export function Activity() {
     return { date: key, value: stepsByDate[key] ?? null }
   })
 
+  const todayKey = dateKey(new Date())
+  const selectedIsToday = selectedDate === todayKey
   const selectedSteps = selectedDate ? stepsByDate[selectedDate] : undefined
   const selectedGoalExceeded = selectedSteps !== undefined && stepsGoal !== null && selectedSteps >= stepsGoal
   const selectedWorkouts = selectedDate && selectedGoalExceeded ? workoutsByDate[selectedDate] ?? [] : []
@@ -106,9 +109,9 @@ export function Activity() {
           <MonthCalendar
             month={month}
             onMonthChange={setMonth}
-            colorFor={(key) => activityColorForSteps(stepsByDate[key], stepsGoal)}
-            labelFor={(key) => activityLabelForSteps(stepsByDate[key], stepsGoal)}
-            intensityFor={(key) => activityIntensityForSteps(stepsByDate[key], stepsGoal)}
+            colorFor={(key) => activityColorForSteps(stepsByDate[key], stepsGoal, key === todayKey)}
+            labelFor={(key) => activityLabelForSteps(stepsByDate[key], stepsGoal, key === todayKey)}
+            intensityFor={(key) => activityIntensityForSteps(stepsByDate[key], stepsGoal, key === todayKey)}
             titleFor={(key) => (stepsByDate[key] !== undefined ? `${stepsByDate[key]} steps` : 'No data')}
             onDayClick={setSelectedDate}
             selectedDate={selectedDate}
@@ -127,11 +130,18 @@ export function Activity() {
                 {selectedSteps}
                 <span className="ml-1 text-sm font-normal text-text-muted">steps</span>
               </div>
-              <div className="mt-1 text-xs text-text-muted">{selectedDate}</div>
+              <div className="mt-1 text-xs text-text-muted">
+                {selectedDate}
+                {selectedIsToday && ' · today, in progress'}
+              </div>
 
               {selectedGoalExceeded && (
                 <div className="mt-3 border-t border-border-card pt-3">
-                  <div className="mb-1 text-xs font-semibold text-status-green">Goal exceeded · workouts</div>
+                  <div
+                    className={`mb-1 text-xs font-semibold ${selectedIsToday ? 'text-text-secondary' : 'text-status-green'}`}
+                  >
+                    {selectedIsToday ? 'Goal reached so far · workouts' : 'Goal exceeded · workouts'}
+                  </div>
                   {selectedWorkouts.length === 0 && (
                     <p className="text-sm text-text-muted">No workouts logged this day.</p>
                   )}

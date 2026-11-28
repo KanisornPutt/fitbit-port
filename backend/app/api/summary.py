@@ -1,43 +1,36 @@
 """Today page backing endpoint (FR-022)."""
 
 import json
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from fastapi import APIRouter
 
 from app.api._queries import TZ, metric_summary, today_str
 from app.db.session import get_connection
-from app.metrics.service import compute_recovery
+from app.api.sleep import night_date
+from app.metrics.service import compute_anomaly_flags, compute_recovery
 
 router = APIRouter(prefix="/api", tags=["summary"])
 
 VITALS_FOR_SUMMARY = ["resting_heart_rate_bpm", "heart_rate_variability_ms"]
 
-def _last_night_sleep(conn) -> dict | None:
-    row = conn.execute(
-        "SELECT id, start_time, end_time, payload_json FROM sleep_sessions "
-        "ORDER BY end_time DESC LIMIT 1"
-    ).fetchone()
-    if not row:
-        return None
-    sid, start, end, payload_json = row
+# How recently a session must have ended to count as "last night". Wide
+# enough that at 1:30 AM (before tonight's sleep) yesterday morning's wake
+# still counts; narrow enough that by the next morning, with last night not
+# yet synced, the night before last isn't mislabeled as last night.
+LAST_NIGHT_MAX_AGE = timedelta(hours=20)
+# Older than this, there's no "recent" sleep to show at all.
+LATEST_SLEEP_MAX_AGE = timedelta(days=7)
 
-    end_dt = datetime.fromisoformat(end)
-    today = datetime.now(TZ).date()
-    if end_dt.date() != today:
-        # "Last night's sleep" means the session that ended *today* — one
-        # that ended yesterday is the night before last, not last night.
-        # If the most recent synced session doesn't end today, Google
-        # Health likely hasn't posted last night's session yet; report "no
-        # data" rather than silently mislabeling a stale one as current.
-        return None
 
+def _session_summary(sid: str, start: str, end: str, payload_json: str) -> dict:
     payload = json.loads(payload_json)
+    stages = payload.get("stages", [])
     duration_minutes = round(
         (datetime.fromisoformat(end) - datetime.fromisoformat(start)).total_seconds() / 60
     )
     stage_minutes: dict[str, float] = {}
-    for stage in payload.get("stages", []):
+    for stage in stages:
         s = datetime.fromisoformat(stage["start"])
         e = datetime.fromisoformat(stage["end"])
         stage_minutes[stage["type"]] = stage_minutes.get(stage["type"], 0) + (
@@ -47,10 +40,31 @@ def _last_night_sleep(conn) -> dict | None:
         "id": sid,
         "start_time": start,
         "end_time": end,
+        "night_date": night_date(end),
         "type": payload.get("type"),
         "duration_minutes": duration_minutes,
         "stage_minutes": {k: round(v) for k, v in stage_minutes.items()},
     }
+
+
+def _recent_sleep(conn) -> tuple[dict | None, dict | None]:
+    """(last_night, latest): `latest` is the most recent completed session
+    within LATEST_SLEEP_MAX_AGE; `last_night` is that same session only if it
+    ended within LAST_NIGHT_MAX_AGE. A stale session is never mislabeled as
+    last night, but the Today card can still show it, dated, instead of
+    claiming there's no sleep data at all."""
+    now = datetime.now(TZ)
+    row = conn.execute(
+        "SELECT id, start_time, end_time, payload_json FROM sleep_sessions "
+        "ORDER BY end_time DESC LIMIT 1"
+    ).fetchone()
+    if not row:
+        return None, None
+    age = now - datetime.fromisoformat(row[2])
+    if age > LATEST_SLEEP_MAX_AGE:
+        return None, None
+    latest = _session_summary(*row)
+    return (latest if age <= LAST_NIGHT_MAX_AGE else None), latest
 
 
 def _today_activity(conn, today: str) -> dict:
@@ -68,14 +82,19 @@ def _today_activity(conn, today: str) -> dict:
 def get_summary() -> dict:
     today = today_str()
     with get_connection() as conn:
-        last_night_sleep = _last_night_sleep(conn)
+        last_night_sleep, latest_sleep = _recent_sleep(conn)
         vitals = {metric: metric_summary(conn, metric, 28) for metric in VITALS_FOR_SUMMARY}
         today_activity = _today_activity(conn, today)
         recovery = compute_recovery(conn)
+        # Same FR-013 flags the Vitals page shows, so a metric flagged there
+        # is never shown as in range on Today.
+        all_flags = compute_anomaly_flags(conn)
     return {
         "date": today,
         "last_night_sleep": last_night_sleep,
+        "latest_sleep": latest_sleep,
         "vitals": vitals,
         "today_activity": today_activity,
         "recovery": recovery,
+        "anomaly_flags": {m: all_flags[m] for m in VITALS_FOR_SUMMARY if m in all_flags},
     }

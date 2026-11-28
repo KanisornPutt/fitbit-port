@@ -11,7 +11,9 @@ function formatTimeOfDay(iso: string): string {
 }
 
 function dateKey(d: Date): string {
-  return d.toISOString().slice(0, 10)
+  // Local date, matching the backend's local night_date (toISOString is UTC
+  // and would shift the key a day back before 07:00 in Asia/Bangkok).
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
 export function Sleep() {
@@ -21,7 +23,7 @@ export function Sleep() {
 
   const sessionByDate: Record<string, SleepSummary> = {}
   for (const session of data?.sessions ?? []) {
-    const key = session.start_time.slice(0, 10)
+    const key = session.night_date
     const existing = sessionByDate[key]
     if (!existing || session.duration_minutes > existing.duration_minutes) {
       sessionByDate[key] = session
@@ -95,8 +97,10 @@ export function Sleep() {
               {selectedDate && selectedSession !== undefined && (
                 <div>
                   <div className="font-mono text-2xl text-text-primary">
-                    {Math.round(selectedSession.duration_minutes)}
-                    <span className="ml-1 text-sm font-normal text-text-muted">min asleep</span>
+                    {Math.round(selectedSession.asleep_minutes ?? selectedSession.duration_minutes)}
+                    <span className="ml-1 text-sm font-normal text-text-muted">
+                      {selectedSession.asleep_minutes !== null ? 'min asleep' : 'min'}
+                    </span>
                   </div>
                   <div className="mt-1 text-xs text-text-muted">{selectedDate}</div>
 
@@ -113,7 +117,7 @@ export function Sleep() {
                         <span className="font-mono text-text-primary">
                           {Math.round(selectedSession.time_in_bed_minutes)} min
                           <span className="ml-1 text-text-muted">
-                            vs. {Math.round(selectedSession.duration_minutes)} asleep
+                            vs. {Math.round(selectedSession.asleep_minutes ?? selectedSession.duration_minutes)} asleep
                           </span>
                         </span>
                       </div>
@@ -146,7 +150,7 @@ export function Sleep() {
               {data.sessions.slice(0, 10).map((session) => (
                 <div key={session.id} className="border-b border-border-card py-2 text-sm last:border-0">
                   <div className="font-mono text-text-primary">
-                    {new Date(session.start_time).toLocaleDateString()} · {Math.round(session.duration_minutes)} min
+                    {new Date(`${session.night_date}T12:00:00`).toLocaleDateString()} · {Math.round(session.duration_minutes)} min
                   </div>
                   <div className="text-xs text-text-muted">
                     {Object.entries(session.stage_minutes)

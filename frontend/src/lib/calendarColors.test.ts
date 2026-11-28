@@ -155,3 +155,17 @@ describe('activityLabelForSteps', () => {
     expect(activityLabelForSteps(8000, goal)).toBe('-2.0k')
   })
 })
+
+describe('today in progress (backlog C3)', () => {
+  it('gives today no red/green verdict and labels the raw step count', () => {
+    // 1:30 AM: 467 steps vs an 8k goal used to render red "-7.5k".
+    expect(activityColorForSteps(467, 8000, true)).toBe('neutral')
+    expect(activityLabelForSteps(467, 8000, true)).toBe('467')
+    expect(activityIntensityForSteps(467, 8000, true)).toBe(1)
+  })
+
+  it('still judges finished days', () => {
+    expect(activityColorForSteps(467, 8000)).toBe('red')
+    expect(activityLabelForSteps(467, 8000)).toBe('-7.5k')
+  })
+})

@@ -51,6 +51,46 @@ def _azm_total(payload: dict) -> float | None:
     return sum(zones.values())
 
 
+def _sleep_minutes_by_date(conn: sqlite3.Connection, cutoff: str) -> dict[str, float]:
+    """Minutes of each local calendar day spent inside a sleep session
+    (whole session span, naps included). A session crossing midnight is
+    split across both days."""
+    rows = conn.execute(
+        "SELECT start_time, end_time FROM sleep_sessions WHERE end_time >= ?", (cutoff,)
+    ).fetchall()
+    by_date: dict[str, float] = {}
+    for start_s, end_s in rows:
+        start = datetime.fromisoformat(start_s).astimezone(TZ)
+        end = datetime.fromisoformat(end_s).astimezone(TZ)
+        cursor = start
+        while cursor < end:
+            next_midnight = datetime.combine(
+                cursor.date() + timedelta(days=1), datetime.min.time(), tzinfo=TZ
+            )
+            segment_end = min(end, next_midnight)
+            key = cursor.date().isoformat()
+            by_date[key] = by_date.get(key, 0.0) + (segment_end - cursor).total_seconds() / 60
+            cursor = segment_end
+    return by_date
+
+
+def _sedentary_minutes(
+    date_str: str, payload: dict, sleep_minutes: dict[str, float], now: datetime
+) -> float | None:
+    """FR-017's daily sedentary figure: minutes of the day that are neither
+    asleep nor in an active zone. Today only counts the minutes elapsed so
+    far. A day with no synced sleep session can't have sleep separated out,
+    so it's reported as unknown (None) rather than as ~24h sedentary."""
+    azm = _azm_total(payload) or 0.0
+    if date_str not in sleep_minutes:
+        return None
+    if date_str == now.date().isoformat():
+        day_minutes = now.hour * 60 + now.minute
+    else:
+        day_minutes = 1440
+    return round(max(0.0, day_minutes - sleep_minutes[date_str] - azm), 1)
+
+
 def get_metric_series(
     conn: sqlite3.Connection, metric: str, days: int
 ) -> list[tuple[str, float]]:
@@ -71,6 +111,8 @@ def get_metric_series(
         "SELECT date, payload_json FROM daily_summary WHERE date >= ? ORDER BY date",
         (cutoff,),
     ).fetchall()
+    sleep_minutes = _sleep_minutes_by_date(conn, cutoff) if metric == "sedentary_minutes" else {}
+    now = datetime.now(TZ)
     series = []
     for date_str, payload_json in rows:
         payload = json.loads(payload_json)
@@ -79,8 +121,7 @@ def get_metric_series(
         elif metric == "active_zone_minutes_total":
             value = _azm_total(payload)
         else:  # sedentary_minutes
-            azm = _azm_total(payload)
-            value = max(0.0, 1440 - azm) if azm is not None else None
+            value = _sedentary_minutes(date_str, payload, sleep_minutes, now)
         if value is not None:
             series.append((date_str, value))
     return series

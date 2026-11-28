@@ -38,6 +38,28 @@ def _time_in_bed_minutes(stages: list[dict]) -> float | None:
     return _duration_minutes(stages[0]["start"], stages[-1]["end"])
 
 
+def _asleep_minutes(stages: list[dict]) -> float | None:
+    """Time actually asleep: every stage except AWAKE. Distinct from the
+    session span / time in bed, which includes falling-asleep, mid-night
+    and final-wake AWAKE intervals."""
+    if not stages:
+        return None
+    return round(
+        sum(
+            _duration_minutes(stage["start"], stage["end"])
+            for stage in stages
+            if stage["type"] != "AWAKE"
+        ),
+        1,
+    )
+
+
+def night_date(end_time: str) -> str:
+    """The local date a night is attributed to: its wake (end) date, so a
+    night belongs to the morning you wake up (FR-023 attribution rule)."""
+    return end_time[:10]
+
+
 def _interruptions(stages: list[dict]) -> dict:
     """Count + total duration of AWAKE intervals inside the night, excluding
     the final wake (the last stage, when it's AWAKE, is just getting up)."""
@@ -62,7 +84,7 @@ def get_sleep(days: int = Query(28, ge=1, le=365)) -> dict:
     with get_connection() as conn:
         rows = conn.execute(
             "SELECT id, start_time, end_time, payload_json FROM sleep_sessions "
-            "WHERE start_time >= ? ORDER BY start_time DESC",
+            "WHERE end_time >= ? ORDER BY end_time DESC",
             (cutoff,),
         ).fetchall()
 
@@ -76,7 +98,9 @@ def get_sleep(days: int = Query(28, ge=1, le=365)) -> dict:
                 "start_time": start,
                 "end_time": end,
                 "type": payload.get("type"),
+                "night_date": night_date(end),
                 "duration_minutes": _duration_minutes(start, end),
+                "asleep_minutes": _asleep_minutes(stages),
                 "stage_minutes": _stage_minutes(stages),
                 "time_to_bed": stages[0]["start"] if stages else None,
                 "time_in_bed_minutes": _time_in_bed_minutes(stages),

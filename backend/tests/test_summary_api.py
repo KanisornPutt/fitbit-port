@@ -85,3 +85,71 @@ def test_summary_does_not_mislabel_a_stale_sleep_session_as_last_night(tmp_db):
 
     assert response.status_code == 200
     assert response.json()["last_night_sleep"] is None
+
+
+def _insert_ended(tmp_db, sid: str, end: datetime, hours: float = 7) -> None:
+    start = end - timedelta(hours=hours)
+    tmp_db.execute(
+        "INSERT INTO sleep_sessions (id, start_time, end_time, payload_json) VALUES (?, ?, ?, ?)",
+        (sid, start.isoformat(), end.isoformat(), json.dumps({"type": "STAGES", "stages": []})),
+    )
+    tmp_db.commit()
+
+
+def test_summary_stale_session_is_offered_as_latest_not_last_night(tmp_db):
+    # Regression (backlog C5): Today said "No sleep data synced yet." even
+    # though a recent completed night was synced. It must still not be
+    # called last night (see the stale-session test above), but it is
+    # returned, dated, as the latest night.
+    end = datetime.now(TZ) - timedelta(hours=42)
+    _insert_ended(tmp_db, "two-nights-ago", end)
+
+    body = TestClient(app).get("/api/summary").json()
+
+    assert body["last_night_sleep"] is None
+    assert body["latest_sleep"]["id"] == "two-nights-ago"
+    assert body["latest_sleep"]["night_date"] == end.date().isoformat()
+
+
+def test_summary_early_morning_counts_yesterday_mornings_wake_as_last_night(tmp_db):
+    # At 1:30 AM tonight's sleep hasn't happened yet; the session that ended
+    # ~18h ago is still "last night".
+    _insert_ended(tmp_db, "recent", datetime.now(TZ) - timedelta(hours=18))
+
+    body = TestClient(app).get("/api/summary").json()
+
+    assert body["last_night_sleep"]["id"] == "recent"
+
+
+def test_summary_no_recent_sleep_returns_neither(tmp_db):
+    _insert_ended(tmp_db, "old", datetime.now(TZ) - timedelta(days=10))
+
+    body = TestClient(app).get("/api/summary").json()
+
+    assert body["last_night_sleep"] is None
+    assert body["latest_sleep"] is None
+
+
+def test_summary_exposes_the_same_anomaly_flags_as_vitals(tmp_db):
+    # Regression (backlog C4): Today hard-coded a green "in range" dot for
+    # RHR while Vitals flagged it. Both now read FR-013's flags.
+    today = datetime.now(TZ).date()
+    for i, value in enumerate([55.0, 56.0, 54.0, 55.0, 56.0, 54.0, 55.0]):
+        tmp_db.execute(
+            "INSERT INTO vitals_daily (date, metric, value) VALUES (?, 'resting_heart_rate_bpm', ?)",
+            ((today - timedelta(days=20 - i)).isoformat(), value),
+        )
+    for offset, value in ((1, 70.0), (0, 71.0)):
+        tmp_db.execute(
+            "INSERT INTO vitals_daily (date, metric, value) VALUES (?, 'resting_heart_rate_bpm', ?)",
+            ((today - timedelta(days=offset)).isoformat(), value),
+        )
+    tmp_db.commit()
+
+    summary_flags = TestClient(app).get("/api/summary").json()["anomaly_flags"]
+    vitals_flags = TestClient(app).get("/api/vitals").json()["anomaly_flags"]
+
+    assert set(summary_flags) == {"resting_heart_rate_bpm", "heart_rate_variability_ms"}
+    assert summary_flags["resting_heart_rate_bpm"]["flagged"] is True
+    for metric, flag in summary_flags.items():
+        assert flag == vitals_flags[metric]

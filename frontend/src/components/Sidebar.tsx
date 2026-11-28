@@ -35,7 +35,7 @@ export function Sidebar({ page, onNavigate }: { page: PageName; onNavigate: (pag
   const { data } = useQuery({ queryKey: ['auth-status'], queryFn: fetchAuthStatus, staleTime: 60_000 })
 
   return (
-    <aside className="flex h-screen w-60 shrink-0 flex-col border-r border-border-card bg-bg-card">
+    <aside className="sticky top-0 flex h-screen w-60 shrink-0 flex-col self-start border-r border-border-card bg-bg-card">
       <div className="flex items-center gap-2 px-5 py-5">
         <span className="h-2.5 w-2.5 rounded-full bg-accent" />
         <span className="text-sm font-semibold tracking-wide text-text-primary">FitBit Port</span>

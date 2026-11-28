@@ -12,6 +12,15 @@ function renderGoals() {
   )
 }
 
+function renderGoalsWithContainer() {
+  const client = new QueryClient()
+  return render(
+    <QueryClientProvider client={client}>
+      <Goals />
+    </QueryClientProvider>,
+  )
+}
+
 describe('Goals', () => {
   it('shows an empty state when there are no goals yet', async () => {
     vi.stubGlobal(
@@ -80,5 +89,54 @@ describe('Goals', () => {
         }),
       )
     })
+  })
+
+  it('marks today\'s accumulating value as in progress, without a met colour', async () => {
+    // Backlog C3: at 1:30 AM "6%" read as a final failure.
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          goals: [
+            {
+              id: 3, metric: 'steps', target: 8000, created_at: '2026-11-20T00:00:00+00:00',
+              current: 467, current_date: '2026-11-29', direction: 'higher', progress: 0.058, met: false, in_progress: true,
+            },
+          ],
+        }),
+      }),
+    )
+
+    const { container } = renderGoalsWithContainer()
+
+    expect(await screen.findByText(/today so far/i)).toBeInTheDocument()
+    const strokes = Array.from(container.querySelectorAll('circle')).map((c) => c.getAttribute('stroke'))
+    expect(strokes).not.toContain('var(--color-status-green)')
+    expect(strokes).not.toContain('var(--color-status-red)')
+  })
+
+  it('uses the backend\'s direction-aware met for a lower-is-better goal', async () => {
+    // Backlog C7: RHR 55 vs target 60 is met (lower is better).
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          goals: [
+            {
+              id: 4, metric: 'resting_heart_rate_bpm', target: 60, created_at: '2026-11-20T00:00:00+00:00',
+              current: 55, current_date: '2026-11-28', direction: 'lower', progress: 1, met: true, in_progress: false,
+            },
+          ],
+        }),
+      }),
+    )
+
+    const { container } = renderGoalsWithContainer()
+
+    expect(await screen.findByText(/lower is better/i)).toBeInTheDocument()
+    const strokes = Array.from(container.querySelectorAll('circle')).map((c) => c.getAttribute('stroke'))
+    expect(strokes).toContain('var(--color-status-green)')
   })
 })

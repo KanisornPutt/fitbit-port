@@ -8,7 +8,7 @@ from datetime import UTC, datetime
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from app.api._queries import ALL_METRICS, metric_summary
+from app.api._queries import ALL_METRICS, VITALS_METRICS, metric_summary, today_str
 from app.db.session import get_connection
 
 router = APIRouter(prefix="/api/goals", tags=["goals"])
@@ -19,18 +19,52 @@ class GoalCreate(BaseModel):
     target: float
 
 
+# Metrics where a lower value is the better one; every other goal metric is
+# higher-is-better. Progress and goal-met both follow the direction.
+LOWER_IS_BETTER = {"resting_heart_rate_bpm"}
+
+
+def goal_direction(metric: str) -> str:
+    return "lower" if metric in LOWER_IS_BETTER else "higher"
+
+
+def goal_progress(current: float, target: float, direction: str) -> tuple[float, bool]:
+    """(progress in [0, 1], met). Higher-is-better: current / target.
+    Lower-is-better: target / current, so being above target reads as
+    partial progress and at/below target as met."""
+    if direction == "lower":
+        met = current <= target
+        progress = 1.0 if met else (target / current if current > 0 else 0.0)
+    else:
+        met = current >= target
+        progress = current / target
+    return max(0.0, min(1.0, progress)), met
+
+
 def _with_progress(conn, goal_id: int, metric: str, target: float, created_at: str) -> dict:
-    current = metric_summary(conn, metric, 28)["latest"] if metric in ALL_METRICS else None
+    summary = metric_summary(conn, metric, 28) if metric in ALL_METRICS else None
+    current = summary["latest"] if summary else None
+    current_date = summary["points"][-1]["date"] if summary and summary["points"] else None
+    direction = goal_direction(metric)
     progress = None
+    met = None
     if current is not None and target:
-        progress = max(0.0, min(1.0, current / target))
+        progress, met = goal_progress(current, target, direction)
+    # Daily-accumulating metrics (steps, energy, AZM) for today are still
+    # filling up, so today's value isn't a final verdict. Vitals are nightly
+    # readings and are final once synced.
+    in_progress = current_date == today_str() and metric not in VITALS_METRICS
     return {
         "id": goal_id,
         "metric": metric,
         "target": target,
         "created_at": created_at,
         "current": current,
+        "current_date": current_date,
+        "direction": direction,
         "progress": progress,
+        "met": met,
+        "in_progress": in_progress,
     }
 
 

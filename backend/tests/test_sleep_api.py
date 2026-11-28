@@ -149,3 +149,54 @@ def test_sleep_handles_no_stages(tmp_db):
     assert session["time_to_bed"] is None
     assert session["time_in_bed_minutes"] is None
     assert session["interruptions"] == {"count": 0, "duration_minutes": 0.0}
+
+
+def test_sleep_time_asleep_excludes_awake_so_in_bed_exceeds_asleep(tmp_db):
+    # Regression (backlog C1): the 2026-11-27 night showed "409 min vs. 409
+    # asleep" despite 1 interruption — "asleep" was the session span.
+    start = datetime(2026, 11, 27, 0, 57, tzinfo=TZ)
+    end = start + timedelta(minutes=409)
+    stages = [
+        {"start": start, "end": start + timedelta(minutes=4), "type": "AWAKE"},
+        {"start": start + timedelta(minutes=4), "end": start + timedelta(minutes=200), "type": "LIGHT"},
+        {"start": start + timedelta(minutes=200), "end": start + timedelta(minutes=205), "type": "AWAKE"},
+        {"start": start + timedelta(minutes=205), "end": end - timedelta(minutes=1), "type": "DEEP"},
+        {"start": end - timedelta(minutes=1), "end": end, "type": "AWAKE"},
+    ]
+    tmp_db.execute(
+        "INSERT INTO sleep_sessions (id, start_time, end_time, payload_json) VALUES (?, ?, ?, ?)",
+        (
+            "c1",
+            start.isoformat(),
+            end.isoformat(),
+            json.dumps(
+                {
+                    "type": "STAGES",
+                    "stages": [
+                        {"start": s["start"].isoformat(), "end": s["end"].isoformat(), "type": s["type"]}
+                        for s in stages
+                    ],
+                }
+            ),
+        ),
+    )
+    tmp_db.commit()
+
+    session = TestClient(app).get("/api/sleep", params={"days": 365}).json()["sessions"][0]
+
+    assert session["time_in_bed_minutes"] == 409.0
+    assert session["asleep_minutes"] == 399.0  # 409 - (4 + 5 + 1) AWAKE
+    assert session["time_in_bed_minutes"] > session["asleep_minutes"]
+
+
+def test_sleep_night_is_attributed_to_wake_date(tmp_db):
+    # FR-023 attribution rule: a night belongs to the morning you wake up,
+    # so a 23:00 bedtime is keyed by the next day.
+    wake = datetime.now(TZ).replace(hour=7, minute=0, second=0, microsecond=0)
+    _insert_session(tmp_db, "pre-midnight", wake - timedelta(hours=8), wake)
+    tmp_db.commit()
+
+    session = TestClient(app).get("/api/sleep").json()["sessions"][0]
+
+    assert session["night_date"] == wake.date().isoformat()
+    assert session["start_time"][:10] != session["night_date"]
