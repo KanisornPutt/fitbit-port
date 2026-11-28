@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { type MetricSummary, fetchVitals } from '../lib/api'
+import { Card, SectionLabel, StatusBadge } from '../components/ui'
+import { type AnomalyFlag, type MetricSummary, fetchVitals } from '../lib/api'
 
 const METRIC_LABELS: Record<string, string> = {
   heart_rate_variability_ms: 'HRV (ms)',
@@ -10,28 +11,53 @@ const METRIC_LABELS: Record<string, string> = {
   skin_temp_nightly_celsius: 'Skin temperature (°C)',
 }
 
-function VitalChart({ label, data }: { label: string; data: MetricSummary }) {
+function AnomalyBadge({ flag }: { flag: AnomalyFlag | undefined }) {
+  if (!flag) return null
+  if (flag.status === 'insufficient_baseline') {
+    return <span className="text-xs text-text-muted">baseline building…</span>
+  }
+  if (flag.flagged) {
+    return (
+      <StatusBadge status="red">
+        anomaly: {flag.consecutive_count} night{flag.consecutive_count === 1 ? '' : 's'}
+      </StatusBadge>
+    )
+  }
+  return <StatusBadge status="green">within range</StatusBadge>
+}
+
+function VitalChart({ label, data, flag }: { label: string; data: MetricSummary; flag: AnomalyFlag | undefined }) {
+  const borderClass = flag?.flagged ? 'border-status-red/50' : 'border-border-card'
   return (
-    <div className="border rounded p-3">
-      <div className="flex justify-between items-baseline mb-1">
-        <h3 className="font-medium text-sm">{label}</h3>
-        <span className="text-xs text-gray-500">
-          7d avg {data.avg_7d ?? '—'} · 28d avg {data.avg_28d ?? '—'}
+    <Card className={borderClass}>
+      <div className="mb-1 flex items-baseline justify-between">
+        <SectionLabel>{label}</SectionLabel>
+        <span className="font-mono text-xs text-text-muted">
+          7d {data.avg_7d ?? '—'} · 28d {data.avg_28d ?? '—'}
         </span>
       </div>
+      <div className="mb-1">
+        <AnomalyBadge flag={flag} />
+      </div>
       {data.points.length === 0 ? (
-        <p className="text-xs text-gray-500">No data synced yet.</p>
+        <p className="text-xs text-text-muted">No data synced yet.</p>
       ) : (
         <ResponsiveContainer width="100%" height={120}>
           <LineChart data={data.points}>
             <XAxis dataKey="date" tick={false} />
-            <YAxis domain={['auto', 'auto']} width={40} tick={{ fontSize: 10 }} />
-            <Tooltip />
-            <Line type="monotone" dataKey="value" stroke="#2563eb" dot={false} strokeWidth={2} />
+            <YAxis domain={['auto', 'auto']} width={40} tick={{ fontSize: 10, fill: 'var(--color-text-muted)' }} />
+            <Tooltip contentStyle={{ background: 'var(--color-bg-card)', border: '1px solid var(--color-border-card)', color: 'var(--color-text-primary)' }} />
+            <Line
+              type="monotone"
+              dataKey="value"
+              stroke={flag?.flagged ? 'var(--color-status-red)' : 'var(--color-accent)'}
+              dot={false}
+              strokeWidth={2}
+            />
           </LineChart>
         </ResponsiveContainer>
       )}
-    </div>
+    </Card>
   )
 }
 
@@ -39,17 +65,21 @@ export function Vitals() {
   const { data, isLoading, isError } = useQuery({ queryKey: ['vitals'], queryFn: () => fetchVitals(28) })
 
   return (
-    <div className="p-6 space-y-4">
-      <h2 className="text-lg font-medium">Vitals trends</h2>
-      <p className="text-sm text-gray-500">7/28-day lines. Anomaly flags come in a later phase.</p>
+    <div className="space-y-4 p-8">
+      <p className="text-sm text-text-muted">7/28-day lines, with anomaly flags vs. your personal baseline.</p>
 
-      {isLoading && <p>Loading vitals...</p>}
-      {isError && <p className="text-red-600">Could not load vitals.</p>}
+      {isLoading && <p className="text-sm text-text-muted">Loading vitals...</p>}
+      {isError && <p className="text-sm text-status-red">Could not load vitals.</p>}
 
       {data && (
         <div className="grid gap-4 sm:grid-cols-2">
           {Object.entries(data.metrics).map(([metric, metricData]) => (
-            <VitalChart key={metric} label={METRIC_LABELS[metric] ?? metric} data={metricData} />
+            <VitalChart
+              key={metric}
+              label={METRIC_LABELS[metric] ?? metric}
+              data={metricData}
+              flag={data.anomaly_flags[metric]}
+            />
           ))}
         </div>
       )}

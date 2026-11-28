@@ -1,19 +1,72 @@
 import { useQuery } from '@tanstack/react-query'
 import { JournalForm } from '../components/JournalForm'
-import { fetchSummary } from '../lib/api'
+import { Card, MetricRow, ProgressRing, SectionLabel, StatCard } from '../components/ui'
+import { type RecoveryScore, fetchSummary } from '../lib/api'
 
-function VitalRow({ label, metric }: { label: string; metric: { latest: number | null; avg_7d: number | null; avg_28d: number | null } | undefined }) {
-  if (!metric) return null
+const SUBSCORE_LABELS: Record<string, string> = {
+  hrv: 'HRV',
+  resting_heart_rate: 'Resting heart rate',
+  sleep: 'Sleep',
+}
+
+function recoveryColor(score: number): string {
+  if (score >= 70) return 'var(--color-status-green)'
+  if (score >= 40) return 'var(--color-status-amber)'
+  return 'var(--color-status-red)'
+}
+
+function RecoveryCard({ recovery }: { recovery: RecoveryScore | undefined }) {
   return (
-    <div className="flex justify-between text-sm py-1 border-b last:border-0">
-      <span>{label}</span>
-      <span>
-        {metric.latest ?? '—'}{' '}
-        <span className="text-gray-500">
-          (7d avg {metric.avg_7d ?? '—'}, 28d avg {metric.avg_28d ?? '—'})
-        </span>
-      </span>
-    </div>
+    <Card>
+      <SectionLabel>Recovery score</SectionLabel>
+      {!recovery || recovery.status === 'insufficient_data' || recovery.score === null ? (
+        <p className="rounded-lg border border-border-card bg-bg-page p-3 text-sm text-text-muted">
+          Not enough data yet — keep syncing for a few more days to build a personal baseline.
+        </p>
+      ) : (
+        <div className="flex items-center gap-4">
+          <ProgressRing
+            progress={recovery.score / 100}
+            color={recoveryColor(recovery.score)}
+            label={<span className="font-mono text-lg">{Math.round(recovery.score)}</span>}
+          />
+          <div className="space-y-1 text-xs text-text-muted">
+            {Object.entries(recovery.subscores).map(([key, value]) => (
+              <div key={key}>
+                {SUBSCORE_LABELS[key] ?? key}: <span className="font-mono text-text-secondary">{value !== null ? Math.round(value) : '—'}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </Card>
+  )
+}
+
+function SleepCard({
+  sleep,
+}: {
+  sleep: { duration_minutes: number; start_time: string; end_time: string; stage_minutes: Record<string, number> } | null
+}) {
+  return (
+    <Card>
+      <SectionLabel>Last night's sleep</SectionLabel>
+      {sleep ? (
+        <div>
+          <div className="font-mono text-2xl text-text-primary">{Math.round(sleep.duration_minutes)}<span className="ml-1 text-sm font-normal text-text-muted">min</span></div>
+          <div className="mb-2 text-xs text-text-muted">
+            {new Date(sleep.start_time).toLocaleTimeString()} – {new Date(sleep.end_time).toLocaleTimeString()}
+          </div>
+          <div>
+            {Object.entries(sleep.stage_minutes).map(([stage, minutes]) => (
+              <MetricRow key={stage} label={stage} status="muted" value={`${Math.round(minutes)} min`} />
+            ))}
+          </div>
+        </div>
+      ) : (
+        <p className="text-sm text-text-muted">No sleep data synced yet.</p>
+      )}
+    </Card>
   )
 }
 
@@ -21,53 +74,38 @@ export function Today() {
   const { data, isLoading, isError } = useQuery({ queryKey: ['summary'], queryFn: fetchSummary })
 
   return (
-    <div className="p-6 space-y-6">
-      <section>
-        <h2 className="text-lg font-medium">Recovery score</h2>
-        <p className="text-sm text-gray-500">Coming in a later phase — this page shows raw synced data for now.</p>
-      </section>
+    <div className="space-y-6 p-8">
+      {isLoading && <p className="text-sm text-text-muted">Loading today's data...</p>}
+      {isError && <p className="text-sm text-status-red">Could not load today's data.</p>}
 
-      {isLoading && <p>Loading today's data...</p>}
-      {isError && <p className="text-red-600">Could not load today's data.</p>}
+      <div className="grid gap-4 sm:grid-cols-3">
+        <StatCard label="Steps" value={data?.today_activity.steps ?? '—'} />
+        <StatCard label="Active energy" value={data?.today_activity.active_energy_kcal ?? '—'} unit="kcal" />
+        <StatCard label="Sleep" value={data?.last_night_sleep ? Math.round(data.last_night_sleep.duration_minutes) : '—'} unit="min" />
+      </div>
 
-      {data && (
-        <>
-          <section>
-            <h2 className="text-lg font-medium mb-1">Last night's sleep</h2>
-            {data.last_night_sleep ? (
-              <div className="text-sm">
-                <p>
-                  {Math.round(data.last_night_sleep.duration_minutes)} minutes ·{' '}
-                  {new Date(data.last_night_sleep.start_time).toLocaleTimeString()} –{' '}
-                  {new Date(data.last_night_sleep.end_time).toLocaleTimeString()}
-                </p>
-                <ul className="text-gray-500">
-                  {Object.entries(data.last_night_sleep.stage_minutes).map(([stage, minutes]) => (
-                    <li key={stage}>
-                      {stage}: {Math.round(minutes)} min
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ) : (
-              <p className="text-sm text-gray-500">No sleep data synced yet.</p>
-            )}
-          </section>
+      <div className="grid gap-4 lg:grid-cols-2">
+        {/* Recovery card always renders (even before `data` resolves) so the
+            "Recovery score" heading stays a stable, non-flaky test target. */}
+        <RecoveryCard recovery={data?.recovery} />
+        <SleepCard sleep={data?.last_night_sleep ?? null} />
+      </div>
 
-          <section>
-            <h2 className="text-lg font-medium mb-1">RHR / HRV vs 7/28-day average</h2>
-            <VitalRow label="Resting heart rate (bpm)" metric={data.vitals.resting_heart_rate_bpm} />
-            <VitalRow label="Heart rate variability (ms)" metric={data.vitals.heart_rate_variability_ms} />
-          </section>
-
-          <section>
-            <h2 className="text-lg font-medium mb-1">Today's activity</h2>
-            <p className="text-sm">
-              {data.today_activity.steps ?? '—'} steps · {data.today_activity.active_energy_kcal ?? '—'} kcal active energy
-            </p>
-          </section>
-        </>
-      )}
+      <Card>
+        <SectionLabel>Health monitor</SectionLabel>
+        <MetricRow
+          label="Resting heart rate"
+          status="green"
+          value={`${data?.vitals.resting_heart_rate_bpm?.latest ?? '—'} bpm`}
+          badge={`7d ${data?.vitals.resting_heart_rate_bpm?.avg_7d ?? '—'}`}
+        />
+        <MetricRow
+          label="Heart rate variability"
+          status="green"
+          value={`${data?.vitals.heart_rate_variability_ms?.latest ?? '—'} ms`}
+          badge={`7d ${data?.vitals.heart_rate_variability_ms?.avg_7d ?? '—'}`}
+        />
+      </Card>
 
       <JournalForm />
     </div>

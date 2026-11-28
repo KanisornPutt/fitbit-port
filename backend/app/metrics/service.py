@@ -1,0 +1,203 @@
+"""Glue between the SQLite-backed query helpers (app.api._queries) and the
+pure functions in app.metrics.* — produces API-ready dicts. Unlike its
+sibling modules this one reads the database and config.yaml, but it still
+only knows about the metrics domain (not HTTP), so app.api.summary/vitals/
+insights import from here rather than reaching into app.metrics.* directly."""
+
+import json
+import sqlite3
+from datetime import date, timedelta
+
+from app.api._queries import cutoff_str, get_metric_series
+from app.metrics import anomaly, baselines, recovery, sedentary, training_load
+from app.metrics.config import load_config
+from app.metrics.journal_correlation import correlate_journal_factor
+
+# How many recent nights to look back over when counting an anomaly streak.
+# Independent of the baseline window (FR-012) and at least as long as any
+# reasonable `consecutive_nights_before_flag` config value.
+_ANOMALY_LOOKBACK_NIGHTS = 14
+
+
+def _series_values(conn: sqlite3.Connection, metric: str, days: int) -> list[float]:
+    return [v for _, v in get_metric_series(conn, metric, days)]
+
+
+def _sleep_durations_minutes(conn: sqlite3.Connection, window_days: int) -> list[float]:
+    """Nightly sleep duration isn't one of app.api._queries's ALL_METRICS
+    (it's derived from sleep_sessions' start/end, not a stored scalar), so
+    it's pulled directly here."""
+    cutoff = cutoff_str(window_days)
+    rows = conn.execute(
+        "SELECT start_time, end_time FROM sleep_sessions WHERE start_time >= ? ORDER BY start_time",
+        (cutoff,),
+    ).fetchall()
+    durations = []
+    for start, end in rows:
+        from datetime import datetime
+
+        minutes = (datetime.fromisoformat(end) - datetime.fromisoformat(start)).total_seconds() / 60
+        durations.append(minutes)
+    return durations
+
+
+def compute_recovery(conn: sqlite3.Connection, cfg: dict | None = None) -> dict:
+    cfg = cfg or load_config()
+    window_days = cfg["baselines"]["window_days"]
+    min_required = cfg["baselines"]["min_nights_required"]
+    weights = cfg["recovery_score"]["weights"]
+
+    def _latest_z(metric: str) -> float | None:
+        values = _series_values(conn, metric, window_days)
+        if not values:
+            return None
+        baseline = baselines.compute_baseline(values, window_days=window_days, min_required=min_required)
+        return anomaly.z_score(values[-1], baseline)
+
+    hrv_z = _latest_z("heart_rate_variability_ms")
+    rhr_z = _latest_z("resting_heart_rate_bpm")
+
+    sleep_values = _sleep_durations_minutes(conn, window_days)
+    sleep_z = None
+    if sleep_values:
+        sleep_baseline = baselines.compute_baseline(
+            sleep_values, window_days=window_days, min_required=min_required
+        )
+        sleep_z = anomaly.z_score(sleep_values[-1], sleep_baseline)
+
+    result = recovery.compute_recovery_score(
+        hrv_z=hrv_z, resting_heart_rate_z=rhr_z, sleep_z=sleep_z, weights=weights
+    )
+    return {
+        "score": result.score,
+        "subscores": result.subscores,
+        "valid": result.valid,
+        "status": result.status,
+    }
+
+
+def compute_anomaly_flags(conn: sqlite3.Connection, cfg: dict | None = None) -> dict[str, dict]:
+    cfg = cfg or load_config()
+    window_days = cfg["baselines"]["window_days"]
+    min_required = cfg["baselines"]["min_nights_required"]
+    z_threshold = cfg["anomaly_flags"]["z_score_threshold"]
+    consecutive = cfg["anomaly_flags"]["consecutive_nights_before_flag"]
+    directions: dict[str, str] = cfg["anomaly_flags_metrics"]
+
+    # Baseline comes from history *before* the recent lookback window (by
+    # calendar date, since the series can be sparse), so the nights being
+    # tested for a spike don't also pull the baseline toward themselves.
+    recent_cutoff = cutoff_str(_ANOMALY_LOOKBACK_NIGHTS)
+
+    results = {}
+    for metric, direction in directions.items():
+        series = get_metric_series(conn, metric, window_days + _ANOMALY_LOOKBACK_NIGHTS)
+        history_for_baseline = [v for d, v in series if d < recent_cutoff]
+        recent = [v for d, v in series if d >= recent_cutoff]
+        baseline = baselines.compute_baseline(
+            history_for_baseline, window_days=window_days, min_required=min_required
+        )
+        result = anomaly.detect_anomaly(
+            recent,
+            baseline,
+            z_threshold=z_threshold,
+            consecutive_nights=consecutive,
+            direction=direction,
+        )
+        results[metric] = {
+            "flagged": result.flagged,
+            "consecutive_count": result.consecutive_count,
+            "latest_z": result.latest_z,
+            "status": result.status,
+            "baseline": {
+                "mean": baseline.mean,
+                "stddev": baseline.stddev,
+                "n": baseline.n,
+                "valid": baseline.valid,
+            },
+        }
+    return results
+
+
+def compute_training_load(conn: sqlite3.Connection, cfg: dict | None = None) -> dict:
+    cfg = cfg or load_config()
+    min_days = cfg["training_load"]["min_days"]
+    load_metric = cfg["training_load"]["load_metric"]
+    lookback = max(min_days, 14)
+
+    load_series = _series_values(conn, load_metric, lookback)
+    # Recovery-trend proxy: raw HRV series (higher = better recovered). A
+    # true per-day recovery-score history would need a rolling baseline
+    # computed as-of each day, which is more than this phase needs.
+    recovery_series = _series_values(conn, "heart_rate_variability_ms", lookback)
+
+    result = training_load.detect_overreaching(load_series, recovery_series, min_days=min_days)
+    return {
+        "load_trend": result.load_trend,
+        "recovery_trend": result.recovery_trend,
+        "overreaching": result.overreaching,
+        "valid": result.valid,
+        "status": result.status,
+    }
+
+
+def compute_sedentary(conn: sqlite3.Connection, cfg: dict | None = None) -> dict:
+    cfg = cfg or load_config()
+    threshold = cfg["sedentary"]["threshold_minutes"]
+    min_days = cfg["sedentary"]["min_consecutive_days"]
+
+    values = _series_values(conn, "sedentary_minutes", max(min_days, 14))
+    result = sedentary.detect_sedentary_pattern(
+        values, threshold_minutes=threshold, min_consecutive_days=min_days
+    )
+    return {
+        "current_streak_days": result.current_streak_days,
+        "flagged": result.flagged,
+        "threshold_minutes": threshold,
+    }
+
+
+def compute_journal_correlations(conn: sqlite3.Connection, cfg: dict | None = None) -> list[dict]:
+    cfg = cfg or load_config()
+    jc_cfg = cfg["journal_correlation"]
+    min_sample = jc_cfg["min_sample_size"]
+    factors: list[str] = jc_cfg["factors"]
+    metrics: list[str] = jc_cfg["metrics"]
+
+    rows = conn.execute("SELECT date, entry_json FROM journal ORDER BY date").fetchall()
+    entries = {d: json.loads(e) for d, e in rows}
+
+    results = []
+    for metric in metrics:
+        series = dict(get_metric_series(conn, metric, 3650))
+        for factor in factors:
+            flags: list[bool] = []
+            next_values: list[float | None] = []
+            for entry_date, entry in entries.items():
+                next_day = (date.fromisoformat(entry_date) + timedelta(days=1)).isoformat()
+                flags.append(bool(entry.get(factor)))
+                next_values.append(series.get(next_day))
+            result = correlate_journal_factor(
+                flags, next_values, factor=factor, metric=metric, min_sample_size=min_sample
+            )
+            results.append(
+                {
+                    "factor": result.factor,
+                    "metric": result.metric,
+                    "r": result.r,
+                    "n": result.n,
+                    "sufficient": result.sufficient,
+                }
+            )
+    return results
+
+
+def compute_insights(conn: sqlite3.Connection, cfg: dict | None = None) -> dict:
+    cfg = cfg or load_config()
+    return {
+        "recovery": compute_recovery(conn, cfg),
+        "anomaly_flags": compute_anomaly_flags(conn, cfg),
+        "training_load": compute_training_load(conn, cfg),
+        "sedentary": compute_sedentary(conn, cfg),
+        "journal_correlations": compute_journal_correlations(conn, cfg),
+    }

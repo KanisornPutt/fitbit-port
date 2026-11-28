@@ -4,8 +4,8 @@ Reads/writes the local SQLite DB only — never the live Google Health API —
 so it's fast, works offline, and adds no rate-limit pressure. Phase 4 pulls
 forward a minimal slice of Phase 6: just `log_journal`, wrapped here, so the
 daily journal can be logged without opening the dashboard. The remaining
-Phase 6 tools (get_today_summary, get_sleep, etc.) land once baselines/flags
-exist from the tuning phase.
+Phase 6 tools (get_day, get_metric_trend, etc. — see FR-029) land once
+baselines/flags exist from the tuning phase.
 """
 
 from pydantic import ValidationError
@@ -17,9 +17,8 @@ from mcp.server.mcpserver.exceptions import ToolError
 mcp = MCPServer("fitbit-port")
 
 
-# TODO (Phase 6) tools: get_today_summary, get_sleep(range), get_vitals(range),
-# get_trends(metric, days), get_flags, compare_periods, get_workouts,
-# get_insights, get_goals, set_goal, save_coach_note.
+# TODO (Phase 6) tools: get_day(date), get_metric_trend(metric, days),
+# get_goals, set_goal, save_coach_note.
 #
 # TODO resources: profile://me (goals, preferences), summary://week.
 #

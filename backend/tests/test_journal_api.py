@@ -53,3 +53,23 @@ def test_resubmitting_same_date_updates_instead_of_duplicating(tmp_db):
     assert len(entries) == 1
     assert entries[0]["felt_rating"] == 2
     assert entries[0]["note"] == "rough day"
+
+
+def test_range_query_returns_only_entries_within_inclusive_bounds(tmp_db):
+    client = TestClient(app)
+    client.post("/api/journal", json=dict(VALID_ENTRY, date="2026-10-31"))
+    client.post("/api/journal", json=dict(VALID_ENTRY, date="2026-11-01"))
+    client.post("/api/journal", json=dict(VALID_ENTRY, date="2026-11-30"))
+    client.post("/api/journal", json=dict(VALID_ENTRY, date="2026-12-01"))
+
+    response = client.get("/api/journal", params={"start": "2026-11-01", "end": "2026-11-30"})
+
+    assert response.status_code == 200
+    dates = [e["date"] for e in response.json()["entries"]]
+    assert dates == ["2026-11-01", "2026-11-30"]
+
+
+def test_range_query_requires_both_start_and_end(tmp_db):
+    response = TestClient(app).get("/api/journal", params={"start": "2026-11-01"})
+
+    assert response.status_code == 400

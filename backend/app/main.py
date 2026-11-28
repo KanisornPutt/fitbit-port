@@ -1,3 +1,4 @@
+import asyncio
 import logging
 from contextlib import asynccontextmanager
 
@@ -5,6 +6,8 @@ from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from fastapi import FastAPI
 
 from app.api import auth as auth_router
+from app.api import goals as goals_router
+from app.api import insights as insights_router
 from app.api import journal as journal_router
 from app.api import sleep as sleep_router
 from app.api import summary as summary_router
@@ -13,6 +16,7 @@ from app.api import trends as trends_router
 from app.api import vitals as vitals_router
 from app.config import settings
 from app.db.session import init_db
+from app.sync import status as sync_status
 from app.sync.worker import sync_all
 
 logger = logging.getLogger(__name__)
@@ -20,7 +24,9 @@ logger = logging.getLogger(__name__)
 
 async def _scheduled_sync() -> None:
     try:
-        await sync_all()
+        started, _ = await sync_status.run_guarded(sync_all)
+        if not started:
+            logger.info("skipping sync: another sync is already in progress")
     except RuntimeError:
         # Not authenticated yet — nothing to sync until the user connects.
         logger.info("skipping scheduled sync: not authenticated")
@@ -32,10 +38,14 @@ async def lifespan(app: FastAPI):
     scheduler = AsyncIOScheduler(timezone=settings.timezone)
     scheduler.add_job(_scheduled_sync, "interval", minutes=settings.sync_interval_minutes)
     scheduler.start()
-    await _scheduled_sync()  # also sync once on app start, per FR-008
+    # Fire-and-forget: sync on app start per FR-008, but don't make the
+    # server wait on it — a slow sync used to block every request (even
+    # /health) until it finished, sometimes for minutes.
+    startup_sync_task = asyncio.create_task(_scheduled_sync())
     try:
         yield
     finally:
+        startup_sync_task.cancel()
         scheduler.shutdown(wait=False)
 
 
@@ -48,6 +58,8 @@ app.include_router(sleep_router.router)
 app.include_router(vitals_router.router)
 app.include_router(trends_router.router)
 app.include_router(journal_router.router)
+app.include_router(insights_router.router)
+app.include_router(goals_router.router)
 
 
 @app.get("/health")

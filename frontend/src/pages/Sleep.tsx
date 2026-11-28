@@ -1,55 +1,123 @@
+import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
+import { Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { MonthCalendar, startOfMonth } from '../components/Calendar'
+import { Card, SectionLabel, StatCard } from '../components/ui'
 import { fetchSleep } from '../lib/api'
+import { sleepColorForDuration } from '../lib/calendarColors'
+
+function dateKey(d: Date): string {
+  return d.toISOString().slice(0, 10)
+}
 
 export function Sleep() {
-  const { data, isLoading, isError } = useQuery({ queryKey: ['sleep'], queryFn: () => fetchSleep(28) })
+  const [month, setMonth] = useState(() => startOfMonth(new Date()))
+  const [selectedDate, setSelectedDate] = useState<string | null>(null)
+  const { data, isLoading, isError } = useQuery({ queryKey: ['sleep', 365], queryFn: () => fetchSleep(365) })
+
+  const durationByDate: Record<string, number> = {}
+  for (const session of data?.sessions ?? []) {
+    const key = session.start_time.slice(0, 10)
+    durationByDate[key] = Math.max(durationByDate[key] ?? 0, session.duration_minutes)
+  }
+
+  const goal = data?.goal_minutes_per_night ?? 480
+
+  const weekPoints = Array.from({ length: 7 }, (_, i) => {
+    const d = new Date()
+    d.setDate(d.getDate() - (6 - i))
+    const key = dateKey(d)
+    return { date: key, value: durationByDate[key] ?? null }
+  })
+
+  const selectedMinutes = selectedDate ? durationByDate[selectedDate] : undefined
 
   return (
-    <div className="p-6 space-y-6">
-      <h2 className="text-lg font-medium">Sleep</h2>
-
-      {isLoading && <p>Loading sleep data...</p>}
-      {isError && <p className="text-red-600">Could not load sleep data.</p>}
+    <div className="space-y-6 p-8">
+      {isLoading && <p className="text-sm text-text-muted">Loading sleep data...</p>}
+      {isError && <p className="text-sm text-status-red">Could not load sleep data.</p>}
 
       {data && (
         <>
-          <section className="grid grid-cols-2 gap-4 text-sm sm:grid-cols-4">
-            <div>
-              <div className="text-gray-500">Avg duration (7d)</div>
-              <div>{data.avg_duration_minutes_7d ?? '—'} min</div>
-            </div>
-            <div>
-              <div className="text-gray-500">Avg duration (28d)</div>
-              <div>{data.avg_duration_minutes_28d ?? '—'} min</div>
-            </div>
-            <div>
-              <div className="text-gray-500">Sleep debt (7d)</div>
-              <div>{data.sleep_debt_minutes_7d ?? '—'} min</div>
-            </div>
-            <div>
-              <div className="text-gray-500">Bedtime consistency (stddev)</div>
-              <div>{data.bedtime_consistency_stddev_minutes_7d ?? '—'} min</div>
-            </div>
-          </section>
+          <Card>
+            <SectionLabel>This week's sleep</SectionLabel>
+            <p className="mb-1 font-mono text-xs text-text-muted">
+              7d avg {data.avg_duration_minutes_7d ?? '—'} min · goal {goal} min
+            </p>
+            <ResponsiveContainer width="100%" height={100}>
+              <LineChart data={weekPoints}>
+                <XAxis dataKey="date" tick={false} />
+                <YAxis width={40} tick={{ fontSize: 10, fill: 'var(--color-text-muted)' }} />
+                <Tooltip
+                  contentStyle={{
+                    background: 'var(--color-bg-card)',
+                    border: '1px solid var(--color-border-card)',
+                    color: 'var(--color-text-primary)',
+                  }}
+                />
+                <Line type="monotone" dataKey="value" stroke="var(--color-ring-sleep)" strokeWidth={2} connectNulls={false} />
+              </LineChart>
+            </ResponsiveContainer>
+          </Card>
 
-          <section>
-            <h3 className="font-medium mb-2">Recent sessions</h3>
-            {data.sessions.length === 0 && <p className="text-sm text-gray-500">No sleep sessions synced yet.</p>}
-            <ul className="space-y-2">
-              {data.sessions.map((session) => (
-                <li key={session.id} className="text-sm border-b pb-2">
-                  <div>
+          <div className="grid gap-4 lg:grid-cols-[2fr_1fr]">
+            <Card>
+              <SectionLabel>History</SectionLabel>
+              <MonthCalendar
+                month={month}
+                onMonthChange={setMonth}
+                colorFor={(key) => sleepColorForDuration(durationByDate[key], goal)}
+                titleFor={(key) =>
+                  durationByDate[key] !== undefined ? `${Math.round(durationByDate[key])} min` : 'No session'
+                }
+                onDayClick={setSelectedDate}
+                selectedDate={selectedDate}
+              />
+            </Card>
+
+            <Card>
+              <SectionLabel>Selected night</SectionLabel>
+              {!selectedDate && <p className="text-sm text-text-muted">Tap a day to see details.</p>}
+              {selectedDate && selectedMinutes === undefined && (
+                <p className="text-sm text-text-muted">No sleep session recorded for {selectedDate}.</p>
+              )}
+              {selectedDate && selectedMinutes !== undefined && (
+                <div>
+                  <div className="font-mono text-2xl text-text-primary">
+                    {Math.round(selectedMinutes)}
+                    <span className="ml-1 text-sm font-normal text-text-muted">min</span>
+                  </div>
+                  <div className="mt-1 text-xs text-text-muted">{selectedDate}</div>
+                </div>
+              )}
+            </Card>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-4">
+            <StatCard label="Avg duration (7d)" value={data.avg_duration_minutes_7d ?? '—'} unit="min" />
+            <StatCard label="Avg duration (28d)" value={data.avg_duration_minutes_28d ?? '—'} unit="min" />
+            <StatCard label="Sleep debt (7d)" value={data.sleep_debt_minutes_7d ?? '—'} unit="min" />
+            <StatCard label="Bedtime consistency" value={data.bedtime_consistency_stddev_minutes_7d ?? '—'} unit="min stddev" />
+          </div>
+
+          <Card>
+            <SectionLabel>Recent sessions</SectionLabel>
+            {data.sessions.length === 0 && <p className="text-sm text-text-muted">No sleep sessions synced yet.</p>}
+            <div>
+              {data.sessions.slice(0, 10).map((session) => (
+                <div key={session.id} className="border-b border-border-card py-2 text-sm last:border-0">
+                  <div className="font-mono text-text-primary">
                     {new Date(session.start_time).toLocaleDateString()} · {Math.round(session.duration_minutes)} min
                   </div>
-                  <div className="text-gray-500">
+                  <div className="text-xs text-text-muted">
                     {Object.entries(session.stage_minutes)
                       .map(([stage, minutes]) => `${stage} ${Math.round(minutes)}m`)
                       .join(' · ')}
                   </div>
-                </li>
+                </div>
               ))}
-            </ul>
-          </section>
+            </div>
+          </Card>
         </>
       )}
     </div>

@@ -15,11 +15,19 @@ export type SleepSummary = {
   stage_minutes: Record<string, number>
 }
 
+export type RecoveryScore = {
+  score: number | null
+  subscores: { hrv: number | null; resting_heart_rate: number | null; sleep: number | null }
+  valid: boolean
+  status: 'ok' | 'insufficient_data'
+}
+
 export type SummaryResponse = {
   date: string
   last_night_sleep: SleepSummary | null
   vitals: Record<string, MetricSummary>
   today_activity: { steps: number | null; active_energy_kcal: number | null }
+  recovery: RecoveryScore
 }
 
 export async function fetchSummary(): Promise<SummaryResponse> {
@@ -35,6 +43,7 @@ export type SleepResponse = {
   sleep_debt_minutes_7d: number | null
   bedtime_consistency_stddev_minutes_7d: number | null
   wake_time_consistency_stddev_minutes_7d: number | null
+  goal_minutes_per_night: number
 }
 
 export async function fetchSleep(days = 28): Promise<SleepResponse> {
@@ -43,9 +52,18 @@ export async function fetchSleep(days = 28): Promise<SleepResponse> {
   return res.json()
 }
 
+export type AnomalyFlag = {
+  flagged: boolean
+  consecutive_count: number
+  latest_z: number | null
+  status: 'ok' | 'insufficient_baseline'
+  baseline: { mean: number | null; stddev: number | null; n: number; valid: boolean }
+}
+
 export type VitalsResponse = {
   days: number
   metrics: Record<string, MetricSummary>
+  anomaly_flags: Record<string, AnomalyFlag>
 }
 
 export async function fetchVitals(days = 28): Promise<VitalsResponse> {
@@ -92,6 +110,12 @@ export async function fetchJournal(days = 30): Promise<{ entries: JournalEntry[]
   return res.json()
 }
 
+export async function fetchJournalRange(start: string, end: string): Promise<{ entries: JournalEntry[] }> {
+  const res = await fetch(`/api/journal?start=${start}&end=${end}`)
+  if (!res.ok) throw new Error('failed to load journal range')
+  return res.json()
+}
+
 export async function postJournal(entry: JournalEntry): Promise<JournalEntry> {
   const res = await fetch('/api/journal', {
     method: 'POST',
@@ -99,5 +123,86 @@ export async function postJournal(entry: JournalEntry): Promise<JournalEntry> {
     body: JSON.stringify(entry),
   })
   if (!res.ok) throw new Error('failed to save journal entry')
+  return res.json()
+}
+
+export type TrainingLoad = {
+  load_trend: 'rising' | 'falling' | 'flat' | 'unknown'
+  recovery_trend: 'rising' | 'falling' | 'flat' | 'unknown'
+  overreaching: boolean
+  valid: boolean
+  status: 'ok' | 'insufficient_data'
+}
+
+export type SedentaryResult = {
+  current_streak_days: number
+  flagged: boolean
+  threshold_minutes: number
+}
+
+export type JournalCorrelation = {
+  factor: string
+  metric: string
+  r: number | null
+  n: number
+  sufficient: boolean
+}
+
+export type InsightsResponse = {
+  recovery: RecoveryScore
+  anomaly_flags: Record<string, AnomalyFlag>
+  training_load: TrainingLoad
+  sedentary: SedentaryResult
+  journal_correlations: JournalCorrelation[]
+}
+
+export async function fetchInsights(): Promise<InsightsResponse> {
+  const res = await fetch('/api/insights')
+  if (!res.ok) throw new Error('failed to load insights')
+  return res.json()
+}
+
+export type SyncStatus = {
+  syncing: boolean
+  last_started_at: string | null
+  last_finished_at: string | null
+  last_result: { data_type: string; status: string; count?: number; error?: string }[] | null
+  last_error: string | null
+}
+
+export async function fetchSyncStatus(): Promise<SyncStatus> {
+  const res = await fetch('/sync/status')
+  if (!res.ok) throw new Error('failed to load sync status')
+  return res.json()
+}
+
+export async function triggerSync(): Promise<{ status: string; results: unknown }> {
+  const res = await fetch('/sync/now', { method: 'POST' })
+  if (!res.ok) throw new Error('failed to trigger sync')
+  return res.json()
+}
+
+export type Goal = {
+  id: number
+  metric: string
+  target: number
+  created_at: string
+  current: number | null
+  progress: number | null
+}
+
+export async function fetchGoals(): Promise<{ goals: Goal[] }> {
+  const res = await fetch('/api/goals')
+  if (!res.ok) throw new Error('failed to load goals')
+  return res.json()
+}
+
+export async function createGoal(goal: { metric: string; target: number }): Promise<Goal> {
+  const res = await fetch('/api/goals', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(goal),
+  })
+  if (!res.ok) throw new Error('failed to create goal')
   return res.json()
 }

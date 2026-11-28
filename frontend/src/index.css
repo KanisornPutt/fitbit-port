@@ -1,9 +1,43 @@
 @import "tailwindcss";
 
+/* FitBit Port — dark/teal design system (docs/v.0.1/design-system.md).
+   Tokens are CSS variables fed through Tailwind's @theme so every page uses
+   `bg-bg-card`, `text-text-muted`, etc. instead of hardcoded colors. */
+@theme {
+  --color-bg-page: #0b0d10;
+  --color-bg-card: #12151a;
+  --color-border-card: #1e2227;
+  --color-text-primary: #f3f4f6;
+  --color-text-secondary: #d1d5db;
+  --color-text-muted: #6b7280;
+
+  --color-accent: #2dd4bf;
+  --color-accent-soft: #0f2e2a;
+
+  --color-status-green: #4ade80;
+  --color-status-green-bg: #0f2918;
+  --color-status-amber: #f5a623;
+  --color-status-amber-bg: #2b2109;
+  --color-status-red: #ff6b6b;
+  --color-status-red-bg: #2c1414;
+
+  --color-ring-recovery: #ff6b6b;
+  --color-ring-sleep: #a78bfa;
+  --color-ring-strain: #60a5fa;
+
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", monospace;
+
+  --radius-card: 18px;
+}
+
 :root {
-  color-scheme: light dark;
+  color-scheme: dark;
 }
 
 body {
   margin: 0;
+  background-color: var(--color-bg-page);
+  color: var(--color-text-primary);
+  font-family: var(--font-sans);
 }

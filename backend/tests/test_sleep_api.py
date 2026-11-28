@@ -64,3 +64,12 @@ def test_sleep_handles_no_sessions(tmp_db):
     assert body["sessions"] == []
     assert body["avg_duration_minutes_7d"] is None
     assert body["bedtime_consistency_stddev_minutes_7d"] is None
+
+
+def test_sleep_exposes_goal_minutes_from_config(tmp_db):
+    from app.metrics.config import load_config
+
+    response = TestClient(app).get("/api/sleep")
+
+    assert response.status_code == 200
+    assert response.json()["goal_minutes_per_night"] == load_config()["sleep"]["goal_minutes_per_night"]

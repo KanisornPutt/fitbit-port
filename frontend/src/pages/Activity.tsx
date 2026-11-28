@@ -1,9 +1,51 @@
+import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { fetchTrend, fetchWorkoutTrend } from '../lib/api'
+import { MonthCalendar, startOfMonth } from '../components/Calendar'
+import { Card, SectionLabel } from '../components/ui'
+import { fetchGoals, fetchTrend, fetchWorkoutTrend } from '../lib/api'
+import { activityColorForSteps } from '../lib/calendarColors'
+
+function dateKey(d: Date): string {
+  return d.toISOString().slice(0, 10)
+}
+
+function TrendCard({
+  label,
+  color,
+  points,
+  avg7d,
+  avg28d,
+}: {
+  label: string
+  color: string
+  points: { date: string; value: number }[]
+  avg7d: number | null | undefined
+  avg28d: number | null | undefined
+}) {
+  return (
+    <Card>
+      <SectionLabel>{label}</SectionLabel>
+      <p className="mb-1 font-mono text-xs text-text-muted">
+        7d {avg7d ?? '—'} · 28d {avg28d ?? '—'}
+      </p>
+      <ResponsiveContainer width="100%" height={100}>
+        <LineChart data={points}>
+          <XAxis dataKey="date" tick={false} />
+          <YAxis width={40} tick={{ fontSize: 10, fill: 'var(--color-text-muted)' }} />
+          <Tooltip contentStyle={{ background: 'var(--color-bg-card)', border: '1px solid var(--color-border-card)', color: 'var(--color-text-primary)' }} />
+          <Line type="monotone" dataKey="value" stroke={color} dot={false} strokeWidth={2} />
+        </LineChart>
+      </ResponsiveContainer>
+    </Card>
+  )
+}
 
 export function Activity() {
-  const steps = useQuery({ queryKey: ['trend', 'steps'], queryFn: () => fetchTrend('steps', 28) })
+  const [month, setMonth] = useState(() => startOfMonth(new Date()))
+  const [selectedDate, setSelectedDate] = useState<string | null>(null)
+
+  const steps = useQuery({ queryKey: ['trend', 'steps', 365], queryFn: () => fetchTrend('steps', 365) })
   const activeZoneMinutes = useQuery({
     queryKey: ['trend', 'active_zone_minutes_total'],
     queryFn: () => fetchTrend('active_zone_minutes_total', 28),
@@ -13,75 +55,109 @@ export function Activity() {
     queryFn: () => fetchTrend('sedentary_minutes', 28),
   })
   const workouts = useQuery({ queryKey: ['workouts'], queryFn: () => fetchWorkoutTrend(28) })
+  const goals = useQuery({ queryKey: ['goals'], queryFn: fetchGoals })
 
   const isLoading = steps.isLoading || activeZoneMinutes.isLoading || sedentary.isLoading || workouts.isLoading
   const isError = steps.isError || activeZoneMinutes.isError || sedentary.isError || workouts.isError
 
+  const stepsByDate = Object.fromEntries((steps.data?.points ?? []).map((p) => [p.date, p.value]))
+  const stepsGoal = goals.data?.goals.find((g) => g.metric === 'steps')?.target ?? null
+
+  const weekPoints = Array.from({ length: 7 }, (_, i) => {
+    const d = new Date()
+    d.setDate(d.getDate() - (6 - i))
+    const key = dateKey(d)
+    return { date: key, value: stepsByDate[key] ?? null }
+  })
+
+  const selectedSteps = selectedDate ? stepsByDate[selectedDate] : undefined
+
   return (
-    <div className="p-6 space-y-6">
-      <h2 className="text-lg font-medium">Activity</h2>
+    <div className="space-y-6 p-8">
+      {isLoading && <p className="text-sm text-text-muted">Loading activity data...</p>}
+      {isError && <p className="text-sm text-status-red">Could not load activity data.</p>}
 
-      {isLoading && <p>Loading activity data...</p>}
-      {isError && <p className="text-red-600">Could not load activity data.</p>}
+      <Card>
+        <SectionLabel>This week's steps</SectionLabel>
+        <p className="mb-1 font-mono text-xs text-text-muted">
+          7d avg {steps.data?.avg_7d ?? '—'} {stepsGoal !== null ? `· goal ${stepsGoal}` : '· no steps goal set'}
+        </p>
+        <ResponsiveContainer width="100%" height={100}>
+          <LineChart data={weekPoints}>
+            <XAxis dataKey="date" tick={false} />
+            <YAxis width={40} tick={{ fontSize: 10, fill: 'var(--color-text-muted)' }} />
+            <Tooltip contentStyle={{ background: 'var(--color-bg-card)', border: '1px solid var(--color-border-card)', color: 'var(--color-text-primary)' }} />
+            <Line type="monotone" dataKey="value" stroke="var(--color-status-green)" strokeWidth={2} connectNulls={false} />
+          </LineChart>
+        </ResponsiveContainer>
+      </Card>
 
-      <div className="grid gap-4 sm:grid-cols-3">
-        <div className="border rounded p-3">
-          <h3 className="font-medium text-sm mb-1">Steps</h3>
-          <p className="text-xs text-gray-500 mb-1">
-            7d avg {steps.data?.avg_7d ?? '—'} · 28d avg {steps.data?.avg_28d ?? '—'}
-          </p>
-          <ResponsiveContainer width="100%" height={100}>
-            <LineChart data={steps.data?.points ?? []}>
-              <XAxis dataKey="date" tick={false} />
-              <YAxis width={40} tick={{ fontSize: 10 }} />
-              <Tooltip />
-              <Line type="monotone" dataKey="value" stroke="#16a34a" dot={false} strokeWidth={2} />
-            </LineChart>
-          </ResponsiveContainer>
-        </div>
+      <div className="grid gap-4 lg:grid-cols-[2fr_1fr]">
+        <Card>
+          <SectionLabel>History</SectionLabel>
+          <MonthCalendar
+            month={month}
+            onMonthChange={setMonth}
+            colorFor={(key) => activityColorForSteps(stepsByDate[key], stepsGoal)}
+            titleFor={(key) => (stepsByDate[key] !== undefined ? `${stepsByDate[key]} steps` : 'No data')}
+            onDayClick={setSelectedDate}
+            selectedDate={selectedDate}
+          />
+        </Card>
 
-        <div className="border rounded p-3">
-          <h3 className="font-medium text-sm mb-1">Active zone minutes</h3>
-          <p className="text-xs text-gray-500 mb-1">
-            7d avg {activeZoneMinutes.data?.avg_7d ?? '—'} · 28d avg {activeZoneMinutes.data?.avg_28d ?? '—'}
-          </p>
-          <ResponsiveContainer width="100%" height={100}>
-            <LineChart data={activeZoneMinutes.data?.points ?? []}>
-              <XAxis dataKey="date" tick={false} />
-              <YAxis width={40} tick={{ fontSize: 10 }} />
-              <Tooltip />
-              <Line type="monotone" dataKey="value" stroke="#ea580c" dot={false} strokeWidth={2} />
-            </LineChart>
-          </ResponsiveContainer>
-        </div>
-
-        <div className="border rounded p-3">
-          <h3 className="font-medium text-sm mb-1">Sedentary minutes</h3>
-          <p className="text-xs text-gray-500 mb-1">
-            7d avg {sedentary.data?.avg_7d ?? '—'} · 28d avg {sedentary.data?.avg_28d ?? '—'}
-          </p>
-          <ResponsiveContainer width="100%" height={100}>
-            <LineChart data={sedentary.data?.points ?? []}>
-              <XAxis dataKey="date" tick={false} />
-              <YAxis width={40} tick={{ fontSize: 10 }} />
-              <Tooltip />
-              <Line type="monotone" dataKey="value" stroke="#64748b" dot={false} strokeWidth={2} />
-            </LineChart>
-          </ResponsiveContainer>
-        </div>
+        <Card>
+          <SectionLabel>Selected day</SectionLabel>
+          {!selectedDate && <p className="text-sm text-text-muted">Tap a day to see details.</p>}
+          {selectedDate && selectedSteps === undefined && (
+            <p className="text-sm text-text-muted">No activity data for {selectedDate}.</p>
+          )}
+          {selectedDate && selectedSteps !== undefined && (
+            <div>
+              <div className="font-mono text-2xl text-text-primary">
+                {selectedSteps}
+                <span className="ml-1 text-sm font-normal text-text-muted">steps</span>
+              </div>
+              <div className="mt-1 text-xs text-text-muted">{selectedDate}</div>
+            </div>
+          )}
+        </Card>
       </div>
 
-      <section>
-        <h3 className="font-medium mb-2">Workouts</h3>
-        {workouts.data?.workouts.length === 0 && <p className="text-sm text-gray-500">No workouts synced yet.</p>}
-        <ul className="space-y-1">
+      <div className="grid gap-4 sm:grid-cols-3">
+        <TrendCard
+          label="Steps (28d)"
+          color="var(--color-status-green)"
+          points={(steps.data?.points ?? []).filter((p) => p.date >= dateKey(new Date(Date.now() - 27 * 86400000)))}
+          avg7d={steps.data?.avg_7d}
+          avg28d={steps.data?.avg_28d}
+        />
+        <TrendCard
+          label="Active zone minutes"
+          color="var(--color-status-amber)"
+          points={activeZoneMinutes.data?.points ?? []}
+          avg7d={activeZoneMinutes.data?.avg_7d}
+          avg28d={activeZoneMinutes.data?.avg_28d}
+        />
+        <TrendCard
+          label="Sedentary minutes"
+          color="var(--color-text-muted)"
+          points={sedentary.data?.points ?? []}
+          avg7d={sedentary.data?.avg_7d}
+          avg28d={sedentary.data?.avg_28d}
+        />
+      </div>
+
+      <Card>
+        <SectionLabel>Workouts</SectionLabel>
+        {workouts.data?.workouts.length === 0 && <p className="text-sm text-text-muted">No workouts synced yet.</p>}
+        <div>
           {workouts.data?.workouts.map((workout) => (
-            <li key={workout.id} className="text-sm border-b pb-1">
+            <div key={workout.id} className="border-b border-border-card py-1.5 text-sm text-text-secondary last:border-0">
               {new Date(workout.start_time).toLocaleString()} · {workout.display_name ?? workout.exercise_type}
-            </li>
+            </div>
           ))}
-        </ul>
-      </section>
+        </div>
+      </Card>
     </div>
   )
 }

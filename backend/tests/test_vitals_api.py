@@ -53,3 +53,22 @@ def test_vitals_handles_no_data(tmp_db):
     for metric_data in body["metrics"].values():
         assert metric_data["points"] == []
         assert metric_data["latest"] is None
+    # No history at all, so every anomaly flag (FR-024) should honestly
+    # report insufficient data rather than guessing.
+    for flag in body["anomaly_flags"].values():
+        assert flag["status"] == "insufficient_baseline"
+        assert flag["flagged"] is False
+
+
+def test_vitals_anomaly_flags_cover_the_vitals_metrics(tmp_db):
+    response = TestClient(app).get("/api/vitals")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert set(body["anomaly_flags"].keys()) == {
+        "resting_heart_rate_bpm",
+        "heart_rate_variability_ms",
+        "oxygen_saturation_avg_pct",
+        "respiratory_rate_breaths_per_min",
+        "skin_temp_nightly_celsius",
+    }

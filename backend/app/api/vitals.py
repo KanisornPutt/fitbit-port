@@ -5,6 +5,7 @@ from fastapi import APIRouter, Query
 
 from app.api._queries import metric_summary
 from app.db.session import get_connection
+from app.metrics.service import compute_anomaly_flags
 
 router = APIRouter(prefix="/api", tags=["vitals"])
 
@@ -21,4 +22,5 @@ VITALS_METRICS = [
 def get_vitals(days: int = Query(28, ge=1, le=365)) -> dict:
     with get_connection() as conn:
         metrics = {metric: metric_summary(conn, metric, days) for metric in VITALS_METRICS}
-    return {"days": days, "metrics": metrics}
+        anomaly_flags = compute_anomaly_flags(conn)
+    return {"days": days, "metrics": metrics, "anomaly_flags": anomaly_flags}

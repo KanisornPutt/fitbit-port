@@ -10,6 +10,15 @@ anomaly_flags:
   z_score_threshold: 2.0
   consecutive_nights_before_flag: 2
 
+anomaly_flags_metrics:
+  # Which vitals get anomaly-checked, and the direction that counts as
+  # "worse" for each (FR-013's illness early-warning pattern).
+  resting_heart_rate_bpm: above
+  heart_rate_variability_ms: below
+  skin_temp_nightly_celsius: above
+  respiratory_rate_breaths_per_min: above
+  oxygen_saturation_avg_pct: below
+
 recovery_score:
   weights:
     hrv: 0.4
@@ -18,3 +27,17 @@ recovery_score:
 
 sleep:
   debt_window_days: 7
+  goal_minutes_per_night: 480
+
+training_load:
+  min_days: 7
+  load_metric: active_zone_minutes_total
+
+sedentary:
+  threshold_minutes: 600
+  min_consecutive_days: 3
+
+journal_correlation:
+  min_sample_size: 14
+  factors: [caffeine, alcohol, late_meal, stress, gym]
+  metrics: [heart_rate_variability_ms, resting_heart_rate_bpm]

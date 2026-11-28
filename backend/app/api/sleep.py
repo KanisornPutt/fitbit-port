@@ -7,10 +7,11 @@ from fastapi import APIRouter, Query
 
 from app.api._queries import cutoff_str
 from app.db.session import get_connection
+from app.metrics.config import load_config
 
 router = APIRouter(prefix="/api", tags=["sleep"])
 
-GOAL_MINUTES_PER_NIGHT = 8 * 60
+GOAL_MINUTES_PER_NIGHT = load_config()["sleep"]["goal_minutes_per_night"]
 
 
 def _duration_minutes(start: str, end: str) -> float:
@@ -83,4 +84,5 @@ def get_sleep(days: int = Query(28, ge=1, le=365)) -> dict:
         "sleep_debt_minutes_7d": debt_minutes_7d,
         "bedtime_consistency_stddev_minutes_7d": _stddev(bedtimes),
         "wake_time_consistency_stddev_minutes_7d": _stddev(waketimes),
+        "goal_minutes_per_night": GOAL_MINUTES_PER_NIGHT,
     }
