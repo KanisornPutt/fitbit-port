@@ -49,4 +49,42 @@ describe('JournalForm', () => {
       }),
     )
   })
+
+  it('toggles mood tags and submits the selected set', async () => {
+    renderForm()
+
+    fireEvent.click(screen.getByRole('button', { name: '4' }))
+    fireEvent.click(screen.getByRole('button', { name: 'calm' }))
+    fireEvent.click(screen.getByRole('button', { name: 'anxious' }))
+    fireEvent.click(screen.getByRole('button', { name: /save entry/i }))
+
+    await screen.findByText(/saved/i)
+
+    expect(fetch).toHaveBeenCalledWith(
+      '/api/journal',
+      expect.objectContaining({
+        method: 'POST',
+        body: expect.stringContaining('"mood_tags":["calm","anxious"]'),
+      }),
+    )
+  })
+
+  it('deselecting a mood tag removes it from the submitted set', async () => {
+    renderForm()
+
+    fireEvent.click(screen.getByRole('button', { name: '4' }))
+    fireEvent.click(screen.getByRole('button', { name: 'calm' }))
+    fireEvent.click(screen.getByRole('button', { name: 'calm' }))
+    fireEvent.click(screen.getByRole('button', { name: /save entry/i }))
+
+    await screen.findByText(/saved/i)
+
+    expect(fetch).toHaveBeenCalledWith(
+      '/api/journal',
+      expect.objectContaining({
+        method: 'POST',
+        body: expect.stringContaining('"mood_tags":[]'),
+      }),
+    )
+  })
 })

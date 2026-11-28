@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { type JournalEntry, postJournal } from '../lib/api'
+import { PLEASANT_MOOD_TAGS, UNPLEASANT_MOOD_TAGS } from '../lib/moodTags'
 import { Card, SectionLabel } from './ui'
 
 function todayDateString(): string {
@@ -39,6 +40,11 @@ export function JournalForm({
   })
   const [note, setNote] = useState(initialEntry?.note ?? '')
   const [feltRating, setFeltRating] = useState<number | null>(initialEntry?.felt_rating ?? null)
+  const [moodTags, setMoodTags] = useState<string[]>(initialEntry?.mood_tags ?? [])
+
+  function toggleMoodTag(tag: string) {
+    setMoodTags((prev) => (prev.includes(tag) ? prev.filter((t) => t !== tag) : [...prev, tag]))
+  }
 
   const mutation = useMutation({
     mutationFn: postJournal,
@@ -51,7 +57,7 @@ export function JournalForm({
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
     if (feltRating === null) return
-    mutation.mutate({ date, note, felt_rating: feltRating, ...toggles })
+    mutation.mutate({ date, note, felt_rating: feltRating, mood_tags: moodTags, ...toggles })
   }
 
   return (
@@ -100,6 +106,46 @@ export function JournalForm({
                 {n}
               </button>
             ))}
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend className="text-sm text-text-secondary">Mood tags (optional)</legend>
+          <div className="mt-1 space-y-2">
+            <div className="flex flex-wrap gap-2">
+              {PLEASANT_MOOD_TAGS.map((tag) => (
+                <button
+                  key={tag}
+                  type="button"
+                  onClick={() => toggleMoodTag(tag)}
+                  aria-pressed={moodTags.includes(tag)}
+                  className={`rounded-full border px-3 py-1 text-xs capitalize ${
+                    moodTags.includes(tag)
+                      ? 'border-status-green bg-status-green/20 text-status-green'
+                      : 'border-border-card text-text-secondary hover:bg-white/5'
+                  }`}
+                >
+                  {tag}
+                </button>
+              ))}
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {UNPLEASANT_MOOD_TAGS.map((tag) => (
+                <button
+                  key={tag}
+                  type="button"
+                  onClick={() => toggleMoodTag(tag)}
+                  aria-pressed={moodTags.includes(tag)}
+                  className={`rounded-full border px-3 py-1 text-xs capitalize ${
+                    moodTags.includes(tag)
+                      ? 'border-status-red bg-status-red/20 text-status-red'
+                      : 'border-border-card text-text-secondary hover:bg-white/5'
+                  }`}
+                >
+                  {tag}
+                </button>
+              ))}
+            </div>
           </div>
         </fieldset>
 
