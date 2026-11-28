@@ -9,7 +9,9 @@ the cursor ahead of data that was never committed.
 import json
 import sqlite3
 from collections import defaultdict
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
+
+from app.metrics import sedentary
 
 
 def _date_key(dt: datetime) -> str:
@@ -153,10 +155,69 @@ def _daily_summary_patch(conn: sqlite3.Connection, patches: dict[str, dict]) -> 
         )
 
 
+# Sources that are the wrist device itself; preferred over phones per minute.
+WEARABLE_SOURCES = frozenset({"FITBIT"})
+
+
+def daily_steps_from_intervals(conn: sqlite3.Connection, dates: set[str]) -> dict[str, int]:
+    """Each date's step total from `steps_intervals`, counting every local
+    minute once across sources.
+
+    The Health API's `steps` stream mixes the Fitbit's 1-minute buckets with
+    overlapping phone intervals (HEALTH_KIT / HEALTH_CONNECT), so summing raw
+    records double counts any minute both saw. Rule: spread each interval over
+    the local minutes it covers (`sedentary.steps_by_minute`); for a minute the
+    wearable has a record for (it reports 0-step minutes while worn) use the
+    wearable's count, otherwise the phones' (max across phones). Taking the
+    max of watch vs phone instead over-counts, because a phone interval smeared
+    evenly across minutes beats the watch's real per-minute counts in the
+    minutes either side of a burst.
+    """
+    if not dates:
+        return {}
+    lo = (date.fromisoformat(min(dates)) - timedelta(days=1)).isoformat()
+    hi = (date.fromisoformat(max(dates)) + timedelta(days=2)).isoformat()
+    intervals = [
+        (datetime.fromisoformat(s), datetime.fromisoformat(e), src, n)
+        for s, e, src, n in conn.execute(
+            "SELECT start_time, end_time, source, count FROM steps_intervals"
+            " WHERE start_time >= ? AND start_time < ?",
+            (lo, hi),
+        )
+    ]
+    wearable = sedentary.steps_by_minute(i for i in intervals if i[2] in WEARABLE_SOURCES)
+    per_minute = {
+        k: v
+        for k, v in sedentary.steps_by_minute(i for i in intervals if i[2] not in WEARABLE_SOURCES).items()
+        if k not in wearable
+    }
+    per_minute.update(wearable)
+    totals: dict[str, float] = defaultdict(float)
+    for key, value in per_minute.items():
+        if key[:10] in dates:
+            totals[key[:10]] += value
+    return {d: round(totals.get(d, 0.0)) for d in dates}
+
+
+def recompute_daily_steps(conn: sqlite3.Connection, dates: set[str] | None = None) -> dict[str, int]:
+    """Rewrite `daily_summary.steps` from `steps_intervals` for `dates` (default:
+    every date the table covers). Idempotent; used after each steps sync and
+    once to correct days stored before the per-minute rule."""
+    if dates is None:
+        dates = {
+            row[0][:10]
+            for row in conn.execute("SELECT DISTINCT substr(start_time, 1, 10) FROM steps_intervals")
+        }
+    totals = daily_steps_from_intervals(conn, dates)
+    _daily_summary_patch(conn, {d: {"steps": total} for d, total in totals.items()})
+    return totals
+
+
 def upsert_steps(conn: sqlite3.Connection, records: list[dict]) -> int:
-    totals: dict[str, int] = defaultdict(int)
+    touched: set[str] = set()
     for r in records:
-        totals[_date_key(r["start"])] += r["count"]
+        touched.add(_date_key(r["start"]))
+        touched.add(_date_key(r["end"]))
         conn.execute(
             """
             INSERT INTO steps_intervals (start_time, end_time, source, count)
@@ -166,7 +227,7 @@ def upsert_steps(conn: sqlite3.Connection, records: list[dict]) -> int:
             """,
             (r["start"].isoformat(), r["end"].isoformat(), r.get("source", "UNKNOWN"), r["count"]),
         )
-    _daily_summary_patch(conn, {d: {"steps": total} for d, total in totals.items()})
+    recompute_daily_steps(conn, touched)
     return len(records)
 
 

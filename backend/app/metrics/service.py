@@ -8,7 +8,7 @@ import json
 import sqlite3
 from datetime import date, timedelta
 
-from app.api._queries import cutoff_str, get_metric_series
+from app.api._queries import cutoff_str, get_metric_series, today_str
 from app.metrics import anomaly, baselines, recovery, sedentary, training_load
 from app.metrics.config import load_config
 from app.metrics.journal_correlation import correlate_journal_factor
@@ -147,7 +147,14 @@ def compute_sedentary(conn: sqlite3.Connection, cfg: dict | None = None) -> dict
     threshold = cfg["sedentary"]["threshold_minutes"]
     min_days = cfg["sedentary"]["min_consecutive_days"]
 
-    values = _series_values(conn, "sedentary_minutes", max(min_days, 14))
+    # Only completed days count: today is still accumulating and almost always
+    # under the threshold in the morning, which would reset the streak daily.
+    today = today_str()
+    values = [
+        v
+        for d, v in get_metric_series(conn, "sedentary_minutes", max(min_days, 14) + 1)
+        if d < today
+    ]
     result = sedentary.detect_sedentary_pattern(
         values, threshold_minutes=threshold, min_consecutive_days=min_days
     )

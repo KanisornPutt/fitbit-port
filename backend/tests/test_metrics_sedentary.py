@@ -106,3 +106,28 @@ def test_sleep_minute_keys_covers_session_span():
         "2026-11-28T00:00",
         "2026-11-28T00:01",
     }
+
+
+# -- Streak over completed days only (regression) ---------------------------
+
+
+def test_sedentary_streak_ignores_todays_partial_day(monkeypatch):
+    """Today's still-accumulating figure is almost always under the threshold
+    in the morning; counting it reset the "N days in a row" streak daily."""
+    from app.metrics import service
+
+    series = [
+        ("2026-11-25", 900.0),
+        ("2026-11-26", 850.0),
+        ("2026-11-27", 820.0),
+        ("2026-11-28", 810.0),
+        ("2026-11-29", 120.0),  # today, 9 a.m.
+    ]
+    monkeypatch.setattr(service, "get_metric_series", lambda conn, metric, days: series)
+    monkeypatch.setattr(service, "today_str", lambda: "2026-11-29")
+    cfg = {"sedentary": {"threshold_minutes": 800, "min_consecutive_days": 3}}
+
+    result = service.compute_sedentary(None, cfg)
+
+    assert result["current_streak_days"] == 4
+    assert result["flagged"] is True

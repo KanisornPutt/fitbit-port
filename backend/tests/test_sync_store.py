@@ -1,5 +1,5 @@
 import json
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from app.sync import store
 
@@ -134,3 +134,67 @@ def test_afib_notifications_dedup_across_runs(tmp_db):
     today = dt.date.today().isoformat()
     row = tmp_db.execute("SELECT payload_json FROM daily_summary WHERE date = ?", (today,)).fetchone()
     assert len(json.loads(row[0])["afib_notifications"]) == 1
+
+
+def test_daily_steps_count_each_minute_once_across_sources(tmp_db):
+    """Regression: the Fitbit's 1-minute buckets and overlapping phone
+    (HEALTH_KIT) intervals used to be summed, double counting every minute
+    both devices saw (2026-11-27 read ~18k instead of ~10k)."""
+    t0 = datetime(2026, 11, 27, 9, 0, tzinfo=TZ)
+    records = [
+        # Watch: 100 steps in each of 09:00-09:04.
+        *(
+            {"start": t0 + timedelta(minutes=i), "end": t0 + timedelta(minutes=i + 1), "count": 100, "source": "FITBIT"}
+            for i in range(5)
+        ),
+        # Phone: the same walk, 720 steps over 09:00-09:06 (120/min, more
+        # than the watch, and spilling a minute past it). Watch wins where it
+        # has a record; the phone's 09:05 share (120) fills the gap.
+        {"start": t0, "end": t0 + timedelta(minutes=6), "count": 720, "source": "HEALTH_KIT"},
+        # Phone only (watch off) at 18:00: still counted.
+        {"start": t0.replace(hour=18), "end": t0.replace(hour=18, minute=2), "count": 60, "source": "HEALTH_KIT"},
+    ]
+
+    store.upsert_steps(tmp_db, records)
+    tmp_db.commit()
+
+    row = tmp_db.execute("SELECT payload_json FROM daily_summary WHERE date = '2026-11-27'").fetchone()
+    assert json.loads(row[0])["steps"] == 500 + 120 + 60  # not summed (1280) nor max-per-minute (780)
+
+
+def test_steps_sync_of_one_source_keeps_the_other_sources_minutes(tmp_db):
+    """A later sync that only returns some records for a day must not
+    shrink the day total to that batch: totals come from the stored table."""
+    t0 = datetime(2026, 11, 27, 9, 0, tzinfo=TZ)
+    store.upsert_steps(tmp_db, [{"start": t0, "end": t0 + timedelta(minutes=1), "count": 80, "source": "FITBIT"}])
+    store.upsert_steps(
+        tmp_db,
+        [{"start": t0.replace(hour=12), "end": t0.replace(hour=12, minute=1), "count": 30, "source": "HEALTH_KIT"}],
+    )
+    tmp_db.commit()
+
+    row = tmp_db.execute("SELECT payload_json FROM daily_summary WHERE date = '2026-11-27'").fetchone()
+    assert json.loads(row[0])["steps"] == 110
+
+
+def test_recompute_daily_steps_fixes_previously_summed_days(tmp_db):
+    t0 = datetime(2026, 11, 27, 9, 0, tzinfo=TZ)
+    tmp_db.executemany(
+        "INSERT INTO steps_intervals (start_time, end_time, source, count) VALUES (?, ?, ?, ?)",
+        [
+            (t0.isoformat(), (t0 + timedelta(minutes=1)).isoformat(), "FITBIT", 50),
+            (t0.isoformat(), (t0 + timedelta(minutes=1)).isoformat(), "HEALTH_KIT", 45),
+        ],
+    )
+    tmp_db.execute(
+        "INSERT INTO daily_summary (date, payload_json) VALUES ('2026-11-27', ?)",
+        (json.dumps({"steps": 95, "distance_mm": 700}),),
+    )
+
+    store.recompute_daily_steps(tmp_db)
+    tmp_db.commit()
+
+    payload = json.loads(
+        tmp_db.execute("SELECT payload_json FROM daily_summary WHERE date = '2026-11-27'").fetchone()[0]
+    )
+    assert payload == {"steps": 50, "distance_mm": 700}
