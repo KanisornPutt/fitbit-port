@@ -6,10 +6,7 @@ import { JournalForm } from '../components/JournalForm'
 import { Card, SectionLabel } from '../components/ui'
 import { fetchJournalRange } from '../lib/api'
 import { journalColorForRating, journalLabelForRating } from '../lib/calendarColors'
-
-function dateKey(d: Date): string {
-  return d.toISOString().slice(0, 10)
-}
+import { localDateKey as dateKey } from '../lib/dates'
 
 function lastNDaysRange(n: number): { start: string; end: string } {
   const end = new Date()

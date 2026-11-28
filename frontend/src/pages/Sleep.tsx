@@ -5,15 +5,10 @@ import { MonthCalendar, startOfMonth } from '../components/Calendar'
 import { Card, SectionLabel, StatCard } from '../components/ui'
 import { fetchSleep, type SleepSummary } from '../lib/api'
 import { sleepColorForDuration, sleepLabelForDuration } from '../lib/calendarColors'
+import { localDateKey as dateKey } from '../lib/dates'
 
 function formatTimeOfDay(iso: string): string {
   return new Date(iso).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
-}
-
-function dateKey(d: Date): string {
-  // Local date, matching the backend's local night_date (toISOString is UTC
-  // and would shift the key a day back before 07:00 in Asia/Bangkok).
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
 export function Sleep() {

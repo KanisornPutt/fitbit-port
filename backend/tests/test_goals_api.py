@@ -1,8 +1,15 @@
 import json
+from datetime import date, timedelta
 
 from fastapi.testclient import TestClient
 
+from app.api._queries import today_str
 from app.main import app
+
+
+def _recent_day():
+    # A settled past day inside the 28-day lookback, so these tests don't age out.
+    return (date.fromisoformat(today_str()) - timedelta(days=2)).isoformat()
 
 
 def _insert_daily_summary(conn, date, steps):
@@ -19,7 +26,7 @@ def test_create_goal_rejects_unknown_metric(tmp_db):
 
 
 def test_create_and_list_goal_computes_progress(tmp_db):
-    _insert_daily_summary(tmp_db, "2026-11-20", 8000)
+    _insert_daily_summary(tmp_db, _recent_day(), 8000)
 
     response = TestClient(app).post("/api/goals", json={"metric": "steps", "target": 10000})
     assert response.status_code == 200
@@ -46,7 +53,7 @@ def test_goal_with_no_synced_data_has_null_current_and_progress(tmp_db):
 
 
 def test_progress_is_capped_at_one(tmp_db):
-    _insert_daily_summary(tmp_db, "2026-11-20", 15000)
+    _insert_daily_summary(tmp_db, _recent_day(), 15000)
 
     TestClient(app).post("/api/goals", json={"metric": "steps", "target": 10000})
 
@@ -66,7 +73,7 @@ def _insert_rhr(conn, date, bpm):
 def test_lower_is_better_goal_above_target_is_partial_and_not_met(tmp_db):
     # Regression (backlog C7): progress was current / target, so an RHR of
     # 66 against a 60 target read as 110% -> capped "met".
-    _insert_rhr(tmp_db, "2026-11-20", 66)
+    _insert_rhr(tmp_db, _recent_day(), 66)
 
     goal = TestClient(app).post("/api/goals", json={"metric": "resting_heart_rate_bpm", "target": 60}).json()
 
@@ -76,7 +83,7 @@ def test_lower_is_better_goal_above_target_is_partial_and_not_met(tmp_db):
 
 
 def test_lower_is_better_goal_at_or_below_target_is_met(tmp_db):
-    _insert_rhr(tmp_db, "2026-11-20", 55)
+    _insert_rhr(tmp_db, _recent_day(), 55)
 
     goal = TestClient(app).post("/api/goals", json={"metric": "resting_heart_rate_bpm", "target": 60}).json()
 
@@ -86,7 +93,7 @@ def test_lower_is_better_goal_at_or_below_target_is_met(tmp_db):
 
 
 def test_higher_is_better_goal_reports_direction_and_met(tmp_db):
-    _insert_daily_summary(tmp_db, "2026-11-20", 12000)
+    _insert_daily_summary(tmp_db, _recent_day(), 12000)
 
     goal = TestClient(app).post("/api/goals", json={"metric": "steps", "target": 10000}).json()
 
@@ -97,8 +104,6 @@ def test_higher_is_better_goal_reports_direction_and_met(tmp_db):
 def test_todays_accumulating_value_is_flagged_in_progress(tmp_db):
     # Regression (backlog C3): at 1:30 AM today's 467 steps read as a final
     # 6% rather than a day still in progress.
-    from app.api._queries import today_str
-
     _insert_daily_summary(tmp_db, today_str(), 467)
 
     goal = TestClient(app).post("/api/goals", json={"metric": "steps", "target": 8000}).json()

@@ -1,12 +1,9 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { type JournalEntry, postJournal } from '../lib/api'
+import { localDateKey as todayDateString } from '../lib/dates'
 import { PLEASANT_MOOD_TAGS, UNPLEASANT_MOOD_TAGS } from '../lib/moodTags'
 import { Card, SectionLabel } from './ui'
-
-function todayDateString(): string {
-  return new Date().toISOString().slice(0, 10)
-}
 
 const TOGGLES: { key: 'caffeine' | 'alcohol' | 'late_meal' | 'stress' | 'gym'; label: string }[] = [
   { key: 'caffeine', label: 'Caffeine' },

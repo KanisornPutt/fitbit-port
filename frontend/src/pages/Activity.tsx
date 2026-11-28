@@ -5,11 +5,7 @@ import { MonthCalendar, startOfMonth } from '../components/Calendar'
 import { Card, SectionLabel } from '../components/ui'
 import { fetchGoals, fetchTrend, fetchWorkoutTrend, type Workout } from '../lib/api'
 import { activityColorForSteps, activityIntensityForSteps, activityLabelForSteps } from '../lib/calendarColors'
-
-function dateKey(d: Date): string {
-  // Local date (toISOString is UTC and lags a day before 07:00 in Bangkok).
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-}
+import { localDateKey as dateKey } from '../lib/dates'
 
 function TrendCard({
   label,
