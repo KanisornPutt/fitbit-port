@@ -34,8 +34,16 @@ training_load:
   load_metric: active_zone_minutes_total
 
 sedentary:
-  threshold_minutes: 600
+  # Retuned 2026-11-29 for the steps-based rule (backlog C2). Over 68 full
+  # days of live data the new figure has median ~740 and p75-p80 ~780-810,
+  # so the old 600 fired on 57/68 days. 800 (~13h20m of still, awake,
+  # worn time) keeps a normal week under the line and only flags a run of
+  # genuinely low-movement days (2 of 68 days historically with 3-day streaks).
+  threshold_minutes: 800
   min_consecutive_days: 3
+  # A minute with at least this many steps counts as moving, not sedentary
+  # (fewer is shifting in a chair / standing in place).
+  moving_steps_per_minute: 10
 
 journal_correlation:
   min_sample_size: 14

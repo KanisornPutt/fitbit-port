@@ -35,6 +35,18 @@ CREATE TABLE IF NOT EXISTS heart_rate (
     PRIMARY KEY (timestamp)
 );
 
+-- Raw intraday step intervals (FR-017): the Fitbit's 1-minute buckets plus
+-- any overlapping phone intervals, keyed by (start_time, source) so
+-- re-syncing a window is idempotent. daily_summary.steps stays the daily
+-- total; this table only feeds per-minute derivations.
+CREATE TABLE IF NOT EXISTS steps_intervals (
+    start_time TEXT NOT NULL,
+    end_time TEXT NOT NULL,
+    source TEXT NOT NULL,
+    count INTEGER NOT NULL,
+    PRIMARY KEY (start_time, source)
+);
+
 CREATE TABLE IF NOT EXISTS vitals_daily (
     date TEXT NOT NULL,
     metric TEXT NOT NULL,

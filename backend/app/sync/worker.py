@@ -32,10 +32,15 @@ class SyncJob:
     data_type: str
     fetch_method: str
     store: Store
+    backfill_if_empty: str | None = None
+    """A table this job populates. If it is empty, the job ignores its cursor
+    and re-runs the full backfill window — so adding a new per-record table
+    to an existing data type (e.g. steps_intervals for FR-017) repopulates
+    past days on the next sync without manual cursor surgery."""
 
 
 JOBS: list[SyncJob] = [
-    SyncJob("steps", "get_steps", store.upsert_steps),
+    SyncJob("steps", "get_steps", store.upsert_steps, backfill_if_empty="steps_intervals"),
     SyncJob(
         "active-zone-minutes", "get_active_zone_minutes", store.upsert_active_zone_minutes
     ),
@@ -99,6 +104,11 @@ def _get_cursor(conn, data_type: str) -> datetime | None:
     return datetime.fromisoformat(row[0])
 
 
+def _table_is_empty(conn, table: str) -> bool:
+    # `table` only ever comes from the static JOBS list, never user input.
+    return conn.execute(f"SELECT 1 FROM {table} LIMIT 1").fetchone() is None
+
+
 def _set_cursor(conn, data_type: str, value: datetime) -> None:
     conn.execute(
         """
@@ -113,6 +123,8 @@ async def _sync_one(job: SyncJob, client: HealthApiClient) -> dict:
     now = datetime.now(UTC)
     with get_connection() as conn:
         cursor = _get_cursor(conn, job.data_type)
+        if job.backfill_if_empty and _table_is_empty(conn, job.backfill_if_empty):
+            cursor = None
     if cursor is None:
         window_start = now - timedelta(days=settings.sync_backfill_days)
     else:

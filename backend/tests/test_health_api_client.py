@@ -25,6 +25,7 @@ async def test_get_steps_converts_timestamps_and_paginates(client: HealthApiClie
     assert [r["count"] for r in records] == [35, 12]
     # Asia/Bangkok is UTC+7 — 12:11 UTC becomes 19:11 local.
     assert records[0]["start"].isoformat() == "2026-11-22T19:11:00+07:00"
+    assert records[0]["source"] == "FITBIT"
 
 
 @respx.mock

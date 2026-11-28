@@ -101,6 +101,15 @@ def _date_chunks(start: date, end: date, max_days: int):
         chunk_start = chunk_end
 
 
+def _step_source(data_source: dict) -> str:
+    """Which recorder produced a step interval. This account's `steps`
+    stream mixes the Fitbit Air's 1-minute intervals (platform FITBIT) with
+    irregular multi-minute intervals synced from the phone via Apple Health
+    (platform HEALTH_KIT, confirmed live 2026-11-29), and the two overlap in
+    time, so per-minute derivations (FR-017) must keep them apart."""
+    return data_source.get("platform") or data_source.get("application", {}).get("packageName") or "UNKNOWN"
+
+
 class HealthApiClient:
     def __init__(self, token: StoredToken | None = None):
         self._token = token or load_token()
@@ -203,6 +212,7 @@ class HealthApiClient:
                 "start": _to_local(p["steps"]["interval"]["startTime"]),
                 "end": _to_local(p["steps"]["interval"]["endTime"]),
                 "count": int(p["steps"]["count"]),
+                "source": _step_source(p.get("dataSource", {})),
             }
             for p in raw
         ]

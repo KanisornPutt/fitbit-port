@@ -39,9 +39,13 @@ async def test_first_sync_backfills_from_configured_window(tmp_db, monkeypatch):
 async def test_incremental_sync_uses_cursor_with_overlap(tmp_db, monkeypatch):
     _patch_jobs(monkeypatch, {"steps"})
 
-    # Seed an existing cursor directly.
+    # Seed an existing cursor directly (plus one intraday row, so the
+    # empty-table backfill below doesn't kick in).
     cursor_time = datetime.now(UTC) - timedelta(days=10)
     worker._set_cursor(tmp_db, "steps", cursor_time)
+    tmp_db.execute(
+        "INSERT INTO steps_intervals (start_time, end_time, source, count) VALUES ('x', 'x', 'FITBIT', 0)"
+    )
     tmp_db.commit()
 
     seen_ranges = []
@@ -58,6 +62,30 @@ async def test_incremental_sync_uses_cursor_with_overlap(tmp_db, monkeypatch):
     start, _end = seen_ranges[0]
     expected_start = cursor_time - timedelta(days=settings.sync_overlap_days)
     assert abs((start - expected_start).total_seconds()) < 5
+
+
+async def test_steps_rebackfills_when_intraday_table_is_empty(tmp_db, monkeypatch):
+    """Upgrading a DB that already has a steps cursor (synced before
+    steps_intervals existed) must repopulate the full backfill window, not
+    just the overlap, so FR-017 has per-minute history for past days."""
+    _patch_jobs(monkeypatch, {"steps"})
+    worker._set_cursor(tmp_db, "steps", datetime.now(UTC) - timedelta(hours=1))
+    tmp_db.commit()
+
+    seen_ranges = []
+
+    async def fake_fetch(client, start, end):
+        seen_ranges.append((start, end))
+        return []
+
+    monkeypatch.setattr(worker.HealthApiClient, "get_steps", fake_fetch)
+    monkeypatch.setattr(worker.HealthApiClient, "__init__", lambda self: None)
+
+    await worker.sync_all()
+
+    overall_start = min(s for s, _ in seen_ranges)
+    expected_start = datetime.now(UTC) - timedelta(days=settings.sync_backfill_days)
+    assert abs((overall_start - expected_start).total_seconds()) < 5
 
 
 async def test_one_data_type_failing_does_not_block_others(tmp_db, monkeypatch):

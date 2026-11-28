@@ -55,6 +55,26 @@ def test_daily_summary_rerun_with_same_window_does_not_double_count(tmp_db):
     assert json.loads(row[0])["steps"] == 10
 
 
+def test_steps_also_stored_as_intraday_intervals_idempotently(tmp_db):
+    """FR-017 needs per-minute steps; re-syncing the same window must
+    overwrite, not duplicate, the stored intervals (FR-007)."""
+    start = datetime(2026, 11, 22, 9, 0, tzinfo=TZ)
+    records = [
+        {"start": start, "end": start.replace(minute=1), "count": 35, "source": "FITBIT"},
+        {"start": start, "end": start.replace(minute=5), "count": 200, "source": "HEALTH_KIT"},
+    ]
+
+    store.upsert_steps(tmp_db, records)
+    records[0] = {**records[0], "count": 36}
+    store.upsert_steps(tmp_db, records)
+    tmp_db.commit()
+
+    rows = tmp_db.execute(
+        "SELECT source, count FROM steps_intervals ORDER BY source"
+    ).fetchall()
+    assert rows == [("FITBIT", 36), ("HEALTH_KIT", 200)]
+
+
 def test_daily_summary_preserves_other_data_types_keys(tmp_db):
     day = datetime(2026, 11, 22, 1, 0, tzinfo=TZ)
     store.upsert_steps(tmp_db, [{"start": day, "end": day, "count": 10}])

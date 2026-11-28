@@ -8,10 +8,12 @@ later phase (FR-012-014) and live elsewhere.
 
 import json
 import sqlite3
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from app.config import settings
+from app.metrics import sedentary
+from app.metrics.config import load_config
 
 TZ = ZoneInfo(settings.timezone)
 
@@ -51,44 +53,83 @@ def _azm_total(payload: dict) -> float | None:
     return sum(zones.values())
 
 
-def _sleep_minutes_by_date(conn: sqlite3.Connection, cutoff: str) -> dict[str, float]:
-    """Minutes of each local calendar day spent inside a sleep session
-    (whole session span, naps included). A session crossing midnight is
-    split across both days."""
-    rows = conn.execute(
-        "SELECT start_time, end_time FROM sleep_sessions WHERE end_time >= ?", (cutoff,)
-    ).fetchall()
-    by_date: dict[str, float] = {}
-    for start_s, end_s in rows:
-        start = datetime.fromisoformat(start_s).astimezone(TZ)
-        end = datetime.fromisoformat(end_s).astimezone(TZ)
-        cursor = start
-        while cursor < end:
-            next_midnight = datetime.combine(
-                cursor.date() + timedelta(days=1), datetime.min.time(), tzinfo=TZ
+def _sedentary_by_date(
+    conn: sqlite3.Connection, cutoff: str, now: datetime
+) -> dict[str, float | None]:
+    """FR-017's daily sedentary figure for every date from `cutoff` to today
+    (see app.metrics.sedentary for the per-minute rule). A date is unknown
+    (None) when it has no intraday step data yet (not synced since the
+    steps_intervals table was added) or no synced sleep session to separate
+    sleep out — rather than reported as a huge sedentary day."""
+    cfg = load_config()["sedentary"]
+    moving_steps = cfg["moving_steps_per_minute"]
+
+    # Pad a day each side: a sleep session or phone step interval that starts
+    # the evening before can still cover minutes of the first day.
+    lo = (date.fromisoformat(cutoff) - timedelta(days=1)).isoformat()
+
+    intervals = [
+        (datetime.fromisoformat(s), datetime.fromisoformat(e), src, n)
+        for s, e, src, n in conn.execute(
+            "SELECT start_time, end_time, source, count FROM steps_intervals WHERE start_time >= ?",
+            (lo,),
+        )
+    ]
+    steps = sedentary.steps_by_minute(
+        (s.astimezone(TZ), e.astimezone(TZ), src, n) for s, e, src, n in intervals
+    )
+    dates_with_steps = {s.astimezone(TZ).date().isoformat() for s, _, _, _ in intervals}
+
+    # heart_rate timestamps are stored as local ISO strings, so the first 16
+    # chars are already the local minute key.
+    max_bpm = dict(
+        conn.execute(
+            "SELECT substr(timestamp, 1, 16), MAX(bpm) FROM heart_rate WHERE timestamp >= ? GROUP BY 1",
+            (lo,),
+        ).fetchall()
+    )
+
+    sessions = [
+        (datetime.fromisoformat(s).astimezone(TZ), datetime.fromisoformat(e).astimezone(TZ))
+        for s, e in conn.execute(
+            "SELECT start_time, end_time FROM sleep_sessions WHERE end_time >= ?", (cutoff,)
+        )
+    ]
+    asleep = sedentary.sleep_minute_keys(sessions)
+    dates_with_sleep = {k[:10] for k in asleep}
+
+    active_floor = dict(
+        conn.execute(
+            "SELECT date, value FROM vitals_daily WHERE metric = 'heart_rate_zone_moderate_min_bpm' AND date >= ?",
+            (cutoff,),
+        ).fetchall()
+    )
+
+    out: dict[str, float | None] = {}
+    day = date.fromisoformat(cutoff)
+    today = now.date()
+    while day <= today:
+        key = day.isoformat()
+        if key not in dates_with_steps or key not in dates_with_sleep:
+            out[key] = None
+        else:
+            day_start = datetime.combine(day, datetime.min.time(), tzinfo=TZ)
+            n_minutes = now.hour * 60 + now.minute if day == today else 1440
+            minutes = (
+                sedentary.minute_key(day_start + timedelta(minutes=i)) for i in range(n_minutes)
             )
-            segment_end = min(end, next_midnight)
-            key = cursor.date().isoformat()
-            by_date[key] = by_date.get(key, 0.0) + (segment_end - cursor).total_seconds() / 60
-            cursor = segment_end
-    return by_date
-
-
-def _sedentary_minutes(
-    date_str: str, payload: dict, sleep_minutes: dict[str, float], now: datetime
-) -> float | None:
-    """FR-017's daily sedentary figure: minutes of the day that are neither
-    asleep nor in an active zone. Today only counts the minutes elapsed so
-    far. A day with no synced sleep session can't have sleep separated out,
-    so it's reported as unknown (None) rather than as ~24h sedentary."""
-    azm = _azm_total(payload) or 0.0
-    if date_str not in sleep_minutes:
-        return None
-    if date_str == now.date().isoformat():
-        day_minutes = now.hour * 60 + now.minute
-    else:
-        day_minutes = 1440
-    return round(max(0.0, day_minutes - sleep_minutes[date_str] - azm), 1)
+            out[key] = float(
+                sedentary.count_sedentary_minutes(
+                    minutes,
+                    steps=steps,
+                    max_bpm=max_bpm,
+                    asleep=asleep,
+                    moving_steps_per_minute=moving_steps,
+                    active_bpm=active_floor.get(key),
+                )
+            )
+        day += timedelta(days=1)
+    return out
 
 
 def get_metric_series(
@@ -111,8 +152,9 @@ def get_metric_series(
         "SELECT date, payload_json FROM daily_summary WHERE date >= ? ORDER BY date",
         (cutoff,),
     ).fetchall()
-    sleep_minutes = _sleep_minutes_by_date(conn, cutoff) if metric == "sedentary_minutes" else {}
-    now = datetime.now(TZ)
+    sedentary_by_date = (
+        _sedentary_by_date(conn, cutoff, datetime.now(TZ)) if metric == "sedentary_minutes" else {}
+    )
     series = []
     for date_str, payload_json in rows:
         payload = json.loads(payload_json)
@@ -121,7 +163,7 @@ def get_metric_series(
         elif metric == "active_zone_minutes_total":
             value = _azm_total(payload)
         else:  # sedentary_minutes
-            value = _sedentary_minutes(date_str, payload, sleep_minutes, now)
+            value = sedentary_by_date.get(date_str)
         if value is not None:
             series.append((date_str, value))
     return series

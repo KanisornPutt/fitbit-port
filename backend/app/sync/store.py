@@ -157,6 +157,15 @@ def upsert_steps(conn: sqlite3.Connection, records: list[dict]) -> int:
     totals: dict[str, int] = defaultdict(int)
     for r in records:
         totals[_date_key(r["start"])] += r["count"]
+        conn.execute(
+            """
+            INSERT INTO steps_intervals (start_time, end_time, source, count)
+            VALUES (?, ?, ?, ?)
+            ON CONFLICT(start_time, source) DO UPDATE SET
+                end_time = excluded.end_time, count = excluded.count
+            """,
+            (r["start"].isoformat(), r["end"].isoformat(), r.get("source", "UNKNOWN"), r["count"]),
+        )
     _daily_summary_patch(conn, {d: {"steps": total} for d, total in totals.items()})
     return len(records)
 

@@ -36,35 +36,69 @@ def _insert_sleep(conn, sid: str, start: datetime, end: datetime) -> None:
     )
 
 
-def test_trends_sedentary_minutes_exclude_sleep_and_active_zone_minutes(tmp_db):
-    # Regression (backlog C2): sedentary was 1440 - AZM, so sleep counted as
-    # sedentary (~1,375 min/day) and the FR-017 alert never turned off.
+def _insert_steps(conn, start: datetime, count: int, source: str = "FITBIT", minutes: int = 1) -> None:
+    conn.execute(
+        "INSERT INTO steps_intervals (start_time, end_time, source, count) VALUES (?, ?, ?, ?)",
+        (start.isoformat(), (start + timedelta(minutes=minutes)).isoformat(), source, count),
+    )
+
+
+def _insert_hr(conn, ts: datetime, bpm: int) -> None:
+    conn.execute("INSERT INTO heart_rate (timestamp, bpm) VALUES (?, ?)", (ts.isoformat(), bpm))
+
+
+def test_trends_sedentary_minutes_count_only_worn_still_awake_minutes(tmp_db):
+    # Regression (backlog C2): sedentary used to be "every awake minute not in
+    # an active zone", so a 19k-step day still scored ~980 minutes.
     day = datetime.now(TZ).date() - timedelta(days=2)
     tmp_db.execute(
         "INSERT INTO daily_summary (date, payload_json) VALUES (?, ?)",
-        (day.isoformat(), json.dumps({"active_zone_minutes_by_zone": {"FAT_BURN": 30, "CARDIO": 10}})),
+        (day.isoformat(), json.dumps({"steps": 1000})),
     )
-    # 23:00 the night before -> 07:00: only the 7h after midnight is this day's.
+    tmp_db.execute(
+        "INSERT INTO vitals_daily (date, metric, value) VALUES (?, 'heart_rate_zone_moderate_min_bpm', 115)",
+        (day.isoformat(),),
+    )
     wake = datetime.combine(day, time(7, 0), tzinfo=TZ)
     _insert_sleep(tmp_db, "night", wake - timedelta(hours=8), wake)
-    # An afternoon nap counts as sleep too.
-    nap = datetime.combine(day, time(14, 0), tzinfo=TZ)
-    _insert_sleep(tmp_db, "nap", nap, nap + timedelta(minutes=30))
+    # 06:00-06:59 asleep but worn: never sedentary.
+    for i in range(60):
+        _insert_hr(tmp_db, wake - timedelta(minutes=60 - i), 55)
+    # 09:00-09:59 desk hour: 0-5 steps/min, HR present -> 60 sedentary.
+    nine = datetime.combine(day, time(9, 0), tzinfo=TZ)
+    for i in range(60):
+        _insert_steps(tmp_db, nine + timedelta(minutes=i), i % 6)
+        _insert_hr(tmp_db, nine + timedelta(minutes=i), 70)
+    # 10:00-10:29 walk: 100 steps/min -> moving.
+    ten = nine + timedelta(hours=1)
+    for i in range(30):
+        _insert_steps(tmp_db, ten + timedelta(minutes=i), 100)
+    # 11:00-11:19 stationary bike: zero steps but HR in the moderate zone.
+    eleven = nine + timedelta(hours=2)
+    for i in range(20):
+        _insert_steps(tmp_db, eleven + timedelta(minutes=i), 0)
+        _insert_hr(tmp_db, eleven + timedelta(minutes=i), 130)
+    # Everything else has no data at all (not worn) -> not counted.
     tmp_db.commit()
 
     body = TestClient(app).get("/api/trends", params={"metric": "sedentary_minutes"}).json()
 
-    assert body["points"] == [{"date": day.isoformat(), "value": 1440 - 7 * 60 - 30 - 40}]
+    assert body["points"] == [{"date": day.isoformat(), "value": 60}]
 
 
-def test_trends_sedentary_minutes_unknown_without_sleep_data(tmp_db):
-    # A day with no synced sleep can't separate sleep out, so it's omitted
-    # rather than reported as ~24h sedentary.
-    day = (datetime.now(TZ).date() - timedelta(days=1)).isoformat()
-    tmp_db.execute(
-        "INSERT INTO daily_summary (date, payload_json) VALUES (?, ?)",
-        (day, json.dumps({"steps": 5000})),
-    )
+def test_trends_sedentary_minutes_unknown_without_intraday_steps_or_sleep(tmp_db):
+    # No intraday steps (synced before steps_intervals existed) or no sleep
+    # session: omitted rather than guessed.
+    no_steps = datetime.now(TZ).date() - timedelta(days=1)
+    no_sleep = datetime.now(TZ).date() - timedelta(days=3)
+    for d in (no_steps, no_sleep):
+        tmp_db.execute(
+            "INSERT INTO daily_summary (date, payload_json) VALUES (?, ?)",
+            (d.isoformat(), json.dumps({"steps": 5000})),
+        )
+    wake = datetime.combine(no_steps, time(7, 0), tzinfo=TZ)
+    _insert_sleep(tmp_db, "night", wake - timedelta(hours=8), wake)
+    _insert_steps(tmp_db, datetime.combine(no_sleep, time(9, 0), tzinfo=TZ), 0)
     tmp_db.commit()
 
     body = TestClient(app).get("/api/trends", params={"metric": "sedentary_minutes"}).json()
@@ -72,15 +106,18 @@ def test_trends_sedentary_minutes_unknown_without_sleep_data(tmp_db):
     assert body["points"] == []
 
 
-def test_sedentary_minutes_today_counts_only_elapsed_minutes():
-    from app.api._queries import _sedentary_minutes
+def test_sedentary_today_counts_only_elapsed_minutes(tmp_db):
+    from app.api._queries import _sedentary_by_date
 
-    now = datetime(2026, 11, 29, 13, 30, tzinfo=TZ)  # 810 min into the day
-    sleep = {"2026-11-29": 420.0}
+    day = datetime(2026, 11, 29, tzinfo=TZ).date()
+    _insert_sleep(tmp_db, "night", datetime(2026, 11, 29, 0, 0, tzinfo=TZ), datetime(2026, 11, 29, 7, 0, tzinfo=TZ))
+    start = datetime(2026, 11, 29, 9, 0, tzinfo=TZ)
+    for i in range(120):  # 09:00-10:59, all still
+        _insert_steps(tmp_db, start + timedelta(minutes=i), 0)
+    tmp_db.commit()
 
-    assert _sedentary_minutes("2026-11-29", {"active_zone_minutes_by_zone": {"CARDIO": 10}}, sleep, now) == 380.0
-    # A finished day still counts all 1440 minutes.
-    assert _sedentary_minutes("2026-11-29", {}, sleep, datetime(2026, 11, 30, 9, 0, tzinfo=TZ)) == 1020.0
+    now = datetime(2026, 11, 29, 10, 0, tzinfo=TZ)
+    assert _sedentary_by_date(tmp_db, day.isoformat(), now)["2026-11-29"] == 60
 
 
 def test_trends_workouts_returns_recent_workouts(tmp_db):
