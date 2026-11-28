@@ -6,6 +6,9 @@ import { Card, SectionLabel, StatCard } from '../components/ui'
 import { fetchSleep, type SleepSummary } from '../lib/api'
 import { sleepColorForDuration, sleepLabelForDuration } from '../lib/calendarColors'
 import { localDateKey as dateKey } from '../lib/dates'
+import { formatDuration } from '../lib/duration'
+
+const orDash = (minutes: number | null) => (minutes === null ? '—' : formatDuration(minutes))
 
 function formatTimeOfDay(iso: string): string {
   return new Date(iso).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
@@ -49,13 +52,20 @@ export function Sleep() {
           <Card>
             <SectionLabel>This week's sleep</SectionLabel>
             <p className="mb-1 font-mono text-xs text-text-muted">
-              7d avg {data.avg_duration_minutes_7d ?? '—'} min · goal {goal} min
+              7d avg {orDash(data.avg_duration_minutes_7d)} · goal {formatDuration(goal)}
             </p>
             <ResponsiveContainer width="100%" height={100}>
               <LineChart data={weekPoints}>
                 <XAxis dataKey="date" tick={false} />
-                <YAxis width={40} tick={{ fontSize: 10, fill: 'var(--color-text-muted)' }} />
+                <YAxis
+                  width={40}
+                  ticks={[0, 240, 480, 720]}
+                  interval={0}
+                  tickFormatter={(v: number) => `${v / 60}h`}
+                  tick={{ fontSize: 10, fill: 'var(--color-text-muted)' }}
+                />
                 <Tooltip
+                  formatter={(v) => [formatDuration(Number(v)), 'Sleep']}
                   contentStyle={{
                     background: 'var(--color-bg-card)',
                     border: '1px solid var(--color-border-card)',
@@ -76,7 +86,7 @@ export function Sleep() {
                 colorFor={(key) => sleepColorForDuration(durationByDate[key], goal)}
                 labelFor={(key) => sleepLabelForDuration(durationByDate[key], goal)}
                 titleFor={(key) =>
-                  durationByDate[key] !== undefined ? `${Math.round(durationByDate[key])} min` : 'No session'
+                  durationByDate[key] !== undefined ? formatDuration(durationByDate[key]) : 'No session'
                 }
                 onDayClick={setSelectedDate}
                 selectedDate={selectedDate}
@@ -92,10 +102,10 @@ export function Sleep() {
               {selectedDate && selectedSession !== undefined && (
                 <div>
                   <div className="font-mono text-2xl text-text-primary">
-                    {Math.round(selectedSession.asleep_minutes ?? selectedSession.duration_minutes)}
-                    <span className="ml-1 text-sm font-normal text-text-muted">
-                      {selectedSession.asleep_minutes !== null ? 'min asleep' : 'min'}
-                    </span>
+                    {formatDuration(selectedSession.asleep_minutes ?? selectedSession.duration_minutes)}
+                    {selectedSession.asleep_minutes !== null && (
+                      <span className="ml-1 text-sm font-normal text-text-muted">asleep</span>
+                    )}
                   </div>
                   <div className="mt-1 text-xs text-text-muted">{selectedDate}</div>
 
@@ -110,9 +120,9 @@ export function Sleep() {
                       <div className="flex justify-between">
                         <span className="text-text-muted">Time in bed</span>
                         <span className="font-mono text-text-primary">
-                          {Math.round(selectedSession.time_in_bed_minutes)} min
+                          {formatDuration(selectedSession.time_in_bed_minutes)}
                           <span className="ml-1 text-text-muted">
-                            vs. {Math.round(selectedSession.asleep_minutes ?? selectedSession.duration_minutes)} asleep
+                            vs. {formatDuration(selectedSession.asleep_minutes ?? selectedSession.duration_minutes)} asleep
                           </span>
                         </span>
                       </div>
@@ -122,7 +132,7 @@ export function Sleep() {
                       <span className="font-mono text-text-primary">
                         {selectedSession.interruptions.count === 0
                           ? 'None'
-                          : `${selectedSession.interruptions.count} · ${Math.round(selectedSession.interruptions.duration_minutes)} min`}
+                          : `${selectedSession.interruptions.count} · ${formatDuration(selectedSession.interruptions.duration_minutes)}`}
                       </span>
                     </div>
                   </div>
@@ -132,10 +142,13 @@ export function Sleep() {
           </div>
 
           <div className="grid gap-4 sm:grid-cols-4">
-            <StatCard label="Avg duration (7d)" value={data.avg_duration_minutes_7d ?? '—'} unit="min" />
-            <StatCard label="Avg duration (28d)" value={data.avg_duration_minutes_28d ?? '—'} unit="min" />
-            <StatCard label="Sleep debt (7d)" value={data.sleep_debt_minutes_7d ?? '—'} unit="min" />
-            <StatCard label="Bedtime consistency" value={data.bedtime_consistency_stddev_minutes_7d ?? '—'} unit="min stddev" />
+            <StatCard label="Avg duration (7d)" value={orDash(data.avg_duration_minutes_7d)} />
+            <StatCard label="Avg duration (28d)" value={orDash(data.avg_duration_minutes_28d)} />
+            <StatCard label="Sleep debt (7d)" value={orDash(data.sleep_debt_minutes_7d)} />
+            <StatCard
+              label="Bedtime consistency"
+              value={data.bedtime_consistency_stddev_minutes_7d === null ? '—' : `±${formatDuration(data.bedtime_consistency_stddev_minutes_7d)}`}
+            />
           </div>
 
           <Card>
@@ -145,11 +158,11 @@ export function Sleep() {
               {data.sessions.slice(0, 10).map((session) => (
                 <div key={session.id} className="border-b border-border-card py-2 text-sm last:border-0">
                   <div className="font-mono text-text-primary">
-                    {new Date(`${session.night_date}T12:00:00`).toLocaleDateString()} · {Math.round(session.duration_minutes)} min
+                    {new Date(`${session.night_date}T12:00:00`).toLocaleDateString()} · {formatDuration(session.duration_minutes)}
                   </div>
                   <div className="text-xs text-text-muted">
                     {Object.entries(session.stage_minutes)
-                      .map(([stage, minutes]) => `${stage} ${Math.round(minutes)}m`)
+                      .map(([stage, minutes]) => `${stage} ${formatDuration(minutes)}`)
                       .join(' · ')}
                   </div>
                 </div>

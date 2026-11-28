@@ -3,6 +3,8 @@
    functions, separate from the calendar/page components, so the thresholds
    themselves are easy to unit-test in isolation. */
 
+import { formatSignedDuration } from './duration'
+
 export type DayColor = 'green' | 'amber' | 'red' | 'neutral' | 'empty'
 
 /** FR-028a: how saturated a day's dot/shading should render, on top of its
@@ -37,16 +39,14 @@ export function sleepColorForDuration(
   return 'red'
 }
 
-/** FR-028a: the dot's summary label — duration vs. goal delta, in hours,
-    e.g. "+0.5h" or "-1.2h". */
+/** FR-028a: the dot's summary label — duration vs. goal delta in hours and
+    minutes, e.g. "+30m" or "-1h 12m". */
 export function sleepLabelForDuration(
   minutes: number | null | undefined,
   goalMinutes: number,
 ): string | null {
   if (minutes === null || minutes === undefined) return null
-  const deltaHours = (minutes - goalMinutes) / 60
-  const sign = deltaHours >= 0 ? '+' : ''
-  return `${sign}${deltaHours.toFixed(1)}h`
+  return formatSignedDuration(minutes - goalMinutes)
 }
 
 /** Activity: steps vs the user's own Steps goal (from /api/goals). With no

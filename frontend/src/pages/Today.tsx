@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { JournalForm } from '../components/JournalForm'
 import { Card, MetricRow, ProgressRing, SectionLabel, StatCard } from '../components/ui'
 import { type RecoveryScore, type SummarySleep, fetchSummary } from '../lib/api'
+import { formatDuration } from '../lib/duration'
 import { vitalStatus } from '../lib/vitalStatus'
 
 /* 0-100 component scores of the recovery score, not raw readings. */
@@ -66,13 +67,13 @@ export function SleepCard({ lastNight, latest }: { lastNight: SummarySleep | nul
       )}
       {sleep ? (
         <div>
-          <div className="font-mono text-2xl text-text-primary">{Math.round(sleep.duration_minutes)}<span className="ml-1 text-sm font-normal text-text-muted">min</span></div>
+          <div className="font-mono text-2xl text-text-primary">{formatDuration(sleep.duration_minutes)}</div>
           <div className="mb-2 text-xs text-text-muted">
             {new Date(sleep.start_time).toLocaleTimeString()} – {new Date(sleep.end_time).toLocaleTimeString()}
           </div>
           <div>
             {Object.entries(sleep.stage_minutes).map(([stage, minutes]) => (
-              <MetricRow key={stage} label={stage} status="muted" value={`${Math.round(minutes)} min`} />
+              <MetricRow key={stage} label={stage} status="muted" value={formatDuration(minutes)} />
             ))}
           </div>
         </div>
@@ -94,7 +95,7 @@ export function Today() {
       <div className="grid gap-4 sm:grid-cols-3">
         <StatCard label="Steps" value={data?.today_activity.steps ?? '—'} />
         <StatCard label="Active energy" value={data?.today_activity.active_energy_kcal ?? '—'} unit="kcal" />
-        <StatCard label="Sleep" value={data?.last_night_sleep ? Math.round(data.last_night_sleep.duration_minutes) : '—'} unit="min" />
+        <StatCard label="Sleep" value={data?.last_night_sleep ? formatDuration(data.last_night_sleep.duration_minutes) : '—'} />
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">

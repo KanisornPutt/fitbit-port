@@ -18,7 +18,7 @@ describe('SleepCard (backlog C5)', () => {
     render(<SleepCard lastNight={null} latest={night} />)
 
     expect(screen.getByText(/last night isn't synced yet/i)).toBeInTheDocument()
-    expect(screen.getByText('409')).toBeInTheDocument()
+    expect(screen.getByText('6h 49m')).toBeInTheDocument()
     expect(screen.queryByText(/no sleep data synced yet/i)).not.toBeInTheDocument()
   })
 
@@ -26,7 +26,7 @@ describe('SleepCard (backlog C5)', () => {
     render(<SleepCard lastNight={night} latest={night} />)
 
     expect(screen.queryByText(/isn't synced yet/i)).not.toBeInTheDocument()
-    expect(screen.getByText('409')).toBeInTheDocument()
+    expect(screen.getByText('6h 49m')).toBeInTheDocument()
   })
 
   it('only shows an empty state with no recent session at all', () => {

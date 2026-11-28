@@ -92,15 +92,15 @@ describe('sleepLabelForDuration', () => {
   })
 
   it('formats a positive delta with a sign', () => {
-    expect(sleepLabelForDuration(510, goal)).toBe('+0.5h')
+    expect(sleepLabelForDuration(510, goal)).toBe('+30m')
   })
 
-  it('formats a negative delta', () => {
-    expect(sleepLabelForDuration(420, goal)).toBe('-1.0h')
+  it('formats a negative delta in hours and minutes', () => {
+    expect(sleepLabelForDuration(408, goal)).toBe('-1h 12m')
   })
 
-  it('formats exactly at goal as +0.0h', () => {
-    expect(sleepLabelForDuration(480, goal)).toBe('+0.0h')
+  it('formats exactly at goal as +0m', () => {
+    expect(sleepLabelForDuration(480, goal)).toBe('+0m')
   })
 })
 
