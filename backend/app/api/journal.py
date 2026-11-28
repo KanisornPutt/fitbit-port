@@ -1,5 +1,6 @@
 """Daily journal log (FR-011): lifestyle entries plus a required 1-5 "felt"
-rating, so lifestyle data accumulates before the tuning phase needs it."""
+rating, so lifestyle data accumulates before the tuning phase needs it.
+FR-011a adds optional named mood tags validated against a fixed preset list."""
 
 import json
 from datetime import date as date_cls
@@ -7,7 +8,12 @@ from datetime import date as date_cls
 from fastapi import APIRouter, HTTPException, Query
 
 from app.api._queries import cutoff_str
-from app.coach_tools.journal import JournalEntry, log_journal
+from app.coach_tools.journal import (
+    InvalidMoodTagError,
+    JournalEntry,
+    log_journal,
+    mood_tags_for_dates,
+)
 from app.db.session import get_connection
 
 router = APIRouter(prefix="/api/journal", tags=["journal"])
@@ -38,18 +44,27 @@ def list_journal(
                 "SELECT entry_json FROM journal WHERE date >= ? ORDER BY date DESC",
                 (cutoff,),
             ).fetchall()
-    return {"entries": [json.loads(entry_json) for (entry_json,) in rows]}
+
+    entries = [json.loads(entry_json) for (entry_json,) in rows]
+    tags_by_date = mood_tags_for_dates([entry["date"] for entry in entries])
+    for entry in entries:
+        entry["mood_tags"] = tags_by_date.get(entry["date"], [])
+    return {"entries": entries}
 
 
 @router.post("")
 def upsert_journal(entry: JournalEntry) -> dict:
-    return log_journal(
-        date=entry.date,
-        felt_rating=entry.felt_rating,
-        caffeine=entry.caffeine,
-        alcohol=entry.alcohol,
-        late_meal=entry.late_meal,
-        stress=entry.stress,
-        gym=entry.gym,
-        note=entry.note,
-    )
+    try:
+        return log_journal(
+            date=entry.date,
+            felt_rating=entry.felt_rating,
+            caffeine=entry.caffeine,
+            alcohol=entry.alcohol,
+            late_meal=entry.late_meal,
+            stress=entry.stress,
+            gym=entry.gym,
+            note=entry.note,
+            mood_tags=entry.mood_tags,
+        )
+    except InvalidMoodTagError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc

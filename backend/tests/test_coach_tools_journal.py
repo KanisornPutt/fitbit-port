@@ -3,7 +3,7 @@ import json
 import pytest
 from pydantic import ValidationError
 
-from app.coach_tools.journal import log_journal
+from app.coach_tools.journal import InvalidMoodTagError, log_journal
 from app.db.session import get_connection
 
 
@@ -40,9 +40,10 @@ def test_log_journal_writes_the_journal_table(tmp_db):
     assert result["note"] == "felt good"
     assert result["caffeine"] is True
     assert result["alcohol"] is False
+    assert result["mood_tags"] == []
 
     stored = _entry_row("2026-11-20")
-    assert stored == result
+    assert stored == {k: v for k, v in result.items() if k != "mood_tags"}
 
 
 def test_log_journal_resubmitting_same_date_updates_instead_of_duplicating(tmp_db):
@@ -67,3 +68,50 @@ def test_log_journal_different_dates_create_separate_entries(tmp_db):
     with get_connection() as conn:
         count = conn.execute("SELECT COUNT(*) FROM journal").fetchone()[0]
     assert count == 2
+
+
+def test_log_journal_stores_mood_tags(tmp_db):
+    result = log_journal(date="2026-11-20", felt_rating=4, mood_tags=["calm", "grateful"])
+
+    assert sorted(result["mood_tags"]) == ["calm", "grateful"]
+    with get_connection() as conn:
+        rows = conn.execute(
+            "SELECT tag FROM journal_mood_tags WHERE journal_date = ? ORDER BY tag",
+            ("2026-11-20",),
+        ).fetchall()
+    assert [tag for (tag,) in rows] == ["calm", "grateful"]
+
+
+def test_log_journal_rejects_unknown_mood_tag(tmp_db):
+    with pytest.raises(InvalidMoodTagError):
+        log_journal(date="2026-11-20", felt_rating=4, mood_tags=["euphoric"])
+
+
+def test_log_journal_resubmitting_replaces_full_mood_tag_set(tmp_db):
+    log_journal(date="2026-11-20", felt_rating=4, mood_tags=["calm", "grateful"])
+    result = log_journal(date="2026-11-20", felt_rating=2, mood_tags=["anxious"])
+
+    assert result["mood_tags"] == ["anxious"]
+    with get_connection() as conn:
+        rows = conn.execute(
+            "SELECT tag FROM journal_mood_tags WHERE journal_date = ?", ("2026-11-20",)
+        ).fetchall()
+    assert [tag for (tag,) in rows] == ["anxious"]
+
+
+def test_log_journal_resubmitting_with_no_tags_clears_them(tmp_db):
+    log_journal(date="2026-11-20", felt_rating=4, mood_tags=["calm"])
+    result = log_journal(date="2026-11-20", felt_rating=3)
+
+    assert result["mood_tags"] == []
+    with get_connection() as conn:
+        count = conn.execute(
+            "SELECT COUNT(*) FROM journal_mood_tags WHERE journal_date = ?", ("2026-11-20",)
+        ).fetchone()[0]
+    assert count == 0
+
+
+def test_log_journal_dedupes_repeated_tags(tmp_db):
+    result = log_journal(date="2026-11-20", felt_rating=4, mood_tags=["calm", "calm"])
+
+    assert result["mood_tags"] == ["calm"]

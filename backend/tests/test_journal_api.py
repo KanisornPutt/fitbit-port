@@ -73,3 +73,45 @@ def test_range_query_requires_both_start_and_end(tmp_db):
     response = TestClient(app).get("/api/journal", params={"start": "2026-11-01"})
 
     assert response.status_code == 400
+
+
+def test_post_journal_with_mood_tags_then_get_returns_them(tmp_db):
+    entry = dict(VALID_ENTRY, mood_tags=["calm", "grateful"])
+
+    response = TestClient(app).post("/api/journal", json=entry)
+    assert response.status_code == 200
+    assert sorted(response.json()["mood_tags"]) == ["calm", "grateful"]
+
+    response = TestClient(app).get("/api/journal")
+    entries = response.json()["entries"]
+    assert sorted(entries[0]["mood_tags"]) == ["calm", "grateful"]
+
+
+def test_post_journal_rejects_unknown_mood_tag(tmp_db):
+    entry = dict(VALID_ENTRY, mood_tags=["euphoric"])
+
+    response = TestClient(app).post("/api/journal", json=entry)
+
+    assert response.status_code == 400
+
+
+def test_post_journal_without_mood_tags_returns_empty_list(tmp_db):
+    response = TestClient(app).post("/api/journal", json=VALID_ENTRY)
+
+    assert response.json()["mood_tags"] == []
+
+    response = TestClient(app).get("/api/journal")
+    entries = response.json()["entries"]
+    assert entries[0]["mood_tags"] == []
+
+
+def test_resubmitting_date_replaces_full_mood_tag_set(tmp_db):
+    client = TestClient(app)
+    client.post("/api/journal", json=dict(VALID_ENTRY, mood_tags=["calm", "grateful"]))
+    client.post("/api/journal", json=dict(VALID_ENTRY, mood_tags=["anxious"]))
+
+    response = client.get("/api/journal")
+    entries = response.json()["entries"]
+
+    assert len(entries) == 1
+    assert entries[0]["mood_tags"] == ["anxious"]

@@ -70,6 +70,12 @@ CREATE TABLE IF NOT EXISTS journal (
     entry_json TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS journal_mood_tags (
+    journal_date TEXT NOT NULL,
+    tag TEXT NOT NULL,
+    PRIMARY KEY (journal_date, tag)
+);
+
 CREATE TABLE IF NOT EXISTS coach_notes (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     created_at TEXT NOT NULL,

@@ -10,6 +10,7 @@ baselines/flags exist from the tuning phase.
 
 from pydantic import ValidationError
 
+from app.coach_tools.journal import InvalidMoodTagError
 from app.coach_tools.journal import log_journal as _log_journal
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
@@ -41,6 +42,7 @@ def log_journal(
     stress: bool = False,
     gym: bool = False,
     note: str = "",
+    mood_tags: list[str] | None = None,
 ) -> dict:
     """Log (or update) today's — or any date's — journal entry.
 
@@ -57,6 +59,10 @@ def log_journal(
         stress: Whether today was notably stressful.
         gym: Whether a gym/workout session happened today.
         note: Optional free-text note.
+        mood_tags: Optional named mood tags, from the fixed preset list —
+            pleasant: content, calm, grateful, energized, happy; unpleasant:
+            anxious, stressed, tired, irritable, overwhelmed. Replaces the
+            full tag set for that date.
     """
     try:
         return _log_journal(
@@ -68,10 +74,13 @@ def log_journal(
             stress=stress,
             gym=gym,
             note=note,
+            mood_tags=mood_tags,
         )
     except ValidationError as exc:
         messages = "; ".join(f"{'.'.join(map(str, e['loc']))}: {e['msg']}" for e in exc.errors())
         raise ToolError(f"Invalid journal entry — {messages}") from exc
+    except InvalidMoodTagError as exc:
+        raise ToolError(str(exc)) from exc
 
 
 if __name__ == "__main__":

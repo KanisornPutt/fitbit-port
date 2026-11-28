@@ -13,6 +13,9 @@ export type SleepSummary = {
   type: string | null
   duration_minutes: number
   stage_minutes: Record<string, number>
+  time_to_bed: string | null
+  time_in_bed_minutes: number | null
+  interruptions: { count: number; duration_minutes: number }
 }
 
 export type RecoveryScore = {
@@ -102,6 +105,7 @@ export type JournalEntry = {
   gym: boolean
   note: string
   felt_rating: number
+  mood_tags?: string[]
 }
 
 export async function fetchJournal(days = 30): Promise<{ entries: JournalEntry[] }> {
