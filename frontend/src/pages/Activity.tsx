@@ -3,8 +3,8 @@ import { useQuery } from '@tanstack/react-query'
 import { Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { MonthCalendar, startOfMonth } from '../components/Calendar'
 import { Card, SectionLabel } from '../components/ui'
-import { fetchGoals, fetchTrend, fetchWorkoutTrend } from '../lib/api'
-import { activityColorForSteps } from '../lib/calendarColors'
+import { fetchGoals, fetchTrend, fetchWorkoutTrend, type Workout } from '../lib/api'
+import { activityColorForSteps, activityIntensityForSteps, activityLabelForSteps } from '../lib/calendarColors'
 
 function dateKey(d: Date): string {
   return d.toISOString().slice(0, 10)
@@ -63,6 +63,12 @@ export function Activity() {
   const stepsByDate = Object.fromEntries((steps.data?.points ?? []).map((p) => [p.date, p.value]))
   const stepsGoal = goals.data?.goals.find((g) => g.metric === 'steps')?.target ?? null
 
+  const workoutsByDate: Record<string, Workout[]> = {}
+  for (const workout of workouts.data?.workouts ?? []) {
+    const key = workout.start_time.slice(0, 10)
+    ;(workoutsByDate[key] ??= []).push(workout)
+  }
+
   const weekPoints = Array.from({ length: 7 }, (_, i) => {
     const d = new Date()
     d.setDate(d.getDate() - (6 - i))
@@ -71,6 +77,8 @@ export function Activity() {
   })
 
   const selectedSteps = selectedDate ? stepsByDate[selectedDate] : undefined
+  const selectedGoalExceeded = selectedSteps !== undefined && stepsGoal !== null && selectedSteps >= stepsGoal
+  const selectedWorkouts = selectedDate && selectedGoalExceeded ? workoutsByDate[selectedDate] ?? [] : []
 
   return (
     <div className="space-y-6 p-8">
@@ -99,6 +107,8 @@ export function Activity() {
             month={month}
             onMonthChange={setMonth}
             colorFor={(key) => activityColorForSteps(stepsByDate[key], stepsGoal)}
+            labelFor={(key) => activityLabelForSteps(stepsByDate[key], stepsGoal)}
+            intensityFor={(key) => activityIntensityForSteps(stepsByDate[key], stepsGoal)}
             titleFor={(key) => (stepsByDate[key] !== undefined ? `${stepsByDate[key]} steps` : 'No data')}
             onDayClick={setSelectedDate}
             selectedDate={selectedDate}
@@ -118,6 +128,26 @@ export function Activity() {
                 <span className="ml-1 text-sm font-normal text-text-muted">steps</span>
               </div>
               <div className="mt-1 text-xs text-text-muted">{selectedDate}</div>
+
+              {selectedGoalExceeded && (
+                <div className="mt-3 border-t border-border-card pt-3">
+                  <div className="mb-1 text-xs font-semibold text-status-green">Goal exceeded · workouts</div>
+                  {selectedWorkouts.length === 0 && (
+                    <p className="text-sm text-text-muted">No workouts logged this day.</p>
+                  )}
+                  <div className="space-y-1">
+                    {selectedWorkouts.map((workout) => (
+                      <div key={workout.id} className="text-sm text-text-secondary">
+                        {new Date(workout.start_time).toLocaleTimeString(undefined, {
+                          hour: 'numeric',
+                          minute: '2-digit',
+                        })}{' '}
+                        · {workout.display_name ?? workout.exercise_type}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </Card>

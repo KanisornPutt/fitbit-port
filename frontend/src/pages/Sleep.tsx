@@ -3,8 +3,12 @@ import { useQuery } from '@tanstack/react-query'
 import { Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { MonthCalendar, startOfMonth } from '../components/Calendar'
 import { Card, SectionLabel, StatCard } from '../components/ui'
-import { fetchSleep } from '../lib/api'
-import { sleepColorForDuration } from '../lib/calendarColors'
+import { fetchSleep, type SleepSummary } from '../lib/api'
+import { sleepColorForDuration, sleepLabelForDuration } from '../lib/calendarColors'
+
+function formatTimeOfDay(iso: string): string {
+  return new Date(iso).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
+}
 
 function dateKey(d: Date): string {
   return d.toISOString().slice(0, 10)
@@ -15,11 +19,17 @@ export function Sleep() {
   const [selectedDate, setSelectedDate] = useState<string | null>(null)
   const { data, isLoading, isError } = useQuery({ queryKey: ['sleep', 365], queryFn: () => fetchSleep(365) })
 
-  const durationByDate: Record<string, number> = {}
+  const sessionByDate: Record<string, SleepSummary> = {}
   for (const session of data?.sessions ?? []) {
     const key = session.start_time.slice(0, 10)
-    durationByDate[key] = Math.max(durationByDate[key] ?? 0, session.duration_minutes)
+    const existing = sessionByDate[key]
+    if (!existing || session.duration_minutes > existing.duration_minutes) {
+      sessionByDate[key] = session
+    }
   }
+  const durationByDate: Record<string, number> = Object.fromEntries(
+    Object.entries(sessionByDate).map(([key, session]) => [key, session.duration_minutes]),
+  )
 
   const goal = data?.goal_minutes_per_night ?? 480
 
@@ -30,7 +40,7 @@ export function Sleep() {
     return { date: key, value: durationByDate[key] ?? null }
   })
 
-  const selectedMinutes = selectedDate ? durationByDate[selectedDate] : undefined
+  const selectedSession = selectedDate ? sessionByDate[selectedDate] : undefined
 
   return (
     <div className="space-y-6 p-8">
@@ -67,6 +77,7 @@ export function Sleep() {
                 month={month}
                 onMonthChange={setMonth}
                 colorFor={(key) => sleepColorForDuration(durationByDate[key], goal)}
+                labelFor={(key) => sleepLabelForDuration(durationByDate[key], goal)}
                 titleFor={(key) =>
                   durationByDate[key] !== undefined ? `${Math.round(durationByDate[key])} min` : 'No session'
                 }
@@ -78,16 +89,44 @@ export function Sleep() {
             <Card>
               <SectionLabel>Selected night</SectionLabel>
               {!selectedDate && <p className="text-sm text-text-muted">Tap a day to see details.</p>}
-              {selectedDate && selectedMinutes === undefined && (
+              {selectedDate && selectedSession === undefined && (
                 <p className="text-sm text-text-muted">No sleep session recorded for {selectedDate}.</p>
               )}
-              {selectedDate && selectedMinutes !== undefined && (
+              {selectedDate && selectedSession !== undefined && (
                 <div>
                   <div className="font-mono text-2xl text-text-primary">
-                    {Math.round(selectedMinutes)}
-                    <span className="ml-1 text-sm font-normal text-text-muted">min</span>
+                    {Math.round(selectedSession.duration_minutes)}
+                    <span className="ml-1 text-sm font-normal text-text-muted">min asleep</span>
                   </div>
                   <div className="mt-1 text-xs text-text-muted">{selectedDate}</div>
+
+                  <div className="mt-3 space-y-1.5 border-t border-border-card pt-3 text-sm">
+                    {selectedSession.time_to_bed && (
+                      <div className="flex justify-between">
+                        <span className="text-text-muted">Time to bed</span>
+                        <span className="font-mono text-text-primary">{formatTimeOfDay(selectedSession.time_to_bed)}</span>
+                      </div>
+                    )}
+                    {selectedSession.time_in_bed_minutes !== null && (
+                      <div className="flex justify-between">
+                        <span className="text-text-muted">Time in bed</span>
+                        <span className="font-mono text-text-primary">
+                          {Math.round(selectedSession.time_in_bed_minutes)} min
+                          <span className="ml-1 text-text-muted">
+                            vs. {Math.round(selectedSession.duration_minutes)} asleep
+                          </span>
+                        </span>
+                      </div>
+                    )}
+                    <div className="flex justify-between">
+                      <span className="text-text-muted">Interruptions</span>
+                      <span className="font-mono text-text-primary">
+                        {selectedSession.interruptions.count === 0
+                          ? 'None'
+                          : `${selectedSession.interruptions.count} · ${Math.round(selectedSession.interruptions.duration_minutes)} min`}
+                      </span>
+                    </div>
+                  </div>
                 </div>
               )}
             </Card>

@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { activityColorForSteps, journalColorForRating, sleepColorForDuration } from './calendarColors'
+import {
+  activityColorForSteps,
+  activityIntensityForSteps,
+  activityLabelForSteps,
+  journalColorForRating,
+  journalLabelForRating,
+  sleepColorForDuration,
+  sleepLabelForDuration,
+} from './calendarColors'
 
 describe('journalColorForRating', () => {
   it('treats a missing rating as empty, not zero', () => {
@@ -62,5 +70,88 @@ describe('activityColorForSteps', () => {
 
   it('is red below the goal', () => {
     expect(activityColorForSteps(9999, 10000)).toBe('red')
+  })
+})
+
+describe('journalLabelForRating', () => {
+  it('is null with no entry', () => {
+    expect(journalLabelForRating(null)).toBeNull()
+    expect(journalLabelForRating(undefined)).toBeNull()
+  })
+
+  it('is the raw rating', () => {
+    expect(journalLabelForRating(4)).toBe('4')
+  })
+})
+
+describe('sleepLabelForDuration', () => {
+  const goal = 480
+
+  it('is null with no session', () => {
+    expect(sleepLabelForDuration(null, goal)).toBeNull()
+  })
+
+  it('formats a positive delta with a sign', () => {
+    expect(sleepLabelForDuration(510, goal)).toBe('+0.5h')
+  })
+
+  it('formats a negative delta', () => {
+    expect(sleepLabelForDuration(420, goal)).toBe('-1.0h')
+  })
+
+  it('formats exactly at goal as +0.0h', () => {
+    expect(sleepLabelForDuration(480, goal)).toBe('+0.0h')
+  })
+})
+
+describe('activityIntensityForSteps', () => {
+  const goal = 10000
+
+  it('is full intensity with no goal set', () => {
+    expect(activityIntensityForSteps(12000, null)).toBe(1)
+    expect(activityIntensityForSteps(12000, undefined)).toBe(1)
+  })
+
+  it('is full intensity with no data', () => {
+    expect(activityIntensityForSteps(null, goal)).toBe(1)
+  })
+
+  it('is mild within 10% of goal', () => {
+    expect(activityIntensityForSteps(10500, goal)).toBe(0.4)
+    expect(activityIntensityForSteps(9500, goal)).toBe(0.4)
+  })
+
+  it('is medium between 10% and 30% away from goal', () => {
+    expect(activityIntensityForSteps(11500, goal)).toBe(0.7)
+    expect(activityIntensityForSteps(8500, goal)).toBe(0.7)
+  })
+
+  it('is full intensity 30% or more away from goal', () => {
+    expect(activityIntensityForSteps(13500, goal)).toBe(1)
+    expect(activityIntensityForSteps(6000, goal)).toBe(1)
+  })
+})
+
+describe('activityLabelForSteps', () => {
+  const goal = 10000
+
+  it('is null with no data', () => {
+    expect(activityLabelForSteps(null, goal)).toBeNull()
+  })
+
+  it('is the raw step count with no goal set', () => {
+    expect(activityLabelForSteps(12000, null)).toBe('12000')
+  })
+
+  it('formats a positive delta over goal, abbreviated in thousands', () => {
+    expect(activityLabelForSteps(12300, goal)).toBe('+2.3k')
+  })
+
+  it('formats a negative delta under goal below 1000', () => {
+    expect(activityLabelForSteps(9800, goal)).toBe('-200')
+  })
+
+  it('formats a negative delta under goal at or above 1000', () => {
+    expect(activityLabelForSteps(8000, goal)).toBe('-2.0k')
   })
 })

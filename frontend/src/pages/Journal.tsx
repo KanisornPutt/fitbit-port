@@ -5,7 +5,7 @@ import { MonthCalendar, monthRange, startOfMonth } from '../components/Calendar'
 import { JournalForm } from '../components/JournalForm'
 import { Card, SectionLabel } from '../components/ui'
 import { fetchJournalRange } from '../lib/api'
-import { journalColorForRating } from '../lib/calendarColors'
+import { journalColorForRating, journalLabelForRating } from '../lib/calendarColors'
 
 function dateKey(d: Date): string {
   return d.toISOString().slice(0, 10)
@@ -78,6 +78,7 @@ export function Journal() {
             month={month}
             onMonthChange={setMonth}
             colorFor={(key) => journalColorForRating(entriesByDate[key]?.felt_rating)}
+            labelFor={(key) => journalLabelForRating(entriesByDate[key]?.felt_rating)}
             titleFor={(key) =>
               entriesByDate[key] ? `Felt ${entriesByDate[key].felt_rating}/5` : 'No entry'
             }

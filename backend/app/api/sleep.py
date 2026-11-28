@@ -32,6 +32,22 @@ def _minutes_of_day(iso_ts: str) -> float:
     return dt.hour * 60 + dt.minute
 
 
+def _time_in_bed_minutes(stages: list[dict]) -> float | None:
+    if not stages:
+        return None
+    return _duration_minutes(stages[0]["start"], stages[-1]["end"])
+
+
+def _interruptions(stages: list[dict]) -> dict:
+    """Count + total duration of AWAKE intervals inside the night, excluding
+    the final wake (the last stage, when it's AWAKE, is just getting up)."""
+    awake_indices = [i for i, stage in enumerate(stages) if stage["type"] == "AWAKE"]
+    last_index = len(stages) - 1
+    counted = [i for i in awake_indices if i != last_index]
+    duration = sum(_duration_minutes(stages[i]["start"], stages[i]["end"]) for i in counted)
+    return {"count": len(counted), "duration_minutes": round(duration, 1)}
+
+
 def _stddev(values: list[float]) -> float | None:
     if len(values) < 2:
         return None
@@ -53,6 +69,7 @@ def get_sleep(days: int = Query(28, ge=1, le=365)) -> dict:
     sessions = []
     for sid, start, end, payload_json in rows:
         payload = json.loads(payload_json)
+        stages = payload.get("stages", [])
         sessions.append(
             {
                 "id": sid,
@@ -60,7 +77,10 @@ def get_sleep(days: int = Query(28, ge=1, le=365)) -> dict:
                 "end_time": end,
                 "type": payload.get("type"),
                 "duration_minutes": _duration_minutes(start, end),
-                "stage_minutes": _stage_minutes(payload.get("stages", [])),
+                "stage_minutes": _stage_minutes(stages),
+                "time_to_bed": stages[0]["start"] if stages else None,
+                "time_in_bed_minutes": _time_in_bed_minutes(stages),
+                "interruptions": _interruptions(stages),
             }
         )
 

@@ -73,3 +73,79 @@ def test_sleep_exposes_goal_minutes_from_config(tmp_db):
 
     assert response.status_code == 200
     assert response.json()["goal_minutes_per_night"] == load_config()["sleep"]["goal_minutes_per_night"]
+
+
+def test_sleep_exposes_time_to_bed_and_time_in_bed(tmp_db):
+    now = datetime.now(TZ)
+    _insert_session(tmp_db, "night", now - timedelta(hours=8), now)
+    tmp_db.commit()
+
+    response = TestClient(app).get("/api/sleep")
+    session = response.json()["sessions"][0]
+
+    assert session["time_to_bed"] == (now - timedelta(hours=8)).isoformat()
+    assert session["time_in_bed_minutes"] == 480.0
+
+
+def test_sleep_counts_interruptions_excluding_final_wake(tmp_db):
+    now = datetime.now(TZ)
+    start = now - timedelta(hours=8)
+    tmp_db.execute(
+        "INSERT INTO sleep_sessions (id, start_time, end_time, payload_json) VALUES (?, ?, ?, ?)",
+        (
+            "with-interruptions",
+            start.isoformat(),
+            now.isoformat(),
+            json.dumps(
+                {
+                    "type": "STAGES",
+                    "stages": [
+                        {"start": start.isoformat(), "end": (start + timedelta(hours=3)).isoformat(), "type": "LIGHT"},
+                        {
+                            "start": (start + timedelta(hours=3)).isoformat(),
+                            "end": (start + timedelta(hours=3, minutes=10)).isoformat(),
+                            "type": "AWAKE",
+                        },
+                        {
+                            "start": (start + timedelta(hours=3, minutes=10)).isoformat(),
+                            "end": (now - timedelta(minutes=5)).isoformat(),
+                            "type": "DEEP",
+                        },
+                        {
+                            "start": (now - timedelta(minutes=5)).isoformat(),
+                            "end": now.isoformat(),
+                            "type": "AWAKE",
+                        },
+                    ],
+                    "summary": {},
+                }
+            ),
+        ),
+    )
+    tmp_db.commit()
+
+    response = TestClient(app).get("/api/sleep")
+    session = response.json()["sessions"][0]
+
+    assert session["interruptions"] == {"count": 1, "duration_minutes": 10.0}
+
+
+def test_sleep_handles_no_stages(tmp_db):
+    now = datetime.now(TZ)
+    tmp_db.execute(
+        "INSERT INTO sleep_sessions (id, start_time, end_time, payload_json) VALUES (?, ?, ?, ?)",
+        (
+            "no-stages",
+            (now - timedelta(hours=8)).isoformat(),
+            now.isoformat(),
+            json.dumps({"type": "STAGES", "stages": [], "summary": {}}),
+        ),
+    )
+    tmp_db.commit()
+
+    response = TestClient(app).get("/api/sleep")
+    session = response.json()["sessions"][0]
+
+    assert session["time_to_bed"] is None
+    assert session["time_in_bed_minutes"] is None
+    assert session["interruptions"] == {"count": 0, "duration_minutes": 0.0}
