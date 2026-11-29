@@ -46,3 +46,54 @@ def test_consistency_stddev_computes_spread():
     varied = [570, 630, 600, 660]
     assert consistency_stddev(varied) is not None
     assert consistency_stddev(varied) > 0
+
+
+def test_main_sleep_by_night_keeps_longest_session_per_wake_date():
+    from app.metrics.sleep import main_sleep_by_night
+
+    sessions = [
+        {"id": "main", "night_date": "2026-11-23", "duration_minutes": 335},
+        {"id": "nap", "night_date": "2026-11-23", "duration_minutes": 57},
+        {"id": "other", "night_date": "2026-11-24", "duration_minutes": 334},
+    ]
+
+    by_night = main_sleep_by_night(sessions)
+
+    assert {k: v["id"] for k, v in by_night.items()} == {"2026-11-23": "main", "2026-11-24": "other"}
+
+
+def test_nightly_window_skips_missing_nights_and_excludes_unsynced_today():
+    # Backlog C8: 2026-11-28 not synced, today (11-29) not synced yet.
+    from datetime import date
+
+    from app.metrics.sleep import nightly_window
+
+    by_night = {
+        d: {"duration_minutes": m}
+        for d, m in {
+            "2026-11-22": 501,
+            "2026-11-23": 335,
+            "2026-11-24": 334,
+            "2026-11-25": 444,
+            "2026-11-26": 344,
+            "2026-11-27": 409,
+        }.items()
+    }
+
+    window = nightly_window(by_night, today=date(2026, 11, 29), window_days=7)
+
+    assert window.window_dates[0] == "2026-11-22"
+    assert window.window_dates[-1] == "2026-11-28"
+    assert window.nights_counted == 6
+    assert window.avg_duration_minutes == 394.5
+
+
+def test_nightly_window_empty_is_none():
+    from datetime import date
+
+    from app.metrics.sleep import nightly_window
+
+    window = nightly_window({}, today=date(2026, 11, 29), window_days=7)
+
+    assert window.nights_counted == 0
+    assert window.avg_duration_minutes is None

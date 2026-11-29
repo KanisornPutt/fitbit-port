@@ -2,6 +2,7 @@
 per-night goal, plus bedtime/wake-time consistency (stddev of time-of-day)."""
 
 from dataclasses import dataclass
+from datetime import date, timedelta
 
 
 @dataclass(frozen=True)
@@ -31,3 +32,60 @@ def consistency_stddev(times_of_day_minutes: list[float]) -> float | None:
     mean = sum(times_of_day_minutes) / n
     variance = sum((t - mean) ** 2 for t in times_of_day_minutes) / n
     return round(variance**0.5, 1)
+
+
+# --- Nightly aggregation (backlog C8) ---------------------------------------
+#
+# Rule: a night is keyed by its wake date (FR-023). Each night counts once,
+# by its main sleep = the longest session ending that date; shorter sessions
+# with the same wake date (naps) never enter the nightly aggregates. This is
+# the same session the Sleep page plots per date. A night with no synced
+# session is skipped, never counted as 0 minutes. Today's night counts only
+# once it has synced; until then the window ends yesterday, so an
+# in-progress (or not-yet-synced) night is never "missing".
+
+
+def night_date(end_time: str) -> str:
+    """The local date a night is attributed to: its wake (end) date, so a
+    night belongs to the morning you wake up (FR-023 attribution rule)."""
+    return end_time[:10]
+
+
+def main_sleep_by_night(sessions: list[dict]) -> dict[str, dict]:
+    """`sessions` are dicts with `night_date` and `duration_minutes`. Returns
+    the longest session per night_date (the main sleep; naps dropped)."""
+    by_night: dict[str, dict] = {}
+    for session in sessions:
+        key = session["night_date"]
+        existing = by_night.get(key)
+        if existing is None or session["duration_minutes"] > existing["duration_minutes"]:
+            by_night[key] = session
+    return by_night
+
+
+def window_night_dates(nights: dict[str, object], *, today: date, window_days: int) -> list[str]:
+    """The `window_days` night dates (oldest first) an aggregate covers. It
+    ends today if today's night has synced, else yesterday."""
+    end = today if today.isoformat() in nights else today - timedelta(days=1)
+    return [(end - timedelta(days=i)).isoformat() for i in range(window_days - 1, -1, -1)]
+
+
+@dataclass(frozen=True)
+class NightlyWindow:
+    nights: list[dict]  # main-sleep sessions present in the window, oldest first
+    window_dates: list[str]
+
+    @property
+    def nights_counted(self) -> int:
+        return len(self.nights)
+
+    @property
+    def avg_duration_minutes(self) -> float | None:
+        if not self.nights:
+            return None
+        return round(sum(n["duration_minutes"] for n in self.nights) / len(self.nights), 1)
+
+
+def nightly_window(by_night: dict[str, dict], *, today: date, window_days: int) -> NightlyWindow:
+    dates = window_night_dates(by_night, today=today, window_days=window_days)
+    return NightlyWindow(nights=[by_night[d] for d in dates if d in by_night], window_dates=dates)

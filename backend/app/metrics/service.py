@@ -6,12 +6,13 @@ insights import from here rather than reaching into app.metrics.* directly."""
 
 import json
 import sqlite3
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 from app.api._queries import cutoff_str, get_metric_series, today_str
 from app.metrics import anomaly, baselines, recovery, sedentary, training_load
 from app.metrics.config import load_config
 from app.metrics.journal_correlation import correlate_journal_factor
+from app.metrics.sleep import main_sleep_by_night, night_date
 
 # How many recent nights to look back over when counting an anomaly streak.
 # Independent of the baseline window (FR-012) and at least as long as any
@@ -24,22 +25,27 @@ def _series_values(conn: sqlite3.Connection, metric: str, days: int) -> list[flo
 
 
 def _sleep_durations_minutes(conn: sqlite3.Connection, window_days: int) -> list[float]:
-    """Nightly sleep duration isn't one of app.api._queries's ALL_METRICS
+    """One duration per night (oldest first), for the FR-014 sleep input.
+    Nightly sleep duration isn't one of app.api._queries's ALL_METRICS
     (it's derived from sleep_sessions' start/end, not a stored scalar), so
-    it's pulled directly here. Windowed/ordered by wake (end) time, the
-    same night-attribution rule as /api/sleep (FR-023)."""
+    it's pulled directly here. Same rule as /api/sleep (backlog C8): nights
+    keyed by wake date (FR-023), main sleep only (a nap never becomes the
+    "latest night" nor drags the baseline down), and a night with no synced
+    session is simply absent, never 0."""
     cutoff = cutoff_str(window_days)
     rows = conn.execute(
         "SELECT start_time, end_time FROM sleep_sessions WHERE end_time >= ? ORDER BY end_time",
         (cutoff,),
     ).fetchall()
-    durations = []
-    for start, end in rows:
-        from datetime import datetime
-
-        minutes = (datetime.fromisoformat(end) - datetime.fromisoformat(start)).total_seconds() / 60
-        durations.append(minutes)
-    return durations
+    sessions = [
+        {
+            "night_date": night_date(end),
+            "duration_minutes": (datetime.fromisoformat(end) - datetime.fromisoformat(start)).total_seconds() / 60,
+        }
+        for start, end in rows
+    ]
+    by_night = main_sleep_by_night(sessions)
+    return [by_night[night]["duration_minutes"] for night in sorted(by_night)]
 
 
 def compute_recovery(conn: sqlite3.Connection, cfg: dict | None = None) -> dict:

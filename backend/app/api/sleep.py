@@ -1,13 +1,14 @@
 """Sleep page backing endpoint (FR-023): duration, stages, consistency, debt."""
 
 import json
-from datetime import datetime
+from datetime import date, datetime
 
 from fastapi import APIRouter, Query
 
-from app.api._queries import cutoff_str
+from app.api._queries import cutoff_str, today_str
 from app.db.session import get_connection
 from app.metrics.config import load_config
+from app.metrics.sleep import compute_sleep_debt, main_sleep_by_night, night_date, nightly_window
 
 router = APIRouter(prefix="/api", tags=["sleep"])
 
@@ -54,12 +55,6 @@ def _asleep_minutes(stages: list[dict]) -> float | None:
     )
 
 
-def night_date(end_time: str) -> str:
-    """The local date a night is attributed to: its wake (end) date, so a
-    night belongs to the morning you wake up (FR-023 attribution rule)."""
-    return end_time[:10]
-
-
 def _interruptions(stages: list[dict]) -> dict:
     """Count + total duration of AWAKE intervals inside the night, excluding
     the final wake (the last stage, when it's AWAKE, is just getting up)."""
@@ -78,21 +73,26 @@ def _stddev(values: list[float]) -> float | None:
     return round(variance**0.5, 1)
 
 
+# Aggregates always look back this far, whatever `days` the session list
+# covers: 28 nights plus today's (possibly not yet synced) night.
+_AGGREGATE_LOOKBACK_DAYS = 29
+
+
 @router.get("/sleep")
 def get_sleep(days: int = Query(28, ge=1, le=365)) -> dict:
-    cutoff = cutoff_str(days)
+    list_cutoff = cutoff_str(days)
     with get_connection() as conn:
         rows = conn.execute(
             "SELECT id, start_time, end_time, payload_json FROM sleep_sessions "
             "WHERE end_time >= ? ORDER BY end_time DESC",
-            (cutoff,),
+            (cutoff_str(max(days, _AGGREGATE_LOOKBACK_DAYS)),),
         ).fetchall()
 
-    sessions = []
+    all_sessions = []
     for sid, start, end, payload_json in rows:
         payload = json.loads(payload_json)
         stages = payload.get("stages", [])
-        sessions.append(
+        all_sessions.append(
             {
                 "id": sid,
                 "start_time": start,
@@ -107,26 +107,35 @@ def get_sleep(days: int = Query(28, ge=1, le=365)) -> dict:
                 "interruptions": _interruptions(stages),
             }
         )
+    sessions = [s for s in all_sessions if s["end_time"] >= list_cutoff]
 
-    recent_7 = sessions[:7]
-    recent_28 = sessions[:28]
-    durations_7 = [s["duration_minutes"] for s in recent_7]
-    durations_28 = [s["duration_minutes"] for s in recent_28]
-    avg_7d = round(sum(durations_7) / len(durations_7), 1) if durations_7 else None
-    avg_28d = round(sum(durations_28) / len(durations_28), 1) if durations_28 else None
-    debt_minutes_7d = (
-        round(sum(GOAL_MINUTES_PER_NIGHT - d for d in durations_7), 1) if durations_7 else None
+    # Backlog C8 / FR-015: aggregate per night (main sleep only, naps
+    # dropped) over nights that have a synced session; missing nights are
+    # skipped, not counted as 0. See app.metrics.sleep for the full rule.
+    by_night = main_sleep_by_night(all_sessions)
+    today = date.fromisoformat(today_str())
+    window_7 = nightly_window(by_night, today=today, window_days=7)
+    window_28 = nightly_window(by_night, today=today, window_days=28)
+    durations_7 = [n["duration_minutes"] for n in window_7.nights]
+    debt_7 = compute_sleep_debt(
+        durations_7, goal_minutes=GOAL_MINUTES_PER_NIGHT, window_days=len(durations_7)
     )
 
-    bedtimes = [_minutes_of_day(s["start_time"]) for s in recent_7]
-    waketimes = [_minutes_of_day(s["end_time"]) for s in recent_7]
+    bedtimes = [_minutes_of_day(n["start_time"]) for n in window_7.nights]
+    waketimes = [_minutes_of_day(n["end_time"]) for n in window_7.nights]
 
     return {
         "sessions": sessions,
-        "avg_duration_minutes_7d": avg_7d,
-        "avg_duration_minutes_28d": avg_28d,
-        "sleep_debt_minutes_7d": debt_minutes_7d,
+        "avg_duration_minutes_7d": window_7.avg_duration_minutes,
+        "avg_duration_minutes_28d": window_28.avg_duration_minutes,
+        "sleep_debt_minutes_7d": debt_7.debt_minutes,
         "bedtime_consistency_stddev_minutes_7d": _stddev(bedtimes),
         "wake_time_consistency_stddev_minutes_7d": _stddev(waketimes),
         "goal_minutes_per_night": GOAL_MINUTES_PER_NIGHT,
+        # How many nights in each window have a synced session, and which
+        # night dates the window spans, so the UI can say "6 of 7 nights".
+        "nights_counted_7d": window_7.nights_counted,
+        "nights_counted_28d": window_28.nights_counted,
+        "window_7d": {"start": window_7.window_dates[0], "end": window_7.window_dates[-1], "nights": 7},
+        "window_28d": {"start": window_28.window_dates[0], "end": window_28.window_dates[-1], "nights": 28},
     }
