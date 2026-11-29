@@ -8,19 +8,19 @@
 import type { DayColor, DayIntensity } from '../lib/calendarColors'
 
 const DOT_FILL: Record<DayColor, string> = {
-  green: 'bg-status-green',
-  amber: 'bg-status-amber',
-  red: 'bg-status-red',
-  neutral: 'bg-text-muted',
+  green: 'bg-good',
+  amber: 'bg-warn',
+  red: 'bg-attention',
+  neutral: 'bg-rule-strong',
   empty: 'bg-transparent',
 }
 
 const LABEL_COLOR: Record<DayColor, string> = {
-  green: 'text-status-green',
-  amber: 'text-status-amber',
-  red: 'text-status-red',
-  neutral: 'text-text-secondary',
-  empty: 'text-text-muted',
+  green: 'text-good-text',
+  amber: 'text-warn-text',
+  red: 'text-attention-text',
+  neutral: 'text-fg',
+  empty: 'text-fg-muted',
 }
 
 const WEEKDAY_LABELS = ['S', 'M', 'T', 'W', 'T', 'F', 'S']
@@ -79,25 +79,25 @@ export function MonthCalendar({
         <button
           type="button"
           onClick={() => onMonthChange(new Date(year, monthIndex - 1, 1))}
-          className="rounded-lg px-2 py-1 text-sm text-text-muted hover:bg-white/5"
+          className="rounded-lg px-2 py-1 text-sm text-fg-muted hover:bg-surface-2"
           aria-label="Previous month"
         >
           ‹
         </button>
-        <div className="text-sm font-semibold text-text-primary">
+        <div className="text-sm font-semibold text-fg">
           {firstDay.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}
         </div>
         <button
           type="button"
           onClick={() => onMonthChange(new Date(year, monthIndex + 1, 1))}
-          className="rounded-lg px-2 py-1 text-sm text-text-muted hover:bg-white/5"
+          className="rounded-lg px-2 py-1 text-sm text-fg-muted hover:bg-surface-2"
           aria-label="Next month"
         >
           ›
         </button>
       </div>
 
-      <div className="grid grid-cols-7 gap-1.5 text-center text-xs text-text-muted">
+      <div className="grid grid-cols-7 gap-1.5 text-center text-xs text-fg-muted">
         {WEEKDAY_LABELS.map((label, i) => (
           <div key={i}>{label}</div>
         ))}
@@ -117,16 +117,17 @@ export function MonthCalendar({
               type="button"
               onClick={() => onDayClick?.(dateKey)}
               title={titleFor?.(dateKey)}
-              className={`flex aspect-square flex-col items-center justify-center gap-0.5 rounded-lg border border-border-card text-xs font-mono text-text-primary transition-colors hover:bg-white/5 ${
-                dateKey === todayKey ? 'ring-1 ring-accent' : ''
-              } ${dateKey === selectedDate ? 'outline outline-2 outline-offset-1 outline-accent' : ''}`}
+              className={`flex aspect-square flex-col items-center justify-center gap-0.5 rounded-lg border border-border text-xs font-heading text-fg transition-colors hover:bg-surface-2 ${
+                dateKey === todayKey ? 'ring-1 ring-main' : ''
+              } ${dateKey === selectedDate ? 'outline outline-2 outline-offset-1 outline-main' : ''}`}
             >
               <span>{Number(dateKey.slice(-2))}</span>
               <span
                 className={`h-1.5 w-1.5 rounded-full ${DOT_FILL[color]}`}
                 style={color === 'empty' ? undefined : { opacity: intensity }}
               />
-              <span className={`text-[10px] leading-none ${LABEL_COLOR[color]}`} style={{ opacity: intensity }}>
+              {/* Intensity shades the dot only: the label stays full-contrast text. */}
+              <span className={`text-xs leading-none ${LABEL_COLOR[color]}`}>
                 {label ?? ' '}
               </span>
             </button>

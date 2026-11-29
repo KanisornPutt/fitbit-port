@@ -1,0 +1,189 @@
+/* App shell (reference mockup, "Shell"):
+   - >=768px: sticky full-height sidebar with all pages, the theme switch and
+     the connection status; a bounded main column (max 1180px, 1320px >=2400).
+   - <768px: bottom tab bar (Today, Journal, Sleep, Activity, More) with
+     >=44px targets; More opens a sheet with the other pages. The theme switch
+     sits at the top of the page, as in the mockup. */
+
+import { useQuery } from '@tanstack/react-query'
+import { useEffect, useRef, useState } from 'react'
+import { NavLink, Outlet, useLocation } from 'react-router'
+import { NAV as PAGES } from '../nav'
+import { Icon } from './icons'
+import { ThemeSwitch } from './ThemeSwitch'
+
+async function fetchAuthStatus() {
+  const res = await fetch('/auth/status')
+  return res.json() as Promise<{ connected: boolean }>
+}
+
+function ConnectionStatus() {
+  const { data } = useQuery({ queryKey: ['auth-status'], queryFn: fetchAuthStatus, staleTime: 60_000 })
+  if (!data) return null
+  return (
+    <div className="fp-transition rounded-xl border border-border bg-surface p-3 text-sm text-fg-muted">
+      <strong className={`flex items-center gap-1.5 font-semibold ${data.connected ? 'text-good-text' : 'text-warn-text'}`}>
+        <Icon name={data.connected ? 'check' : 'alert'} size={14} />
+        {data.connected ? 'Fitbit connected' : 'Fitbit not connected'}
+      </strong>
+      {!data.connected && 'Connect it in Settings.'}
+    </div>
+  )
+}
+
+function Sidebar() {
+  return (
+    <aside
+      aria-label="Main"
+      className="fp-transition sticky top-0 hidden h-screen flex-col gap-7 overflow-y-auto border-r border-border bg-sidebar px-[18px] py-7 md:flex"
+    >
+      <div className="px-2.5">
+        <b className="block font-heading text-[1.375rem] font-extrabold tracking-[-0.02em] text-main-text">FitBit Port</b>
+        <span className="block text-sm text-fg-muted">A personal health journal</span>
+      </div>
+      <nav aria-label="Pages">
+        <ul className="m-0 flex list-none flex-col gap-0.5 p-0">
+          {PAGES.map((p) => (
+            <li key={p.path}>
+              <NavLink
+                to={p.path}
+                className={({ isActive }) =>
+                  `flex min-h-11 items-center gap-3 rounded-xl px-3 py-2 no-underline ${
+                    isActive
+                      ? 'bg-main-tint font-bold text-main-text shadow-[inset_3px_0_0_var(--main-text)]'
+                      : 'font-medium text-fg hover:bg-surface-2 [&_svg]:text-fg-muted'
+                  }`
+                }
+              >
+                <Icon name={p.icon} size={20} />
+                {p.label}
+              </NavLink>
+            </li>
+          ))}
+        </ul>
+      </nav>
+      <div className="mt-auto grid gap-4">
+        <div className="px-1">
+          <ThemeSwitch />
+        </div>
+        <ConnectionStatus />
+      </div>
+    </aside>
+  )
+}
+
+const TAB_CLASS =
+  'flex min-h-[52px] flex-col items-center justify-center gap-0.5 rounded-xl text-[0.8125rem] font-semibold no-underline'
+
+function TabBar() {
+  const [moreOpen, setMoreOpen] = useState(false)
+  const location = useLocation()
+  const tabs = PAGES.filter((p) => p.tab)
+  const rest = PAGES.filter((p) => !p.tab)
+  const moreActive = rest.some((p) => location.pathname.startsWith(p.path))
+  const sheetRef = useRef<HTMLDivElement>(null)
+
+  // The sheet closes on Escape, on the backdrop, and when any link is followed.
+  useEffect(() => {
+    if (!moreOpen) return
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setMoreOpen(false)
+    window.addEventListener('keydown', onKey)
+    sheetRef.current?.querySelector('a')?.focus()
+    return () => window.removeEventListener('keydown', onKey)
+  }, [moreOpen])
+
+  return (
+    <div className="md:hidden">
+      {moreOpen && (
+        <>
+          <button
+            type="button"
+            aria-label="Close menu"
+            className="fixed inset-0 z-40 bg-[color-mix(in_srgb,var(--shadow-c)_35%,transparent)]"
+            onClick={() => setMoreOpen(false)}
+          />
+          <div
+            ref={sheetRef}
+            id="more-sheet"
+            role="dialog"
+            aria-label="More pages"
+            className="fixed inset-x-2 bottom-[calc(76px+env(safe-area-inset-bottom))] z-50 rounded-2xl border border-border bg-surface p-2 shadow-card"
+          >
+            <ul className="m-0 grid list-none gap-0.5 p-0">
+              {rest.map((p) => (
+                <li key={p.path}>
+                  <NavLink
+                    to={p.path}
+                    onClick={() => setMoreOpen(false)}
+                    className={({ isActive }) =>
+                      `flex min-h-12 items-center gap-3 rounded-xl px-3 no-underline ${
+                        isActive ? 'bg-main-tint font-bold text-main-text' : 'font-medium text-fg'
+                      }`
+                    }
+                  >
+                    <Icon name={p.icon} size={22} />
+                    {p.label}
+                  </NavLink>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </>
+      )}
+      <nav
+        aria-label="Main"
+        className="fp-transition fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-rule bg-sidebar px-1 pt-1.5 pb-[calc(6px+env(safe-area-inset-bottom))] shadow-[0_-6px_20px_-12px_color-mix(in_srgb,var(--shadow-c)_30%,transparent)]"
+      >
+        {tabs.map((p) => (
+          <NavLink
+            key={p.path}
+            to={p.path}
+            onClick={() => setMoreOpen(false)}
+            className={({ isActive }) =>
+              `${TAB_CLASS} ${isActive && !moreOpen ? 'bg-main-tint text-main-text' : 'text-fg-muted'}`
+            }
+          >
+            <Icon name={p.icon} size={22} />
+            {p.label}
+          </NavLink>
+        ))}
+        <button
+          type="button"
+          aria-expanded={moreOpen}
+          aria-controls="more-sheet"
+          aria-current={moreActive ? 'page' : undefined}
+          onClick={() => setMoreOpen((o) => !o)}
+          className={`${TAB_CLASS} border-0 ${moreActive || moreOpen ? 'bg-main-tint text-main-text' : 'bg-transparent text-fg-muted'}`}
+        >
+          <Icon name={moreOpen ? 'close' : 'more'} size={22} />
+          More
+        </button>
+      </nav>
+    </div>
+  )
+}
+
+export function Shell() {
+  const location = useLocation()
+  const page = PAGES.find((p) => location.pathname.startsWith(p.path))
+
+  useEffect(() => {
+    document.title = page ? `${page.label} · FitBit Port` : 'FitBit Port'
+    window.scrollTo?.(0, 0)
+  }, [page])
+
+  return (
+    <div className="min-h-screen md:grid md:grid-cols-[200px_minmax(0,1fr)] lg:grid-cols-[232px_minmax(0,1fr)]">
+      <Sidebar />
+      <main className="min-w-0 px-4 pt-5 pb-28 md:px-7 md:pt-8 md:pb-[72px] lg:px-12 lg:pt-10">
+        <div className="mx-auto max-w-[1180px] min-[2400px]:max-w-[1320px]">
+          <div className="fp-transition mb-4 rounded-[14px] border border-border bg-surface px-3 py-2.5 md:hidden">
+            <ThemeSwitch compact />
+          </div>
+          <Outlet />
+        </div>
+      </main>
+      <TabBar />
+    </div>
+  )
+}

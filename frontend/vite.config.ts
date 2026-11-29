@@ -1,9 +1,23 @@
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
-import { defineConfig } from 'vite'
+import { defineConfig, type Plugin } from 'vite'
+import { themeBootScript, themeBootStyle } from './src/lib/themeConfig.ts'
+
+/* Inline the theme boot script into <head> so data-theme is set before first
+   paint (no flash). The script is generated from src/lib/themeConfig.ts, so
+   the Auto switch hours live in one place. */
+function themeBoot(): Plugin {
+  return {
+    name: 'fp-theme-boot',
+    transformIndexHtml: (html) => html.replace('<!-- theme-boot -->', `<script>${themeBootScript()}</script><style>${themeBootStyle()}</style>`),
+  }
+}
 
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [themeBoot(), react(), tailwindcss()],
+  // appType 'spa' (the default) serves index.html for deep links like /sleep,
+  // in both `vite` and `vite preview`; the API prefixes below are proxied first.
+  appType: 'spa',
   server: {
     proxy: {
       '/api': 'http://localhost:8000',

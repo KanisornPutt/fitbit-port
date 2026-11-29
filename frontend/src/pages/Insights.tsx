@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { PeriodComparison } from '../components/PeriodComparison'
-import { Card, SectionLabel } from '../components/ui'
+import { Card, Masthead, SectionLabel } from '../components/ui'
 import { type JournalCorrelation, fetchInsights } from '../lib/api'
 
 const FACTOR_LABELS: Record<string, string> = {
@@ -29,24 +29,24 @@ function CorrelationRow({ correlation }: { correlation: JournalCorrelation }) {
 
   if (!correlation.sufficient || correlation.r === null) {
     return (
-      <div className="flex justify-between border-b border-border-card py-1.5 text-sm last:border-0">
-        <span className="text-text-secondary">
+      <div className="flex justify-between border-b border-border py-1.5 text-sm last:border-0">
+        <span className="text-fg">
           {factorLabel} → {metricLabel}
         </span>
-        <span className="text-text-muted">not enough data yet (n={correlation.n})</span>
+        <span className="text-fg-muted">not enough data yet (n={correlation.n})</span>
       </div>
     )
   }
 
   const direction = correlation.r > 0 ? 'higher' : 'lower'
-  const colorClass = Math.abs(correlation.r) >= 0.3 ? 'text-status-amber' : 'text-text-muted'
+  const colorClass = Math.abs(correlation.r) >= 0.3 ? 'text-warn-text' : 'text-fg-muted'
 
   return (
-    <div className="flex justify-between border-b border-border-card py-1.5 text-sm last:border-0">
-      <span className="text-text-secondary">
+    <div className="flex justify-between border-b border-border py-1.5 text-sm last:border-0">
+      <span className="text-fg">
         {factorLabel} → {metricLabel}
       </span>
-      <span className={`font-mono ${colorClass}`}>
+      <span className={`font-heading ${colorClass}`}>
         {strengthLabel(correlation.r)} ({direction}), r={correlation.r.toFixed(2)}, n={correlation.n}
       </span>
     </div>
@@ -54,16 +54,17 @@ function CorrelationRow({ correlation }: { correlation: JournalCorrelation }) {
 }
 
 function NotEnoughData({ children }: { children: React.ReactNode }) {
-  return <p className="rounded-lg border border-border-card bg-bg-page p-3 text-sm text-text-muted">{children}</p>
+  return <p className="rounded-lg border border-border bg-surface-2 p-3 text-sm text-fg-muted">{children}</p>
 }
 
 export function Insights() {
   const { data, isLoading, isError } = useQuery({ queryKey: ['insights'], queryFn: fetchInsights })
 
   return (
-    <div className="space-y-6 p-8">
-      {isLoading && <p className="text-sm text-text-muted">Loading insights...</p>}
-      {isError && <p className="text-sm text-status-red">Could not load insights.</p>}
+    <div className="space-y-6">
+      <Masthead kicker="Field notes · Insights" title="Insights" />
+      {isLoading && <p className="text-sm text-fg-muted">Loading insights...</p>}
+      {isError && <p className="text-sm text-attention-text">Could not load insights.</p>}
 
       {data && (
         <>
@@ -76,8 +77,8 @@ export function Insights() {
                 <div
                   className={`rounded-lg border p-3 text-sm ${
                     data.training_load.overreaching
-                      ? 'border-status-red/40 bg-status-red-bg text-status-red'
-                      : 'border-status-green/40 bg-status-green-bg text-status-green'
+                      ? 'border-attention/40 bg-attention-bg text-attention-text'
+                      : 'border-good/40 bg-good-bg text-good-text'
                   }`}
                 >
                   Load is <strong>{data.training_load.load_trend}</strong>, recovery is{' '}
@@ -94,8 +95,8 @@ export function Insights() {
               <div
                 className={`rounded-lg border p-3 text-sm ${
                   data.sedentary.flagged
-                    ? 'border-status-amber/40 bg-status-amber-bg text-status-amber'
-                    : 'border-border-card bg-bg-page text-text-muted'
+                    ? 'border-warn/40 bg-warn-bg text-warn-text'
+                    : 'border-border bg-surface-2 text-fg-muted'
                 }`}
               >
                 {data.sedentary.current_streak_days === 0
@@ -110,7 +111,7 @@ export function Insights() {
 
           <Card>
             <SectionLabel>Journal correlations</SectionLabel>
-            <p className="mb-2 text-xs text-text-muted">
+            <p className="mb-2 text-sm text-fg-muted">
               How lifestyle factors logged the day before relate to the next night's metrics. Withheld until enough
               entries accumulate, to avoid over-reading a handful of days.
             </p>

@@ -61,24 +61,24 @@ export function JournalForm({
     <Card>
       <SectionLabel>Daily journal</SectionLabel>
       <form onSubmit={handleSubmit} className="space-y-3">
-        <label className="block text-sm text-text-secondary">
+        <label className="block text-sm text-fg">
           Date
           <input
             type="date"
             value={date}
             onChange={(e) => setDate(e.target.value)}
-            className="ml-2 rounded-lg border border-border-card bg-bg-page px-2 py-1 font-mono text-text-primary"
+            className="ml-2 rounded-lg border border-border bg-surface-2 px-2 py-1 font-heading text-fg"
           />
         </label>
 
         <div className="flex flex-wrap gap-3">
           {TOGGLES.map(({ key, label }) => (
-            <label key={key} className="flex items-center gap-1 text-sm text-text-secondary">
+            <label key={key} className="flex items-center gap-1 text-sm text-fg">
               <input
                 type="checkbox"
                 checked={toggles[key]}
                 onChange={(e) => setToggles((prev) => ({ ...prev, [key]: e.target.checked }))}
-                className="accent-accent"
+                className="accent-main"
               />
               {label}
             </label>
@@ -86,7 +86,7 @@ export function JournalForm({
         </div>
 
         <fieldset>
-          <legend className="text-sm text-text-secondary">How did you feel today? (1–5, required)</legend>
+          <legend className="text-sm text-fg">How did you feel today? (1–5, required)</legend>
           <div className="mt-1 flex gap-2">
             {[1, 2, 3, 4, 5].map((n) => (
               <button
@@ -96,8 +96,8 @@ export function JournalForm({
                 aria-pressed={feltRating === n}
                 className={`h-8 w-8 rounded-lg border text-sm ${
                   feltRating === n
-                    ? 'border-accent bg-accent text-bg-page'
-                    : 'border-border-card text-text-secondary hover:bg-white/5'
+                    ? 'border-main bg-main text-on-main'
+                    : 'border-border text-fg hover:bg-surface-2'
                 }`}
               >
                 {n}
@@ -107,7 +107,7 @@ export function JournalForm({
         </fieldset>
 
         <fieldset>
-          <legend className="text-sm text-text-secondary">Mood tags (optional)</legend>
+          <legend className="text-sm text-fg">Mood tags (optional)</legend>
           <div className="mt-1 space-y-2">
             <div className="flex flex-wrap gap-2">
               {PLEASANT_MOOD_TAGS.map((tag) => (
@@ -116,10 +116,10 @@ export function JournalForm({
                   type="button"
                   onClick={() => toggleMoodTag(tag)}
                   aria-pressed={moodTags.includes(tag)}
-                  className={`rounded-full border px-3 py-1 text-xs capitalize ${
+                  className={`rounded-full border px-3 py-1 text-sm capitalize ${
                     moodTags.includes(tag)
-                      ? 'border-status-green bg-status-green/20 text-status-green'
-                      : 'border-border-card text-text-secondary hover:bg-white/5'
+                      ? 'border-good bg-good/20 text-good-text'
+                      : 'border-border text-fg hover:bg-surface-2'
                   }`}
                 >
                   {tag}
@@ -133,10 +133,10 @@ export function JournalForm({
                   type="button"
                   onClick={() => toggleMoodTag(tag)}
                   aria-pressed={moodTags.includes(tag)}
-                  className={`rounded-full border px-3 py-1 text-xs capitalize ${
+                  className={`rounded-full border px-3 py-1 text-sm capitalize ${
                     moodTags.includes(tag)
-                      ? 'border-status-red bg-status-red/20 text-status-red'
-                      : 'border-border-card text-text-secondary hover:bg-white/5'
+                      ? 'border-attention bg-attention/20 text-attention-text'
+                      : 'border-border text-fg hover:bg-surface-2'
                   }`}
                 >
                   {tag}
@@ -146,12 +146,12 @@ export function JournalForm({
           </div>
         </fieldset>
 
-        <label className="block text-sm text-text-secondary">
+        <label className="block text-sm text-fg">
           Note
           <textarea
             value={note}
             onChange={(e) => setNote(e.target.value)}
-            className="mt-1 block w-full rounded-lg border border-border-card bg-bg-page p-2 text-text-primary"
+            className="mt-1 block w-full rounded-lg border border-border bg-surface-2 p-2 text-fg"
             rows={2}
           />
         </label>
@@ -159,13 +159,13 @@ export function JournalForm({
         <button
           type="submit"
           disabled={feltRating === null || mutation.isPending}
-          className="rounded-lg bg-accent px-3 py-1.5 text-sm font-medium text-bg-page disabled:opacity-50"
+          className="min-h-11 rounded-full bg-main-text px-5 py-2 text-sm font-semibold text-on-main disabled:cursor-not-allowed disabled:bg-track disabled:text-fg-muted"
         >
           {mutation.isPending ? 'Saving...' : 'Save entry'}
         </button>
-        {feltRating === null && <p className="text-xs text-status-amber">Felt rating is required.</p>}
-        {mutation.isSuccess && <p className="text-xs text-status-green">Saved.</p>}
-        {mutation.isError && <p className="text-xs text-status-red">Could not save — try again.</p>}
+        {feltRating === null && <p className="text-sm text-warn-text">Felt rating is required.</p>}
+        {mutation.isSuccess && <p className="text-sm text-good-text">Saved.</p>}
+        {mutation.isError && <p className="text-sm text-attention-text">Could not save — try again.</p>}
       </form>
     </Card>
   )

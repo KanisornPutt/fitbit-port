@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { MonthCalendar, monthRange, startOfMonth } from '../components/Calendar'
 import { JournalForm } from '../components/JournalForm'
-import { Card, SectionLabel } from '../components/ui'
+import { Card, Masthead, SectionLabel } from '../components/ui'
 import { fetchJournalRange } from '../lib/api'
 import { journalColorForRating, journalLabelForRating } from '../lib/calendarColors'
 import { localDateKey as dateKey } from '../lib/dates'
@@ -46,22 +46,23 @@ export function Journal() {
     : null
 
   return (
-    <div className="space-y-6 p-8">
+    <div className="space-y-6">
+      <Masthead kicker="Field notes · Journal" title="Journal" />
       <Card>
         <SectionLabel>This week's mood</SectionLabel>
-        <p className="mb-1 font-mono text-xs text-text-muted">7d avg {weekAvg !== null ? weekAvg.toFixed(1) : '—'} / 5</p>
+        <p className="mb-1 font-heading text-sm text-fg-muted">7d avg {weekAvg !== null ? weekAvg.toFixed(1) : '—'} / 5</p>
         <ResponsiveContainer width="100%" height={100}>
           <LineChart data={weekPoints}>
             <XAxis dataKey="date" tick={false} />
-            <YAxis domain={[1, 5]} width={30} tick={{ fontSize: 10, fill: 'var(--color-text-muted)' }} />
+            <YAxis domain={[1, 5]} width={30} tick={{ fontSize: 12, fill: 'var(--fg-muted)' }} />
             <Tooltip
               contentStyle={{
-                background: 'var(--color-bg-card)',
-                border: '1px solid var(--color-border-card)',
-                color: 'var(--color-text-primary)',
+                background: 'var(--surface)',
+                border: '1px solid var(--border)',
+                color: 'var(--fg)',
               }}
             />
-            <Line type="monotone" dataKey="value" stroke="var(--color-accent)" strokeWidth={2} connectNulls={false} />
+            <Line type="monotone" dataKey="value" stroke="var(--main)" strokeWidth={2} connectNulls={false} />
           </LineChart>
         </ResponsiveContainer>
       </Card>
@@ -69,8 +70,8 @@ export function Journal() {
       <div className="grid gap-4 lg:grid-cols-[2fr_1fr]">
         <Card>
           <SectionLabel>History</SectionLabel>
-          {monthQuery.isLoading && <p className="text-sm text-text-muted">Loading…</p>}
-          {monthQuery.isError && <p className="text-sm text-status-red">Could not load journal history.</p>}
+          {monthQuery.isLoading && <p className="text-sm text-fg-muted">Loading…</p>}
+          {monthQuery.isError && <p className="text-sm text-attention-text">Could not load journal history.</p>}
           <MonthCalendar
             month={month}
             onMonthChange={setMonth}

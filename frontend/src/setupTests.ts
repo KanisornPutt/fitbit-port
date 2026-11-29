@@ -5,3 +5,6 @@ import '@testing-library/jest-dom/vitest'
 afterEach(() => {
   cleanup()
 })
+
+// jsdom has no scrolling; the shell scrolls to top on route change.
+window.scrollTo = () => {}

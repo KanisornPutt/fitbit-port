@@ -112,8 +112,8 @@ describe('Goals', () => {
 
     expect(await screen.findByText(/today so far/i)).toBeInTheDocument()
     const strokes = Array.from(container.querySelectorAll('circle')).map((c) => c.getAttribute('stroke'))
-    expect(strokes).not.toContain('var(--color-status-green)')
-    expect(strokes).not.toContain('var(--color-status-red)')
+    expect(strokes).not.toContain('var(--good)')
+    expect(strokes).not.toContain('var(--attention)')
   })
 
   it('uses the backend\'s direction-aware met for a lower-is-better goal', async () => {
@@ -137,6 +137,6 @@ describe('Goals', () => {
 
     expect(await screen.findByText(/lower is better/i)).toBeInTheDocument()
     const strokes = Array.from(container.querySelectorAll('circle')).map((c) => c.getAttribute('stroke'))
-    expect(strokes).toContain('var(--color-status-green)')
+    expect(strokes).toContain('var(--good)')
   })
 })

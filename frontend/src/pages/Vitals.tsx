@@ -1,61 +1,55 @@
 import { useQuery } from '@tanstack/react-query'
-import { Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { Card, SectionLabel, StatusBadge } from '../components/ui'
+import { TrendChart } from '../components/Chart'
+import type { MetricKey } from '../lib/chart'
+import { Card, EmptyState, Masthead, SectionLabel, StatusPill } from '../components/ui'
 import { type AnomalyFlag, type MetricSummary, fetchVitals } from '../lib/api'
+import { formatNumber, plural } from '../lib/format'
 
-const METRIC_LABELS: Record<string, string> = {
-  heart_rate_variability_ms: 'HRV (ms)',
-  resting_heart_rate_bpm: 'Resting heart rate (bpm)',
-  oxygen_saturation_avg_pct: 'SpO2 (%)',
-  respiratory_rate_breaths_per_min: 'Breathing rate (breaths/min)',
-  skin_temp_nightly_celsius: 'Skin temperature (°C)',
+const METRICS: Record<string, { label: string; unit: string; metric: MetricKey; digits: number }> = {
+  heart_rate_variability_ms: { label: 'Heart rate variability', unit: 'ms', metric: 'hrv', digits: 0 },
+  resting_heart_rate_bpm: { label: 'Resting heart rate', unit: 'bpm', metric: 'heart', digits: 0 },
+  oxygen_saturation_avg_pct: { label: 'SpO2', unit: '%', metric: 'main', digits: 1 },
+  respiratory_rate_breaths_per_min: { label: 'Breathing rate', unit: 'breaths/min', metric: 'main', digits: 1 },
+  skin_temp_nightly_celsius: { label: 'Skin temperature', unit: '°C', metric: 'main', digits: 1 },
 }
 
 function AnomalyBadge({ flag }: { flag: AnomalyFlag | undefined }) {
   if (!flag) return null
   if (flag.status === 'insufficient_baseline') {
-    return <span className="text-xs text-text-muted">baseline building…</span>
+    return <StatusPill status="info">Baseline building</StatusPill>
   }
   if (flag.flagged) {
-    return (
-      <StatusBadge status="red">
-        anomaly: {flag.consecutive_count} night{flag.consecutive_count === 1 ? '' : 's'}
-      </StatusBadge>
-    )
+    return <StatusPill status="attention">Outside usual · {plural(flag.consecutive_count, 'night')}</StatusPill>
   }
-  return <StatusBadge status="green">within range</StatusBadge>
+  return <StatusPill status="good">Within usual</StatusPill>
 }
 
-function VitalChart({ label, data, flag }: { label: string; data: MetricSummary; flag: AnomalyFlag | undefined }) {
-  const borderClass = flag?.flagged ? 'border-status-red/50' : 'border-border-card'
+function VitalChart({ metricKey, data, flag }: { metricKey: string; data: MetricSummary; flag: AnomalyFlag | undefined }) {
+  const meta = METRICS[metricKey] ?? { label: metricKey, unit: '', metric: 'main' as const, digits: 1 }
+  const fmt = (v: number) => formatNumber(v, meta.digits)
   return (
-    <Card className={borderClass}>
-      <div className="mb-1 flex items-baseline justify-between">
-        <SectionLabel>{label}</SectionLabel>
-        <span className="font-mono text-xs text-text-muted">
-          7d {data.avg_7d ?? '—'} · 28d {data.avg_28d ?? '—'}
+    <Card>
+      <div className="mb-1 flex flex-wrap items-baseline justify-between gap-2">
+        <SectionLabel className="mb-0">{meta.label}</SectionLabel>
+        <span className="text-sm text-fg-muted">
+          7-day avg <b className="font-heading text-fg">{fmt(data.avg_7d ?? Number.NaN)}</b> · 28-day{' '}
+          <b className="font-heading text-fg">{fmt(data.avg_28d ?? Number.NaN)}</b> {meta.unit}
         </span>
       </div>
-      <div className="mb-1">
+      <div className="mb-3">
         <AnomalyBadge flag={flag} />
       </div>
       {data.points.length === 0 ? (
-        <p className="text-xs text-text-muted">No data synced yet.</p>
+        <EmptyState title="No data synced yet">It appears here after your tracker's next sync.</EmptyState>
       ) : (
-        <ResponsiveContainer width="100%" height={120}>
-          <LineChart data={data.points}>
-            <XAxis dataKey="date" tick={false} />
-            <YAxis domain={['auto', 'auto']} width={40} tick={{ fontSize: 10, fill: 'var(--color-text-muted)' }} />
-            <Tooltip contentStyle={{ background: 'var(--color-bg-card)', border: '1px solid var(--color-border-card)', color: 'var(--color-text-primary)' }} />
-            <Line
-              type="monotone"
-              dataKey="value"
-              stroke={flag?.flagged ? 'var(--color-status-red)' : 'var(--color-accent)'}
-              dot={false}
-              strokeWidth={2}
-            />
-          </LineChart>
-        </ResponsiveContainer>
+        <TrendChart
+          data={data.points}
+          series={[{ key: 'value', label: meta.label, metric: meta.metric }]}
+          unit={meta.unit}
+          ariaLabel={`${meta.label} over the past 28 days`}
+          formatValue={fmt}
+          baseline={data.avg_28d !== null ? { value: data.avg_28d, label: `28-day avg ${fmt(data.avg_28d)}` } : undefined}
+        />
       )}
     </Card>
   )
@@ -65,21 +59,17 @@ export function Vitals() {
   const { data, isLoading, isError } = useQuery({ queryKey: ['vitals'], queryFn: () => fetchVitals(28) })
 
   return (
-    <div className="space-y-4 p-8">
-      <p className="text-sm text-text-muted">7/28-day lines, with anomaly flags vs. your personal baseline.</p>
+    <div className="space-y-6">
+      <Masthead kicker="Field notes · Vitals" title="Vitals" />
+      <p className="text-fg-muted">The past 28 nights, with anomaly flags vs. your personal baseline.</p>
 
-      {isLoading && <p className="text-sm text-text-muted">Loading vitals...</p>}
-      {isError && <p className="text-sm text-status-red">Could not load vitals.</p>}
+      {isLoading && <p className="text-fg-muted">Loading vitals…</p>}
+      {isError && <p className="text-attention-text">Could not load vitals.</p>}
 
       {data && (
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid gap-6 lg:grid-cols-2">
           {Object.entries(data.metrics).map(([metric, metricData]) => (
-            <VitalChart
-              key={metric}
-              label={METRIC_LABELS[metric] ?? metric}
-              data={metricData}
-              flag={data.anomaly_flags[metric]}
-            />
+            <VitalChart key={metric} metricKey={metric} data={metricData} flag={data.anomaly_flags[metric]} />
           ))}
         </div>
       )}

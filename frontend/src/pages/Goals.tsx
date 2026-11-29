@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
-import { Card, ProgressRing, SectionLabel } from '../components/ui'
+import { Card, Masthead, ProgressRing, SectionLabel } from '../components/ui'
 import { type Goal, createGoal, fetchGoals } from '../lib/api'
 
 const METRIC_OPTIONS: { value: string; label: string }[] = [
@@ -25,18 +25,18 @@ function GoalCard({ goal }: { goal: Goal }) {
         label={hasData ? `${Math.round((goal.progress ?? 0) * 100)}%` : '—'}
         // Goal-met (direction-aware) comes from the backend. Today's
         // still-accumulating value never gets a pass/fail colour.
-        color={hasData && goal.met && !goal.in_progress ? 'var(--color-status-green)' : 'var(--color-accent)'}
+        color={hasData && goal.met && !goal.in_progress ? 'var(--good)' : 'var(--main)'}
       />
       <div>
         <SectionLabel>{label}</SectionLabel>
-        <div className="font-mono text-lg text-text-primary">
-          {hasData ? goal.current : '—'} <span className="text-text-muted">/ {goal.target}</span>
+        <div className="font-heading text-lg text-fg">
+          {hasData ? goal.current : '—'} <span className="text-fg-muted">/ {goal.target}</span>
         </div>
         {hasData && goal.direction === 'lower' && (
-          <div className="mt-1 text-xs text-text-muted">Lower is better</div>
+          <div className="mt-1 text-sm text-fg-muted">Lower is better</div>
         )}
-        {hasData && goal.in_progress && <div className="mt-1 text-xs text-text-muted">Today so far · in progress</div>}
-        {!hasData && <div className="mt-1 text-xs text-text-muted">No synced data yet for this metric.</div>}
+        {hasData && goal.in_progress && <div className="mt-1 text-sm text-fg-muted">Today so far · in progress</div>}
+        {!hasData && <div className="mt-1 text-sm text-fg-muted">No synced data yet for this metric.</div>}
       </div>
     </Card>
   )
@@ -64,12 +64,12 @@ function NewGoalForm() {
 
   return (
     <form onSubmit={handleSubmit} className="flex flex-wrap items-end gap-3">
-      <label className="text-sm text-text-secondary">
-        <span className="mb-1 block text-xs uppercase tracking-wider text-text-muted">Metric</span>
+      <label className="text-sm text-fg">
+        <span className="mb-1 block text-sm uppercase tracking-wider text-fg-muted">Metric</span>
         <select
           value={metric}
           onChange={(e) => setMetric(e.target.value)}
-          className="rounded-lg border border-border-card bg-bg-page px-2 py-1.5 text-text-primary"
+          className="rounded-lg border border-border bg-surface-2 px-2 py-1.5 text-fg"
         >
           {METRIC_OPTIONS.map((opt) => (
             <option key={opt.value} value={opt.value}>
@@ -78,24 +78,24 @@ function NewGoalForm() {
           ))}
         </select>
       </label>
-      <label className="text-sm text-text-secondary">
-        <span className="mb-1 block text-xs uppercase tracking-wider text-text-muted">Target</span>
+      <label className="text-sm text-fg">
+        <span className="mb-1 block text-sm uppercase tracking-wider text-fg-muted">Target</span>
         <input
           type="number"
           value={target}
           onChange={(e) => setTarget(e.target.value)}
           placeholder="e.g. 10000"
-          className="w-32 rounded-lg border border-border-card bg-bg-page px-2 py-1.5 font-mono text-text-primary"
+          className="w-32 rounded-lg border border-border bg-surface-2 px-2 py-1.5 font-heading text-fg"
         />
       </label>
       <button
         type="submit"
         disabled={mutation.isPending}
-        className="rounded-lg bg-accent px-3 py-1.5 text-sm font-medium text-bg-page disabled:opacity-50"
+        className="rounded-lg bg-main px-3 py-1.5 text-sm font-medium text-on-main disabled:opacity-50"
       >
         {mutation.isPending ? 'Adding…' : 'Add goal'}
       </button>
-      {mutation.isError && <p className="text-xs text-status-red">Could not create goal — try again.</p>}
+      {mutation.isError && <p className="text-sm text-attention-text">Could not create goal — try again.</p>}
     </form>
   )
 }
@@ -104,17 +104,18 @@ export function Goals() {
   const { data, isLoading, isError } = useQuery({ queryKey: ['goals'], queryFn: fetchGoals })
 
   return (
-    <div className="space-y-6 p-8">
+    <div className="space-y-6">
+      <Masthead kicker="Field notes · Goals" title="Goals" />
       <Card>
         <SectionLabel>New goal</SectionLabel>
         <NewGoalForm />
       </Card>
 
-      {isLoading && <p className="text-sm text-text-muted">Loading goals…</p>}
-      {isError && <p className="text-sm text-status-red">Could not load goals.</p>}
+      {isLoading && <p className="text-sm text-fg-muted">Loading goals…</p>}
+      {isError && <p className="text-sm text-attention-text">Could not load goals.</p>}
 
       {data && data.goals.length === 0 && (
-        <p className="text-sm text-text-muted">No goals yet — add one above to start tracking progress.</p>
+        <p className="text-sm text-fg-muted">No goals yet — add one above to start tracking progress.</p>
       )}
 
       {data && data.goals.length > 0 && (

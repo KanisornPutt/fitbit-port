@@ -1,49 +1,274 @@
 @import "tailwindcss";
 
-/* FitBit Port — dark/teal design system (docs/v.0.1/design-system.md).
-   Tokens are CSS variables fed through Tailwind's @theme so every page uses
-   `bg-bg-card`, `text-text-muted`, etc. instead of hardcoded colors. */
-@theme {
-  --color-bg-page: #0b0d10;
-  --color-bg-card: #12151a;
-  --color-border-card: #1e2227;
-  --color-text-primary: #f3f4f6;
-  --color-text-secondary: #d1d5db;
-  --color-text-muted: #6b7280;
+/* FitBit Port — "Field Notes" direction, "Garden" palette.
+   Source of truth: docs/v.0.1/design-system.md ("Colour tokens — Garden") and the
+   reference mockup design-directions/direction-c/index.html?palette=garden.
 
-  --color-accent: #2dd4bf;
-  --color-accent-soft: #0f2e2a;
+   Role tokens are plain CSS variables on <html>, switched by html[data-theme].
+   Tailwind sees them through `@theme inline` below, so components use classes
+   (`bg-surface`, `text-fg-muted`, `text-heart-text`) or `var(--c-heart)` in SVG,
+   never raw hex. `*` = fill colour (charts, bars, swatches); `*-text` = the
+   text-safe shade, >=4.5:1 on --bg, --surface and --surface-2 in that theme. */
 
-  --color-status-green: #4ade80;
-  --color-status-green-bg: #0f2918;
-  --color-status-amber: #f5a623;
-  --color-status-amber-bg: #2b2109;
-  --color-status-red: #ff6b6b;
-  --color-status-red-bg: #2c1414;
-
-  --color-ring-recovery: #ff6b6b;
-  --color-ring-sleep: #a78bfa;
-  --color-ring-strain: #60a5fa;
-
-  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", monospace;
-
-  --radius-card: 18px;
-}
-
-:root {
-  color-scheme: dark;
-}
-
-/* The document is the scroll container. Reserve the scrollbar's width on
-   every page so short (non-scrolling) pages don't shift ~15px sideways. */
+/* ---------- Role tokens: light ---------- */
 html {
-  scrollbar-gutter: stable;
+  color-scheme: light;
+  --bg: #fdfdfc;
+  --surface: #ffffff;
+  --surface-2: #f4f4f2;
+  --sidebar: #fafaf9;
+  --border: #e7e7e4;
+  --rule: #d6d6d2;
+  --rule-strong: #a1a1aa;
+  --track: #ecece9;
+  --fg: #18181b;
+  --fg-muted: #52525b;
+  --main: #226f54;
+  --main-text: #226f54;
+  --on-main: #ffffff;
+  --ink: #43291f;
+  --ink-text: #43291f;
+  --hl-fill: #f4f0bb;
+  --c-sleep: #87c38f;
+  --c-sleep-text: #3e7b46;
+  --sleep-strong: #226f54;
+  --sleep-soft: #cde7d0;
+  --c-steps: #d98e04;
+  --c-steps-text: #936003;
+  --c-heart: #c5232e;
+  --c-heart-text: #c5232e;
+  --c-hrv: #1f6f80;
+  --c-hrv-text: #1f6f80;
+  --c-mood: #43291f;
+  --c-mood-text: #43291f;
+  --good: #174c3a;
+  --good-text: #174c3a;
+  --warn: #d98e04;
+  --warn-text: #936003;
+  --attention: #da2c38;
+  --attention-text: #c5232e;
+  --shadow-c: #18181b;
 }
 
-body {
-  margin: 0;
-  background-color: var(--color-bg-page);
-  color: var(--color-text-primary);
-  font-family: var(--font-sans);
+/* ---------- Role tokens: dark ---------- */
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0c0c0d;
+  --surface: #18181b;
+  --surface-2: #232327;
+  --sidebar: #111113;
+  --border: #2c2c31;
+  --rule: #3f3f46;
+  --rule-strong: #71717a;
+  --track: #2c2c31;
+  --fg: #f4f4f5;
+  --fg-muted: #a1a1aa;
+  --main: #3fa37f;
+  --main-text: #3fa37f;
+  --on-main: #0c0c0d;
+  --ink: #c9a08c;
+  --ink-text: #c9a08c;
+  --hl-fill: #226f54;
+  --c-sleep: #87c38f;
+  --c-sleep-text: #87c38f;
+  --sleep-strong: #cde7d0;
+  --sleep-soft: #2f5a3a;
+  --c-steps: #f5be4e;
+  --c-steps-text: #f5be4e;
+  --c-heart: #e0505a;
+  --c-heart-text: #f47e86;
+  --c-hrv: #6cb4c2;
+  --c-hrv-text: #6cb4c2;
+  --c-mood: #c9a08c;
+  --c-mood-text: #c9a08c;
+  --good: #2e8a68;
+  --good-text: #39a07a;
+  --warn: #f0a830;
+  --warn-text: #f0a830;
+  --attention: #f47e86;
+  --attention-text: #f47e86;
+  --shadow-c: #000000;
+}
+
+/* ---------- Derived tokens (follow the theme automatically) ---------- */
+html {
+  --main-tint: color-mix(in srgb, var(--main) 12%, var(--surface));
+  --ink-tint: color-mix(in srgb, var(--ink-text) 10%, var(--surface));
+  --mood-tint: color-mix(in srgb, var(--c-mood) 16%, var(--surface));
+  --attention-bg: color-mix(in srgb, var(--attention) 12%, var(--surface));
+  --good-bg: color-mix(in srgb, var(--good) 14%, var(--surface));
+  --warn-bg: color-mix(in srgb, var(--warn) 16%, var(--surface));
+  --band: color-mix(in srgb, var(--main) 14%, var(--surface));
+  --band-heart: color-mix(in srgb, var(--c-heart) 14%, var(--surface));
+  --band-hrv: color-mix(in srgb, var(--c-hrv) 14%, var(--surface));
+  --band-steps: color-mix(in srgb, var(--c-steps) 16%, var(--surface));
+  --band-sleep: color-mix(in srgb, var(--c-sleep) 18%, var(--surface));
+  --highlight: var(--hl-fill);
+  --sleep-nap: color-mix(in srgb, var(--c-sleep) 32%, var(--surface));
+  --st-deep: var(--sleep-strong);
+  --st-rem: var(--c-sleep);
+  --st-light: var(--sleep-soft);
+  --st-awake: var(--warn);
+  --shadow: 0 1px 2px color-mix(in srgb, var(--shadow-c) 6%, transparent),
+    0 10px 30px -14px color-mix(in srgb, var(--shadow-c) 22%, transparent);
+  --font-family-heading: "Figtree", system-ui, sans-serif;
+  --font-family-body: "Noto Sans", system-ui, sans-serif;
+}
+html[data-theme="dark"] {
+  --highlight: color-mix(in srgb, var(--hl-fill) 55%, transparent);
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.35), 0 12px 32px -14px rgba(0, 0, 0, 0.6);
+}
+
+/* `dark:` variant follows the app theme (data-theme), not the OS setting. */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+/* Tailwind sees only the role tokens: no default palette, so a stray
+   `bg-red-500` simply doesn't exist. */
+@theme {
+  --color-*: initial;
+  --font-*: initial;
+  --font-sans: "Noto Sans", system-ui, sans-serif;
+  --font-heading: "Figtree", system-ui, sans-serif;
+  --radius-card: 16px;
+  --radius-card-sm: 10px;
+  --shadow-card: var(--shadow);
+}
+
+@theme inline {
+  --color-transparent: transparent;
+  --color-current: currentColor;
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-sidebar: var(--sidebar);
+  --color-border: var(--border);
+  --color-rule: var(--rule);
+  --color-rule-strong: var(--rule-strong);
+  --color-track: var(--track);
+  --color-fg: var(--fg);
+  --color-fg-muted: var(--fg-muted);
+  --color-main: var(--main);
+  --color-main-text: var(--main-text);
+  --color-main-tint: var(--main-tint);
+  --color-on-main: var(--on-main);
+  --color-ink: var(--ink);
+  --color-ink-text: var(--ink-text);
+  --color-ink-tint: var(--ink-tint);
+  --color-highlight: var(--highlight);
+  --color-sleep: var(--c-sleep);
+  --color-sleep-text: var(--c-sleep-text);
+  --color-sleep-strong: var(--sleep-strong);
+  --color-sleep-soft: var(--sleep-soft);
+  --color-sleep-nap: var(--sleep-nap);
+  --color-steps: var(--c-steps);
+  --color-steps-text: var(--c-steps-text);
+  --color-heart: var(--c-heart);
+  --color-heart-text: var(--c-heart-text);
+  --color-hrv: var(--c-hrv);
+  --color-hrv-text: var(--c-hrv-text);
+  --color-mood: var(--c-mood);
+  --color-mood-text: var(--c-mood-text);
+  --color-mood-tint: var(--mood-tint);
+  --color-good: var(--good);
+  --color-good-text: var(--good-text);
+  --color-good-bg: var(--good-bg);
+  --color-warn: var(--warn);
+  --color-warn-text: var(--warn-text);
+  --color-warn-bg: var(--warn-bg);
+  --color-attention: var(--attention);
+  --color-attention-text: var(--attention-text);
+  --color-attention-bg: var(--attention-bg);
+  --color-band: var(--band);
+}
+
+/* ---------- Base ---------- */
+@layer base {
+  html {
+    font-size: 16px;
+    /* Reserve the scrollbar's width on every page so short pages don't shift sideways. */
+    scrollbar-gutter: stable;
+    -webkit-text-size-adjust: 100%;
+  }
+  @media (min-width: 1800px) {
+    html {
+      font-size: 17px;
+    }
+  }
+  @media (min-width: 2400px) {
+    html {
+      font-size: 18px;
+    }
+  }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--fg);
+    font-family: var(--font-family-body);
+    font-size: 1rem;
+    line-height: 1.55;
+    overflow-x: hidden;
+    /* Digits line up everywhere: stat numbers, tables, chart ticks. */
+    font-variant-numeric: tabular-nums lining-nums;
+  }
+  svg text {
+    font-variant-numeric: tabular-nums lining-nums;
+  }
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--font-family-heading);
+    letter-spacing: -0.01em;
+  }
+  button {
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline: 3px solid var(--ink-text);
+    outline-offset: 2px;
+    border-radius: 6px;
+  }
+  input,
+  select,
+  textarea {
+    color: var(--fg);
+    background-color: var(--surface-2);
+  }
+  ::placeholder {
+    color: var(--fg-muted);
+    opacity: 1;
+  }
+}
+
+/* Theme transitions: only after first paint (html.theme-ready, added by
+   lib/theme.tsx), <=200ms, and never with reduced motion. */
+html.theme-ready body,
+html.theme-ready .fp-transition {
+  transition:
+    background-color 0.18s ease,
+    color 0.18s ease,
+    border-color 0.18s ease;
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
+/* Story headline highlight (StoryHeadline's <em>). */
+.fp-story em {
+  font-style: normal;
+  color: var(--main-text);
+  box-shadow: inset 0 -0.32em 0 var(--highlight);
+}
+
+/* Recharts: tooltip and legend text in the theme. */
+.recharts-default-tooltip {
+  border-radius: 10px !important;
+}
+.recharts-text {
+  fill: var(--fg-muted);
 }

@@ -33,9 +33,9 @@ function ComparisonRow({ metric, label, higherIsBetter }: ComparisonMetric) {
 
   if (thisWeek === null || lastWeek === null) {
     return (
-      <div className="flex items-center justify-between border-b border-border-card py-2 text-sm last:border-0">
-        <span className="text-text-secondary">{label}</span>
-        <span className="text-text-muted">Not enough history yet</span>
+      <div className="flex items-center justify-between border-b border-border py-2 text-sm last:border-0">
+        <span className="text-fg">{label}</span>
+        <span className="text-fg-muted">Not enough history yet</span>
       </div>
     )
   }
@@ -43,14 +43,14 @@ function ComparisonRow({ metric, label, higherIsBetter }: ComparisonMetric) {
   const delta = thisWeek - lastWeek
   const improved = higherIsBetter ? delta >= 0 : delta <= 0
   const arrow = delta === 0 ? '→' : delta > 0 ? '↑' : '↓'
-  const colorClass = delta === 0 ? 'text-text-muted' : improved ? 'text-status-green' : 'text-status-red'
+  const colorClass = delta === 0 ? 'text-fg-muted' : improved ? 'text-good-text' : 'text-attention-text'
 
   return (
-    <div className="flex items-center justify-between border-b border-border-card py-2 text-sm last:border-0">
-      <span className="text-text-secondary">{label}</span>
-      <span className="flex items-center gap-2 font-mono">
-        <span className="text-text-primary">{thisWeek.toFixed(1)}</span>
-        <span className="text-text-muted">vs {lastWeek.toFixed(1)}</span>
+    <div className="flex items-center justify-between border-b border-border py-2 text-sm last:border-0">
+      <span className="text-fg">{label}</span>
+      <span className="flex items-center gap-2 font-heading">
+        <span className="text-fg">{thisWeek.toFixed(1)}</span>
+        <span className="text-fg-muted">vs {lastWeek.toFixed(1)}</span>
         <span className={colorClass}>
           {arrow} {Math.abs(delta).toFixed(1)}
         </span>

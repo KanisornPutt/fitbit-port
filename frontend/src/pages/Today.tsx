@@ -1,8 +1,10 @@
 import { useQuery } from '@tanstack/react-query'
 import { JournalForm } from '../components/JournalForm'
-import { Card, MetricRow, ProgressRing, SectionLabel, StatCard } from '../components/ui'
+import { Card, EmptyState, Masthead, MetricRow, ProgressRing, SectionLabel, StatCard } from '../components/ui'
 import { type RecoveryScore, type SummarySleep, fetchSummary } from '../lib/api'
+import { formatClock, formatDay } from '../lib/dates'
 import { formatDuration } from '../lib/duration'
+import { formatNumber } from '../lib/format'
 import { vitalStatus } from '../lib/vitalStatus'
 
 /* 0-100 component scores of the recovery score, not raw readings. */
@@ -12,18 +14,13 @@ const SUBSCORE_LABELS: Record<string, string> = {
   sleep: 'Sleep score',
 }
 
-function formatNightDate(nightDate: string): string {
-  return new Date(`${nightDate}T12:00:00`).toLocaleDateString(undefined, {
-    weekday: 'short',
-    month: 'short',
-    day: 'numeric',
-  })
-}
+/* Words for the anomaly status: colour is never the only signal. */
+const VITAL_WORDS = { green: 'Within usual', red: 'Outside usual', muted: 'Baseline building' } as const
 
 function recoveryColor(score: number): string {
-  if (score >= 70) return 'var(--color-status-green)'
-  if (score >= 40) return 'var(--color-status-amber)'
-  return 'var(--color-status-red)'
+  if (score >= 70) return 'var(--good)'
+  if (score >= 40) return 'var(--warn)'
+  return 'var(--attention)'
 }
 
 function RecoveryCard({ recovery }: { recovery: RecoveryScore | undefined }) {
@@ -31,21 +28,21 @@ function RecoveryCard({ recovery }: { recovery: RecoveryScore | undefined }) {
     <Card>
       <SectionLabel>Recovery score</SectionLabel>
       {!recovery || recovery.status === 'insufficient_data' || recovery.score === null ? (
-        <p className="rounded-lg border border-border-card bg-bg-page p-3 text-sm text-text-muted">
-          Not enough data yet — keep syncing for a few more days to build a personal baseline.
-        </p>
+        <EmptyState title="Not enough data yet">
+          Keep syncing for a few more days to build a personal baseline.
+        </EmptyState>
       ) : (
         <div className="flex items-center gap-4">
           <ProgressRing
             progress={recovery.score / 100}
             color={recoveryColor(recovery.score)}
-            label={<span className="font-mono text-lg">{Math.round(recovery.score)}</span>}
+            label={<span className="font-heading text-lg">{Math.round(recovery.score)}</span>}
           />
-          <div className="space-y-1 text-xs text-text-muted">
-            <div className="text-text-muted">Component scores (0–100)</div>
+          <div className="space-y-1 text-sm text-fg-muted">
+            <div className="text-fg-muted">Component scores (0–100)</div>
             {Object.entries(recovery.subscores).map(([key, value]) => (
               <div key={key}>
-                {SUBSCORE_LABELS[key] ?? key}: <span className="font-mono text-text-secondary">{value !== null ? Math.round(value) : '—'}</span>
+                {SUBSCORE_LABELS[key] ?? key}: <span className="font-heading text-fg">{value !== null ? Math.round(value) : '—'}</span>
               </div>
             ))}
           </div>
@@ -61,15 +58,15 @@ export function SleepCard({ lastNight, latest }: { lastNight: SummarySleep | nul
     <Card>
       <SectionLabel>Last night's sleep</SectionLabel>
       {!lastNight && latest && (
-        <p className="mb-2 text-xs text-text-muted">
-          Last night isn't synced yet. Showing the most recent night: {formatNightDate(latest.night_date)}.
+        <p className="mb-2 text-sm text-fg-muted">
+          Last night isn't synced yet. Showing the most recent night: {formatDay(latest.night_date)}.
         </p>
       )}
       {sleep ? (
         <div>
-          <div className="font-mono text-2xl text-text-primary">{formatDuration(sleep.duration_minutes)}</div>
-          <div className="mb-2 text-xs text-text-muted">
-            {new Date(sleep.start_time).toLocaleTimeString()} – {new Date(sleep.end_time).toLocaleTimeString()}
+          <div className="font-heading text-2xl text-fg">{formatDuration(sleep.duration_minutes)}</div>
+          <div className="mb-2 text-sm text-fg-muted">
+            {formatClock(sleep.start_time)} – {formatClock(sleep.end_time)}
           </div>
           <div>
             {Object.entries(sleep.stage_minutes).map(([stage, minutes]) => (
@@ -78,7 +75,7 @@ export function SleepCard({ lastNight, latest }: { lastNight: SummarySleep | nul
           </div>
         </div>
       ) : (
-        <p className="text-sm text-text-muted">No sleep recorded in the past 7 days.</p>
+        <EmptyState title="No sleep recorded in the past 7 days" />
       )}
     </Card>
   )
@@ -88,13 +85,14 @@ export function Today() {
   const { data, isLoading, isError } = useQuery({ queryKey: ['summary'], queryFn: fetchSummary })
 
   return (
-    <div className="space-y-6 p-8">
-      {isLoading && <p className="text-sm text-text-muted">Loading today's data...</p>}
-      {isError && <p className="text-sm text-status-red">Could not load today's data.</p>}
+    <div className="space-y-6">
+      <Masthead kicker="Field notes · Today" title={formatDay(new Date())} />
+      {isLoading && <p className="text-sm text-fg-muted">Loading today's data...</p>}
+      {isError && <p className="text-sm text-attention-text">Could not load today's data.</p>}
 
       <div className="grid gap-4 sm:grid-cols-3">
-        <StatCard label="Steps" value={data?.today_activity.steps ?? '—'} />
-        <StatCard label="Active energy" value={data?.today_activity.active_energy_kcal ?? '—'} unit="kcal" />
+        <StatCard label="Steps" value={formatNumber(data?.today_activity.steps)} />
+        <StatCard label="Active energy" value={formatNumber(data?.today_activity.active_energy_kcal)} unit="kcal" />
         <StatCard label="Sleep" value={data?.last_night_sleep ? formatDuration(data.last_night_sleep.duration_minutes) : '—'} />
       </div>
 
@@ -109,15 +107,19 @@ export function Today() {
         <SectionLabel>Health monitor</SectionLabel>
         <MetricRow
           label="Resting heart rate"
+          swatch="var(--c-heart)"
+          value={`${formatNumber(data?.vitals.resting_heart_rate_bpm?.latest)} bpm`}
           status={vitalStatus(data?.anomaly_flags?.resting_heart_rate_bpm)}
-          value={`${data?.vitals.resting_heart_rate_bpm?.latest ?? '—'} bpm`}
-          badge={`7d ${data?.vitals.resting_heart_rate_bpm?.avg_7d ?? '—'}`}
+          statusLabel={VITAL_WORDS[vitalStatus(data?.anomaly_flags?.resting_heart_rate_bpm)]}
+          hint={`7-day avg ${formatNumber(data?.vitals.resting_heart_rate_bpm?.avg_7d)} bpm`}
         />
         <MetricRow
           label="Heart rate variability"
+          swatch="var(--c-hrv)"
+          value={`${formatNumber(data?.vitals.heart_rate_variability_ms?.latest)} ms`}
           status={vitalStatus(data?.anomaly_flags?.heart_rate_variability_ms)}
-          value={`${data?.vitals.heart_rate_variability_ms?.latest ?? '—'} ms`}
-          badge={`7d ${data?.vitals.heart_rate_variability_ms?.avg_7d ?? '—'}`}
+          statusLabel={VITAL_WORDS[vitalStatus(data?.anomaly_flags?.heart_rate_variability_ms)]}
+          hint={`7-day avg ${formatNumber(data?.vitals.heart_rate_variability_ms?.avg_7d)} ms`}
         />
       </Card>
 

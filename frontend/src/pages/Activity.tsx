@@ -1,21 +1,25 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { MonthCalendar, startOfMonth } from '../components/Calendar'
-import { Card, SectionLabel } from '../components/ui'
+import { TrendChart } from '../components/Chart'
+import type { MetricKey } from '../lib/chart'
+import { Card, EmptyState, Masthead, SectionLabel } from '../components/ui'
 import { fetchGoals, fetchTrend, fetchWorkoutTrend, type Workout } from '../lib/api'
 import { activityColorForSteps, activityIntensityForSteps, activityLabelForSteps } from '../lib/calendarColors'
-import { localDateKey as dateKey } from '../lib/dates'
+import { localDateKey as dateKey, formatClock, formatDay } from '../lib/dates'
+import { formatNumber } from '../lib/format'
 
 function TrendCard({
   label,
-  color,
+  unit,
+  metric,
   points,
   avg7d,
   avg28d,
 }: {
   label: string
-  color: string
+  unit: string
+  metric: MetricKey
   points: { date: string; value: number }[]
   avg7d: number | null | undefined
   avg28d: number | null | undefined
@@ -23,17 +27,21 @@ function TrendCard({
   return (
     <Card>
       <SectionLabel>{label}</SectionLabel>
-      <p className="mb-1 font-mono text-xs text-text-muted">
-        7d {avg7d ?? '—'} · 28d {avg28d ?? '—'}
+      <p className="mb-2 text-sm text-fg-muted">
+        7-day avg <b className="font-heading text-fg">{formatNumber(avg7d)}</b> · 28-day{' '}
+        <b className="font-heading text-fg">{formatNumber(avg28d)}</b>
       </p>
-      <ResponsiveContainer width="100%" height={100}>
-        <LineChart data={points}>
-          <XAxis dataKey="date" tick={false} />
-          <YAxis width={40} tick={{ fontSize: 10, fill: 'var(--color-text-muted)' }} />
-          <Tooltip contentStyle={{ background: 'var(--color-bg-card)', border: '1px solid var(--color-border-card)', color: 'var(--color-text-primary)' }} />
-          <Line type="monotone" dataKey="value" stroke={color} dot={false} strokeWidth={2} />
-        </LineChart>
-      </ResponsiveContainer>
+      {points.length === 0 ? (
+        <EmptyState title="No data synced yet" />
+      ) : (
+        <TrendChart
+          data={points}
+          series={[{ key: 'value', label, metric }]}
+          unit={unit}
+          ariaLabel={`${label} over the past 28 days`}
+          aspect={2.2}
+        />
+      )}
     </Card>
   )
 }
@@ -80,23 +88,23 @@ export function Activity() {
   const selectedWorkouts = selectedDate && selectedGoalExceeded ? workoutsByDate[selectedDate] ?? [] : []
 
   return (
-    <div className="space-y-6 p-8">
-      {isLoading && <p className="text-sm text-text-muted">Loading activity data...</p>}
-      {isError && <p className="text-sm text-status-red">Could not load activity data.</p>}
+    <div className="space-y-6">
+      <Masthead kicker="Field notes · Activity" title="Activity" />
+      {isLoading && <p className="text-sm text-fg-muted">Loading activity data...</p>}
+      {isError && <p className="text-sm text-attention-text">Could not load activity data.</p>}
 
       <Card>
         <SectionLabel>This week's steps</SectionLabel>
-        <p className="mb-1 font-mono text-xs text-text-muted">
-          7d avg {steps.data?.avg_7d ?? '—'} {stepsGoal !== null ? `· goal ${stepsGoal}` : '· no steps goal set'}
+        <p className="mb-2 text-sm text-fg-muted">
+          7-day avg {formatNumber(steps.data?.avg_7d)} {stepsGoal !== null ? `· goal ${formatNumber(stepsGoal)}` : '· no steps goal set'}
         </p>
-        <ResponsiveContainer width="100%" height={100}>
-          <LineChart data={weekPoints}>
-            <XAxis dataKey="date" tick={false} />
-            <YAxis width={40} tick={{ fontSize: 10, fill: 'var(--color-text-muted)' }} />
-            <Tooltip contentStyle={{ background: 'var(--color-bg-card)', border: '1px solid var(--color-border-card)', color: 'var(--color-text-primary)' }} />
-            <Line type="monotone" dataKey="value" stroke="var(--color-status-green)" strokeWidth={2} connectNulls={false} />
-          </LineChart>
-        </ResponsiveContainer>
+        <TrendChart
+          data={weekPoints}
+          series={[{ key: 'value', label: 'Steps', metric: 'steps', kind: 'bar' }]}
+          unit="steps"
+          ariaLabel="Daily steps for the past seven days"
+          goal={stepsGoal !== null ? { value: stepsGoal, label: `goal ${formatNumber(stepsGoal)}` } : undefined}
+        />
       </Card>
 
       <div className="grid gap-4 lg:grid-cols-[2fr_1fr]">
@@ -108,7 +116,7 @@ export function Activity() {
             colorFor={(key) => activityColorForSteps(stepsByDate[key], stepsGoal, key === todayKey)}
             labelFor={(key) => activityLabelForSteps(stepsByDate[key], stepsGoal, key === todayKey)}
             intensityFor={(key) => activityIntensityForSteps(stepsByDate[key], stepsGoal, key === todayKey)}
-            titleFor={(key) => (stepsByDate[key] !== undefined ? `${stepsByDate[key]} steps` : 'No data')}
+            titleFor={(key) => (stepsByDate[key] !== undefined ? `${formatNumber(stepsByDate[key])} steps` : 'No data')}
             onDayClick={setSelectedDate}
             selectedDate={selectedDate}
           />
@@ -116,38 +124,35 @@ export function Activity() {
 
         <Card>
           <SectionLabel>Selected day</SectionLabel>
-          {!selectedDate && <p className="text-sm text-text-muted">Tap a day to see details.</p>}
+          {!selectedDate && <p className="text-sm text-fg-muted">Tap a day to see details.</p>}
           {selectedDate && selectedSteps === undefined && (
-            <p className="text-sm text-text-muted">No activity data for {selectedDate}.</p>
+            <p className="text-sm text-fg-muted">No activity data for {formatDay(selectedDate)}.</p>
           )}
           {selectedDate && selectedSteps !== undefined && (
             <div>
-              <div className="font-mono text-2xl text-text-primary">
-                {selectedSteps}
-                <span className="ml-1 text-sm font-normal text-text-muted">steps</span>
+              <div className="font-heading text-2xl text-fg">
+                {formatNumber(selectedSteps)}
+                <span className="ml-1 text-sm font-normal text-fg-muted">steps</span>
               </div>
-              <div className="mt-1 text-xs text-text-muted">
-                {selectedDate}
+              <div className="mt-1 text-sm text-fg-muted">
+                {formatDay(selectedDate)}
                 {selectedIsToday && ' · today, in progress'}
               </div>
 
               {selectedGoalExceeded && (
-                <div className="mt-3 border-t border-border-card pt-3">
+                <div className="mt-3 border-t border-border pt-3">
                   <div
-                    className={`mb-1 text-xs font-semibold ${selectedIsToday ? 'text-text-secondary' : 'text-status-green'}`}
+                    className={`mb-1 text-sm font-semibold ${selectedIsToday ? 'text-fg' : 'text-good-text'}`}
                   >
                     {selectedIsToday ? 'Goal reached so far · workouts' : 'Goal exceeded · workouts'}
                   </div>
                   {selectedWorkouts.length === 0 && (
-                    <p className="text-sm text-text-muted">No workouts logged this day.</p>
+                    <p className="text-sm text-fg-muted">No workouts logged this day.</p>
                   )}
                   <div className="space-y-1">
                     {selectedWorkouts.map((workout) => (
-                      <div key={workout.id} className="text-sm text-text-secondary">
-                        {new Date(workout.start_time).toLocaleTimeString(undefined, {
-                          hour: 'numeric',
-                          minute: '2-digit',
-                        })}{' '}
+                      <div key={workout.id} className="text-sm text-fg">
+                        {formatClock(workout.start_time)}{' '}
                         · {workout.display_name ?? workout.exercise_type}
                       </div>
                     ))}
@@ -159,24 +164,27 @@ export function Activity() {
         </Card>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid gap-6 xl:grid-cols-3">
         <TrendCard
-          label="Steps (28d)"
-          color="var(--color-status-green)"
+          label="Steps (28 days)"
+          unit="steps"
+          metric="steps"
           points={(steps.data?.points ?? []).filter((p) => p.date >= dateKey(new Date(Date.now() - 27 * 86400000)))}
           avg7d={steps.data?.avg_7d}
           avg28d={steps.data?.avg_28d}
         />
         <TrendCard
           label="Active zone minutes"
-          color="var(--color-status-amber)"
+          unit="minutes"
+          metric="main"
           points={activeZoneMinutes.data?.points ?? []}
           avg7d={activeZoneMinutes.data?.avg_7d}
           avg28d={activeZoneMinutes.data?.avg_28d}
         />
         <TrendCard
           label="Sedentary minutes"
-          color="var(--color-text-muted)"
+          unit="minutes"
+          metric="mood"
           points={sedentary.data?.points ?? []}
           avg7d={sedentary.data?.avg_7d}
           avg28d={sedentary.data?.avg_28d}
@@ -185,11 +193,11 @@ export function Activity() {
 
       <Card>
         <SectionLabel>Workouts</SectionLabel>
-        {workouts.data?.workouts.length === 0 && <p className="text-sm text-text-muted">No workouts synced yet.</p>}
+        {workouts.data?.workouts.length === 0 && <p className="text-sm text-fg-muted">No workouts synced yet.</p>}
         <div>
           {workouts.data?.workouts.map((workout) => (
-            <div key={workout.id} className="border-b border-border-card py-1.5 text-sm text-text-secondary last:border-0">
-              {new Date(workout.start_time).toLocaleString()} · {workout.display_name ?? workout.exercise_type}
+            <div key={workout.id} className="border-b border-border py-1.5 text-sm text-fg last:border-0">
+              {formatDay(workout.start_time)}, {formatClock(workout.start_time)} · {workout.display_name ?? workout.exercise_type}
             </div>
           ))}
         </div>

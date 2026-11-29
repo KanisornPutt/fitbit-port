@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
-import { Card, SectionLabel } from '../components/ui'
+import { Card, Masthead, SectionLabel } from '../components/ui'
 import { fetchSyncStatus, triggerSync } from '../lib/api'
 
 async function fetchAuthStatus() {
@@ -46,20 +46,21 @@ export function Settings() {
   const isSyncing = triggering || syncStatus?.syncing
 
   return (
-    <div className="space-y-6 p-8">
+    <div className="space-y-6">
+      <Masthead kicker="Field notes · Settings" title="Settings" />
       <Card>
         <SectionLabel>Connection</SectionLabel>
-        {isLoading && <p className="text-sm text-text-muted">Checking connection...</p>}
+        {isLoading && <p className="text-sm text-fg-muted">Checking connection...</p>}
         {data && !data.connected && (
-          <a href="/auth/login" className="text-sm text-accent underline">
+          <a href="/auth/login" className="text-sm text-main-text underline">
             Connect Google Health
           </a>
         )}
         {data?.connected && (
-          <div className="text-sm text-text-secondary">
+          <div className="text-sm text-fg">
             <p>Connected ({data.age_days} days ago)</p>
             {data.reconnect_recommended && (
-              <a href="/auth/login" className="text-status-amber underline">
+              <a href="/auth/login" className="text-warn-text underline">
                 Token expiring soon — reconnect
               </a>
             )}
@@ -73,14 +74,14 @@ export function Settings() {
           type="button"
           onClick={handleForceSync}
           disabled={isSyncing}
-          className="rounded-lg bg-accent px-3 py-1.5 text-sm font-medium text-bg-page disabled:opacity-50"
+          className="rounded-lg bg-main px-3 py-1.5 text-sm font-medium text-on-main disabled:opacity-50"
         >
           {isSyncing ? 'Syncing…' : 'Force sync now'}
         </button>
 
-        {error && <p className="mt-2 text-sm text-status-red">{error}</p>}
+        {error && <p className="mt-2 text-sm text-attention-text">{error}</p>}
 
-        <div className="mt-2 text-xs text-text-muted">
+        <div className="mt-2 text-sm text-fg-muted">
           {syncStatus?.last_finished_at ? (
             <>Last synced: {new Date(syncStatus.last_finished_at).toLocaleString()}</>
           ) : (
@@ -88,7 +89,7 @@ export function Settings() {
           )}
         </div>
         {syncStatus?.last_error && (
-          <p className="mt-1 text-xs text-status-amber">Last sync error: {syncStatus.last_error}</p>
+          <p className="mt-1 text-sm text-warn-text">Last sync error: {syncStatus.last_error}</p>
         )}
       </Card>
     </div>
