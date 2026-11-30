@@ -303,3 +303,35 @@ def test_sleep_aggregates_cover_28_nights_even_for_short_session_list(tmp_db, mo
     assert [s["id"] for s in body["sessions"]] == ["c8-1127"]  # list honours days=3
     assert body["nights_counted_7d"] == 6  # aggregates don't
     assert body["avg_duration_minutes_7d"] == 394.5
+
+
+def test_sleep_bedtime_consistency_across_midnight(tmp_db):
+    now = datetime.now(TZ).replace(hour=7, minute=0, second=0, microsecond=0)
+    # Bed at 23:30 on odd nights and 00:30 on even ones: ~30 min spread.
+    for i in range(1, 7):
+        wake = now - timedelta(days=i)
+        start = (wake - timedelta(hours=7, minutes=30)) if i % 2 else (wake - timedelta(hours=6, minutes=30))
+        _insert_session(tmp_db, f"n{i}", start, wake)
+    tmp_db.commit()
+
+    body = TestClient(app).get("/api/sleep").json()
+    assert body["bedtime_consistency_stddev_minutes_7d"] < 60
+
+
+def test_sleep_goal_uses_user_goal_else_config_default(tmp_db):
+    now = datetime.now(TZ)
+    _insert_session(tmp_db, "night-1", now - timedelta(hours=8), now)
+    tmp_db.commit()
+    client = TestClient(app)
+
+    default = client.get("/api/sleep").json()
+    assert default["goal_minutes_per_night"] == 480
+    assert default["sleep_debt_minutes_7d"] == 0.0
+
+    goal = client.post("/api/goals", json={"metric": "sleep_minutes_per_night", "target": 420}).json()
+    effective = client.get("/api/sleep").json()
+    assert effective["goal_minutes_per_night"] == 420
+    assert effective["sleep_debt_minutes_7d"] == -60.0  # 420 - 480
+
+    client.delete(f"/api/goals/{goal['id']}")
+    assert client.get("/api/sleep").json()["goal_minutes_per_night"] == 480

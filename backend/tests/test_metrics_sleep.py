@@ -97,3 +97,13 @@ def test_nightly_window_empty_is_none():
 
     assert window.nights_counted == 0
     assert window.avg_duration_minutes is None
+
+
+def test_consistency_stddev_handles_midnight_crossing_week():
+    # R2-14: bedtimes either side of midnight are close together, not ~23h apart.
+    assert consistency_stddev([23 * 60 + 30, 30]) == 30.0  # 23:30 and 00:30
+    week = [23 * 60 + 45, 5, 23 * 60 + 30, 20, 0, 23 * 60 + 50, 10]
+    result = consistency_stddev(week)
+    assert result is not None and result < 30  # a tight week, not ~600 min
+    # Unchanged for same-side-of-midnight times.
+    assert abs(consistency_stddev([570, 630, 600, 660]) - 33.5) < 0.5

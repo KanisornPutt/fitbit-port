@@ -1,6 +1,7 @@
 """Sleep consistency & debt (FR-015): rolling sleep-debt vs a configurable
 per-night goal, plus bedtime/wake-time consistency (stddev of time-of-day)."""
 
+import math
 from dataclasses import dataclass
 from datetime import date, timedelta
 
@@ -24,14 +25,23 @@ def compute_sleep_debt(
 
 
 def consistency_stddev(times_of_day_minutes: list[float]) -> float | None:
-    """Stddev, in minutes, of a list of bedtimes/wake times expressed as
-    minutes-since-midnight. None when fewer than two samples exist."""
+    """Circular standard deviation, in minutes, of bedtimes/wake times given
+    as minutes-since-midnight, so 23:30 and 00:30 are an hour apart, not 23h
+    (R2-14). Clock times are angles on a 24h circle; the spread comes from the
+    mean resultant length R as sqrt(-2 ln R). For tight clusters this matches
+    the ordinary stddev. None when fewer than two samples exist."""
     n = len(times_of_day_minutes)
     if n < 2:
         return None
-    mean = sum(times_of_day_minutes) / n
-    variance = sum((t - mean) ** 2 for t in times_of_day_minutes) / n
-    return round(variance**0.5, 1)
+    angles = [2 * math.pi * (t % 1440) / 1440 for t in times_of_day_minutes]
+    c = sum(math.cos(a) for a in angles) / n
+    s = sum(math.sin(a) for a in angles) / n
+    r = math.hypot(c, s)
+    if r >= 1 - 1e-12:
+        return 0.0
+    if r <= 1e-12:
+        return None  # evenly spread round the clock: no meaningful mean time
+    return round(math.sqrt(-2 * math.log(r)) * 1440 / (2 * math.pi), 1)
 
 
 # --- Nightly aggregation (backlog C8) ---------------------------------------

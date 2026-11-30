@@ -24,14 +24,14 @@ def _series_values(conn: sqlite3.Connection, metric: str, days: int) -> list[flo
     return [v for _, v in get_metric_series(conn, metric, days)]
 
 
-def _sleep_durations_minutes(conn: sqlite3.Connection, window_days: int) -> list[float]:
-    """One duration per night (oldest first), for the FR-014 sleep input.
-    Nightly sleep duration isn't one of app.api._queries's ALL_METRICS
-    (it's derived from sleep_sessions' start/end, not a stored scalar), so
-    it's pulled directly here. Same rule as /api/sleep (backlog C8): nights
-    keyed by wake date (FR-023), main sleep only (a nap never becomes the
-    "latest night" nor drags the baseline down), and a night with no synced
-    session is simply absent, never 0."""
+def sleep_minutes_by_night(conn: sqlite3.Connection, window_days: int) -> list[tuple[str, float]]:
+    """(night date, duration minutes) per night, oldest first. Nightly sleep
+    duration isn't one of app.api._queries's ALL_METRICS (it's derived from
+    sleep_sessions' start/end, not a stored scalar), so it's pulled directly
+    here. Same rule as /api/sleep (backlog C8): nights keyed by wake date
+    (FR-023), main sleep only (a nap never becomes the "latest night" nor
+    drags the baseline down), and a night with no synced session is simply
+    absent, never 0."""
     cutoff = cutoff_str(window_days)
     rows = conn.execute(
         "SELECT start_time, end_time FROM sleep_sessions WHERE end_time >= ? ORDER BY end_time",
@@ -45,7 +45,24 @@ def _sleep_durations_minutes(conn: sqlite3.Connection, window_days: int) -> list
         for start, end in rows
     ]
     by_night = main_sleep_by_night(sessions)
-    return [by_night[night]["duration_minutes"] for night in sorted(by_night)]
+    return [(night, by_night[night]["duration_minutes"]) for night in sorted(by_night)]
+
+
+def _sleep_durations_minutes(conn: sqlite3.Connection, window_days: int) -> list[float]:
+    """One duration per night (oldest first), for the FR-014 sleep input."""
+    return [minutes for _, minutes in sleep_minutes_by_night(conn, window_days)]
+
+
+def effective_sleep_goal(conn: sqlite3.Connection) -> int | float:
+    """Nightly sleep goal in minutes (R2-16): the user's newest
+    `sleep_minutes_per_night` goal, else the config.yaml default."""
+    row = conn.execute(
+        "SELECT target FROM goals WHERE metric = 'sleep_minutes_per_night' "
+        "ORDER BY created_at DESC, id DESC LIMIT 1"
+    ).fetchone()
+    if row is not None and row[0] and row[0] > 0:
+        return row[0]
+    return load_config()["sleep"]["goal_minutes_per_night"]
 
 
 def compute_recovery(conn: sqlite3.Connection, cfg: dict | None = None) -> dict:

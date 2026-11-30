@@ -7,13 +7,10 @@ from fastapi import APIRouter, Query
 
 from app.api._queries import cutoff_str, today_str
 from app.db.session import get_connection
-from app.metrics.config import load_config
-from app.metrics.sleep import compute_sleep_debt, main_sleep_by_night, night_date, nightly_window
+from app.metrics.service import effective_sleep_goal
+from app.metrics.sleep import compute_sleep_debt, consistency_stddev, main_sleep_by_night, night_date, nightly_window
 
 router = APIRouter(prefix="/api", tags=["sleep"])
-
-GOAL_MINUTES_PER_NIGHT = load_config()["sleep"]["goal_minutes_per_night"]
-
 
 def _duration_minutes(start: str, end: str) -> float:
     return round((datetime.fromisoformat(end) - datetime.fromisoformat(start)).total_seconds() / 60, 1)
@@ -65,14 +62,6 @@ def _interruptions(stages: list[dict]) -> dict:
     return {"count": len(counted), "duration_minutes": round(duration, 1)}
 
 
-def _stddev(values: list[float]) -> float | None:
-    if len(values) < 2:
-        return None
-    mean = sum(values) / len(values)
-    variance = sum((v - mean) ** 2 for v in values) / len(values)
-    return round(variance**0.5, 1)
-
-
 # Aggregates always look back this far, whatever `days` the session list
 # covers: 28 nights plus today's (possibly not yet synced) night.
 _AGGREGATE_LOOKBACK_DAYS = 29
@@ -82,6 +71,7 @@ _AGGREGATE_LOOKBACK_DAYS = 29
 def get_sleep(days: int = Query(28, ge=1, le=365)) -> dict:
     list_cutoff = cutoff_str(days)
     with get_connection() as conn:
+        goal_minutes = effective_sleep_goal(conn)
         rows = conn.execute(
             "SELECT id, start_time, end_time, payload_json FROM sleep_sessions "
             "WHERE end_time >= ? ORDER BY end_time DESC",
@@ -118,7 +108,7 @@ def get_sleep(days: int = Query(28, ge=1, le=365)) -> dict:
     window_28 = nightly_window(by_night, today=today, window_days=28)
     durations_7 = [n["duration_minutes"] for n in window_7.nights]
     debt_7 = compute_sleep_debt(
-        durations_7, goal_minutes=GOAL_MINUTES_PER_NIGHT, window_days=len(durations_7)
+        durations_7, goal_minutes=goal_minutes, window_days=len(durations_7)
     )
 
     bedtimes = [_minutes_of_day(n["start_time"]) for n in window_7.nights]
@@ -129,9 +119,9 @@ def get_sleep(days: int = Query(28, ge=1, le=365)) -> dict:
         "avg_duration_minutes_7d": window_7.avg_duration_minutes,
         "avg_duration_minutes_28d": window_28.avg_duration_minutes,
         "sleep_debt_minutes_7d": debt_7.debt_minutes,
-        "bedtime_consistency_stddev_minutes_7d": _stddev(bedtimes),
-        "wake_time_consistency_stddev_minutes_7d": _stddev(waketimes),
-        "goal_minutes_per_night": GOAL_MINUTES_PER_NIGHT,
+        "bedtime_consistency_stddev_minutes_7d": consistency_stddev(bedtimes),
+        "wake_time_consistency_stddev_minutes_7d": consistency_stddev(waketimes),
+        "goal_minutes_per_night": goal_minutes,
         # How many nights in each window have a synced session, and which
         # night dates the window spans, so the UI can say "6 of 7 nights".
         "nights_counted_7d": window_7.nights_counted,
