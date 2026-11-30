@@ -1,14 +1,15 @@
 /* Add-goal flow: pick a metric from icon chips, then a target with its unit,
    suggested round numbers and your own 28-day average as a starting point.
-   The API is create-only (no edit/delete yet), so a second goal for the same
-   metric is allowed but flagged. */
+   A second goal for the same metric is allowed but flagged; edit or delete the
+   existing one from its card. */
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useId, useState } from 'react'
-import { type Goal, createGoal, fetchTrend } from '../../lib/api'
+import { type Goal, createGoal } from '../../lib/api'
 import { METRIC_COLOR } from '../../lib/chart'
 import { formatNumber } from '../../lib/format'
 import { Button, Card, Note } from '../ui'
+import { fetchGoalSeries } from './goalApi'
 import { GoalIcon } from './GoalIcon'
 import { GOAL_METRICS, LOWER_IS_BETTER, metaFor } from './goalMeta'
 
@@ -20,8 +21,10 @@ export function AddGoal({ existing, emphasised = false }: { existing: Goal[]; em
   const [target, setTarget] = useState(String(meta.suggestions[1] ?? ''))
   const [invalid, setInvalid] = useState(false)
 
-  const avg = useQuery({ queryKey: ['trend', metric, 28], queryFn: () => fetchTrend(metric, 28), staleTime: 300_000 })
-  const avg28 = avg.data?.avg_28d ?? null
+  const avg = useQuery({ queryKey: ['goalSeries', metric, 28], queryFn: () => fetchGoalSeries(metric, 28), staleTime: 300_000 })
+  // A weekly goal compares against a weekly total: the daily average x 7.
+  const avgDaily = avg.data?.avg_28d ?? null
+  const avg28 = avgDaily === null ? null : meta.period === 'week' ? avgDaily * 7 : avgDaily
 
   const mutation = useMutation({
     mutationFn: createGoal,
@@ -62,7 +65,7 @@ export function AddGoal({ existing, emphasised = false }: { existing: Goal[]; em
         <GoalIcon name="plus" size={22} className="text-main-text" />
         Add a goal
       </h2>
-      <p className="m-0 mb-5 text-[0.9375rem] text-fg-muted">Pick what to track, then a daily target.</p>
+      <p className="m-0 mb-5 text-[0.9375rem] text-fg-muted">Pick what to track, then a target.</p>
 
       <form onSubmit={handleSubmit} className="grid grid-cols-1 gap-5 2xl:grid-cols-2 2xl:gap-x-10">
         <fieldset className="m-0 grid min-w-0 gap-2.5 border-0 p-0 2xl:row-span-3">
@@ -98,7 +101,7 @@ export function AddGoal({ existing, emphasised = false }: { existing: Goal[]; em
 
         <div className="grid min-w-0 grid-cols-1 gap-2.5">
           <label htmlFor={`${id}-target`} className="text-sm font-semibold tracking-[0.08em] text-fg-muted uppercase">
-            2 · Daily target ({meta.unit})
+            2 · {meta.period === 'week' ? 'Weekly' : 'Daily'} target ({meta.unit})
           </label>
           <div
             className={`flex min-h-12 items-center rounded-[14px] border bg-surface-2 px-3 focus-within:border-main-text ${
@@ -156,7 +159,7 @@ export function AddGoal({ existing, emphasised = false }: { existing: Goal[]; em
         {already.length > 0 && (
           <Note>
             You already have a {meta.label.toLowerCase()} goal ({already.map((g) => formatNumber(g.target, meta.digits)).join(', ')}{' '}
-            {meta.unit}). Goals can't be edited or removed yet, so a new one is added alongside it.
+            {meta.unit}). Edit or delete it from its card, or add this one alongside it.
           </Note>
         )}
 
@@ -171,9 +174,6 @@ export function AddGoal({ existing, emphasised = false }: { existing: Goal[]; em
         </div>
       </form>
 
-      <div className="mt-5 border-t border-border pt-4">
-        <Note>Sleep goals aren't available here yet: the nightly sleep target is set in the backend config for now.</Note>
-      </div>
     </Card>
   )
 }

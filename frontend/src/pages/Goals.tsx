@@ -3,14 +3,14 @@ import { AddGoal } from '../components/goals/AddGoal'
 import { GoalCard } from '../components/goals/GoalCard'
 import { GoalIcon } from '../components/goals/GoalIcon'
 import { historyStats, metaFor, type HistoryStats } from '../components/goals/goalMeta'
-import { Card, EmptyState, Masthead, Note, StoryHeadline } from '../components/ui'
-import { type Goal, fetchGoals, fetchTrend } from '../lib/api'
+import { type GoalFull, fetchGoalSeries, fetchGoalsFull } from '../components/goals/goalApi'
+import { Card, EmptyState, Masthead, StoryHeadline } from '../components/ui'
 import { localDateKey } from '../lib/dates'
 import { plural } from '../lib/format'
 
 const HISTORY_DAYS = 14
 
-function story(goals: Goal[], stats: (HistoryStats | null)[]) {
+function story(goals: GoalFull[], stats: (HistoryStats | null)[]) {
   if (goals.length === 0) {
     return {
       headline: (
@@ -18,7 +18,7 @@ function story(goals: Goal[], stats: (HistoryStats | null)[]) {
           Pick something <em>to aim for</em>.
         </>
       ),
-      lede: 'Set a daily target for steps, active minutes or a vital sign, and every day gets marked against it, with a streak to keep going.',
+      lede: 'Set a target for steps, sleep, active minutes or a vital sign, and every day gets marked against it, with a streak to keep going.',
     }
   }
   const final = goals.filter((g) => g.current !== null && !g.in_progress)
@@ -68,8 +68,8 @@ function story(goals: Goal[], stats: (HistoryStats | null)[]) {
 
 function HowItWorks() {
   const steps: { icon: 'target' | 'steps' | 'zone'; title: string; body: string }[] = [
-    { icon: 'target', title: 'Choose a metric', body: 'Steps, active zone minutes, energy, resting heart rate or HRV.' },
-    { icon: 'steps', title: 'Set a daily target', body: 'Start from a suggestion or your own 28-day average.' },
+    { icon: 'target', title: 'Choose a metric', body: 'Steps, sleep, active zone minutes, energy, resting heart rate or HRV.' },
+    { icon: 'steps', title: 'Set a target', body: 'Start from a suggestion or your own 28-day average. Active minutes are a weekly total.' },
     { icon: 'zone', title: 'Watch the streak', body: 'Each day is marked met or short, and today shows as in progress.' },
   ]
   return (
@@ -95,15 +95,15 @@ function HowItWorks() {
 }
 
 export function Goals() {
-  const { data, isLoading, isError } = useQuery({ queryKey: ['goals'], queryFn: fetchGoals })
+  const { data, isLoading, isError } = useQuery({ queryKey: ['goals'], queryFn: fetchGoalsFull })
   const goals = data?.goals ?? []
   const todayKey = localDateKey()
-  const metrics = Array.from(new Set(goals.map((g) => g.metric)))
+  const metrics = Array.from(new Set(goals.filter((g) => g.period !== 'week').map((g) => g.metric)))
 
   const trends = useQueries({
     queries: metrics.map((metric) => ({
-      queryKey: ['trend', metric, HISTORY_DAYS],
-      queryFn: () => fetchTrend(metric, HISTORY_DAYS),
+      queryKey: ['goalSeries', metric, HISTORY_DAYS],
+      queryFn: () => fetchGoalSeries(metric, HISTORY_DAYS),
     })),
   })
   const trendFor = (metric: string) => trends[metrics.indexOf(metric)]
@@ -150,7 +150,6 @@ export function Goals() {
                     todayKey={todayKey}
                   />
                 ))}
-                <Note>Goals can't be edited or removed from here yet.</Note>
               </>
             )}
           </div>

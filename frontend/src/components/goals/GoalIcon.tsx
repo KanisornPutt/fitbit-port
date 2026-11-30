@@ -3,7 +3,7 @@
 
 const STROKE = { fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round' } as const
 
-export type GoalIconName = 'steps' | 'zone' | 'flame' | 'heart' | 'wave' | 'target' | 'plus'
+export type GoalIconName = 'steps' | 'zone' | 'flame' | 'heart' | 'wave' | 'target' | 'plus' | 'moon'
 
 const BODY: Record<GoalIconName, React.ReactElement> = {
   steps: (
@@ -22,6 +22,11 @@ const BODY: Record<GoalIconName, React.ReactElement> = {
   flame: (
     <g {...STROKE}>
       <path d="M12 21c-3.9 0-6.5-2.6-6.5-6.2 0-3.4 2.4-5.4 3.6-8.3.6 1.6 1.4 2.6 2.4 3.2.3-2.7 1.5-5 3.6-6.7.2 3 3.4 5.4 3.4 9.9 0 4.6-2.7 8.1-6.5 8.1z" />
+    </g>
+  ),
+  moon: (
+    <g {...STROKE}>
+      <path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" />
     </g>
   ),
   heart: (

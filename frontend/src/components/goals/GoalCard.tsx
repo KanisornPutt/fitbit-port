@@ -3,14 +3,18 @@
    "Met"/"to go" follow the backend's direction-aware `met`; today's
    still-filling total is "In progress", never a verdict. */
 
-import type { Goal, MetricSummary } from '../../lib/api'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useState } from 'react'
+import type { MetricSummary } from '../../lib/api'
 import { METRIC_COLOR } from '../../lib/chart'
 import { formatDay } from '../../lib/dates'
 import { formatNumber, plural } from '../../lib/format'
-import { Card, Metric, ProgressRing, StatusPill } from '../ui'
+import { Button, Card, Metric, ProgressRing, StatusPill } from '../ui'
+import { type GoalFull, deleteGoal, updateGoal } from './goalApi'
 import { GoalHistory } from './GoalHistory'
 import { GoalIcon } from './GoalIcon'
 import { historyStats, metaFor } from './goalMeta'
+import { WeeklyProgress } from './WeeklyProgress'
 
 export function GoalCard({
   goal,
@@ -18,12 +22,40 @@ export function GoalCard({
   historyLoading,
   todayKey,
 }: {
-  goal: Goal
+  goal: GoalFull
   history?: MetricSummary
   historyLoading?: boolean
   todayKey: string
 }) {
   const meta = metaFor(goal.metric)
+  const queryClient = useQueryClient()
+  const [mode, setMode] = useState<'view' | 'edit' | 'delete'>('view')
+  const [draft, setDraft] = useState(String(goal.target))
+  const [invalid, setInvalid] = useState(false)
+  const weekly = goal.period === 'week' && !!goal.daily
+  const refresh = () => {
+    queryClient.invalidateQueries({ queryKey: ['goals'] })
+    queryClient.invalidateQueries({ queryKey: ['sleep'] })
+  }
+  const save = useMutation({
+    mutationFn: updateGoal,
+    onSuccess: () => {
+      setMode('view')
+      refresh()
+    },
+  })
+  const remove = useMutation({ mutationFn: deleteGoal, onSuccess: refresh })
+
+  function submitEdit(e: React.FormEvent) {
+    e.preventDefault()
+    const parsed = Number(draft)
+    if (!draft || Number.isNaN(parsed) || parsed <= 0) {
+      setInvalid(true)
+      return
+    }
+    setInvalid(false)
+    save.mutate({ id: goal.id, target: parsed })
+  }
   const color = METRIC_COLOR[meta.family]
   const hasData = goal.current !== null && goal.progress !== null
   const lower = goal.direction === 'lower'
@@ -32,8 +64,8 @@ export function GoalCard({
 
   let pill: React.ReactNode
   if (!hasData) pill = <StatusPill status="neutral">No data yet</StatusPill>
-  else if (goal.in_progress) pill = <StatusPill status="info">In progress</StatusPill>
   else if (goal.met) pill = <StatusPill status="good">Met</StatusPill>
+  else if (goal.in_progress) pill = <StatusPill status="info">In progress</StatusPill>
   else
     pill = (
       <StatusPill status="neutral" icon={lower ? 'up' : 'down'}>
@@ -42,6 +74,7 @@ export function GoalCard({
     )
 
   const stats =
+    !weekly &&
     history && history.points.length > 0
       ? historyStats(history.points, goal.target, goal.direction, todayKey, todayKey, meta.accumulates)
       : null
@@ -55,8 +88,82 @@ export function GoalCard({
           </span>
           {meta.label}
         </h2>
-        {pill}
+        <div className="flex items-center gap-2">
+          {pill}
+          {mode === 'view' && (
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  setDraft(String(goal.target))
+                  setInvalid(false)
+                  save.reset()
+                  setMode('edit')
+                }}
+                aria-label={`Edit ${meta.label} goal`}
+                className="min-h-11 rounded-full border border-border px-3.5 text-sm font-semibold text-fg hover:border-rule-strong"
+              >
+                Edit
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  remove.reset()
+                  setMode('delete')
+                }}
+                aria-label={`Delete ${meta.label} goal`}
+                className="min-h-11 rounded-full border border-border px-3.5 text-sm font-semibold text-fg hover:border-rule-strong"
+              >
+                Delete
+              </button>
+            </>
+          )}
+        </div>
       </div>
+
+      {mode === 'edit' && (
+        <form onSubmit={submitEdit} className="flex flex-wrap items-center gap-3 rounded-[14px] bg-surface-2 p-3">
+          <label htmlFor={`goal-${goal.id}-target`} className="text-sm font-semibold text-fg-muted">
+            New target ({meta.unit})
+          </label>
+          <input
+            id={`goal-${goal.id}-target`}
+            type="number"
+            inputMode="decimal"
+            min={0}
+            step="any"
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            aria-invalid={invalid || undefined}
+            className="min-h-11 w-32 rounded-[10px] border border-border bg-surface px-3 font-heading text-lg font-bold tabular-nums text-fg"
+          />
+          <Button type="submit" disabled={save.isPending}>
+            {save.isPending ? 'Saving…' : 'Save'}
+          </Button>
+          <button type="button" onClick={() => setMode('view')} className="min-h-11 rounded-full px-3.5 text-sm font-semibold text-fg-muted hover:text-fg">
+            Cancel
+          </button>
+          <span aria-live="polite" className="text-sm font-semibold text-attention-text">
+            {invalid && 'Enter a target above zero.'}
+            {save.isError && "Couldn't save the goal. Try again."}
+          </span>
+        </form>
+      )}
+
+      {mode === 'delete' && (
+        <div role="alertdialog" aria-label={`Delete ${meta.label} goal?`} className="flex flex-wrap items-center gap-3 rounded-[14px] bg-surface-2 p-3">
+          <span className="text-[0.9375rem] font-semibold text-fg">Delete this {meta.label.toLowerCase()} goal? This can't be undone.</span>
+          <Button type="button" disabled={remove.isPending} onClick={() => remove.mutate(goal.id)}>
+            {remove.isPending ? 'Deleting…' : 'Delete goal'}
+          </Button>
+          <button type="button" onClick={() => setMode('view')} className="min-h-11 rounded-full px-3.5 text-sm font-semibold text-fg-muted hover:text-fg">
+            Keep it
+          </button>
+          <span aria-live="polite" className="text-sm font-semibold text-attention-text">
+            {remove.isError && "Couldn't delete the goal. Try again."}
+          </span>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 items-center gap-5 @lg:grid-cols-[minmax(0,14rem)_minmax(0,1fr)] @lg:gap-7">
         <div className="flex items-center gap-4">
@@ -73,19 +180,21 @@ export function GoalCard({
               <span className="ml-1 text-sm text-fg-muted">{meta.unit}</span>
             </div>
             <div className="mt-1 text-sm text-fg-muted">
-              target <b className="font-semibold text-fg">{fmt(goal.target)}</b>
+              target <b className="font-semibold text-fg">{fmt(goal.target)}</b>{weekly && ' a week'}
               {lower && ' · lower is better'}
             </div>
             {hasData && goal.current_date && (
               <div className="mt-0.5 text-sm text-fg-muted">
-                {goal.in_progress ? 'Today so far' : formatDay(goal.current_date)}
+                {weekly ? 'This week so far' : goal.in_progress ? 'Today so far' : formatDay(goal.current_date)}
               </div>
             )}
           </div>
         </div>
 
         <div className="min-w-0">
-          {stats ? (
+          {weekly ? (
+            <WeeklyProgress daily={goal.daily!} target={goal.target} unit={meta.unit} family={meta.family} todayKey={todayKey} />
+          ) : stats ? (
             <>
               <GoalHistory
                 stats={stats}

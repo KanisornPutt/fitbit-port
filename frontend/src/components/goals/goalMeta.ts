@@ -19,22 +19,30 @@ export type GoalMetric = {
   suggestions: number[]
   /** Nightly vitals are final once synced; daily totals fill up during the day. */
   accumulates: boolean
+  /** 'week' when the target is a per-week total rather than a daily one. */
+  period?: 'week'
 }
 
 export const GOAL_METRICS: GoalMetric[] = [
   { metric: 'steps', label: 'Steps', noun: 'steps', unit: 'steps', family: 'steps', icon: 'steps', digits: 0, suggestions: [7000, 8000, 10000], accumulates: true },
-  { metric: 'active_zone_minutes_total', label: 'Active zone minutes', noun: 'active-minutes', unit: 'min', family: 'steps', icon: 'zone', digits: 0, suggestions: [22, 30, 45], accumulates: true },
+  { metric: 'active_zone_minutes', label: 'Active zone minutes', noun: 'active-minutes', unit: 'min / week', family: 'steps', icon: 'zone', digits: 0, suggestions: [75, 150, 300], accumulates: true, period: 'week' },
   { metric: 'active_energy_kcal', label: 'Active energy', noun: 'active-energy', unit: 'kcal', family: 'steps', icon: 'flame', digits: 0, suggestions: [300, 400, 500], accumulates: true },
   { metric: 'total_calories_kcal', label: 'Total calories', noun: 'calories', unit: 'kcal', family: 'main', icon: 'flame', digits: 0, suggestions: [2000, 2300, 2600], accumulates: true },
   { metric: 'resting_heart_rate_bpm', label: 'Resting heart rate', noun: 'resting-heart-rate', unit: 'bpm', family: 'heart', icon: 'heart', digits: 0, suggestions: [65, 60, 55], accumulates: false },
   { metric: 'heart_rate_variability_ms', label: 'HRV', noun: 'HRV', unit: 'ms', family: 'hrv', icon: 'wave', digits: 0, suggestions: [40, 50, 60], accumulates: false },
+  { metric: 'sleep_minutes_per_night', label: 'Sleep', noun: 'sleep', unit: 'min', family: 'sleep', icon: 'moon', digits: 0, suggestions: [420, 450, 480], accumulates: false },
+]
+
+/** Goals created before the weekly metric existed: a daily active-minutes target. */
+const LEGACY_METRICS: GoalMetric[] = [
+  { metric: 'active_zone_minutes_total', label: 'Active zone minutes (daily)', noun: 'active-minutes', unit: 'min', family: 'steps', icon: 'zone', digits: 0, suggestions: [], accumulates: true },
 ]
 
 export const LOWER_IS_BETTER = new Set(['resting_heart_rate_bpm'])
 
 export function metaFor(metric: string): GoalMetric {
   return (
-    GOAL_METRICS.find((m) => m.metric === metric) ?? {
+    [...GOAL_METRICS, ...LEGACY_METRICS].find((m) => m.metric === metric) ?? {
       metric,
       label: metric.replace(/_/g, ' '),
       noun: metric.replace(/_/g, ' '),

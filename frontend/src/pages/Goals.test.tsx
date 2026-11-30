@@ -10,6 +10,12 @@ type Json = Record<string, unknown>
 /** Routes fetch by URL: /api/goals -> goals, /api/trends -> trend points. */
 function mockApi(goals: Json[], trendPoints: Record<string, { date: string; value: number }[]> = {}) {
   const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+    if (url.startsWith('/api/goals/') && (init?.method === 'PATCH' || init?.method === 'DELETE')) {
+      return { ok: true, status: init.method === 'DELETE' ? 204 : 200, json: async () => ({}) }
+    }
+    if (url.startsWith('/api/goals/series')) {
+      return { ok: true, json: async () => ({ metric: 'x', points: [], latest: null, avg_7d: null, avg_28d: 30 }) }
+    }
     if (url.startsWith('/api/goals') && init?.method === 'POST') {
       return { ok: true, json: async () => ({ id: 99, ...JSON.parse(String(init.body)) }) }
     }
@@ -91,12 +97,12 @@ describe('Goals', () => {
     const fetchMock = mockApi([])
     renderGoals()
     fireEvent.click(await screen.findByRole('button', { name: /active zone minutes/i }))
-    fireEvent.click(screen.getByRole('button', { name: '45' }))
+    fireEvent.click(screen.getByRole('button', { name: '300' }))
     fireEvent.click(screen.getByRole('button', { name: /add goal/i }))
     await vi.waitFor(() => {
       expect(fetchMock).toHaveBeenCalledWith(
         '/api/goals',
-        expect.objectContaining({ method: 'POST', body: JSON.stringify({ metric: 'active_zone_minutes_total', target: 45 }) }),
+        expect.objectContaining({ method: 'POST', body: JSON.stringify({ metric: 'active_zone_minutes', target: 300 }) }),
       )
     })
   })
@@ -131,10 +137,73 @@ describe('Goals', () => {
     expect(within(card).getByText('Met')).toBeInTheDocument()
   })
 
-  it('warns that a second goal for the same metric is added alongside, since edit/delete are not supported', async () => {
+  it('flags a second goal for the same metric and no longer shows the not-available notices', async () => {
     mockApi([steps()])
     renderGoals()
     expect(await screen.findByText(/already have a steps goal/i)).toBeInTheDocument()
+    expect(screen.queryByText(/can't be edited or removed/i)).not.toBeInTheDocument()
+    expect(screen.queryByText(/sleep goals aren't available/i)).not.toBeInTheDocument()
+  })
+
+  it('edits a goal target with PATCH', async () => {
+    const fetchMock = mockApi([steps()])
+    renderGoals()
+    fireEvent.click(await screen.findByRole('button', { name: /edit steps goal/i }))
+    fireEvent.change(screen.getByLabelText(/new target/i), { target: { value: '9000' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await vi.waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith('/api/goals/1', expect.objectContaining({ method: 'PATCH', body: JSON.stringify({ target: 9000 }) }))
+    })
+  })
+
+  it('asks in the page before deleting, and only DELETEs on confirm', async () => {
+    const fetchMock = mockApi([steps()])
+    const confirm = vi.spyOn(window, 'confirm')
+    renderGoals()
+    fireEvent.click(await screen.findByRole('button', { name: /delete steps goal/i }))
+    expect(fetchMock).not.toHaveBeenCalledWith('/api/goals/1', expect.objectContaining({ method: 'DELETE' }))
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /^delete goal$/i }))
+    await vi.waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith('/api/goals/1', expect.objectContaining({ method: 'DELETE' }))
+    })
+    expect(confirm).not.toHaveBeenCalled()
+  })
+
+  it('cancelling the delete confirmation keeps the goal', async () => {
+    const fetchMock = mockApi([steps()])
+    renderGoals()
+    fireEvent.click(await screen.findByRole('button', { name: /delete steps goal/i }))
+    fireEvent.click(screen.getByRole('button', { name: /keep it/i }))
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    expect(fetchMock).not.toHaveBeenCalledWith('/api/goals/1', expect.objectContaining({ method: 'DELETE' }))
+  })
+
+  it('shows a weekly active-zone-minutes goal with its daily progress', async () => {
+    const monday = daysBack(0)
+    const daily = Array.from({ length: 7 }, (_, i) => ({ date: monday, value: i === 0 ? 40 : null }))
+    mockApi([
+      { id: 5, metric: 'active_zone_minutes', target: 150, created_at: '2026-11-20T00:00:00+00:00', current: 40, current_date: monday, direction: 'higher', progress: 0.27, met: false, in_progress: true, period: 'week', period_start: monday, daily },
+    ])
+    renderGoals()
+    const card = await screen.findByRole('article', { name: 'Active zone minutes' })
+    expect(within(card).getByText(/this week so far/i)).toBeInTheDocument()
+    expect(within(card).getByText('In progress')).toBeInTheDocument()
+    expect(within(card).getByRole('img', { name: /this week: 40 of 150/i })).toBeInTheDocument()
+  })
+
+  it('offers a sleep goal in minutes', async () => {
+    const fetchMock = mockApi([])
+    renderGoals()
+    fireEvent.click(await screen.findByRole('button', { name: /^sleep$/i }))
+    fireEvent.click(screen.getByRole('button', { name: '480' }))
+    fireEvent.click(screen.getByRole('button', { name: /add goal/i }))
+    await vi.waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        '/api/goals',
+        expect.objectContaining({ method: 'POST', body: JSON.stringify({ metric: 'sleep_minutes_per_night', target: 480 }) }),
+      )
+    })
   })
 })
 
