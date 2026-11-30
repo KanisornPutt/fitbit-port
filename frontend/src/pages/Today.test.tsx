@@ -62,6 +62,12 @@ function mockApi(s: SummaryResponse) {
     },
     '/api/goals': { goals: [{ id: 2, metric: 'steps', target: 8000 }] },
     '/api/trends': { metric: 'steps', points: [{ date: '2026-11-29', value: 1605 }], latest: 1605, avg_7d: null, avg_28d: null },
+    '/api/journal/options': {
+      moods: [1, 2, 3, 4, 5].map((value) => ({ value, label: `Level ${value}` })),
+      mood_tags: { pleasant: ['calm'], unpleasant: ['tired'] },
+      factors: [{ id: 'work', label: 'Work' }],
+      habits: [{ id: 'gym', label: 'Gym' }],
+    },
     '/api/journal': { entries: [] },
   }
   vi.stubGlobal(
@@ -122,7 +128,8 @@ describe('Today page', () => {
   it('keeps the journal entry point', async () => {
     renderToday()
     expect(await screen.findByRole('heading', { name: 'How did today feel?' })).toBeInTheDocument()
-    expect(screen.getByText('Daily journal')).toBeInTheDocument()
+    expect(await screen.findByRole('group', { name: 'How did today feel?' })).toBeInTheDocument()
+    expect(screen.queryByText('Daily journal')).not.toBeInTheDocument()
   })
 
   it('shows an honest empty state when nothing has synced', async () => {

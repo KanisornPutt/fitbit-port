@@ -1,0 +1,96 @@
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { entry, mockJournalApi, renderWithProviders } from '../checkin/testUtils'
+import { JournalCard } from './JournalCard'
+
+const TODAY = '2026-11-30'
+
+beforeEach(() => {
+  HTMLElement.prototype.scrollTo = vi.fn() as unknown as typeof HTMLElement.prototype.scrollTo
+})
+afterEach(() => {
+  vi.unstubAllGlobals()
+  delete (HTMLElement.prototype as { scrollTo?: unknown }).scrollTo
+})
+
+describe("Today's journal card (R2-08)", () => {
+  it('not logged: the five labelled faces, each one tap from the check-in', async () => {
+    mockJournalApi()
+    renderWithProviders(<JournalCard today={TODAY} />)
+    expect(screen.getByRole('heading', { name: 'How did today feel?' })).toBeInTheDocument()
+    const faces = await screen.findByRole('group', { name: 'How did today feel?' })
+    expect(within(faces).getAllByRole('button')).toHaveLength(5)
+    for (const name of ['Unpleasant, 1 of 5', 'Mildly unpleasant, 2 of 5', 'Neutral, 3 of 5', 'Mildly pleasant, 4 of 5', 'Pleasant, 5 of 5']) {
+      expect(within(faces).getByRole('button', { name })).toBeInTheDocument()
+    }
+    expect(screen.queryByText('Logged today')).not.toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('has no old form: no checkboxes, no date field, no "Daily journal"', async () => {
+    mockJournalApi()
+    const { container } = renderWithProviders(<JournalCard today={TODAY} />)
+    await screen.findByRole('group', { name: 'How did today feel?' })
+    expect(container.querySelector('input')).toBeNull()
+    expect(screen.queryByText('Daily journal')).not.toBeInTheDocument()
+  })
+
+  it('tapping a face opens the shared check-in with that mood picked, on today', async () => {
+    mockJournalApi()
+    renderWithProviders(<JournalCard today={TODAY} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Mildly pleasant, 4 of 5' }))
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByRole('heading', { name: 'Log today' })).toBeInTheDocument()
+    await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Mildly pleasant, 4 of 5' })).toHaveAttribute('aria-pressed', 'true'))
+    expect(within(dialog).getByRole('button', { name: 'Calm' })).toBeInTheDocument()
+  })
+
+  it('saving from the card posts today and shows the logged summary', async () => {
+    const day = entry({ date: TODAY, felt_rating: 5, mood_tags: ['happy'] })
+    const { posts } = mockJournalApi()
+    renderWithProviders(<JournalCard today={TODAY} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Pleasant, 5 of 5' }))
+    const dialog = await screen.findByRole('dialog')
+    await within(dialog).findByRole('button', { name: 'Happy' })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(posts).toHaveLength(1))
+    expect(posts[0]).toMatchObject({ date: day.date, felt_rating: 5, mood_tags: [], factors: [] })
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  })
+
+  it('logged: a read summary with a pill, up to three feelings, factors, the note and Edit', async () => {
+    mockJournalApi({
+      entries: [
+        entry({ date: TODAY, felt_rating: 4, mood_tags: ['calm', 'content', 'happy', 'tired'], factors: ['work', 'fitness'], note: 'Productive morning.' }),
+      ],
+    })
+    renderWithProviders(<JournalCard today={TODAY} />)
+    expect(await screen.findByText('Logged today')).toBeInTheDocument()
+    expect(screen.getByText('Mildly pleasant')).toBeInTheDocument()
+    expect(screen.getByText('4 of 5 overall')).toBeInTheDocument()
+    expect(screen.getByText('Calm')).toBeInTheDocument()
+    expect(screen.getByText('Content')).toBeInTheDocument()
+    expect(screen.getByText('Happy')).toBeInTheDocument()
+    expect(screen.queryByText('Tired')).not.toBeInTheDocument()
+    expect(screen.getByText('+1 more')).toBeInTheDocument()
+    expect(screen.getByText('Work')).toBeInTheDocument()
+    expect(screen.getByText('Fitness')).toBeInTheDocument()
+    expect(screen.getByText('Productive morning.')).toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: 'How did today feel?' })).not.toBeInTheDocument()
+  })
+
+  it('Edit opens the check-in filled in', async () => {
+    mockJournalApi({ entries: [entry({ date: TODAY, felt_rating: 4, mood_tags: ['calm'], factors: ['work'] })] })
+    renderWithProviders(<JournalCard today={TODAY} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit' }))
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByRole('heading', { name: 'Edit today' })).toBeInTheDocument()
+    await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Calm' })).toHaveAttribute('aria-pressed', 'true'))
+  })
+
+  it('says so when the journal cannot be loaded', async () => {
+    mockJournalApi({ options: null })
+    renderWithProviders(<JournalCard today={TODAY} />)
+    expect(await screen.findByRole('alert')).toHaveTextContent(/could not load the journal/i)
+  })
+})

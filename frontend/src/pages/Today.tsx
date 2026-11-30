@@ -5,7 +5,7 @@
 
 import { useQuery } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
-import { JournalForm } from '../components/JournalForm'
+import { JournalCard } from '../components/today/JournalCard'
 import { HealthMonitor } from '../components/today/HealthMonitor'
 import { LastNightCard } from '../components/today/LastNightCard'
 import { RecoveryCard } from '../components/today/RecoveryCard'
@@ -116,24 +116,8 @@ export function Today() {
           />
         </div>
 
-        {/* Journal: the emotional centre. JournalForm is kept as-is (Journal is on hold). */}
-        <section
-          aria-labelledby="j-h"
-          className="fp-transition min-w-0 overflow-hidden rounded-card border border-border bg-surface shadow-card min-[1100px]:col-span-7"
-        >
-          <div className="border-b border-border bg-[linear-gradient(180deg,var(--main-tint),var(--surface))] px-[18px] pt-5 pb-3.5 md:px-7 md:pt-[26px] md:pb-[18px]">
-            <div className="text-sm font-semibold tracking-[0.09em] text-main-text uppercase">
-              Today's entry · <span className="tabular-nums">{formatDay(today)}</span>
-            </div>
-            <h2 id="j-h" className="mt-1.5 font-heading text-[clamp(1.5rem,1.2rem+1vw,2rem)] leading-tight font-bold">
-              How did today feel?
-            </h2>
-            <p className="mt-1.5 mb-0 text-fg-muted">A minute of noticing. It helps link how you feel to how you sleep.</p>
-          </div>
-          <div className="p-2 md:p-3 [&>div]:border-0 [&>div]:shadow-none">
-            <JournalForm />
-          </div>
-        </section>
+        {/* Journal: the emotional centre. The shared CheckIn opens from this card. */}
+        <JournalCard today={today} className="min-[1100px]:col-span-7" />
 
         <div className="grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(100%,300px),1fr))] items-start gap-6 min-[1100px]:col-span-5 min-[1100px]:grid-cols-1">
           <StepsCard stepsToday={stepsToday} goal={stepsGoal} trend={steps.data} today={today} />
