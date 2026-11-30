@@ -3,16 +3,19 @@
 //   await window.uiCheck()            -> summary for the current page/viewport/theme
 // Reports: horizontal overflow, text under 12px, text contrast failures
 // (>=4.5:1, >=3:1 for large text), tap targets under 44px, and chart SVG
-// aspect ratios outside 2:1..5:1. Parses color(srgb …) values (0–1 channels).
+// aspect ratios outside 2:1..5:1. Any CSS colour format (rgb, color(srgb …),
+// oklab/oklch mid-transition, …) is converted to sRGB by painting it on a canvas.
 window.uiCheck = async ({ settleMs = 400, maxItems = 8 } = {}) => {
   await new Promise((r) => setTimeout(r, settleMs))
+  const ctx = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d', { willReadFrequently: true })
   const parse = (c) => {
     if (!c) return null
-    const m = c.match(/-?[\d.]+/g)
-    if (!m) return null
-    let v = m.map(Number)
-    if (/^color\(srgb/.test(c)) v = [v[0] * 255, v[1] * 255, v[2] * 255, c.includes('/') ? v[3] : 1]
-    return v.slice(0, 4)
+    ctx.clearRect(0, 0, 1, 1)
+    ctx.fillStyle = '#000'
+    ctx.fillStyle = c
+    ctx.fillRect(0, 0, 1, 1)
+    const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data
+    return [r, g, b, a / 255]
   }
   const lum = ([r, g, b]) => {
     const f = (x) => ((x /= 255) <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4))
