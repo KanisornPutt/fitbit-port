@@ -83,7 +83,7 @@ export function CorrelationsCard({ correlations }: { correlations: JournalCorrel
         </ul>
       )}
       {pending.length > 0 && (
-        <div className="grid max-w-[44rem] gap-3" data-testid="correlation-progress">
+        <div className="grid gap-3" data-testid="correlation-progress">
           <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
             <p className="m-0 font-heading text-lg font-bold">
               {entries} of {CORRELATION_MIN_ENTRIES} journal entries
@@ -92,7 +92,7 @@ export function CorrelationsCard({ correlations }: { correlations: JournalCorrel
             {remaining > 0 && <span className="text-sm text-fg-muted">{remaining} to go</span>}
           </div>
           <ProgressBar progress={entries / CORRELATION_MIN_ENTRIES} color="var(--main)" />
-          <p className="m-0 text-[0.9375rem] text-fg-muted">
+          <p className="m-0 max-w-[62ch] text-[0.9375rem] text-fg-muted">
             Then this shows whether {listJoin(factors.map((f) => f.toLowerCase()), 'or')} on a given day moves your{' '}
             {listJoin(metrics)} ({pending.length} pairs). Held back until then so a handful of days isn't over-read.
           </p>

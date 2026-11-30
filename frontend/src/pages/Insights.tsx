@@ -89,7 +89,7 @@ export function Insights() {
       )}
 
       {data && (
-        <div className="grid gap-5 lg:grid-cols-2 lg:gap-6">
+        <div className="grid gap-5 lg:grid-cols-2 lg:items-start lg:gap-6">
           {flaggedVitals.length > 0 && (
             <div className="lg:col-span-2">
               <Note icon="alert">
