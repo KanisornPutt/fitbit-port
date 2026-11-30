@@ -58,7 +58,7 @@ export function GoalCard({
         {pill}
       </div>
 
-      <div className="grid items-center gap-5 @lg:grid-cols-[minmax(0,14rem)_minmax(0,1fr)] @lg:gap-7">
+      <div className="grid grid-cols-1 items-center gap-5 @lg:grid-cols-[minmax(0,14rem)_minmax(0,1fr)] @lg:gap-7">
         <div className="flex items-center gap-4">
           <ProgressRing
             progress={goal.progress ?? 0}

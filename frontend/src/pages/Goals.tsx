@@ -135,8 +135,8 @@ export function Goals() {
       )}
 
       {data && (
-        <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(320px,380px)]">
-          <div className="grid min-w-0 gap-5">
+        <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(320px,380px)]">
+          <div className="grid min-w-0 grid-cols-1 gap-5">
             {goals.length === 0 ? (
               <HowItWorks />
             ) : (

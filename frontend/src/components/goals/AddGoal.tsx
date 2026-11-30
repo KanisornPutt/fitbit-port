@@ -64,8 +64,8 @@ export function AddGoal({ existing, emphasised = false }: { existing: Goal[]; em
       </h2>
       <p className="m-0 mb-5 text-[0.9375rem] text-fg-muted">Pick what to track, then a daily target.</p>
 
-      <form onSubmit={handleSubmit} className="grid gap-5">
-        <fieldset className="m-0 grid gap-2.5 border-0 p-0">
+      <form onSubmit={handleSubmit} className="grid grid-cols-1 gap-5">
+        <fieldset className="m-0 grid min-w-0 gap-2.5 border-0 p-0">
           <legend className="mb-2.5 text-sm font-semibold tracking-[0.08em] text-fg-muted uppercase">1 · What to track</legend>
           <div className="grid grid-cols-1 gap-2 min-[420px]:grid-cols-2">
             {GOAL_METRICS.map((m) => {
@@ -96,7 +96,7 @@ export function AddGoal({ existing, emphasised = false }: { existing: Goal[]; em
           </div>
         </fieldset>
 
-        <div className="grid gap-2.5">
+        <div className="grid min-w-0 grid-cols-1 gap-2.5">
           <label htmlFor={`${id}-target`} className="text-sm font-semibold tracking-[0.08em] text-fg-muted uppercase">
             2 · Daily target ({meta.unit})
           </label>
