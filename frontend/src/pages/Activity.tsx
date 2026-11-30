@@ -7,11 +7,11 @@ import { useQuery } from '@tanstack/react-query'
 import { DayDetail } from '../components/activity/DayDetail'
 import { StepsChart } from '../components/activity/StepsChart'
 import { WorkoutList } from '../components/activity/Workouts'
-import { activityHeadline, lastDays, workoutDate } from '../components/activity/activityModel'
+import { activityHeadline, lastDays, weeklyGoalStatus, workoutDate } from '../components/activity/activityModel'
 import { MonthCalendar, startOfMonth } from '../components/Calendar'
 import { TrendChart } from '../components/Chart'
 import { Icon } from '../components/icons'
-import { Card, CardHead, EmptyState, Masthead, Metric, StatusPill, StoryHeadline } from '../components/ui'
+import { Card, CardHead, EmptyState, Masthead, Metric, ProgressBar, StatusPill, StoryHeadline } from '../components/ui'
 import { type Workout, fetchGoals, fetchTrend, fetchWorkoutTrend } from '../lib/api'
 import { activityCell } from '../lib/calendarColors'
 import { localDateKey } from '../lib/dates'
@@ -61,6 +61,9 @@ export function Activity() {
   const azmByDate = toMap(azm.data?.points)
   const sedByDate = toMap(sedentary.data?.points)
   const goal = goals.data?.goals.find((g) => g.metric === 'steps')?.target ?? null
+  // Weekly active-zone-minutes goal (R2-17): none set means a neutral chart.
+  const azmTarget = goals.data?.goals.find((g) => g.metric === 'active_zone_minutes')?.target ?? null
+  const azmWeek = azmTarget !== null ? weeklyGoalStatus(azmByDate, azmTarget) : null
 
   const workoutsByDate: Record<string, Workout[]> = {}
   for (const w of workouts.data?.workouts ?? []) (workoutsByDate[workoutDate(w)] ??= []).push(w)
@@ -160,12 +163,29 @@ export function Activity() {
                   </>
                 }
               />
+              {azmWeek && (
+                <div className="mb-3 grid gap-1.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-fg-muted">
+                    <span>
+                      This week <b className="font-heading text-fg tabular-nums">{formatNumber(azmWeek.total)}</b> of{' '}
+                      <b className="font-heading text-fg tabular-nums">{formatNumber(azmWeek.target)}</b> min
+                    </span>
+                    {azmWeek.met ? (
+                      <StatusPill status="good">Weekly goal met</StatusPill>
+                    ) : (
+                      <StatusPill status="info">{formatNumber(azmWeek.remaining)} to go · {azmWeek.daysLeft} {azmWeek.daysLeft === 1 ? 'day' : 'days'} left</StatusPill>
+                    )}
+                  </div>
+                  <ProgressBar progress={azmWeek.total / azmWeek.target} color="var(--c-steps)" />
+                </div>
+              )}
               {azm28.some((p) => p.value !== null) ? (
                 <TrendChart
                   data={azm28}
                   series={[{ key: 'value', label: 'Active zone minutes', metric: 'main', kind: 'bar' }]}
                   unit="minutes"
                   ariaLabel="Active zone minutes per day, past four weeks"
+                  goal={azmWeek ? { value: Math.round(azmWeek.pace), label: `pace ${formatNumber(Math.round(azmWeek.pace))}/day · ${formatNumber(azmWeek.target)}/week` } : undefined}
                   baseline={azm.data?.avg_28d != null ? { value: azm.data.avg_28d, label: `28-day avg ${formatNumber(azm.data.avg_28d)}` } : undefined}
                   aspect={2.6}
                   minHeight={130}
@@ -173,6 +193,9 @@ export function Activity() {
                 />
               ) : (
                 <EmptyState title="No active minutes synced yet" />
+              )}
+              {azmWeek === null && (
+                <p className="m-0 mt-2 text-sm text-fg-muted">Set a weekly active-minutes goal (150 is the WHO guideline) on the Goals page to see it here.</p>
               )}
             </Card>
             <Card as="article" aria-labelledby="sed-h">

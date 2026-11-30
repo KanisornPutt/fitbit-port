@@ -84,3 +84,36 @@ export function activityHeadline(week: DayPoint[], goal: number | null): Headlin
         : `the goal met on ${met} of ${done.length} days`
   return { lead: "You've averaged ", em, tail: ` this week — ${goalPart}.` }
 }
+
+/** Monday-start week containing `today`: its seven date keys. */
+export function weekDates(today = new Date()): string[] {
+  const monday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - ((today.getDay() + 6) % 7))
+  return Array.from({ length: 7 }, (_, i) => localDateKey(new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + i)))
+}
+
+export type WeeklyGoalStatus = {
+  total: number
+  target: number
+  /** Even daily pace that would land on the weekly target. */
+  pace: number
+  met: boolean
+  remaining: number
+  /** Days of the week still to come, counting today. */
+  daysLeft: number
+}
+
+/** This week's total against a weekly target (R2-17). Today's partial value
+    counts; the week stays open until Sunday, so a shortfall is never a verdict. */
+export function weeklyGoalStatus(byDate: Record<string, number>, target: number, today = new Date()): WeeklyGoalStatus {
+  const dates = weekDates(today)
+  const todayKey = localDateKey(today)
+  const total = dates.reduce((sum, d) => sum + (byDate[d] ?? 0), 0)
+  return {
+    total,
+    target,
+    pace: target / 7,
+    met: total >= target,
+    remaining: Math.max(0, target - total),
+    daysLeft: dates.filter((d) => d >= todayKey).length,
+  }
+}

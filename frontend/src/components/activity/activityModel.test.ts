@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Workout } from '../../lib/api'
-import { activityHeadline, groupWorkoutsByDay, lastDays, workoutKind, workoutMinutes, workoutName, workoutStats } from './activityModel'
+import { activityHeadline, groupWorkoutsByDay, lastDays, weeklyGoalStatus, workoutKind, workoutMinutes, workoutName, workoutStats } from './activityModel'
 
 const workout = (id: string, start: string, end: string, exercise_type = 'WALKING', metrics: Record<string, unknown> | null = null): Workout => ({
   id,
@@ -64,5 +64,23 @@ describe('activityHeadline', () => {
   it('handles no goal and no data', () => {
     expect(activityHeadline(week, null).tail).toBe(' this week. Set a steps goal to see how that compares.')
     expect(activityHeadline([{ date: '2026-11-29', value: null }], 8000).em).toBe('synced this week')
+  })
+})
+
+describe('weeklyGoalStatus', () => {
+  const wed = new Date(2026, 10, 25) // Wed 25 Nov 2026
+
+  it('sums the Monday-start week to date and judges it against the weekly target', () => {
+    const byDate = { '2026-11-22': 90, '2026-11-23': 40, '2026-11-24': 50, '2026-11-25': 30 }
+    const s = weeklyGoalStatus(byDate, 150, wed)
+    expect(s.total).toBe(120) // the Sunday before (22nd) is last week
+    expect(s.met).toBe(false)
+    expect(s.remaining).toBe(30)
+    expect(s.daysLeft).toBe(5)
+    expect(s.pace).toBeCloseTo(21.43, 1)
+  })
+
+  it('is met once the week reaches the target', () => {
+    expect(weeklyGoalStatus({ '2026-11-23': 100, '2026-11-25': 60 }, 150, wed).met).toBe(true)
   })
 })
