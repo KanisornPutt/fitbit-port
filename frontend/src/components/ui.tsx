@@ -147,7 +147,7 @@ export function Masthead({ kicker, title, meta }: { kicker: ReactNode; title: Re
     <header className="flex flex-wrap items-end justify-between gap-4 border-b-2 border-fg pb-3.5">
       <div>
         <div className="text-sm font-semibold tracking-[0.09em] text-main-text uppercase">{kicker}</div>
-        <div className="font-heading text-[clamp(2.25rem,1.6rem+2.4vw,3.5rem)] leading-none font-extrabold tracking-[-0.03em] text-ink-text">
+        <div className="font-heading text-[clamp(2.25rem,1.6rem+2.4vw,3.5rem)] leading-none font-extrabold tracking-[-0.03em] text-headline">
           {title}
         </div>
       </div>
@@ -163,7 +163,7 @@ export function StoryHeadline({ headline, lede, id }: { headline: ReactNode; led
     <div className="fp-story grid gap-3.5 pt-5 pb-6 md:pt-7 md:pb-8">
       <h1
         id={id}
-        className="max-w-[28ch] font-heading text-[clamp(1.75rem,1.15rem+1.9vw,2.75rem)] leading-[1.16] font-bold text-balance text-ink-text"
+        className="max-w-[28ch] font-heading text-[clamp(1.75rem,1.15rem+1.9vw,2.75rem)] leading-[1.16] font-bold text-balance text-headline"
       >
         {headline}
       </h1>

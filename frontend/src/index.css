@@ -28,6 +28,7 @@ html {
   --on-main: #ffffff;
   --ink: #43291f;
   --ink-text: #43291f;
+  --headline: var(--ink-text);
   --hl-fill: #f4f0bb;
   --c-sleep: #87c38f;
   --c-sleep-text: #3e7b46;
@@ -68,6 +69,7 @@ html[data-theme="dark"] {
   --on-main: #0c0c0d;
   --ink: #c9a08c;
   --ink-text: #c9a08c;
+  --headline: var(--fg);
   --hl-fill: #226f54;
   --c-sleep: #87c38f;
   --c-sleep-text: #87c38f;
@@ -153,6 +155,7 @@ html[data-theme="dark"] {
   --color-on-main: var(--on-main);
   --color-ink: var(--ink);
   --color-ink-text: var(--ink-text);
+  --color-headline: var(--headline);
   --color-ink-tint: var(--ink-tint);
   --color-highlight: var(--highlight);
   --color-sleep: var(--c-sleep);
