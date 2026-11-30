@@ -111,3 +111,79 @@ def test_todays_accumulating_value_is_flagged_in_progress(tmp_db):
     assert goal["in_progress"] is True
     assert goal["met"] is False
     assert goal["current_date"] == today_str()
+
+
+def test_patch_goal_updates_target_and_progress(tmp_db):
+    _insert_daily_summary(tmp_db, _recent_day(), 8000)
+    client = TestClient(app)
+    goal = client.post("/api/goals", json={"metric": "steps", "target": 10000}).json()
+
+    response = client.patch(f"/api/goals/{goal['id']}", json={"target": 8000})
+    assert response.status_code == 200
+    assert response.json()["target"] == 8000
+    assert response.json()["met"] is True
+    assert client.get("/api/goals").json()["goals"][0]["target"] == 8000
+
+
+def test_patch_goal_validates_and_404s(tmp_db):
+    client = TestClient(app)
+    goal = client.post("/api/goals", json={"metric": "steps", "target": 10000}).json()
+    assert client.patch(f"/api/goals/{goal['id']}", json={"target": 0}).status_code == 422
+    assert client.patch("/api/goals/999", json={"target": 5}).status_code == 404
+
+
+def test_delete_goal(tmp_db):
+    client = TestClient(app)
+    goal = client.post("/api/goals", json={"metric": "steps", "target": 10000}).json()
+    assert client.delete(f"/api/goals/{goal['id']}").status_code == 204
+    assert client.get("/api/goals").json()["goals"] == []
+    assert client.delete(f"/api/goals/{goal['id']}").status_code == 404
+
+
+def test_sleep_goal_metric_progress_uses_latest_night(tmp_db):
+    from datetime import datetime
+
+    from app.api._queries import TZ
+
+    wake = datetime.now(TZ).replace(hour=7, minute=0, second=0, microsecond=0) - timedelta(days=1)
+    start = wake - timedelta(hours=7)
+    tmp_db.execute(
+        "INSERT INTO sleep_sessions (id, start_time, end_time, payload_json) VALUES (?, ?, ?, ?)",
+        ("s1", start.isoformat(), wake.isoformat(), json.dumps({"stages": []})),
+    )
+    tmp_db.commit()
+
+    goal = TestClient(app).post("/api/goals", json={"metric": "sleep_minutes_per_night", "target": 480}).json()
+    assert goal["current"] == 420.0
+    assert goal["met"] is False
+    assert goal["direction"] == "higher"
+    assert goal["in_progress"] is False
+
+
+def test_weekly_active_zone_minutes_goal_sums_the_week(tmp_db):
+    from app.api.goals import week_start
+
+    today = date.fromisoformat(today_str())
+    monday = week_start(today)
+    for offset, minutes in ((0, 60), (1, 30)):
+        day = monday + timedelta(days=offset)
+        if day > today:
+            continue
+        tmp_db.execute(
+            "INSERT INTO daily_summary (date, payload_json) VALUES (?, ?)",
+            (day.isoformat(), json.dumps({"active_zone_minutes_by_zone": {"MODERATE": minutes}})),
+        )
+    tmp_db.commit()
+    expected = sum(m for o, m in ((0, 60), (1, 30)) if monday + timedelta(days=o) <= today)
+
+    client = TestClient(app)
+    goal = client.post("/api/goals", json={"metric": "active_zone_minutes", "target": 150}).json()
+    assert goal["period"] == "week"
+    assert goal["period_start"] == monday.isoformat()
+    assert goal["current"] == expected
+    assert len(goal["daily"]) == 7
+    assert goal["met"] is False and goal["in_progress"] is True
+
+    series = client.get("/api/goals/series", params={"metric": "active_zone_minutes", "days": 14}).json()
+    assert series["metric"] == "active_zone_minutes"
+    assert client.get("/api/goals/series", params={"metric": "nope"}).status_code == 400
