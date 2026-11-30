@@ -164,7 +164,7 @@ export function Journal() {
       </Card>
 
       <div className="mt-6 grid items-start gap-4 min-[1100px]:grid-cols-[minmax(0,640px)_minmax(300px,1fr)] min-[1100px]:gap-6">
-        <Card className="md:!p-6">
+        <Card className="px-1.5 md:!p-6">
           {monthQuery.isError && <p className="mb-2 text-sm text-attention-text">Could not load this month.</p>}
           <MonthCalendar
             month={month}
