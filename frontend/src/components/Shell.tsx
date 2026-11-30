@@ -8,25 +8,40 @@
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router'
+import { fetchSyncStatus } from '../lib/api'
 import { NAV as PAGES } from '../nav'
+import { type AuthStatus, connectionState } from './settings/settingsLogic'
 import { Icon } from './icons'
 import { ThemeSwitch } from './ThemeSwitch'
 
 async function fetchAuthStatus() {
   const res = await fetch('/auth/status')
-  return res.json() as Promise<{ connected: boolean }>
+  return res.json() as Promise<AuthStatus>
 }
 
-function ConnectionStatus() {
-  const { data } = useQuery({ queryKey: ['auth-status'], queryFn: fetchAuthStatus, staleTime: 60_000 })
-  if (!data) return null
+const CONNECTION_COPY = {
+  ok: { tone: 'text-good-text', icon: 'check', title: 'Fitbit connected', hint: null },
+  expiring: { tone: 'text-warn-text', icon: 'alert', title: 'Sign-in expires soon', hint: 'Reconnect in Settings' },
+  expired: { tone: 'text-attention-text', icon: 'alert', title: 'Fitbit sign-in expired', hint: "Data isn't syncing. Reconnect in Settings" },
+  disconnected: { tone: 'text-warn-text', icon: 'alert', title: 'Fitbit not connected', hint: 'Connect it in Settings' },
+} as const
+
+export function ConnectionStatus() {
+  const auth = useQuery({ queryKey: ['auth-status'], queryFn: fetchAuthStatus, staleTime: 60_000 })
+  const sync = useQuery({ queryKey: ['sync-status'], queryFn: fetchSyncStatus, staleTime: 60_000 })
+  if (!auth.data) return null
+  const copy = CONNECTION_COPY[connectionState(auth.data, sync.data).kind]
   return (
     <div className="fp-transition rounded-xl border border-border bg-surface p-3 text-sm text-fg-muted">
-      <strong className={`flex items-center gap-1.5 font-semibold ${data.connected ? 'text-good-text' : 'text-warn-text'}`}>
-        <Icon name={data.connected ? 'check' : 'alert'} size={14} />
-        {data.connected ? 'Fitbit connected' : 'Fitbit not connected'}
+      <strong className={`flex items-center gap-1.5 font-semibold ${copy.tone}`}>
+        <Icon name={copy.icon} size={14} />
+        {copy.title}
       </strong>
-      {!data.connected && 'Connect it in Settings.'}
+      {copy.hint && (
+        <NavLink to="/settings" className="mt-1 inline-flex min-h-[44px] items-center text-main-text underline underline-offset-2">
+          {copy.hint}
+        </NavLink>
+      )}
     </div>
   )
 }
