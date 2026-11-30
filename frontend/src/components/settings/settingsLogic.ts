@@ -10,6 +10,7 @@ export type AuthStatus = {
   expired?: boolean
   age_days?: number
   reconnect_recommended?: boolean
+  obtained_at?: string
 }
 
 /** Testing-mode refresh tokens expire ~7 days after sign-in
@@ -27,9 +28,12 @@ function isTokenError(message: string | undefined | null): boolean {
   return /oauth2\.googleapis\.com\/token|invalid_grant|unauthori[sz]ed|401/i.test(message)
 }
 
-/** True when the last sync failed because Google refused the sign-in token. */
-export function tokenRejected(sync: SyncStatus | undefined): boolean {
+/** True when the last sync failed because Google refused the sign-in token.
+    A sync that started before the current sign-in can't speak for it, so its
+    failures are ignored (otherwise a fresh reconnect still reads "expired"). */
+export function tokenRejected(sync: SyncStatus | undefined, signedInAt?: string): boolean {
   if (!sync) return false
+  if (signedInAt && sync.last_started_at && Date.parse(sync.last_started_at) < Date.parse(signedInAt)) return false
   if (isTokenError(sync.last_error)) return true
   const results = sync.last_result ?? []
   const errors = results.filter((r) => r.status === 'error')
@@ -39,7 +43,7 @@ export function tokenRejected(sync: SyncStatus | undefined): boolean {
 export function connectionState(auth: AuthStatus, sync?: SyncStatus): ConnectionState {
   if (!auth.connected) return { kind: 'disconnected' }
   const ageDays = auth.age_days ?? 0
-  const rejected = tokenRejected(sync)
+  const rejected = tokenRejected(sync, auth.obtained_at)
   if (rejected || ageDays >= TOKEN_LIFETIME_DAYS) return { kind: 'expired', ageDays, rejected }
   if (auth.reconnect_recommended) {
     return { kind: 'expiring', ageDays, hoursLeft: Math.max(1, Math.round((TOKEN_LIFETIME_DAYS - ageDays) * 24)) }

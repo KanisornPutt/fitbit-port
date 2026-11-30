@@ -1,15 +1,22 @@
 import time
+from datetime import datetime, timezone
 
 import httpx
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter
 from fastapi.responses import RedirectResponse
 
 from app.auth.oauth import build_authorization_url, exchange_code_for_tokens
 from app.auth.token_store import StoredToken, load_token, save_token
+from app.config import settings
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
 _pending_state: str | None = None
+
+
+def _back_to_settings(**params: str) -> RedirectResponse:
+    query = "&".join(f"{key}={value}" for key, value in params.items())
+    return RedirectResponse(f"{settings.frontend_url}/settings?{query}", status_code=303)
 
 
 @router.get("/login")
@@ -20,9 +27,9 @@ def login() -> RedirectResponse:
 
 
 @router.get("/callback")
-async def callback(code: str, state: str) -> dict:
+async def callback(code: str, state: str) -> RedirectResponse:
     if state != _pending_state:
-        raise HTTPException(status_code=400, detail="invalid oauth state")
+        return _back_to_settings(auth_error="invalid_state")
 
     tokens = await exchange_code_for_tokens(code)
     now = time.time()
@@ -42,14 +49,11 @@ async def callback(code: str, state: str) -> dict:
             headers={"Authorization": f"Bearer {tokens['access_token']}"},
         )
     if response.status_code == 403 and "ACCOUNT_NOT_LINKED" in response.text:
-        raise HTTPException(
-            status_code=409,
-            detail="Google account not linked in the Google Health app yet. "
-            "Open the Google Health mobile app, finish linking, then retry.",
-        )
-    response.raise_for_status()
+        return _back_to_settings(auth_error="account_not_linked")
+    if response.is_error:
+        return _back_to_settings(auth_error="identity_check_failed")
 
-    return {"status": "connected"}
+    return _back_to_settings(connected="1")
 
 
 @router.get("/status")
@@ -62,4 +66,5 @@ def status() -> dict:
         "expired": token.is_expired,
         "age_days": round(token.age_days, 1),
         "reconnect_recommended": token.age_days > 6,
+        "obtained_at": datetime.fromtimestamp(token.obtained_at, tz=timezone.utc).isoformat(),
     }

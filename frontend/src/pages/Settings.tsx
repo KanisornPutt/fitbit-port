@@ -1,11 +1,31 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ConnectionCard } from '../components/settings/ConnectionCard'
 import { SyncCard } from '../components/settings/SyncCard'
 import { type AuthStatus, type ConnectionState, connectionState } from '../components/settings/settingsLogic'
 import { ThemeSwitch } from '../components/ThemeSwitch'
 import { Card, Masthead, StoryHeadline } from '../components/ui'
 import { fetchSyncStatus, triggerSync } from '../lib/api'
+
+type AuthNotice = { ok: boolean; text: string }
+
+const AUTH_ERRORS: Record<string, string> = {
+  account_not_linked:
+    "Google says this account isn't linked in the Google Health app yet. Open the Google Health mobile app, finish linking, then reconnect.",
+  invalid_state: "The sign-in couldn't be verified (it may have started in another tab). Please press Reconnect again.",
+  identity_check_failed:
+    "You're signed in, but Google Health didn't answer the account check. Try Sync now, or reconnect if it keeps failing.",
+}
+
+/** The OAuth callback sends the browser back here with ?connected=1 or
+    ?auth_error=<code>. Read it once, then drop it from the address bar. */
+function readAuthNotice(): AuthNotice | null {
+  const params = new URLSearchParams(window.location.search)
+  const error = params.get('auth_error')
+  if (error) return { ok: false, text: AUTH_ERRORS[error] ?? 'Reconnecting failed. Please try again.' }
+  if (params.get('connected') === '1') return { ok: true, text: 'Reconnected to Google Health. Syncing your latest data now.' }
+  return null
+}
 
 async function fetchAuthStatus(): Promise<AuthStatus> {
   const res = await fetch('/auth/status')
@@ -61,6 +81,18 @@ export function Settings() {
   const auth = useQuery({ queryKey: ['auth-status'], queryFn: fetchAuthStatus })
   const [triggering, setTriggering] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
+  const [authNotice] = useState(readAuthNotice)
+  const syncedAfterReconnect = useRef(false)
+
+  useEffect(() => {
+    if (!authNotice) return
+    window.history.replaceState(null, '', window.location.pathname)
+    if (authNotice.ok && !syncedAfterReconnect.current) {
+      syncedAfterReconnect.current = true
+      void handleSync()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- run once for the notice read on mount
+  }, [authNotice])
 
   const { data: syncStatus } = useQuery({
     queryKey: ['sync-status'],
@@ -92,6 +124,14 @@ export function Settings() {
     <div>
       <Masthead kicker="Field notes · Settings" title="Settings" />
       {s ? <StoryHeadline headline={s.headline} lede={s.lede} /> : <div className="pt-6" />}
+      {authNotice && (
+        <p
+          role="status"
+          className={`mb-4 flex items-start gap-2 rounded-xl border border-border bg-surface p-4 font-semibold ${authNotice.ok ? 'text-good-text' : 'text-attention-text'}`}
+        >
+          {authNotice.text}
+        </p>
+      )}
       {auth.isError && (
         <p className="mb-4 font-semibold text-warn-text">Couldn't reach the backend to check the connection.</p>
       )}

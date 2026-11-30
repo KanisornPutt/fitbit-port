@@ -38,7 +38,10 @@ const idleSync = (last_result: SyncStatus['last_result'] = null): SyncStatus => 
   last_error: null,
 })
 
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.unstubAllGlobals()
+  window.history.replaceState(null, '', '/')
+})
 
 describe('Settings page', () => {
   it('makes an expired sign-in prominent with a Reconnect action', async () => {
@@ -73,6 +76,22 @@ describe('Settings page', () => {
     expect(screen.getByRole('radiogroup')).toBeInTheDocument()
   })
 
+  it('after a successful reconnect, confirms it, clears the URL and starts a sync', async () => {
+    window.history.replaceState(null, '', '/settings?connected=1')
+    const fetchMock = mockApi({ connected: true, age_days: 0, reconnect_recommended: false }, idleSync())
+    renderSettings()
+    expect(await screen.findByRole('status')).toHaveTextContent(/reconnected to google health/i)
+    expect(window.location.search).toBe('')
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/sync/now', { method: 'POST' }))
+  })
+
+  it('explains a reconnect that failed because the account is not linked', async () => {
+    window.history.replaceState(null, '', '/settings?auth_error=account_not_linked')
+    mockApi({ connected: false }, idleSync())
+    renderSettings()
+    expect(await screen.findByRole('status')).toHaveTextContent(/isn't linked in the google health app/i)
+  })
+
   it('triggers a sync from "Sync now"', async () => {
     const fetchMock = mockApi({ connected: false }, idleSync())
     renderSettings()
@@ -97,6 +116,13 @@ describe('settingsLogic', () => {
     expect(tokenRejected(sync)).toBe(true)
     expect(connectionState({ connected: true, age_days: 2, reconnect_recommended: false }, sync).kind).toBe('expired')
     expect(tokenRejected(idleSync([{ data_type: 'steps', status: 'error', error: 'timeout' }]))).toBe(false)
+  })
+
+  it('ignores token failures from a sync that started before the current sign-in', () => {
+    const oldFailedSync = idleSync([{ data_type: 'steps', status: 'error', error: TOKEN_ERR }])
+    const freshSignIn = { connected: true, age_days: 0, reconnect_recommended: false, obtained_at: '2026-11-30T07:30:00+00:00' }
+    expect(tokenRejected(oldFailedSync, freshSignIn.obtained_at)).toBe(false)
+    expect(connectionState(freshSignIn, oldFailedSync).kind).toBe('ok')
   })
 
   it('formats labels, errors and times', () => {
