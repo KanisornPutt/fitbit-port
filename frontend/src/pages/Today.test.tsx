@@ -1,37 +1,191 @@
-import { render, screen } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
-import type { SummarySleep } from '../lib/api'
-import { SleepCard } from './Today'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { render, screen, within } from '@testing-library/react'
+import { MemoryRouter } from 'react-router'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { LastNightCard } from '../components/today/LastNightCard'
+import { StepsCard } from '../components/today/StepsCard'
+import type { SummaryResponse, SummarySleep } from '../lib/api'
+import { ThemeProvider } from '../lib/theme'
+import { Today } from './Today'
 
 const night: SummarySleep = {
   id: 's1',
-  start_time: '2026-11-27T00:57:00+07:00',
-  end_time: '2026-11-27T07:46:00+07:00',
-  night_date: '2026-11-27',
+  start_time: '2026-11-28T02:29:00+07:00',
+  end_time: '2026-11-28T09:22:00+07:00',
+  night_date: '2026-11-28',
   type: 'STAGES',
-  duration_minutes: 409,
-  stage_minutes: { LIGHT: 200 },
+  duration_minutes: 413,
+  stage_minutes: { AWAKE: 24, LIGHT: 202, DEEP: 104, REM: 83 },
 }
 
-describe('SleepCard (backlog C5)', () => {
-  it('shows the latest synced night, dated, when last night is not synced yet', () => {
-    render(<SleepCard lastNight={null} latest={night} />)
+const flag = (flagged: boolean, count: number, z: number, mean: number, sd: number) => ({
+  flagged,
+  consecutive_count: count,
+  latest_z: z,
+  status: 'ok' as const,
+  baseline: { mean, stddev: sd, n: 28, valid: true },
+})
 
-    expect(screen.getByText(/last night isn't synced yet/i)).toBeInTheDocument()
-    expect(screen.getByText('6h 49m')).toBeInTheDocument()
-    expect(screen.queryByText(/no sleep data synced yet/i)).not.toBeInTheDocument()
+const points = (vals: number[]) => vals.map((value, i) => ({ date: `2026-11-${String(20 + i).padStart(2, '0')}`, value }))
+
+function summary(overrides: Partial<SummaryResponse> = {}): SummaryResponse {
+  return {
+    date: '2026-11-30',
+    last_night_sleep: null,
+    latest_sleep: night,
+    vitals: {
+      resting_heart_rate_bpm: { metric: 'resting_heart_rate_bpm', points: points([56, 57, 58, 59, 60, 61, 61, 60]), latest: 60, avg_7d: 60.2, avg_28d: 57.2 },
+      heart_rate_variability_ms: { metric: 'heart_rate_variability_ms', points: points([120, 118, 122, 119, 121, 117, 120, 131]), latest: 131.5, avg_7d: 119, avg_28d: 120 },
+    },
+    today_activity: { steps: 1307, active_energy_kcal: null },
+    recovery: { score: 48, subscores: { hrv: 60.2, resting_heart_rate: 28.6, sleep: 51.3 }, valid: true, status: 'ok' },
+    anomaly_flags: {
+      resting_heart_rate_bpm: flag(true, 4, 2.36, 56.46, 1.5),
+      heart_rate_variability_ms: flag(false, 0, 0.68, 120.1, 16.7),
+    },
+    ...overrides,
+  }
+}
+
+function mockApi(s: SummaryResponse) {
+  const routes: Record<string, unknown> = {
+    '/api/summary': s,
+    '/api/sleep': {
+      sessions: [{ ...night, asleep_minutes: 389, time_to_bed: night.start_time, time_in_bed_minutes: 413, interruptions: { count: 2, duration_minutes: 22 } }],
+      goal_minutes_per_night: 480,
+    },
+    '/api/goals': { goals: [{ id: 2, metric: 'steps', target: 8000 }] },
+    '/api/trends': { metric: 'steps', points: [{ date: '2026-11-29', value: 1605 }], latest: 1605, avg_7d: null, avg_28d: null },
+    '/api/journal': { entries: [] },
+  }
+  vi.stubGlobal(
+    'fetch',
+    vi.fn((url: string) => {
+      const key = Object.keys(routes).find((r) => url.startsWith(r))
+      return Promise.resolve({ ok: !!key, json: () => Promise.resolve(key ? routes[key] : {}) })
+    }),
+  )
+}
+
+function renderToday() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  return render(
+    <QueryClientProvider client={client}>
+      <ThemeProvider>
+        <MemoryRouter>
+          <Today />
+        </MemoryRouter>
+      </ThemeProvider>
+    </QueryClientProvider>,
+  )
+}
+
+afterEach(() => vi.unstubAllGlobals())
+
+describe('Today page', () => {
+  beforeEach(() => mockApi(summary()))
+
+  it('opens with the masthead and a data-generated story', async () => {
+    renderToday()
+    expect(screen.getByText('Field notes · Today')).toBeInTheDocument()
+    expect(screen.getAllByText('Mon, Nov 30').length).toBeGreaterThan(0)
+    const story = await screen.findByRole('heading', { level: 1 })
+    expect(story).toHaveTextContent('resting heart rate has run high four nights running')
+    expect(screen.getByText(/held back mostly by that heart rate/)).toBeInTheDocument()
+  })
+
+  it('shows recovery as a gauge with 0–100 component scores and a why', async () => {
+    renderToday()
+    const gauge = await screen.findByRole('img', { name: 'Recovery 48 of 100' })
+    const card = gauge.closest('article')!
+    expect(within(card).getByText('Go easy today')).toBeInTheDocument()
+    expect(within(card).getByRole('img', { name: 'Resting HR score 29 of 100' })).toBeInTheDocument()
+    expect(within(card).getByText('60 bpm, high')).toBeInTheDocument()
+    expect(within(card).getByText(/resting heart rate is the score pulling recovery down/i)).toBeInTheDocument()
+  })
+
+  it('flags RHR with words, consistent with the anomaly flag', async () => {
+    renderToday()
+    const pill = await screen.findByText('Above usual · 4 nights')
+    const card = pill.closest('article')!
+    expect(pill).toBeInTheDocument()
+    expect(within(card).getByText('Within usual')).toBeInTheDocument()
+    expect(within(card).getByText('53–59')).toBeInTheDocument()
+  })
+
+  it('keeps the journal entry point', async () => {
+    renderToday()
+    expect(await screen.findByRole('heading', { name: 'How did today feel?' })).toBeInTheDocument()
+    expect(screen.getByText('Daily journal')).toBeInTheDocument()
+  })
+
+  it('shows an honest empty state when nothing has synced', async () => {
+    mockApi(
+      summary({
+        latest_sleep: null,
+        vitals: {},
+        anomaly_flags: {},
+        today_activity: { steps: null, active_energy_kcal: null },
+        recovery: { score: null, subscores: { hrv: null, resting_heart_rate: null, sleep: null }, valid: false, status: 'insufficient_data' },
+      }),
+    )
+    renderToday()
+    expect(await screen.findByRole('heading', { level: 1 })).toHaveTextContent(/nothing has synced yet/i)
+    expect(screen.getByText('Not enough data yet')).toBeInTheDocument()
+    expect(screen.getByText(/no sleep recorded in the past 7 days/i)).toBeInTheDocument()
+    expect(screen.getByText('No heart readings yet')).toBeInTheDocument()
+  })
+})
+
+describe('LastNightCard (backlog C5)', () => {
+  const props = { detail: undefined, goalMinutes: 480, today: '2026-11-30' }
+
+  it('shows the latest synced night, dated, when last night is not synced yet', () => {
+    render(<LastNightCard lastNight={null} latest={night} {...props} />)
+    expect(screen.getByText(/latest synced night · sat, nov 28/i)).toBeInTheDocument()
+    expect(screen.getByText(/last night's sleep \(sun → mon\) hasn't synced yet/i)).toBeInTheDocument()
+    expect(screen.getByText('6h 53m')).toBeInTheDocument()
+    expect(screen.getAllByText('1h 7m short').length).toBeGreaterThan(0)
   })
 
   it('shows last night without a caveat when it is synced', () => {
-    render(<SleepCard lastNight={night} latest={night} />)
-
-    expect(screen.queryByText(/isn't synced yet/i)).not.toBeInTheDocument()
-    expect(screen.getByText('6h 49m')).toBeInTheDocument()
+    render(<LastNightCard lastNight={night} latest={night} {...props} />)
+    expect(screen.queryByText(/hasn't synced yet/i)).not.toBeInTheDocument()
+    expect(screen.getByText(/^last night · /i)).toBeInTheDocument()
   })
 
   it('only shows an empty state with no recent session at all', () => {
-    render(<SleepCard lastNight={null} latest={null} />)
-
+    render(<LastNightCard lastNight={null} latest={null} {...props} />)
     expect(screen.getByText(/no sleep recorded in the past 7 days/i)).toBeInTheDocument()
+  })
+})
+
+describe('StepsCard', () => {
+  it('is in progress, with progress toward the goal and no verdict', () => {
+    render(
+      <MemoryRouter>
+        <StepsCard stepsToday={1307} goal={8000} trend={undefined} today="2026-11-30" />
+      </MemoryRouter>,
+    )
+    expect(screen.getByText('In progress')).toBeInTheDocument()
+    expect(screen.getByText('16%')).toBeInTheDocument()
+    expect(screen.getByText('6,693')).toBeInTheDocument()
+    expect(screen.getByText('No verdict until the day ends.')).toBeInTheDocument()
+    expect(screen.queryByText(/missed|met/i)).not.toBeInTheDocument()
+  })
+
+  it('says when today has not synced, citing the latest real day', () => {
+    render(
+      <MemoryRouter>
+        <StepsCard
+          stepsToday={null}
+          goal={8000}
+          trend={{ metric: 'steps', points: [{ date: '2026-11-29', value: 1605 }], latest: 1605, avg_7d: null, avg_28d: null }}
+          today="2026-11-30"
+        />
+      </MemoryRouter>,
+    )
+    expect(screen.getByText("Today's steps haven't synced yet")).toBeInTheDocument()
+    expect(screen.getByText(/sun, nov 29: 1,605 steps/i)).toBeInTheDocument()
   })
 })

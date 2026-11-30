@@ -1,0 +1,106 @@
+/* Health monitor: RHR and HRV vs. your usual range. The flag is FR-013's
+   anomaly flag (the same one Vitals uses, via lib/vitalStatus), shown with an
+   icon and words, never colour alone. "Usual" is the same band Vitals shades
+   (lib/vitalStatus usualRange: baseline mean ± the flag's z threshold × SD);
+   flagged nights are marked on a 28-day chart. */
+
+import { TrendChart } from '../Chart'
+import type { AnomalyFlag, MetricSummary } from '../../lib/api'
+import type { MetricKey } from '../../lib/chart'
+import { formatNumber, plural } from '../../lib/format'
+import { ANOMALY_DIRECTION, VITAL_STATUS_WORDS, outsideWord, usualRange, vitalStatus } from '../../lib/vitalStatus'
+import { Card, CardHead, EmptyState, StatusPill } from '../ui'
+
+type VitalMeta = { key: string; label: string; unit: string; metric: MetricKey }
+
+const HEALTH_VITALS: VitalMeta[] = [
+  { key: 'resting_heart_rate_bpm', label: 'Resting heart rate', unit: 'bpm', metric: 'heart' },
+  { key: 'heart_rate_variability_ms', label: 'Heart rate variability', unit: 'ms', metric: 'hrv' },
+]
+
+export function VitalPill({ metric, flag }: { metric: string; flag: AnomalyFlag | undefined }) {
+  const status = vitalStatus(flag)
+  if (status === 'muted') return <StatusPill status="info">{VITAL_STATUS_WORDS.muted}</StatusPill>
+  if (status === 'red' && flag) {
+    return (
+      <StatusPill status="attention" icon={ANOMALY_DIRECTION[metric] === 'below' ? 'down' : 'up'}>
+        {`${outsideWord(metric)} · ${plural(flag.consecutive_count, 'night')}`}
+      </StatusPill>
+    )
+  }
+  return <StatusPill status="good">{VITAL_STATUS_WORDS.green}</StatusPill>
+}
+
+function VitalRow({ meta, data, flag }: { meta: VitalMeta; data: MetricSummary | undefined; flag: AnomalyFlag | undefined }) {
+  const range = usualRange(flag)
+  const flaggedDates = new Set(
+    flag?.flagged && data ? data.points.slice(-flag.consecutive_count).map((p) => p.date) : [],
+  )
+  const points = data?.points.map((p) => ({ date: p.date, value: p.value })) ?? []
+  return (
+    <div className="border-t border-border py-4 first:border-0 first:pt-0 last:pb-0">
+      <div className="mb-1 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+        <h3 className="flex items-center gap-2 font-heading text-[1.0625rem] font-bold">
+          <span aria-hidden="true" className="inline-block h-2.5 w-2.5 shrink-0 rounded-[3px]" style={{ background: `var(--c-${meta.metric})` }} />
+          {meta.label}
+        </h3>
+        <VitalPill metric={meta.key} flag={flag} />
+      </div>
+      <div className="mt-1 mb-1.5 flex max-w-[420px] flex-wrap gap-x-[22px] gap-y-1 text-sm text-fg-muted">
+        <div className="flex items-baseline gap-1.5">
+          Latest <b className="font-heading text-lg text-fg tabular-nums">{formatNumber(data?.latest)} {meta.unit}</b>
+        </div>
+        <div className="flex items-baseline gap-1.5">
+          7-day avg <b className="font-heading text-lg text-fg tabular-nums">{formatNumber(data?.avg_7d)} {meta.unit}</b>
+        </div>
+        {range && (
+          <div className="flex items-baseline gap-1.5">
+            Usual{' '}
+            <span className="rounded px-1 text-fg" style={{ background: `var(--band-${meta.metric})` }}>
+              shaded
+            </span>{' '}
+            <b className="font-heading text-lg text-fg tabular-nums">
+              {formatNumber(range.low)}–{formatNumber(range.high)}
+            </b>
+          </div>
+        )}
+      </div>
+      {points.length > 1 ? (
+        <TrendChart
+          data={points}
+          series={[{ key: 'value', label: meta.label, metric: meta.metric }]}
+          unit={meta.unit}
+          ariaLabel={`${meta.label}, past ${points.length} days${range ? ', with your usual range shaded' : ''}${flaggedDates.size ? `; the last ${plural(flaggedDates.size, 'night')} flagged ${outsideWord(meta.key).toLowerCase()}` : ''}`}
+          band={range ? { from: range.low, to: range.high, label: 'usual', metric: meta.metric } : undefined}
+          highlight={(p) => flaggedDates.has(p.date)}
+          aspect={3}
+          minHeight={120}
+          maxHeight={170}
+          xFormat="date"
+        />
+      ) : (
+        <p className="m-0 text-sm text-fg-muted">Not enough readings to chart yet.</p>
+      )}
+    </div>
+  )
+}
+
+export function HealthMonitor({
+  vitals,
+  flags,
+}: {
+  vitals: Record<string, MetricSummary> | undefined
+  flags: Record<string, AnomalyFlag> | undefined
+}) {
+  const any = HEALTH_VITALS.some((m) => vitals?.[m.key]?.latest != null)
+  return (
+    <Card as="article" aria-labelledby="hm-h">
+      <CardHead id="hm-h" title="Health monitor" aside="vs. your usual range" />
+      {!any ? (
+        <EmptyState title="No heart readings yet">Resting heart rate and HRV appear here after a synced night.</EmptyState>
+      ) : (
+        HEALTH_VITALS.map((m) => <VitalRow key={m.key} meta={m} data={vitals?.[m.key]} flag={flags?.[m.key]} />)
+      )}
+    </Card>
+  )
+}
