@@ -69,7 +69,7 @@ export function Sleep() {
             <WeekChart dates={dates} nights={nights} goal={goal} average={data.avg_duration_minutes_7d} />
           </Card>
 
-          <div className="my-6 grid items-start gap-6 min-[1100px]:grid-cols-[minmax(0,640px)_minmax(300px,360px)]">
+          <div className="my-6 grid items-start gap-6 min-[1100px]:grid-cols-[minmax(0,640px)_minmax(300px,1fr)]">
             <Card as="article" className="px-3 md:px-6">
               <MonthCalendar
                 month={month}
