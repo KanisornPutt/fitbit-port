@@ -1,0 +1,68 @@
+import { describe, expect, it } from 'vitest'
+import type { Workout } from '../../lib/api'
+import { activityHeadline, groupWorkoutsByDay, lastDays, workoutKind, workoutMinutes, workoutName, workoutStats } from './activityModel'
+
+const workout = (id: string, start: string, end: string, exercise_type = 'WALKING', metrics: Record<string, unknown> | null = null): Workout => ({
+  id,
+  start_time: start,
+  end_time: end,
+  exercise_type,
+  display_name: null,
+  metrics_summary: metrics,
+})
+
+describe('lastDays', () => {
+  it('lists days ending today with nulls for gaps', () => {
+    const pts = lastDays({ '2026-11-29': 1605 }, 3, new Date(2026, 10, 30))
+    expect(pts).toEqual([
+      { date: '2026-11-28', value: null },
+      { date: '2026-11-29', value: 1605 },
+      { date: '2026-11-30', value: null },
+    ])
+  })
+})
+
+describe('workouts', () => {
+  const walk = workout('w', '2026-11-27T21:11:00+07:00', '2026-11-27T21:30:00+07:00', 'WALKING', {
+    distanceMillimeters: 1057500,
+    caloriesKcal: 123,
+    steps: '1471',
+  })
+  const lift = workout('s', '2026-11-27T18:20:40+07:00', '2026-11-27T20:09:15+07:00', 'STRENGTH_TRAINING')
+
+  it('reads duration, distance and calories', () => {
+    expect(workoutMinutes(walk)).toBe(19)
+    expect(workoutStats(walk)).toEqual({ km: 1.0575, kcal: 123, steps: 1471 })
+    expect(workoutStats(lift)).toEqual({ km: null, kcal: null, steps: null })
+  })
+
+  it('picks an icon kind and a readable name', () => {
+    expect(workoutKind(walk)).toBe('walk')
+    expect(workoutKind(lift)).toBe('strength')
+    expect(workoutName(lift)).toBe('Strength training')
+  })
+
+  it('groups by local day, newest day first, in time order within a day', () => {
+    const days = groupWorkoutsByDay([walk, workout('x', '2026-11-26T08:00:00+07:00', '2026-11-26T08:10:00+07:00'), lift])
+    expect(days.map((d) => d.date)).toEqual(['2026-11-27', '2026-11-26'])
+    expect(days[0].workouts.map((w) => w.id)).toEqual(['s', 'w'])
+    expect(Math.round(days[0].minutes)).toBe(128)
+  })
+})
+
+describe('activityHeadline', () => {
+  const week = [3922, 12439, 9142, 6824, 10455, 11106, 5362].map((value, i) => ({ date: `2026-11-${22 + i}`, value }))
+
+  it('gives the average and how many days met the goal', () => {
+    expect(activityHeadline(week, 8000)).toEqual({
+      lead: "You've averaged ",
+      em: '8,464 steps a day',
+      tail: ' this week — the goal met on 4 of 7 days.',
+    })
+  })
+
+  it('handles no goal and no data', () => {
+    expect(activityHeadline(week, null).tail).toBe(' this week. Set a steps goal to see how that compares.')
+    expect(activityHeadline([{ date: '2026-11-29', value: null }], 8000).em).toBe('synced this week')
+  })
+})

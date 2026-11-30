@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import {
-  activityColorForSteps,
-  activityIntensityForSteps,
-  activityLabelForSteps,
+  activityCell,
+  activityShadeForSteps,
   journalColorForRating,
   journalLabelForRating,
+  sleepCell,
   sleepColorForDuration,
   sleepLabelForDuration,
 } from './calendarColors'
@@ -15,18 +15,19 @@ describe('journalColorForRating', () => {
     expect(journalColorForRating(undefined)).toBe('empty')
   })
 
-  it('maps 1-2 to red', () => {
+  it('maps 1-2 to red, 3 to amber, 4-5 to green', () => {
     expect(journalColorForRating(1)).toBe('red')
     expect(journalColorForRating(2)).toBe('red')
-  })
-
-  it('maps 3 to amber', () => {
     expect(journalColorForRating(3)).toBe('amber')
-  })
-
-  it('maps 4-5 to green', () => {
     expect(journalColorForRating(4)).toBe('green')
     expect(journalColorForRating(5)).toBe('green')
+  })
+})
+
+describe('journalLabelForRating', () => {
+  it('is null with no entry, else the raw rating', () => {
+    expect(journalLabelForRating(null)).toBeNull()
+    expect(journalLabelForRating(4)).toBe('4')
   })
 })
 
@@ -35,52 +36,22 @@ describe('sleepColorForDuration', () => {
 
   it('is empty with no session', () => {
     expect(sleepColorForDuration(null, goal)).toBe('empty')
+    expect(sleepColorForDuration(undefined, goal)).toBe('empty')
   })
 
   it('is green at or above goal', () => {
     expect(sleepColorForDuration(480, goal)).toBe('green')
-    expect(sleepColorForDuration(500, goal)).toBe('green')
+    expect(sleepColorForDuration(501, goal)).toBe('green')
   })
 
-  it('is amber within 60 minutes under goal (inclusive boundary)', () => {
-    expect(sleepColorForDuration(479, goal)).toBe('amber')
-    expect(sleepColorForDuration(420, goal)).toBe('amber')
+  it('stays neutral when a little short (no red for an ordinary night)', () => {
+    expect(sleepColorForDuration(479, goal)).toBe('neutral')
+    expect(sleepColorForDuration(361, goal)).toBe('neutral')
   })
 
-  it('is red further than 60 minutes under goal', () => {
-    expect(sleepColorForDuration(419, goal)).toBe('red')
-    expect(sleepColorForDuration(0, goal)).toBe('red')
-  })
-})
-
-describe('activityColorForSteps', () => {
-  it('is empty with no synced data', () => {
-    expect(activityColorForSteps(null, 10000)).toBe('empty')
-  })
-
-  it('is neutral when no steps goal is set, even with data', () => {
-    expect(activityColorForSteps(12000, null)).toBe('neutral')
-    expect(activityColorForSteps(12000, undefined)).toBe('neutral')
-  })
-
-  it('is green at or above the goal', () => {
-    expect(activityColorForSteps(10000, 10000)).toBe('green')
-    expect(activityColorForSteps(10001, 10000)).toBe('green')
-  })
-
-  it('is red below the goal', () => {
-    expect(activityColorForSteps(9999, 10000)).toBe('red')
-  })
-})
-
-describe('journalLabelForRating', () => {
-  it('is null with no entry', () => {
-    expect(journalLabelForRating(null)).toBeNull()
-    expect(journalLabelForRating(undefined)).toBeNull()
-  })
-
-  it('is the raw rating', () => {
-    expect(journalLabelForRating(4)).toBe('4')
+  it('is amber (warn) 2h or more under goal, never red', () => {
+    expect(sleepColorForDuration(360, goal)).toBe('amber')
+    expect(sleepColorForDuration(0, goal)).toBe('amber')
   })
 })
 
@@ -91,81 +62,94 @@ describe('sleepLabelForDuration', () => {
     expect(sleepLabelForDuration(null, goal)).toBeNull()
   })
 
-  it('formats a positive delta with a sign', () => {
-    expect(sleepLabelForDuration(510, goal)).toBe('+30m')
-  })
-
-  it('formats a negative delta in hours and minutes', () => {
-    expect(sleepLabelForDuration(408, goal)).toBe('-1h 12m')
-  })
-
-  it('formats exactly at goal as +0m', () => {
+  it('signs a met goal', () => {
+    expect(sleepLabelForDuration(501, goal)).toBe('+21m')
     expect(sleepLabelForDuration(480, goal)).toBe('+0m')
   })
-})
 
-describe('activityIntensityForSteps', () => {
-  const goal = 10000
-
-  it('is full intensity with no goal set', () => {
-    expect(activityIntensityForSteps(12000, null)).toBe(1)
-    expect(activityIntensityForSteps(12000, undefined)).toBe(1)
-  })
-
-  it('is full intensity with no data', () => {
-    expect(activityIntensityForSteps(null, goal)).toBe(1)
-  })
-
-  it('is mild within 10% of goal', () => {
-    expect(activityIntensityForSteps(10500, goal)).toBe(0.4)
-    expect(activityIntensityForSteps(9500, goal)).toBe(0.4)
-  })
-
-  it('is medium between 10% and 30% away from goal', () => {
-    expect(activityIntensityForSteps(11500, goal)).toBe(0.7)
-    expect(activityIntensityForSteps(8500, goal)).toBe(0.7)
-  })
-
-  it('is full intensity 30% or more away from goal', () => {
-    expect(activityIntensityForSteps(13500, goal)).toBe(1)
-    expect(activityIntensityForSteps(6000, goal)).toBe(1)
+  it('shows a shortfall in hours and minutes', () => {
+    expect(sleepLabelForDuration(408, goal)).toBe('-1h 12m')
   })
 })
 
-describe('activityLabelForSteps', () => {
-  const goal = 10000
+describe('sleepCell', () => {
+  const base = { todayKey: '2026-11-29', goalMinutes: 480, latestSyncedNight: '2026-11-27' }
 
-  it('is null with no data', () => {
-    expect(activityLabelForSteps(null, goal)).toBeNull()
+  it('hatches today as in progress', () => {
+    const cell = sleepCell({ ...base, dateKey: '2026-11-29', minutes: undefined })
+    expect(cell.inProgress).toBe(true)
+    expect(cell.label).toBe('tonight')
   })
 
-  it('is the raw step count with no goal set', () => {
-    expect(activityLabelForSteps(12000, null)).toBe('12000')
+  it('marks future days as not tappable', () => {
+    expect(sleepCell({ ...base, dateKey: '2026-11-30', minutes: undefined }).future).toBe(true)
   })
 
-  it('formats a positive delta over goal, abbreviated in thousands', () => {
-    expect(activityLabelForSteps(12300, goal)).toBe('+2.3k')
+  it('says "not synced" after the latest synced night and "no record" before it', () => {
+    expect(sleepCell({ ...base, dateKey: '2026-11-28', minutes: undefined }).label).toBe('not synced')
+    expect(sleepCell({ ...base, dateKey: '2026-11-10', minutes: undefined }).label).toBe('no record')
   })
 
-  it('formats a negative delta under goal below 1000', () => {
-    expect(activityLabelForSteps(9800, goal)).toBe('-200')
+  it('gives a bar as share of goal, the delta label and a nap mark', () => {
+    const cell = sleepCell({ ...base, dateKey: '2026-11-23', minutes: 335, napCount: 1 })
+    expect(cell.fill).toBeCloseTo(335 / 480)
+    expect(cell.label).toBe('-2h 25m')
+    expect(cell.color).toBe('amber')
+    expect(cell.mark).toBe(true)
+    expect(cell.ariaLabel).toBe('Mon, Nov 23, 5h 35m, -2h 25m vs goal, plus a nap')
   })
 
-  it('formats a negative delta under goal at or above 1000', () => {
-    expect(activityLabelForSteps(8000, goal)).toBe('-2.0k')
+  it('caps the bar at the goal', () => {
+    expect(sleepCell({ ...base, dateKey: '2026-11-21', minutes: 636 }).fill).toBe(1)
   })
 })
 
-describe('today in progress (backlog C3)', () => {
-  it('gives today no red/green verdict and labels the raw step count', () => {
-    // 1:30 AM: 467 steps vs an 8k goal used to render red "-7.5k".
-    expect(activityColorForSteps(467, 8000, true)).toBe('neutral')
-    expect(activityLabelForSteps(467, 8000, true)).toBe('467')
-    expect(activityIntensityForSteps(467, 8000, true)).toBe(1)
+describe('activityShadeForSteps', () => {
+  it('grades by share of goal in five steps', () => {
+    expect(activityShadeForSteps(3999, 8000)).toBe(1)
+    expect(activityShadeForSteps(4000, 8000)).toBe(2)
+    expect(activityShadeForSteps(6000, 8000)).toBe(3)
+    expect(activityShadeForSteps(8000, 8000)).toBe(4)
+    expect(activityShadeForSteps(10000, 8000)).toBe(5)
+  })
+})
+
+describe('activityCell', () => {
+  const base = { todayKey: '2026-11-29', goalSteps: 8000 }
+
+  it('marks a met goal green and shades it', () => {
+    const cell = activityCell({ ...base, dateKey: '2026-11-23', steps: 12439 })
+    expect(cell.color).toBe('green')
+    expect(cell.label).toBe('12k')
+    expect(cell.shade).toBe(5)
   })
 
-  it('still judges finished days', () => {
-    expect(activityColorForSteps(467, 8000)).toBe('red')
-    expect(activityLabelForSteps(467, 8000)).toBe('-7.5k')
+  it('keeps a short day neutral (never red), shaded lighter', () => {
+    const cell = activityCell({ ...base, dateKey: '2026-11-22', steps: 3922 })
+    expect(cell.color).toBe('neutral')
+    expect(cell.label).toBe('3.9k')
+    expect(cell.shade).toBe(1)
+  })
+
+  it('gives today no verdict: hatched, with progress so far', () => {
+    // 1:30 AM: 467 steps vs an 8k goal used to render red "-7.5k" (backlog C3).
+    const cell = activityCell({ ...base, dateKey: '2026-11-29', steps: 467 })
+    expect(cell.inProgress).toBe(true)
+    expect(cell.color).toBe('neutral')
+    expect(cell.label).toBe('467')
+    expect(cell.shade).toBeUndefined()
+    expect(cell.fill).toBeCloseTo(467 / 8000)
+  })
+
+  it('stays neutral and unshaded with no steps goal', () => {
+    const cell = activityCell({ ...base, goalSteps: null, dateKey: '2026-11-23', steps: 12439 })
+    expect(cell.color).toBe('neutral')
+    expect(cell.shade).toBeUndefined()
+    expect(cell.label).toBe('12k')
+  })
+
+  it('labels missing days and future days', () => {
+    expect(activityCell({ ...base, dateKey: '2026-11-20', steps: undefined }).label).toBe('no data')
+    expect(activityCell({ ...base, dateKey: '2026-11-30', steps: undefined }).future).toBe(true)
   })
 })

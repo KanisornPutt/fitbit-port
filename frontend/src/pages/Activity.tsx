@@ -1,207 +1,270 @@
+/* Activity — Field Notes style (no mockup page; designed to match Sleep).
+   Visual first (backlog item 5): the steps chart, the shaded calendar and the
+   icon rows carry the meaning; text only labels them. */
+
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
+import { DayDetail } from '../components/activity/DayDetail'
+import { StepsChart } from '../components/activity/StepsChart'
+import { WorkoutList } from '../components/activity/Workouts'
+import { activityHeadline, lastDays, workoutDate } from '../components/activity/activityModel'
 import { MonthCalendar, startOfMonth } from '../components/Calendar'
 import { TrendChart } from '../components/Chart'
-import type { MetricKey } from '../lib/chart'
-import { Card, EmptyState, Masthead, SectionLabel } from '../components/ui'
-import { fetchGoals, fetchTrend, fetchWorkoutTrend, type Workout } from '../lib/api'
-import { activityColorForSteps, activityIntensityForSteps, activityLabelForSteps } from '../lib/calendarColors'
-import { localDateKey as dateKey, formatClock, formatDay } from '../lib/dates'
+import { Icon } from '../components/icons'
+import { Card, CardHead, EmptyState, Masthead, Metric, StatusPill, StoryHeadline } from '../components/ui'
+import { type Workout, fetchGoals, fetchTrend, fetchWorkoutTrend } from '../lib/api'
+import { activityCell } from '../lib/calendarColors'
+import { localDateKey } from '../lib/dates'
+import { formatDuration } from '../lib/duration'
 import { formatNumber } from '../lib/format'
 
-function TrendCard({
-  label,
-  unit,
-  metric,
-  points,
-  avg7d,
-  avg28d,
-}: {
-  label: string
-  unit: string
-  metric: MetricKey
-  points: { date: string; value: number }[]
-  avg7d: number | null | undefined
-  avg28d: number | null | undefined
-}) {
+const SHADE_PCT = [8, 15, 24, 34, 44]
+
+function toMap(points: { date: string; value: number }[] | undefined): Record<string, number> {
+  return Object.fromEntries((points ?? []).map((p) => [p.date, p.value]))
+}
+
+function Segmented({ value, onChange }: { value: 7 | 28; onChange: (v: 7 | 28) => void }) {
   return (
-    <Card>
-      <SectionLabel>{label}</SectionLabel>
-      <p className="mb-2 text-sm text-fg-muted">
-        7-day avg <b className="font-heading text-fg">{formatNumber(avg7d)}</b> · 28-day{' '}
-        <b className="font-heading text-fg">{formatNumber(avg28d)}</b>
-      </p>
-      {points.length === 0 ? (
-        <EmptyState title="No data synced yet" />
-      ) : (
-        <TrendChart
-          data={points}
-          series={[{ key: 'value', label, metric }]}
-          unit={unit}
-          ariaLabel={`${label} over the past 28 days`}
-          aspect={2.2}
-        />
-      )}
-    </Card>
+    <div role="group" aria-label="Range" className="inline-grid grid-cols-2 gap-0.5 rounded-full border border-border bg-surface-2 p-[3px]">
+      {([7, 28] as const).map((v) => (
+        <button
+          key={v}
+          type="button"
+          aria-pressed={value === v}
+          onClick={() => onChange(v)}
+          className={`min-h-11 rounded-full px-4 text-[0.9375rem] font-semibold ${value === v ? 'bg-surface text-fg shadow-card' : 'text-fg-muted hover:text-fg'}`}
+        >
+          {v === 7 ? 'Week' : 'Month'}
+        </button>
+      ))}
+    </div>
   )
 }
 
 export function Activity() {
   const [month, setMonth] = useState(() => startOfMonth(new Date()))
-  const [selectedDate, setSelectedDate] = useState<string | null>(null)
+  const [picked, setPicked] = useState<string | null>(null)
+  const [range, setRange] = useState<7 | 28>(7)
 
   const steps = useQuery({ queryKey: ['trend', 'steps', 365], queryFn: () => fetchTrend('steps', 365) })
-  const activeZoneMinutes = useQuery({
-    queryKey: ['trend', 'active_zone_minutes_total'],
-    queryFn: () => fetchTrend('active_zone_minutes_total', 28),
-  })
-  const sedentary = useQuery({
-    queryKey: ['trend', 'sedentary_minutes'],
-    queryFn: () => fetchTrend('sedentary_minutes', 28),
-  })
-  const workouts = useQuery({ queryKey: ['workouts'], queryFn: () => fetchWorkoutTrend(28) })
+  const azm = useQuery({ queryKey: ['trend', 'active_zone_minutes_total', 365], queryFn: () => fetchTrend('active_zone_minutes_total', 365) })
+  const sedentary = useQuery({ queryKey: ['trend', 'sedentary_minutes', 365], queryFn: () => fetchTrend('sedentary_minutes', 365) })
+  const workouts = useQuery({ queryKey: ['workouts', 365], queryFn: () => fetchWorkoutTrend(365) })
   const goals = useQuery({ queryKey: ['goals'], queryFn: fetchGoals })
 
-  const isLoading = steps.isLoading || activeZoneMinutes.isLoading || sedentary.isLoading || workouts.isLoading
-  const isError = steps.isError || activeZoneMinutes.isError || sedentary.isError || workouts.isError
+  const isLoading = steps.isLoading
+  const isError = steps.isError
 
-  const stepsByDate = Object.fromEntries((steps.data?.points ?? []).map((p) => [p.date, p.value]))
-  const stepsGoal = goals.data?.goals.find((g) => g.metric === 'steps')?.target ?? null
+  const todayKey = localDateKey()
+  const stepsByDate = toMap(steps.data?.points)
+  const azmByDate = toMap(azm.data?.points)
+  const sedByDate = toMap(sedentary.data?.points)
+  const goal = goals.data?.goals.find((g) => g.metric === 'steps')?.target ?? null
 
   const workoutsByDate: Record<string, Workout[]> = {}
-  for (const workout of workouts.data?.workouts ?? []) {
-    const key = workout.start_time.slice(0, 10)
-    ;(workoutsByDate[key] ??= []).push(workout)
-  }
+  for (const w of workouts.data?.workouts ?? []) (workoutsByDate[workoutDate(w)] ??= []).push(w)
+  for (const list of Object.values(workoutsByDate)) list.sort((a, b) => Date.parse(a.start_time) - Date.parse(b.start_time))
 
-  const weekPoints = Array.from({ length: 7 }, (_, i) => {
-    const d = new Date()
-    d.setDate(d.getDate() - (6 - i))
-    const key = dateKey(d)
-    return { date: key, value: stepsByDate[key] ?? null }
-  })
+  const chartPoints = lastDays(stepsByDate, range)
+  const pastWeek = lastDays(stepsByDate, 8).slice(0, 7) // the 7 finished days before today
+  const headline = activityHeadline(pastWeek, goal)
+  const weekWorkouts = pastWeek.reduce((n, p) => n + (workoutsByDate[p.date]?.length ?? 0), 0)
+  const today = stepsByDate[todayKey]
+  const latestWithSteps = Object.keys(stepsByDate).filter((d) => d <= todayKey).sort().pop()
+  const selected = picked ?? latestWithSteps ?? todayKey
 
-  const todayKey = dateKey(new Date())
-  const selectedIsToday = selectedDate === todayKey
-  const selectedSteps = selectedDate ? stepsByDate[selectedDate] : undefined
-  const selectedGoalExceeded = selectedSteps !== undefined && stepsGoal !== null && selectedSteps >= stepsGoal
-  const selectedWorkouts = selectedDate && selectedGoalExceeded ? workoutsByDate[selectedDate] ?? [] : []
+  const azm28 = lastDays(azmByDate, 28).filter((p) => p.date !== todayKey)
+  const sed28 = lastDays(sedByDate, 28).filter((p) => p.date !== todayKey)
+  const sedValues = sed28.map((p) => p.value).filter((v): v is number => v !== null)
+  const sedLo = sedValues.length ? Math.floor(Math.min(...sedValues) / 120) * 120 : 0
+  const sedHi = sedValues.length ? Math.ceil(Math.max(...sedValues) / 120) * 120 : 720
+  const sedTicks = Array.from({ length: (sedHi - sedLo) / 120 + 1 }, (_, i) => sedLo + i * 120)
 
   return (
-    <div className="space-y-6">
-      <Masthead kicker="Field notes · Activity" title="Activity" />
-      {isLoading && <p className="text-sm text-fg-muted">Loading activity data...</p>}
-      {isError && <p className="text-sm text-attention-text">Could not load activity data.</p>}
+    <div>
+      <Masthead
+        kicker="Field notes · Activity"
+        title={month.toLocaleDateString('en-US', { month: 'long' })}
+        meta={
+          <>
+            {goal !== null ? (
+              <span>
+                Goal <b className="font-heading text-fg tabular-nums">{formatNumber(goal)}</b> steps a day
+              </span>
+            ) : (
+              <span>No steps goal set</span>
+            )}
+            {today !== undefined && (
+              <StatusPill status="info">
+                Today · <span className="tabular-nums">{formatNumber(today)}</span> so far
+              </StatusPill>
+            )}
+          </>
+        }
+      />
 
-      <Card>
-        <SectionLabel>This week's steps</SectionLabel>
-        <p className="mb-2 text-sm text-fg-muted">
-          7-day avg {formatNumber(steps.data?.avg_7d)} {stepsGoal !== null ? `· goal ${formatNumber(stepsGoal)}` : '· no steps goal set'}
-        </p>
-        <TrendChart
-          data={weekPoints}
-          series={[{ key: 'value', label: 'Steps', metric: 'steps', kind: 'bar' }]}
-          unit="steps"
-          ariaLabel="Daily steps for the past seven days"
-          goal={stepsGoal !== null ? { value: stepsGoal, label: `goal ${formatNumber(stepsGoal)}` } : undefined}
-        />
-      </Card>
-
-      <div className="grid gap-4 lg:grid-cols-[2fr_1fr]">
-        <Card>
-          <SectionLabel>History</SectionLabel>
-          <MonthCalendar
-            month={month}
-            onMonthChange={setMonth}
-            colorFor={(key) => activityColorForSteps(stepsByDate[key], stepsGoal, key === todayKey)}
-            labelFor={(key) => activityLabelForSteps(stepsByDate[key], stepsGoal, key === todayKey)}
-            intensityFor={(key) => activityIntensityForSteps(stepsByDate[key], stepsGoal, key === todayKey)}
-            titleFor={(key) => (stepsByDate[key] !== undefined ? `${formatNumber(stepsByDate[key])} steps` : 'No data')}
-            onDayClick={setSelectedDate}
-            selectedDate={selectedDate}
-          />
-        </Card>
-
-        <Card>
-          <SectionLabel>Selected day</SectionLabel>
-          {!selectedDate && <p className="text-sm text-fg-muted">Tap a day to see details.</p>}
-          {selectedDate && selectedSteps === undefined && (
-            <p className="text-sm text-fg-muted">No activity data for {formatDay(selectedDate)}.</p>
-          )}
-          {selectedDate && selectedSteps !== undefined && (
-            <div>
-              <div className="font-heading text-2xl text-fg">
-                {formatNumber(selectedSteps)}
-                <span className="ml-1 text-sm font-normal text-fg-muted">steps</span>
-              </div>
-              <div className="mt-1 text-sm text-fg-muted">
-                {formatDay(selectedDate)}
-                {selectedIsToday && ' · today, in progress'}
-              </div>
-
-              {selectedGoalExceeded && (
-                <div className="mt-3 border-t border-border pt-3">
-                  <div
-                    className={`mb-1 text-sm font-semibold ${selectedIsToday ? 'text-fg' : 'text-good-text'}`}
-                  >
-                    {selectedIsToday ? 'Goal reached so far · workouts' : 'Goal exceeded · workouts'}
-                  </div>
-                  {selectedWorkouts.length === 0 && (
-                    <p className="text-sm text-fg-muted">No workouts logged this day.</p>
-                  )}
-                  <div className="space-y-1">
-                    {selectedWorkouts.map((workout) => (
-                      <div key={workout.id} className="text-sm text-fg">
-                        {formatClock(workout.start_time)}{' '}
-                        · {workout.display_name ?? workout.exercise_type}
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
-        </Card>
-      </div>
-
-      <div className="grid gap-6 xl:grid-cols-3">
-        <TrendCard
-          label="Steps (28 days)"
-          unit="steps"
-          metric="steps"
-          points={(steps.data?.points ?? []).filter((p) => p.date >= dateKey(new Date(Date.now() - 27 * 86400000)))}
-          avg7d={steps.data?.avg_7d}
-          avg28d={steps.data?.avg_28d}
-        />
-        <TrendCard
-          label="Active zone minutes"
-          unit="minutes"
-          metric="main"
-          points={activeZoneMinutes.data?.points ?? []}
-          avg7d={activeZoneMinutes.data?.avg_7d}
-          avg28d={activeZoneMinutes.data?.avg_28d}
-        />
-        <TrendCard
-          label="Sedentary minutes"
-          unit="minutes"
-          metric="mood"
-          points={sedentary.data?.points ?? []}
-          avg7d={sedentary.data?.avg_7d}
-          avg28d={sedentary.data?.avg_28d}
-        />
-      </div>
-
-      <Card>
-        <SectionLabel>Workouts</SectionLabel>
-        {workouts.data?.workouts.length === 0 && <p className="text-sm text-fg-muted">No workouts synced yet.</p>}
-        <div>
-          {workouts.data?.workouts.map((workout) => (
-            <div key={workout.id} className="border-b border-border py-1.5 text-sm text-fg last:border-0">
-              {formatDay(workout.start_time)}, {formatClock(workout.start_time)} · {workout.display_name ?? workout.exercise_type}
-            </div>
-          ))}
+      {isLoading && <p className="mt-6 text-fg-muted">Loading activity…</p>}
+      {isError && (
+        <div className="mt-6">
+          <EmptyState title="Couldn't load activity" icon="alert">
+            The local server didn't answer. Check that the backend is running, then refresh.
+          </EmptyState>
         </div>
-      </Card>
+      )}
+
+      {steps.data && (
+        <>
+          <StoryHeadline
+            id="activity-story"
+            headline={
+              <>
+                {headline.lead}
+                <em>{headline.em}</em>
+                {headline.tail}
+              </>
+            }
+            lede={
+              <>
+                <b className="tabular-nums">{formatNumber(azm.data?.avg_7d)}</b> active zone minutes a day,{' '}
+                <b className="tabular-nums">{weekWorkouts}</b> {weekWorkouts === 1 ? 'workout' : 'workouts'}, and about{' '}
+                <b className="tabular-nums">{sedentary.data?.avg_7d != null ? formatDuration(sedentary.data.avg_7d) : '—'}</b> of sitting a day.
+              </>
+            }
+          />
+
+          <Card as="article" aria-labelledby="steps-h">
+            <div className="mb-3.5 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 id="steps-h" className="font-heading text-[1.375rem] leading-tight font-bold">
+                  Steps, {range === 7 ? 'the past week' : 'the past four weeks'}
+                </h2>
+                <div className="mt-1 text-sm text-fg-muted">
+                  7-day average <Metric className="text-base text-fg">{formatNumber(steps.data.avg_7d)}</Metric> · 28-day{' '}
+                  <Metric className="text-base text-fg">{formatNumber(steps.data.avg_28d)}</Metric>
+                </div>
+              </div>
+              <Segmented value={range} onChange={setRange} />
+            </div>
+            <StepsChart points={chartPoints} goal={goal} todayKey={todayKey} />
+          </Card>
+
+          <div className="mt-6 grid gap-6 md:grid-cols-2">
+            <Card as="article" aria-labelledby="azm-h">
+              <CardHead
+                id="azm-h"
+                title="Active zone minutes"
+                aside={
+                  <>
+                    7-day avg <b className="font-heading text-fg tabular-nums">{formatNumber(azm.data?.avg_7d)}</b>
+                  </>
+                }
+              />
+              {azm28.some((p) => p.value !== null) ? (
+                <TrendChart
+                  data={azm28}
+                  series={[{ key: 'value', label: 'Active zone minutes', metric: 'main', kind: 'bar' }]}
+                  unit="minutes"
+                  ariaLabel="Active zone minutes per day, past four weeks"
+                  baseline={azm.data?.avg_28d != null ? { value: azm.data.avg_28d, label: `28-day avg ${formatNumber(azm.data.avg_28d)}` } : undefined}
+                  aspect={2.6}
+                  minHeight={130}
+                  maxHeight={240}
+                />
+              ) : (
+                <EmptyState title="No active minutes synced yet" />
+              )}
+            </Card>
+            <Card as="article" aria-labelledby="sed-h">
+              <CardHead
+                id="sed-h"
+                title="Sitting time"
+                aside={
+                  <>
+                    7-day avg <b className="font-heading text-fg tabular-nums">{sedentary.data?.avg_7d != null ? formatDuration(sedentary.data.avg_7d) : '—'}</b>
+                  </>
+                }
+              />
+              {sedValues.length ? (
+                <TrendChart
+                  data={sed28}
+                  series={[{ key: 'value', label: 'Sitting time', metric: 'mood' }]}
+                  unit="hours a day"
+                  ariaLabel="Sedentary hours per day, past four weeks"
+                  formatValue={formatDuration}
+                  formatTick={(v) => `${v / 60}h`}
+                  yTicks={sedTicks}
+                  aspect={2.6}
+                  minHeight={130}
+                  maxHeight={240}
+                />
+              ) : (
+                <EmptyState title="No sitting time synced yet" />
+              )}
+            </Card>
+          </div>
+
+          <div className="my-6 grid items-start gap-6 min-[1100px]:grid-cols-[minmax(0,640px)_minmax(300px,360px)]">
+            <Card as="article" className="px-3 md:px-6">
+              <MonthCalendar
+                month={month}
+                onMonthChange={setMonth}
+                metric="steps"
+                subtitle="Tap a day for details"
+                ariaLabel={`${month.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })} steps calendar`}
+                todayKey={todayKey}
+                selectedDate={selected}
+                onDayClick={setPicked}
+                cellFor={(key) => activityCell({ dateKey: key, todayKey, steps: stepsByDate[key], goalSteps: goal })}
+                legend={
+                  goal !== null ? (
+                    <>
+                      <span className="inline-flex items-center gap-1.5">
+                        fewer
+                        <span aria-hidden="true" className="inline-flex overflow-hidden rounded-[3px] border border-border">
+                          {SHADE_PCT.map((pct) => (
+                            <i key={pct} className="inline-block h-3 w-4" style={{ background: `color-mix(in srgb, var(--c-steps) ${pct}%, var(--surface))` }} />
+                          ))}
+                        </span>
+                        more steps
+                      </span>
+                      <span className="inline-flex items-center gap-1.5">
+                        <span aria-hidden="true" className="inline-flex h-3.5 w-3.5 items-center justify-center rounded-full bg-good text-on-main">
+                          <Icon name="check" size={10} />
+                        </span>
+                        goal met
+                      </span>
+                      <span className="inline-flex items-center gap-1.5">
+                        <i
+                          aria-hidden="true"
+                          className="inline-block h-3 w-4 rounded-sm border border-border"
+                          style={{ background: 'repeating-linear-gradient(135deg, var(--surface) 0 3px, var(--main-tint) 3px 5px)' }}
+                        />
+                        today, in progress
+                      </span>
+                    </>
+                  ) : (
+                    <span>Set a steps goal on the Goals page to shade days against it.</span>
+                  )
+                }
+              />
+            </Card>
+            <div className="max-w-[616px] min-[1100px]:max-w-none">
+              <DayDetail
+                date={selected}
+                todayKey={todayKey}
+                steps={stepsByDate[selected]}
+                goal={goal}
+                activeMinutes={azmByDate[selected]}
+                sedentaryMinutes={sedByDate[selected]}
+                workouts={workoutsByDate[selected] ?? []}
+              />
+            </div>
+          </div>
+
+          <WorkoutList workouts={workouts.data?.workouts ?? []} />
+        </>
+      )}
     </div>
   )
 }

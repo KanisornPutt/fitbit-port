@@ -1,16 +1,42 @@
-/* Color-threshold logic for the History Calendars (Journal/Sleep/Activity),
-   per docs/v.0.1/design-system.md's "History calendar" pattern. Kept as pure
-   functions, separate from the calendar/page components, so the thresholds
-   themselves are easy to unit-test in isolation. */
+/* Cell logic for the planner-page month calendar (Journal / Sleep / Activity),
+   per docs/v.0.1/design-system.md "History calendar" and the Field Notes
+   mockup. Pure functions, kept apart from the component so the thresholds and
+   labels are unit-tested on their own.
 
-import { formatSignedDuration } from './duration'
+   Colour rules (backlog "Red is overused"): cells are mostly neutral. Good
+   (green + a check) marks a goal met, warn (amber) marks a night well short.
+   Red is never used for sleep or steps; it stays for genuine anomalies. */
+
+import { formatCompact, formatNumber } from './format'
+import { formatDuration, formatSignedDuration } from './duration'
+import { formatDay } from './dates'
 
 export type DayColor = 'green' | 'amber' | 'red' | 'neutral' | 'empty'
 
-/** FR-028a: how saturated a day's dot/shading should render, on top of its
-    DayColor hue — lets Activity grade intensity by how far above/below goal
-    a day was, rather than a flat two-color split. 1 = full color. */
+/** How saturated a legacy dot renders. 1 = full colour. */
 export type DayIntensity = 0.4 | 0.7 | 1
+
+/** Everything one calendar cell needs to draw itself. */
+export type CalendarCell = {
+  /** green = goal met (drawn with a check), amber = well short, red = genuine attention only. */
+  color: DayColor
+  /** Short label under the date (hidden on phones). */
+  label?: string | null
+  /** 0–1: a progress bar along the cell's foot (share of the goal). */
+  fill?: number | null
+  /** 1–5: background shade step (Activity's graded steps-vs-goal). 0/undefined = none. */
+  shade?: number
+  /** A small ring in the corner, e.g. "a nap that day". */
+  mark?: boolean
+  /** Hatched "in progress" (today). */
+  inProgress?: boolean
+  /** Days after today: drawn, but not tappable. */
+  future?: boolean
+  /** Full screen-reader description of the cell. */
+  ariaLabel?: string
+}
+
+/* ---------- Journal (on hold: unchanged behaviour) ---------- */
 
 /** Journal: felt_rating 1-2 -> red, 3 -> amber, 4-5 -> green. No entry -> empty. */
 export function journalColorForRating(rating: number | null | undefined): DayColor {
@@ -20,82 +46,131 @@ export function journalColorForRating(rating: number | null | undefined): DayCol
   return 'green'
 }
 
-/** FR-028a: the dot's summary label — the felt_rating itself. */
+/** The felt_rating itself, as the cell label. */
 export function journalLabelForRating(rating: number | null | undefined): string | null {
   if (rating === null || rating === undefined) return null
   return String(rating)
 }
 
-/** Sleep: duration vs goal_minutes_per_night (metrics/config.yaml) — at/above
-    goal is green, within 60 minutes under is amber, further under is red.
-    No session that night -> empty. */
-export function sleepColorForDuration(
-  minutes: number | null | undefined,
-  goalMinutes: number,
-): DayColor {
+/* ---------- Sleep ---------- */
+
+/** A night this far under goal (or more) is "well short" (amber). */
+export const SLEEP_WELL_SHORT_MINUTES = 120
+
+/** Main-sleep duration vs. goal: at/above goal -> green, 2h+ under -> amber,
+    anything in between stays neutral. No session -> empty. Never red. */
+export function sleepColorForDuration(minutes: number | null | undefined, goalMinutes: number): DayColor {
   if (minutes === null || minutes === undefined) return 'empty'
-  if (minutes >= goalMinutes) return 'green'
-  if (minutes >= goalMinutes - 60) return 'amber'
-  return 'red'
+  const delta = minutes - goalMinutes
+  if (delta >= 0) return 'green'
+  if (delta <= -SLEEP_WELL_SHORT_MINUTES) return 'amber'
+  return 'neutral'
 }
 
-/** FR-028a: the dot's summary label — duration vs. goal delta in hours and
-    minutes, e.g. "+30m" or "-1h 12m". */
-export function sleepLabelForDuration(
-  minutes: number | null | undefined,
-  goalMinutes: number,
-): string | null {
+/** Duration vs. goal: "+21m", "-1h 12m". (A met goal's check is drawn by the
+    calendar beside the date, from the green colour.) */
+export function sleepLabelForDuration(minutes: number | null | undefined, goalMinutes: number): string | null {
   if (minutes === null || minutes === undefined) return null
   return formatSignedDuration(minutes - goalMinutes)
 }
 
-/** Activity: steps vs the user's own Steps goal (from /api/goals). With no
-    Steps goal set, there is no real threshold to judge against, so cells
-    stay neutral rather than inventing a default step count. No data synced
-    for that day -> empty. */
-export function activityColorForSteps(
-  steps: number | null | undefined,
-  goalSteps: number | null | undefined,
-  inProgress = false,
-): DayColor {
-  if (steps === null || steps === undefined) return 'empty'
-  // Today is still accumulating: no pass/fail verdict until it's over.
-  if (inProgress) return 'neutral'
-  if (goalSteps === null || goalSteps === undefined) return 'neutral'
-  return steps >= goalSteps ? 'green' : 'red'
-}
-
-/** FR-025: graded shading intensity for how far above/below goal steps were,
-    rather than a flat binary green/red. Within 10% of goal is the mildest
-    shade; beyond 30% away is full intensity. No goal set -> flat (1), since
-    'neutral' already carries no judgment. */
-export function activityIntensityForSteps(
-  steps: number | null | undefined,
-  goalSteps: number | null | undefined,
-  inProgress = false,
-): DayIntensity {
-  if (inProgress) return 1
-  if (steps === null || steps === undefined || goalSteps === null || goalSteps === undefined || goalSteps <= 0) {
-    return 1
+export function sleepCell({
+  dateKey,
+  todayKey,
+  minutes,
+  napCount = 0,
+  goalMinutes,
+  latestSyncedNight,
+}: {
+  dateKey: string
+  todayKey: string
+  /** Main-sleep minutes that night (naps excluded), or undefined. */
+  minutes: number | undefined
+  napCount?: number
+  goalMinutes: number
+  /** Most recent night with data. Missing nights after it are "not synced". */
+  latestSyncedNight: string | null
+}): CalendarCell {
+  const day = formatDay(dateKey)
+  if (dateKey > todayKey) return { color: 'empty', future: true, ariaLabel: `${day}, upcoming` }
+  if (dateKey === todayKey && minutes === undefined) {
+    return { color: 'neutral', label: 'tonight', inProgress: true, ariaLabel: `${day}, today, in progress` }
   }
-  const fractionAway = Math.abs(steps - goalSteps) / goalSteps
-  if (fractionAway >= 0.3) return 1
-  if (fractionAway >= 0.1) return 0.7
-  return 0.4
+  if (minutes === undefined) {
+    const unsynced = latestSyncedNight === null || dateKey > latestSyncedNight
+    return {
+      color: 'empty',
+      label: unsynced ? 'not synced' : 'no record',
+      fill: 0,
+      ariaLabel: `${day}, ${unsynced ? 'not synced yet' : 'no sleep recorded'}`,
+    }
+  }
+  const nap = napCount > 0
+  return {
+    color: sleepColorForDuration(minutes, goalMinutes),
+    label: sleepLabelForDuration(minutes, goalMinutes),
+    fill: Math.min(1, minutes / goalMinutes),
+    mark: nap,
+    ariaLabel: `${day}, ${formatDuration(minutes)}, ${formatSignedDuration(minutes - goalMinutes)} vs goal${
+      nap ? `, plus ${napCount === 1 ? 'a nap' : `${napCount} naps`}` : ''
+    }`,
+  }
 }
 
-/** FR-028a: the dot's summary label — steps over/under goal, e.g. "+2.3k" or
-    "-800". No goal set, or today (still in progress) -> the raw step count. */
-export function activityLabelForSteps(
-  steps: number | null | undefined,
-  goalSteps: number | null | undefined,
-  inProgress = false,
-): string | null {
-  if (steps === null || steps === undefined) return null
-  if (inProgress || goalSteps === null || goalSteps === undefined) return String(steps)
-  const delta = steps - goalSteps
-  const sign = delta >= 0 ? '+' : '-'
-  const magnitude = Math.abs(delta)
-  const formatted = magnitude >= 1000 ? `${(magnitude / 1000).toFixed(1)}k` : String(magnitude)
-  return `${sign}${formatted}`
+/* ---------- Activity ---------- */
+
+/** FR-025 graded shading: 1 (far under goal) … 5 (well over goal).
+    Steps: <50% of goal -> 1, <75% -> 2, <100% -> 3, <125% -> 4, else 5. */
+export function activityShadeForSteps(steps: number, goalSteps: number): 1 | 2 | 3 | 4 | 5 {
+  const r = goalSteps > 0 ? steps / goalSteps : 0
+  if (r < 0.5) return 1
+  if (r < 0.75) return 2
+  if (r < 1) return 3
+  if (r < 1.25) return 4
+  return 5
+}
+
+/** Steps cell. The shade carries the meaning (visual first); the label is the
+    raw count, compact ("12k"); a met goal is green (the calendar adds a check). With no
+    steps goal set there is nothing to judge against: neutral, no shade. Today
+    is still accumulating: hatched, no verdict. */
+export function activityCell({
+  dateKey,
+  todayKey,
+  steps,
+  goalSteps,
+}: {
+  dateKey: string
+  todayKey: string
+  steps: number | undefined
+  goalSteps: number | null
+}): CalendarCell {
+  const day = formatDay(dateKey)
+  if (dateKey > todayKey) return { color: 'empty', future: true, ariaLabel: `${day}, upcoming` }
+  const isToday = dateKey === todayKey
+  if (steps === undefined) {
+    return isToday
+      ? { color: 'neutral', label: 'today', inProgress: true, ariaLabel: `${day}, today, no steps synced yet` }
+      : { color: 'empty', label: 'no data', ariaLabel: `${day}, no activity synced` }
+  }
+  const count = `${formatNumber(steps)} steps`
+  if (isToday) {
+    return {
+      color: 'neutral',
+      label: formatCompact(steps),
+      inProgress: true,
+      fill: goalSteps ? Math.min(1, steps / goalSteps) : null,
+      ariaLabel: `${day}, today, ${count} so far`,
+    }
+  }
+  if (goalSteps === null || goalSteps <= 0) {
+    return { color: 'neutral', label: formatCompact(steps), ariaLabel: `${day}, ${count}` }
+  }
+  const met = steps >= goalSteps
+  return {
+    color: met ? 'green' : 'neutral',
+    label: formatCompact(steps),
+    shade: activityShadeForSteps(steps, goalSteps),
+    ariaLabel: `${day}, ${count}, ${Math.round((steps / goalSteps) * 100)}% of goal${met ? ', goal met' : ''}`,
+  }
 }

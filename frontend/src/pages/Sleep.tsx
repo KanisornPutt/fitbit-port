@@ -1,162 +1,159 @@
+/* Sleep — Field Notes layout (design-directions/direction-c #sleep): masthead,
+   story headline, stat row, "The past seven nights", the planner calendar
+   with a content-sized selected-night panel, then recent sessions. */
+
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { MonthCalendar, startOfMonth } from '../components/Calendar'
-import { TrendChart } from '../components/Chart'
-import { Card, Masthead, SectionLabel, StatCard } from '../components/ui'
-import { fetchSleep, type SleepSummary } from '../lib/api'
-import { sleepColorForDuration, sleepLabelForDuration } from '../lib/calendarColors'
-import { localDateKey as dateKey, formatClock, formatDay } from '../lib/dates'
+import { Icon } from '../components/icons'
+import { NightDetail } from '../components/sleep/NightDetail'
+import { RecentSessions } from '../components/sleep/RecentSessions'
+import { SleepStats } from '../components/sleep/SleepStats'
+import { WeekChart } from '../components/sleep/WeekChart'
+import { groupNights, latestSyncedNight, sleepHeadline, sleepLede, windowDates } from '../components/sleep/sleepModel'
+import { Card, CardHead, EmptyState, Masthead, StatusPill, StoryHeadline } from '../components/ui'
+import { fetchSleep } from '../lib/api'
+import { sleepCell } from '../lib/calendarColors'
+import { formatDay, localDateKey } from '../lib/dates'
 import { formatDuration } from '../lib/duration'
-
-const orDash = (minutes: number | null) => (minutes === null ? '—' : formatDuration(minutes))
 
 export function Sleep() {
   const [month, setMonth] = useState(() => startOfMonth(new Date()))
-  const [selectedDate, setSelectedDate] = useState<string | null>(null)
+  const [picked, setPicked] = useState<string | null>(null)
   const { data, isLoading, isError } = useQuery({ queryKey: ['sleep', 365], queryFn: () => fetchSleep(365) })
 
-  const sessionByDate: Record<string, SleepSummary> = {}
-  for (const session of data?.sessions ?? []) {
-    const key = session.night_date
-    const existing = sessionByDate[key]
-    if (!existing || session.duration_minutes > existing.duration_minutes) {
-      sessionByDate[key] = session
-    }
-  }
-  const durationByDate: Record<string, number> = Object.fromEntries(
-    Object.entries(sessionByDate).map(([key, session]) => [key, session.duration_minutes]),
-  )
-
+  const todayKey = localDateKey()
+  const nights = groupNights(data?.sessions ?? [])
+  const latest = latestSyncedNight(nights)
   const goal = data?.goal_minutes_per_night ?? 480
-
-  const weekPoints = Array.from({ length: 7 }, (_, i) => {
-    const d = new Date()
-    d.setDate(d.getDate() - (6 - i))
-    const key = dateKey(d)
-    return { date: key, value: durationByDate[key] ?? null }
-  })
-
-  const selectedSession = selectedDate ? sessionByDate[selectedDate] : undefined
+  const dates = windowDates(data?.window_7d)
+  const selected = picked ?? latest
+  const monthName = month.toLocaleDateString('en-US', { month: 'long' })
 
   return (
-    <div className="space-y-6">
-      <Masthead kicker="Field notes · Sleep" title="Sleep" />
-      {isLoading && <p className="text-sm text-fg-muted">Loading sleep data...</p>}
-      {isError && <p className="text-sm text-attention-text">Could not load sleep data.</p>}
+    <div>
+      <Masthead
+        kicker="Field notes · Sleep"
+        title={monthName}
+        meta={
+          <>
+            <span>
+              Goal <b className="font-heading text-fg tabular-nums">{formatDuration(goal)}</b> a night
+            </span>
+            {latest && (
+              <StatusPill status="neutral" icon={null}>
+                Latest synced night · <span className="tabular-nums">{formatDay(latest)}</span>
+              </StatusPill>
+            )}
+          </>
+        }
+      />
+
+      {isLoading && <p className="mt-6 text-fg-muted">Loading sleep data…</p>}
+      {isError && (
+        <div className="mt-6">
+          <EmptyState title="Couldn't load sleep data" icon="alert">
+            The local server didn't answer. Check that the backend is running, then refresh.
+          </EmptyState>
+        </div>
+      )}
 
       {data && (
         <>
-          <Card>
-            <SectionLabel>This week's sleep</SectionLabel>
-            <p className="mb-2 text-sm text-fg-muted">
-              7-day avg {orDash(data.avg_duration_minutes_7d)} · goal {formatDuration(goal)}
-            </p>
-            <TrendChart
-              data={weekPoints}
-              series={[{ key: 'value', label: 'Sleep', metric: 'sleep', kind: 'bar' }]}
-              unit="hours"
-              ariaLabel="Hours of sleep for each of the past seven nights, against the goal"
-              formatValue={formatDuration}
-              formatTick={(v) => `${v / 60}h`}
-              yTicks={[0, 120, 240, 360, 480, 600]}
-              goal={{ value: goal, label: `goal ${formatDuration(goal)}` }}
-            />
+          <Story data={data} dates={dates} nights={nights} goal={goal} />
+
+          <SleepStats data={data} windowNights={dates.map((d) => nights[d]).filter(Boolean)} />
+
+          <Card as="article" aria-labelledby="week-h" className="mt-6">
+            <CardHead id="week-h" title="The past seven nights" aside="hours of sleep per night, naps stacked on top" />
+            <WeekChart dates={dates} nights={nights} goal={goal} average={data.avg_duration_minutes_7d} />
           </Card>
 
-          <div className="grid gap-4 lg:grid-cols-[2fr_1fr]">
-            <Card>
-              <SectionLabel>History</SectionLabel>
+          <div className="my-6 grid items-start gap-6 min-[1100px]:grid-cols-[minmax(0,640px)_minmax(300px,360px)]">
+            <Card as="article" className="px-3 md:px-6">
               <MonthCalendar
                 month={month}
                 onMonthChange={setMonth}
-                colorFor={(key) => sleepColorForDuration(durationByDate[key], goal)}
-                labelFor={(key) => sleepLabelForDuration(durationByDate[key], goal)}
-                titleFor={(key) =>
-                  durationByDate[key] !== undefined ? formatDuration(durationByDate[key]) : 'No session'
+                metric="sleep"
+                subtitle="Tap a night for details"
+                ariaLabel={`${month.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })} sleep calendar`}
+                todayKey={todayKey}
+                selectedDate={selected}
+                onDayClick={setPicked}
+                cellFor={(key) =>
+                  sleepCell({
+                    dateKey: key,
+                    todayKey,
+                    minutes: nights[key]?.main.duration_minutes,
+                    napCount: nights[key]?.naps.length ?? 0,
+                    goalMinutes: goal,
+                    latestSyncedNight: latest,
+                  })
                 }
-                onDayClick={setSelectedDate}
-                selectedDate={selectedDate}
+                legend={
+                  <>
+                    <span className="inline-flex items-center gap-1.5">
+                      <i aria-hidden="true" className="inline-block h-1.5 w-4 rounded-full bg-sleep" />
+                      bar = share of {formatDuration(goal)} goal
+                    </span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <span aria-hidden="true" className="inline-flex h-3.5 w-3.5 items-center justify-center rounded-full bg-good text-on-main">
+                        <Icon name="check" size={10} />
+                      </span>
+                      goal met
+                    </span>
+                    <span className="hidden items-center gap-1.5 text-warn-text md:inline-flex">2h+ short</span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <i aria-hidden="true" className="inline-block h-2.5 w-2.5 rounded-full border-2 border-sleep-text" />
+                      nap that day
+                    </span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <i
+                        aria-hidden="true"
+                        className="inline-block h-3 w-4 rounded-sm border border-border"
+                        style={{ background: 'repeating-linear-gradient(135deg, var(--surface) 0 3px, var(--main-tint) 3px 5px)' }}
+                      />
+                      today, in progress
+                    </span>
+                  </>
+                }
               />
             </Card>
-
-            <Card>
-              <SectionLabel>Selected night</SectionLabel>
-              {!selectedDate && <p className="text-sm text-fg-muted">Tap a day to see details.</p>}
-              {selectedDate && selectedSession === undefined && (
-                <p className="text-sm text-fg-muted">No sleep session recorded for {formatDay(selectedDate)}.</p>
-              )}
-              {selectedDate && selectedSession !== undefined && (
-                <div>
-                  <div className="font-heading text-2xl text-fg">
-                    {formatDuration(selectedSession.asleep_minutes ?? selectedSession.duration_minutes)}
-                    {selectedSession.asleep_minutes !== null && (
-                      <span className="ml-1 text-sm font-normal text-fg-muted">asleep</span>
-                    )}
-                  </div>
-                  <div className="mt-1 text-sm text-fg-muted">{formatDay(selectedDate)}</div>
-
-                  <div className="mt-3 space-y-1.5 border-t border-border pt-3 text-sm">
-                    {selectedSession.time_to_bed && (
-                      <div className="flex justify-between">
-                        <span className="text-fg-muted">Time to bed</span>
-                        <span className="font-heading text-fg">{formatClock(selectedSession.time_to_bed)}</span>
-                      </div>
-                    )}
-                    {selectedSession.time_in_bed_minutes !== null && (
-                      <div className="flex justify-between">
-                        <span className="text-fg-muted">Time in bed</span>
-                        <span className="font-heading text-fg">
-                          {formatDuration(selectedSession.time_in_bed_minutes)}
-                          <span className="ml-1 text-fg-muted">
-                            vs. {formatDuration(selectedSession.asleep_minutes ?? selectedSession.duration_minutes)} asleep
-                          </span>
-                        </span>
-                      </div>
-                    )}
-                    <div className="flex justify-between">
-                      <span className="text-fg-muted">Interruptions</span>
-                      <span className="font-heading text-fg">
-                        {selectedSession.interruptions.count === 0
-                          ? 'None'
-                          : `${selectedSession.interruptions.count} · ${formatDuration(selectedSession.interruptions.duration_minutes)}`}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              )}
-            </Card>
-          </div>
-
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <StatCard label="Avg duration (7d)" value={orDash(data.avg_duration_minutes_7d)} />
-            <StatCard label="Avg duration (28d)" value={orDash(data.avg_duration_minutes_28d)} />
-            <StatCard label="Sleep debt (7d)" value={orDash(data.sleep_debt_minutes_7d)} />
-            <StatCard
-              label="Bedtime consistency"
-              value={data.bedtime_consistency_stddev_minutes_7d === null ? '—' : `±${formatDuration(data.bedtime_consistency_stddev_minutes_7d)}`}
-            />
-          </div>
-
-          <Card>
-            <SectionLabel>Recent sessions</SectionLabel>
-            {data.sessions.length === 0 && <p className="text-sm text-fg-muted">No sleep sessions synced yet.</p>}
-            <div>
-              {data.sessions.slice(0, 10).map((session) => (
-                <div key={session.id} className="border-b border-border py-2 text-sm last:border-0">
-                  <div className="font-heading text-fg">
-                    {formatDay(session.night_date)} · {formatDuration(session.duration_minutes)}
-                  </div>
-                  <div className="text-sm text-fg-muted">
-                    {Object.entries(session.stage_minutes)
-                      .map(([stage, minutes]) => `${stage} ${formatDuration(minutes)}`)
-                      .join(' · ')}
-                  </div>
-                </div>
-              ))}
+            <div className="min-[1100px]:max-w-none max-w-[616px]">
+              <NightDetail date={selected} night={selected ? nights[selected] : undefined} goal={goal} todayKey={todayKey} latestSynced={latest} />
             </div>
-          </Card>
+          </div>
+
+          <RecentSessions sessions={data.sessions} nights={nights} goal={goal} />
         </>
       )}
     </div>
+  )
+}
+
+function Story({
+  data,
+  dates,
+  nights,
+  goal,
+}: {
+  data: Parameters<typeof sleepHeadline>[0]
+  dates: string[]
+  nights: ReturnType<typeof groupNights>
+  goal: number
+}) {
+  const h = sleepHeadline(data)
+  return (
+    <StoryHeadline
+      id="sleep-story"
+      headline={
+        <>
+          {h.lead}
+          <em>{h.em}</em>
+          {h.tail}
+        </>
+      }
+      lede={sleepLede(dates, nights, goal)}
+    />
   )
 }

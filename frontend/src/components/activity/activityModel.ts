@@ -1,0 +1,86 @@
+/* Activity page data shaping and copy (pure, unit-tested). */
+
+import type { Workout } from '../../lib/api'
+import { localDateKey } from '../../lib/dates'
+import { formatNumber } from '../../lib/format'
+
+export type DayPoint = { date: string; value: number | null }
+
+/** The last `count` calendar days ending today, oldest first, with values. */
+export function lastDays(byDate: Record<string, number>, count: number, today = new Date()): DayPoint[] {
+  return Array.from({ length: count }, (_, i) => {
+    const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() - (count - 1 - i))
+    const key = localDateKey(d)
+    return { date: key, value: byDate[key] ?? null }
+  })
+}
+
+/** Local wall date of a workout (its ISO string carries the recorded offset). */
+export const workoutDate = (w: Workout) => w.start_time.slice(0, 10)
+
+export function workoutMinutes(w: Workout): number {
+  return Math.max(0, (Date.parse(w.end_time) - Date.parse(w.start_time)) / 60000)
+}
+
+const num = (v: unknown): number | null => {
+  const n = typeof v === 'string' ? Number(v) : typeof v === 'number' ? v : NaN
+  return Number.isFinite(n) ? n : null
+}
+
+/** Distance in km, kcal and steps from the workout's metrics_summary, when present. */
+export function workoutStats(w: Workout): { km: number | null; kcal: number | null; steps: number | null } {
+  const m = w.metrics_summary ?? {}
+  const mm = num(m.distanceMillimeters)
+  return { km: mm === null ? null : mm / 1_000_000, kcal: num(m.caloriesKcal), steps: num(m.steps) }
+}
+
+export type WorkoutDay = { date: string; workouts: Workout[]; minutes: number }
+
+/** Newest day first; workouts within a day in time order. */
+export function groupWorkoutsByDay(workouts: Workout[]): WorkoutDay[] {
+  const map: Record<string, Workout[]> = {}
+  for (const w of workouts) (map[workoutDate(w)] ??= []).push(w)
+  return Object.entries(map)
+    .sort(([a], [b]) => (a < b ? 1 : -1))
+    .map(([date, list]) => {
+      const sorted = [...list].sort((a, b) => Date.parse(a.start_time) - Date.parse(b.start_time))
+      return { date, workouts: sorted, minutes: sorted.reduce((n, w) => n + workoutMinutes(w), 0) }
+    })
+}
+
+export type ActivityKind = 'walk' | 'run' | 'strength' | 'cycle' | 'other'
+
+export function workoutKind(w: Workout): ActivityKind {
+  const t = `${w.exercise_type ?? ''} ${w.display_name ?? ''}`.toUpperCase()
+  if (/WALK|HIK/.test(t)) return 'walk'
+  if (/RUN|JOG/.test(t)) return 'run'
+  if (/STRENGTH|WEIGHT|LIFT/.test(t)) return 'strength'
+  if (/BIK|CYCL/.test(t)) return 'cycle'
+  return 'other'
+}
+
+export function workoutName(w: Workout): string {
+  if (w.display_name) return w.display_name
+  if (!w.exercise_type) return 'Workout'
+  const s = w.exercise_type.replace(/_/g, ' ').toLowerCase()
+  return s.charAt(0).toUpperCase() + s.slice(1)
+}
+
+export type Headline = { lead: string; em: string; tail: string }
+
+/** Story headline from the finished days of the past week (today excluded). */
+export function activityHeadline(week: DayPoint[], goal: number | null): Headline {
+  const done = week.filter((p) => p.value !== null) as { date: string; value: number }[]
+  if (done.length === 0) return { lead: 'No steps have ', em: 'synced this week', tail: ' yet.' }
+  const avg = done.reduce((n, p) => n + p.value, 0) / done.length
+  const em = `${formatNumber(avg)} steps a day`
+  if (goal === null) return { lead: "You've averaged ", em, tail: ' this week. Set a steps goal to see how that compares.' }
+  const met = done.filter((p) => p.value >= goal).length
+  const goalPart =
+    met === done.length
+      ? `the goal met every day`
+      : met === 0
+        ? `no day reached ${formatNumber(goal)}`
+        : `the goal met on ${met} of ${done.length} days`
+  return { lead: "You've averaged ", em, tail: ` this week — ${goalPart}.` }
+}

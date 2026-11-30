@@ -66,7 +66,16 @@ export type SleepResponse = {
   bedtime_consistency_stddev_minutes_7d: number | null
   wake_time_consistency_stddev_minutes_7d: number | null
   goal_minutes_per_night: number
+  /** Nights with a main sleep inside window_7d / window_28d (missing nights
+      are skipped, not counted as 0). Optional: older backends omit them. */
+  nights_counted_7d?: number
+  nights_counted_28d?: number
+  window_7d?: SleepWindow
+  window_28d?: SleepWindow
 }
+
+/** The nights an aggregate covers. It ends yesterday until today's night syncs. */
+export type SleepWindow = { start: string; end: string; nights: number }
 
 export async function fetchSleep(days = 28): Promise<SleepResponse> {
   const res = await fetch(`/api/sleep?days=${days}`)
