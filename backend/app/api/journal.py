@@ -9,14 +9,24 @@ from fastapi import APIRouter, HTTPException, Query
 
 from app.api._queries import cutoff_str
 from app.coach_tools.journal import (
+    InvalidFactorError,
     InvalidMoodTagError,
     JournalEntry,
+    factors_for_dates,
+    journal_options,
     log_journal,
     mood_tags_for_dates,
 )
 from app.db.session import get_connection
 
 router = APIRouter(prefix="/api/journal", tags=["journal"])
+
+
+@router.get("/options")
+def get_journal_options() -> dict:
+    """Journal vocabulary (moods, mood tags, factors, habits). The server is
+    the single source of truth; the frontend renders from this."""
+    return journal_options()
 
 
 @router.get("")
@@ -46,14 +56,19 @@ def list_journal(
             ).fetchall()
 
     entries = [json.loads(entry_json) for (entry_json,) in rows]
-    tags_by_date = mood_tags_for_dates([entry["date"] for entry in entries])
+    dates = [entry["date"] for entry in entries]
+    tags_by_date = mood_tags_for_dates(dates)
+    factors_by_date = factors_for_dates(dates)
     for entry in entries:
         entry["mood_tags"] = tags_by_date.get(entry["date"], [])
+        entry["factors"] = factors_by_date.get(entry["date"], [])
     return {"entries": entries}
 
 
 @router.post("")
 def upsert_journal(entry: JournalEntry) -> dict:
+    """Upsert by date. An omitted `mood_tags` / `factors` is treated as empty
+    and REPLACES (clears) that date's set; the dashboard always sends both."""
     try:
         return log_journal(
             date=entry.date,
@@ -65,6 +80,7 @@ def upsert_journal(entry: JournalEntry) -> dict:
             gym=entry.gym,
             note=entry.note,
             mood_tags=entry.mood_tags,
+            factors=entry.factors,
         )
-    except InvalidMoodTagError as exc:
+    except (InvalidMoodTagError, InvalidFactorError) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc

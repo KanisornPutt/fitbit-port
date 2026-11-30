@@ -10,7 +10,7 @@ baselines/flags exist from the tuning phase.
 
 from pydantic import ValidationError
 
-from app.coach_tools.journal import InvalidMoodTagError
+from app.coach_tools.journal import InvalidFactorError, InvalidMoodTagError
 from app.coach_tools.journal import log_journal as _log_journal
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
@@ -43,26 +43,37 @@ def log_journal(
     gym: bool = False,
     note: str = "",
     mood_tags: list[str] | None = None,
+    factors: list[str] | None = None,
 ) -> dict:
     """Log (or update) today's — or any date's — journal entry.
 
     One entry per calendar date; calling this again for a date that already
     has an entry updates it rather than creating a duplicate.
 
+    Habits (booleans): caffeine, alcohol, late_meal, stress, gym.
+
     Args:
         date: Calendar date in YYYY-MM-DD format.
-        felt_rating: Required subjective rating of how the day felt, 1 (worst)
-            to 5 (best).
+        felt_rating: Required, how the day felt overall, 1-5: 1 Unpleasant,
+            2 Mildly unpleasant, 3 Neutral, 4 Mildly pleasant, 5 Pleasant.
         caffeine: Whether caffeine was consumed today.
         alcohol: Whether alcohol was consumed today.
         late_meal: Whether a meal was eaten late (close to bedtime).
         stress: Whether today was notably stressful.
         gym: Whether a gym/workout session happened today.
         note: Optional free-text note.
-        mood_tags: Optional named mood tags, from the fixed preset list —
-            pleasant: content, calm, grateful, energized, happy; unpleasant:
-            anxious, stressed, tired, irritable, overwhelmed. Replaces the
-            full tag set for that date.
+        mood_tags: Optional named mood tags (lowercase ids), from the fixed
+            preset list only. Pleasant: content, calm, grateful, energized,
+            happy, relaxed, hopeful, proud, confident, focused, motivated,
+            peaceful. Unpleasant: anxious, stressed, tired, irritable,
+            overwhelmed, sad, lonely, frustrated, worried, restless, bored,
+            drained. Replaces the full tag set for that date; omitting it
+            clears the date's tags.
+        factors: Optional "what is influencing the day" ids, from the fixed
+            preset list only: health, sleep, fitness, food_drink, work, money,
+            partner, family, friends, social_life, self_care, hobbies,
+            weather, travel. Replaces the full set for that date; omitting it
+            clears the date's factors.
     """
     try:
         return _log_journal(
@@ -75,11 +86,12 @@ def log_journal(
             gym=gym,
             note=note,
             mood_tags=mood_tags,
+            factors=factors,
         )
     except ValidationError as exc:
         messages = "; ".join(f"{'.'.join(map(str, e['loc']))}: {e['msg']}" for e in exc.errors())
         raise ToolError(f"Invalid journal entry — {messages}") from exc
-    except InvalidMoodTagError as exc:
+    except (InvalidMoodTagError, InvalidFactorError) as exc:
         raise ToolError(str(exc)) from exc
 
 

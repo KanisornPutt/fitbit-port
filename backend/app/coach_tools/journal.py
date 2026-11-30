@@ -4,9 +4,15 @@ Canonical home of the journal entry shape (caffeine, alcohol, late_meal,
 stress, gym, note, and a required 1-5 "felt" rating); app.api.journal reuses
 JournalEntry from here so the dashboard form and this tool stay consistent.
 
-FR-011a adds optional named mood tags from a fixed 10-tag preset list,
-stored in their own `journal_mood_tags` table (not the `journal` row's JSON
-blob) so tag frequency/correlation stays queryable with plain SQL.
+FR-011a adds optional named mood tags from a fixed 24-tag preset list
+(Release 0.2, R2-03), and R2-04 adds a 14-id "factors" preset. Both are stored
+in their own tables (`journal_mood_tags`, `journal_factors`), not the
+`journal` row's JSON blob, so frequency/correlation stays queryable with
+plain SQL. The habit booleans and `felt_rating` stay in the JSON blob.
+
+Omitted-array semantics (mood_tags AND factors alike): an omitted/None array
+is treated as empty, so the upsert REPLACES that date's set with nothing.
+The dashboard always sends both arrays explicitly.
 """
 
 import json
@@ -16,10 +22,63 @@ from pydantic import BaseModel, Field
 
 from app.db.session import get_connection
 
-PLEASANT_MOOD_TAGS = ("content", "calm", "grateful", "energized", "happy")
-UNPLEASANT_MOOD_TAGS = ("anxious", "stressed", "tired", "irritable", "overwhelmed")
+MOODS = (
+    (1, "Unpleasant"),
+    (2, "Mildly unpleasant"),
+    (3, "Neutral"),
+    (4, "Mildly pleasant"),
+    (5, "Pleasant"),
+)
+PLEASANT_MOOD_TAGS = (
+    "content", "calm", "grateful", "energized", "happy", "relaxed",
+    "hopeful", "proud", "confident", "focused", "motivated", "peaceful",
+)  # fmt: skip
+UNPLEASANT_MOOD_TAGS = (
+    "anxious", "stressed", "tired", "irritable", "overwhelmed", "sad",
+    "lonely", "frustrated", "worried", "restless", "bored", "drained",
+)  # fmt: skip
 MOOD_TAGS = PLEASANT_MOOD_TAGS + UNPLEASANT_MOOD_TAGS
 _MOOD_TAG_SET = set(MOOD_TAGS)
+
+FACTORS = (
+    ("health", "Health"),
+    ("sleep", "Sleep"),
+    ("fitness", "Fitness"),
+    ("food_drink", "Food & drink"),
+    ("work", "Work"),
+    ("money", "Money"),
+    ("partner", "Partner"),
+    ("family", "Family"),
+    ("friends", "Friends"),
+    ("social_life", "Social life"),
+    ("self_care", "Self-care"),
+    ("hobbies", "Hobbies"),
+    ("weather", "Weather"),
+    ("travel", "Travel"),
+)
+FACTOR_IDS = tuple(fid for fid, _ in FACTORS)
+_FACTOR_SET = set(FACTOR_IDS)
+
+HABITS = (
+    ("caffeine", "Caffeine"),
+    ("alcohol", "Alcohol"),
+    ("late_meal", "Late meal"),
+    ("stress", "Stress"),
+    ("gym", "Gym"),
+)
+
+
+def journal_options() -> dict:
+    """Vocabulary served by GET /api/journal/options (server = source of truth)."""
+    return {
+        "moods": [{"value": v, "label": label} for v, label in MOODS],
+        "mood_tags": {
+            "pleasant": list(PLEASANT_MOOD_TAGS),
+            "unpleasant": list(UNPLEASANT_MOOD_TAGS),
+        },
+        "factors": [{"id": i, "label": label} for i, label in FACTORS],
+        "habits": [{"id": i, "label": label} for i, label in HABITS],
+    }
 
 
 class InvalidMoodTagError(ValueError):
@@ -28,6 +87,31 @@ class InvalidMoodTagError(ValueError):
     def __init__(self, tag: str):
         super().__init__(f"Invalid mood tag {tag!r} — must be one of {sorted(_MOOD_TAG_SET)}")
         self.tag = tag
+
+
+class InvalidFactorError(ValueError):
+    """Raised when a submitted factor is outside the fixed preset list."""
+
+    def __init__(self, factor: str):
+        super().__init__(f"Invalid factor {factor!r} — must be one of {sorted(_FACTOR_SET)}")
+        self.factor = factor
+
+
+def validate_journal_vocabulary(
+    mood_tags: list[str] | None, factors: list[str] | None
+) -> tuple[list[str], list[str]]:
+    """The ONE validation function shared by REST and MCP. De-dupes (keeping
+    order); None means empty. Raises InvalidMoodTagError / InvalidFactorError
+    naming the first offending value."""
+    tags = list(dict.fromkeys(mood_tags or []))
+    for tag in tags:
+        if tag not in _MOOD_TAG_SET:
+            raise InvalidMoodTagError(tag)
+    facs = list(dict.fromkeys(factors or []))
+    for factor in facs:
+        if factor not in _FACTOR_SET:
+            raise InvalidFactorError(factor)
+    return tags, facs
 
 
 class JournalEntry(BaseModel):
@@ -40,6 +124,7 @@ class JournalEntry(BaseModel):
     note: str = ""
     felt_rating: int = Field(..., ge=1, le=5)
     mood_tags: list[str] = Field(default_factory=list)
+    factors: list[str] = Field(default_factory=list)
 
 
 def _mood_tags_for_date(conn, date_str: str) -> list[str]:
@@ -66,6 +151,30 @@ def mood_tags_for_dates(dates: list[str]) -> dict[str, list[str]]:
     return result
 
 
+def _factors_for_date(conn, date_str: str) -> list[str]:
+    rows = conn.execute(
+        "SELECT factor FROM journal_factors WHERE journal_date = ? ORDER BY factor", (date_str,)
+    ).fetchall()
+    return [f for (f,) in rows]
+
+
+def factors_for_dates(dates: list[str]) -> dict[str, list[str]]:
+    """Bulk-fetch factors for a list of dates, for merging into GET responses."""
+    if not dates:
+        return {}
+    with get_connection() as conn:
+        placeholders = ",".join("?" * len(dates))
+        rows = conn.execute(
+            f"SELECT journal_date, factor FROM journal_factors "
+            f"WHERE journal_date IN ({placeholders}) ORDER BY journal_date, factor",
+            dates,
+        ).fetchall()
+    result: dict[str, list[str]] = {d: [] for d in dates}
+    for journal_date, factor in rows:
+        result.setdefault(journal_date, []).append(factor)
+    return result
+
+
 def log_journal(
     date: date_cls | str,
     felt_rating: int,
@@ -76,19 +185,17 @@ def log_journal(
     gym: bool = False,
     note: str = "",
     mood_tags: list[str] | None = None,
+    factors: list[str] | None = None,
 ) -> dict:
     """Upsert a journal entry for `date`. One entry per calendar date;
     re-calling for the same date updates it rather than creating a duplicate.
 
-    `mood_tags` (FR-011a), if given, must be a subset of the fixed preset
-    list (see `MOOD_TAGS`) or `InvalidMoodTagError` is raised. The full tag
-    set for that date is replaced, matching the upsert semantics of the
-    other fields.
+    `mood_tags` / `factors`, if given, must be subsets of the fixed presets
+    (`MOOD_TAGS`, `FACTOR_IDS`) or InvalidMoodTagError / InvalidFactorError is
+    raised. The full set for that date is replaced; an omitted (None) array is
+    treated as empty, so it clears that date's set.
     """
-    tags = list(dict.fromkeys(mood_tags or []))  # de-dupe, keep order
-    for tag in tags:
-        if tag not in _MOOD_TAG_SET:
-            raise InvalidMoodTagError(tag)
+    tags, facs = validate_journal_vocabulary(mood_tags, factors)
 
     entry = JournalEntry(
         date=date,
@@ -101,7 +208,7 @@ def log_journal(
         felt_rating=felt_rating,
     )
     date_str = entry.date.isoformat()
-    payload = entry.model_dump(mode="json", exclude={"mood_tags"})
+    payload = entry.model_dump(mode="json", exclude={"mood_tags", "factors"})
     with get_connection() as conn:
         conn.execute(
             """
@@ -116,6 +223,13 @@ def log_journal(
                 "INSERT INTO journal_mood_tags (journal_date, tag) VALUES (?, ?)",
                 [(date_str, tag) for tag in tags],
             )
+        conn.execute("DELETE FROM journal_factors WHERE journal_date = ?", (date_str,))
+        if facs:
+            conn.executemany(
+                "INSERT INTO journal_factors (journal_date, factor) VALUES (?, ?)",
+                [(date_str, f) for f in facs],
+            )
         conn.commit()
     payload["mood_tags"] = tags
+    payload["factors"] = facs
     return payload

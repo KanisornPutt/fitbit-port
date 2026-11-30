@@ -43,7 +43,7 @@ def test_log_journal_writes_the_journal_table(tmp_db):
     assert result["mood_tags"] == []
 
     stored = _entry_row("2026-11-20")
-    assert stored == {k: v for k, v in result.items() if k != "mood_tags"}
+    assert stored == {k: v for k, v in result.items() if k not in ("mood_tags", "factors")}
 
 
 def test_log_journal_resubmitting_same_date_updates_instead_of_duplicating(tmp_db):
@@ -115,3 +115,54 @@ def test_log_journal_dedupes_repeated_tags(tmp_db):
     result = log_journal(date="2026-11-20", felt_rating=4, mood_tags=["calm", "calm"])
 
     assert result["mood_tags"] == ["calm"]
+
+
+def test_mcp_and_coach_tools_and_rest_store_the_same_row(tmp_db):
+    """REST, coach_tools and the MCP wrapper share one validator/writer."""
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+    from mcp_server.server import log_journal as mcp_log_journal
+
+    kwargs = dict(
+        felt_rating=4, caffeine=True, gym=True, note="n",
+        mood_tags=["calm", "drained"], factors=["work", "social_life"],
+    )
+    direct = log_journal(date="2026-11-01", **kwargs)
+    via_mcp = mcp_log_journal(date="2026-11-02", **kwargs)
+    rest = TestClient(app).post("/api/journal", json=dict(kwargs, date="2026-11-03")).json()
+    strip = lambda d: {k: v for k, v in d.items() if k != "date"}  # noqa: E731
+    assert strip(direct) == strip(via_mcp) == strip(rest)
+    got = {e["date"]: e for e in TestClient(app).get("/api/journal?days=365").json()["entries"]}
+    assert strip(got["2026-11-01"]) == strip(got["2026-11-02"]) == strip(got["2026-11-03"])
+
+
+def test_invalid_factor_raises_naming_value(tmp_db):
+    from app.coach_tools.journal import InvalidFactorError
+
+    with pytest.raises(InvalidFactorError, match="astrology"):
+        log_journal(date="2026-11-20", felt_rating=3, factors=["astrology"])
+
+
+def test_mcp_invalid_factor_is_clean_tool_error(tmp_db):
+    from mcp.server.mcpserver.exceptions import ToolError
+
+    from mcp_server.server import log_journal as mcp_log_journal
+
+    with pytest.raises(ToolError, match="astrology"):
+        mcp_log_journal(date="2026-11-20", felt_rating=3, factors=["astrology"])
+
+
+def test_habits_and_felt_rating_blob_unchanged_and_correlations_unaffected(tmp_db):
+    """JSON blob keeps only the original fields, so FR-018/FR-019 readers
+    (compute_journal_correlations reads entry_json) see identical data."""
+    log_journal(date="2026-11-20", felt_rating=2, alcohol=True, mood_tags=["sad"], factors=["work"])
+    assert _entry_row("2026-11-20") == {
+        "date": "2026-11-20", "caffeine": False, "alcohol": True, "late_meal": False,
+        "stress": False, "gym": False, "note": "", "felt_rating": 2,
+    }
+    from app.metrics.service import compute_journal_correlations
+
+    with get_connection() as conn:
+        results = compute_journal_correlations(conn)
+    assert all(r["n"] == 0 or r["sufficient"] is False for r in results)
