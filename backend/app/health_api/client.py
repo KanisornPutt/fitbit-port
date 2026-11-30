@@ -76,8 +76,24 @@ def _sample_filter(field: str, start: datetime, end: datetime) -> str:
     )
 
 
+def _civil_range(start: datetime, end: datetime) -> tuple[date, date]:
+    """[first, after_last) local calendar dates covering the window. Civil
+    dates are the user's wall-clock dates, so convert before `.date()`, and
+    include the window's last local day (today), or anything dated today —
+    last night's sleep, today's workouts and daily metrics — waits a day."""
+    return start.astimezone(LOCAL_TZ).date(), end.astimezone(LOCAL_TZ).date() + timedelta(days=1)
+
+
 def _daily_filter(field: str, start: datetime, end: datetime) -> str:
-    return f'{field}.date >= "{start.date()}" AND {field}.date < "{end.date()}"'
+    first, after_last = _civil_range(start, end)
+    return f'{field}.date >= "{first}" AND {field}.date < "{after_last}"'
+
+
+def _sleep_filter(start: datetime, end: datetime) -> str:
+    # Sleep's filter only supports AND on interval.civil_end_time (an OR, or
+    # filtering on start_time, both 400 INVALID_ARGUMENT).
+    first, after_last = _civil_range(start, end)
+    return f'sleep.interval.civil_end_time >= "{first}" AND sleep.interval.civil_end_time < "{after_last}"'
 
 
 def _session_filter(field: str, start: datetime, end: datetime) -> str:
@@ -85,10 +101,11 @@ def _session_filter(field: str, start: datetime, end: datetime) -> str:
     # not physical start_time — the latter returns 400
     # INVALID_DATA_POINT_FILTER_DATA_TYPE_MEMBER (confirmed live). Sleep is
     # the one other session type, and it has its own filter rules entirely
-    # (see get_sleep_sessions).
+    # (see _sleep_filter).
+    first, after_last = _civil_range(start, end)
     return (
-        f'{field}.interval.civil_start_time >= "{start.date()}" '
-        f'AND {field}.interval.civil_start_time < "{end.date()}"'
+        f'{field}.interval.civil_start_time >= "{first}" '
+        f'AND {field}.interval.civil_start_time < "{after_last}"'
     )
 
 
@@ -435,13 +452,7 @@ class HealthApiClient:
     async def get_sleep_sessions(self, start: datetime, end: datetime) -> list[dict]:
         # `list` returns every overlapping source's record for sleep; Google's
         # own docs recommend `reconcile` instead to avoid double-counting.
-        # Sleep's filter only supports AND on interval.civil_end_time (an OR,
-        # or filtering on start_time, both 400 INVALID_ARGUMENT).
-        filt = (
-            f'sleep.interval.civil_end_time >= "{start.date()}" '
-            f'AND sleep.interval.civil_end_time < "{end.date()}"'
-        )
-        raw = await self._list("sleep", filt, reconcile=True)
+        raw = await self._list("sleep", _sleep_filter(start, end), reconcile=True)
         out = []
         for p in raw:
             sleep = p["sleep"]
