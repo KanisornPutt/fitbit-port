@@ -108,3 +108,27 @@ def test_insights_anomaly_flags_rhr_after_sustained_rise(tmp_db):
     assert rhr_result["status"] == "ok"
     assert rhr_result["flagged"] is True
     assert rhr_result["consecutive_count"] >= 2
+
+
+def test_insights_returns_thresholds_from_config(tmp_db, monkeypatch):
+    from app.api import insights as insights_api
+    from app.metrics.config import load_config
+
+    body = TestClient(app).get("/api/insights").json()
+    assert body["thresholds"] == {
+        "correlation_min_entries": 14,
+        "sedentary_min_streak_days": 3,
+        "training_lookback_days": 14,
+    }
+
+    cfg = load_config()
+    cfg["journal_correlation"]["min_sample_size"] = 21
+    cfg["sedentary"]["min_consecutive_days"] = 5
+    cfg["training_load"]["min_days"] = 20
+    monkeypatch.setattr(insights_api, "load_config", lambda: cfg)
+    body = TestClient(app).get("/api/insights").json()
+    assert body["thresholds"] == {
+        "correlation_min_entries": 21,
+        "sedentary_min_streak_days": 5,
+        "training_lookback_days": 20,
+    }

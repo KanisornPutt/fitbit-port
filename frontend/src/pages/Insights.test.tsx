@@ -57,6 +57,7 @@ describe('Insights', () => {
       anomaly_flags: {},
       training_load: { load_trend: 'unknown', recovery_trend: 'unknown', overreaching: false, valid: false, status: 'insufficient_data' },
       sedentary: { current_streak_days: 0, flagged: false, threshold_minutes: 800 },
+      thresholds: { correlation_min_entries: 14, sedentary_min_streak_days: 3, training_lookback_days: 14 },
       journal_correlations: pendingAll(3),
     })
 
@@ -74,12 +75,31 @@ describe('Insights', () => {
     expect(screen.getByText(/no current streak/i)).toBeInTheDocument()
   })
 
+  it('uses the thresholds the API returns, not built-in numbers (R2-13)', async () => {
+    stubApi({
+      recovery: { score: null, subscores: { hrv: null, resting_heart_rate: null, sleep: null }, valid: false, status: 'insufficient_data' },
+      anomaly_flags: {},
+      training_load: { load_trend: 'unknown', recovery_trend: 'unknown', overreaching: false, valid: false, status: 'insufficient_data' },
+      sedentary: { current_streak_days: 0, flagged: false, threshold_minutes: 800 },
+      thresholds: { correlation_min_entries: 21, sedentary_min_streak_days: 5, training_lookback_days: 10 },
+      journal_correlations: pendingAll(3),
+    })
+
+    renderInsights()
+
+    const progress = await screen.findByTestId('correlation-progress')
+    expect(within(progress).getByText(/3 of 21 journal entries/)).toBeInTheDocument()
+    expect(screen.getByText(/5 days gets flagged/)).toBeInTheDocument()
+    expect(screen.getByText('last 10 days')).toBeInTheDocument()
+  })
+
   it('backs the overreaching verdict and shows computed correlations as strength bars', async () => {
     stubApi({
       recovery: { score: 62, subscores: { hrv: 55, resting_heart_rate: 60, sleep: 70 }, valid: true, status: 'ok' },
       anomaly_flags: {},
       training_load: { load_trend: 'rising', recovery_trend: 'falling', overreaching: true, valid: true, status: 'ok' },
       sedentary: { current_streak_days: 3, flagged: true, threshold_minutes: 800 },
+      thresholds: { correlation_min_entries: 14, sedentary_min_streak_days: 3, training_lookback_days: 14 },
       journal_correlations: [{ factor: 'alcohol', metric: 'heart_rate_variability_ms', r: -0.42, n: 20, sufficient: true }],
     })
 
@@ -105,6 +125,7 @@ describe('Insights', () => {
       },
       training_load: { load_trend: 'falling', recovery_trend: 'falling', overreaching: false, valid: true, status: 'ok' },
       sedentary: { current_streak_days: 0, flagged: false, threshold_minutes: 800 },
+      thresholds: { correlation_min_entries: 14, sedentary_min_streak_days: 3, training_lookback_days: 14 },
       journal_correlations: pendingAll(3),
     })
 

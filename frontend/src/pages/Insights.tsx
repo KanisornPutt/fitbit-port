@@ -3,7 +3,6 @@ import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 import { PeriodComparison } from '../components/PeriodComparison'
 import { CorrelationsCard } from '../components/insights/Correlations'
-import { CORRELATION_MIN_ENTRIES } from '../components/insights/config'
 import { SedentaryCard } from '../components/insights/SedentaryStrip'
 import { TrainingLoadCard } from '../components/insights/TrainingLoadCard'
 import { EmptyState, Masthead, Note, StoryHeadline } from '../components/ui'
@@ -61,7 +60,7 @@ function insightsStory(data: InsightsResponse): { headline: ReactNode; lede: Rea
   const parts: ReactNode[] = []
   if (!sedentary.flagged) parts.push(sedentary.current_streak_days === 0 ? 'No sitting streak right now.' : `${plural(sedentary.current_streak_days, 'day')} at or above the sitting line, not yet a streak.`)
   if (!anyReady)
-    parts.push(`Journal correlations unlock at ${CORRELATION_MIN_ENTRIES} entries (${entries} so far).`)
+    parts.push(`Journal correlations unlock at ${data.thresholds.correlation_min_entries} entries (${entries} so far).`)
   return { headline, lede: parts.join(' ') }
 }
 
@@ -102,10 +101,10 @@ export function Insights() {
               </Note>
             </div>
           )}
-          <TrainingLoadCard load={data.training_load} />
-          <SedentaryCard sedentary={data.sedentary} />
+          <TrainingLoadCard load={data.training_load} windowDays={data.thresholds.training_lookback_days} />
+          <SedentaryCard sedentary={data.sedentary} minStreak={data.thresholds.sedentary_min_streak_days} />
           <PeriodComparison />
-          <CorrelationsCard correlations={data.journal_correlations} />
+          <CorrelationsCard correlations={data.journal_correlations} minEntries={data.thresholds.correlation_min_entries} />
         </div>
       )}
     </div>

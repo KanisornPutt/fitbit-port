@@ -20,28 +20,19 @@ export const VITAL_STATUS_WORDS: Record<VitalStatus, string> = {
   muted: 'Baseline building',
 }
 
-/** Mirrors metrics/config.yaml `anomaly_flags.z_score_threshold`. The API
-    doesn't return it yet (follow-up), so keep these two in step. */
-export const ANOMALY_Z_THRESHOLD = 2
-
-/** Mirrors metrics/config.yaml `anomaly_flags_metrics`: the direction that
-    counts as "worse" for each vital. */
-export const ANOMALY_DIRECTION: Record<string, 'above' | 'below'> = {
-  resting_heart_rate_bpm: 'above',
-  heart_rate_variability_ms: 'below',
-  skin_temp_nightly_celsius: 'above',
-  respiratory_rate_breaths_per_min: 'above',
-  oxygen_saturation_avg_pct: 'below',
+/** The personal usual range (baseline mean ± z threshold × SD), computed by
+    the API from metrics/config.yaml; exactly the band a night must leave to
+    count towards a flag. Null while the baseline is still building. */
+export function usualRange(flag: AnomalyFlag | undefined): { low: number; high: number } | null {
+  if (!flag || flag.status !== 'ok') return null
+  const r = flag.usual_range
+  if (!r || !Number.isFinite(r.low) || !Number.isFinite(r.high)) return null
+  return r
 }
 
-/** The personal usual range: baseline mean ± threshold × SD, i.e. exactly
-    the band a night must leave to count towards a flag. Null while the
-    baseline is still building. */
-export function usualRange(flag: AnomalyFlag | undefined): { low: number; high: number } | null {
-  if (!flag || flag.status !== 'ok' || !flag.baseline.valid) return null
-  const { mean, stddev } = flag.baseline
-  if (mean === null || stddev === null || !Number.isFinite(mean) || !Number.isFinite(stddev)) return null
-  return { low: mean - ANOMALY_Z_THRESHOLD * stddev, high: mean + ANOMALY_Z_THRESHOLD * stddev }
+/** The direction that counts as "worse" for this vital (from the API). */
+export function worseDirection(flag: AnomalyFlag | undefined): 'above' | 'below' {
+  return flag?.direction === 'below' ? 'below' : 'above'
 }
 
 /** How many of the most recent nights sit outside the usual range in the
@@ -53,6 +44,6 @@ export function nightsOutside(flag: AnomalyFlag | undefined): number {
 }
 
 /** "Above usual" / "Below usual" for a flagged metric. */
-export function outsideWord(metric: string): string {
-  return ANOMALY_DIRECTION[metric] === 'below' ? 'Below usual' : 'Above usual'
+export function outsideWord(flag: AnomalyFlag | undefined): string {
+  return worseDirection(flag) === 'below' ? 'Below usual' : 'Above usual'
 }

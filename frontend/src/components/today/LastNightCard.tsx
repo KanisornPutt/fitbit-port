@@ -2,7 +2,7 @@
    and a stage bar placed on a clock axis with the goal drawn as a ghost.
    When last night hasn't synced, it shows the latest synced night and says so. */
 
-import type { SleepSummary, SummarySleep } from '../../lib/api'
+import type { SummarySleep } from '../../lib/api'
 import { formatClock, formatDay, formatWeekday, parseDateKey } from '../../lib/dates'
 import { STAGES, minutesFrom } from './sleepAxis'
 import { formatDuration } from '../../lib/duration'
@@ -116,14 +116,11 @@ function Kv({ label, children, big }: { label: string; children: React.ReactNode
 export function LastNightCard({
   lastNight,
   latest,
-  detail,
   goalMinutes,
   today,
 }: {
   lastNight: SummarySleep | null
   latest: SummarySleep | null
-  /** The same session from /api/sleep (asleep minutes, time to bed). */
-  detail: SleepSummary | undefined
   goalMinutes: number | null
   /** Today's date key (YYYY-MM-DD), for the "hasn't synced" note. */
   today: string
@@ -153,10 +150,10 @@ export function LastNightCard({
         <>
           <div className="mb-3 flex flex-wrap items-end gap-x-7 gap-y-3">
             <Kv label="Time in bed" big>
-              {formatDuration(detail?.time_in_bed_minutes ?? night.duration_minutes)}
+              {formatDuration(night.time_in_bed_minutes ?? night.duration_minutes)}
             </Kv>
-            <Kv label="Asleep">{detail?.asleep_minutes != null ? formatDuration(detail.asleep_minutes) : '—'}</Kv>
-            <Kv label="To bed">{formatClock(detail?.time_to_bed ?? night.start_time)}</Kv>
+            <Kv label="Asleep">{night.asleep_minutes != null ? formatDuration(night.asleep_minutes) : '—'}</Kv>
+            <Kv label="To bed">{formatClock(night.time_to_bed ?? night.start_time)}</Kv>
             {delta !== null && goalMinutes && (
               <div className="grid gap-0.5">
                 <span className="text-sm text-fg-muted">vs. {formatDuration(goalMinutes)} goal</span>

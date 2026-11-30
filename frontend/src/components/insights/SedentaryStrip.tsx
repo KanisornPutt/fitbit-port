@@ -11,7 +11,6 @@ import { plural } from '../../lib/format'
 import { Card, CardHead, StatusPill } from '../ui'
 import { SvgText } from '../vitals/SvgText'
 import { addDays, clamp, daysBetween, useMeasuredWidth } from '../vitals/chartMath'
-import { SEDENTARY_MIN_STREAK } from './config'
 
 const DAYS = 14
 const PAD = { l: 6, r: 6, t: 22, b: 22 }
@@ -87,7 +86,7 @@ function Strip({
   )
 }
 
-export function SedentaryCard({ sedentary }: { sedentary: SedentaryResult }) {
+export function SedentaryCard({ sedentary, minStreak }: { sedentary: SedentaryResult; minStreak: number }) {
   // Only completed days count (today is still accumulating), as in the backend.
   const end = addDays(localDateKey(), -1)
   const start = addDays(end, -(DAYS - 1))
@@ -120,7 +119,7 @@ export function SedentaryCard({ sedentary }: { sedentary: SedentaryResult }) {
           </>
         )}
         {known.length > 0 && <>{over} of the last {plural(known.length, 'day')} reached it. </>}A streak of{' '}
-        {SEDENTARY_MIN_STREAK} days gets flagged.
+        {minStreak} days gets flagged.
       </p>
       {known.length > 0 ? (
         <Strip days={days} threshold={sedentary.threshold_minutes} streak={streak} />

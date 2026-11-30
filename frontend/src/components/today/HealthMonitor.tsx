@@ -8,7 +8,7 @@ import { TrendChart } from '../Chart'
 import type { AnomalyFlag, MetricSummary } from '../../lib/api'
 import type { MetricKey } from '../../lib/chart'
 import { formatNumber, plural } from '../../lib/format'
-import { ANOMALY_DIRECTION, VITAL_STATUS_WORDS, outsideWord, usualRange, vitalStatus } from '../../lib/vitalStatus'
+import { VITAL_STATUS_WORDS, outsideWord, usualRange, vitalStatus, worseDirection } from '../../lib/vitalStatus'
 import { Card, CardHead, EmptyState, StatusPill } from '../ui'
 
 type VitalMeta = { key: string; label: string; unit: string; metric: MetricKey }
@@ -18,13 +18,13 @@ const HEALTH_VITALS: VitalMeta[] = [
   { key: 'heart_rate_variability_ms', label: 'Heart rate variability', unit: 'ms', metric: 'hrv' },
 ]
 
-export function VitalPill({ metric, flag }: { metric: string; flag: AnomalyFlag | undefined }) {
+export function VitalPill({ flag }: { flag: AnomalyFlag | undefined }) {
   const status = vitalStatus(flag)
   if (status === 'muted') return <StatusPill status="info">{VITAL_STATUS_WORDS.muted}</StatusPill>
   if (status === 'red' && flag) {
     return (
-      <StatusPill status="attention" icon={ANOMALY_DIRECTION[metric] === 'below' ? 'down' : 'up'}>
-        {`${outsideWord(metric)} · ${plural(flag.consecutive_count, 'night')}`}
+      <StatusPill status="attention" icon={worseDirection(flag) === 'below' ? 'down' : 'up'}>
+        {`${outsideWord(flag)} · ${plural(flag.consecutive_count, 'night')}`}
       </StatusPill>
     )
   }
@@ -44,7 +44,7 @@ function VitalRow({ meta, data, flag }: { meta: VitalMeta; data: MetricSummary |
           <span aria-hidden="true" className="inline-block h-2.5 w-2.5 shrink-0 rounded-[3px]" style={{ background: `var(--c-${meta.metric})` }} />
           {meta.label}
         </h3>
-        <VitalPill metric={meta.key} flag={flag} />
+        <VitalPill flag={flag} />
       </div>
       <div className="mt-1 mb-1.5 flex max-w-[420px] flex-wrap gap-x-[22px] gap-y-1 text-sm text-fg-muted">
         <div className="flex items-baseline gap-1.5">
@@ -70,7 +70,7 @@ function VitalRow({ meta, data, flag }: { meta: VitalMeta; data: MetricSummary |
           data={points}
           series={[{ key: 'value', label: meta.label, metric: meta.metric }]}
           unit={meta.unit}
-          ariaLabel={`${meta.label}, past ${points.length} days${range ? ', with your usual range shaded' : ''}${flaggedDates.size ? `; the last ${plural(flaggedDates.size, 'night')} flagged ${outsideWord(meta.key).toLowerCase()}` : ''}`}
+          ariaLabel={`${meta.label}, past ${points.length} days${range ? ', with your usual range shaded' : ''}${flaggedDates.size ? `; the last ${plural(flaggedDates.size, 'night')} flagged ${outsideWord(flag).toLowerCase()}` : ''}`}
           band={range ? { from: range.low, to: range.high, label: 'usual', metric: meta.metric } : undefined}
           highlight={(p) => flaggedDates.has(p.date)}
           aspect={3}

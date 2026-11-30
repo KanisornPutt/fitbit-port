@@ -153,3 +153,36 @@ def test_summary_exposes_the_same_anomaly_flags_as_vitals(tmp_db):
     assert summary_flags["resting_heart_rate_bpm"]["flagged"] is True
     for metric, flag in summary_flags.items():
         assert flag == vitals_flags[metric]
+
+
+def test_summary_sleep_entry_has_asleep_minutes_and_time_to_bed_like_api_sleep(tmp_db):
+    today = today_str()
+    yesterday = (datetime.now(TZ).date() - timedelta(days=1)).isoformat()
+    start, mid, end = f"{yesterday}T22:00:00+07:00", f"{yesterday}T23:00:00+07:00", f"{today}T06:00:00+07:00"
+    tmp_db.execute(
+        "INSERT INTO sleep_sessions (id, start_time, end_time, payload_json) VALUES (?, ?, ?, ?)",
+        (
+            "sleep-1",
+            start,
+            end,
+            json.dumps(
+                {
+                    "type": "STAGES",
+                    "stages": [
+                        {"start": start, "end": mid, "type": "AWAKE"},
+                        {"start": mid, "end": end, "type": "DEEP"},
+                    ],
+                }
+            ),
+        ),
+    )
+    tmp_db.commit()
+
+    client = TestClient(app)
+    night = client.get("/api/summary").json()["latest_sleep"]
+    detail = next(s for s in client.get("/api/sleep").json()["sessions"] if s["id"] == "sleep-1")
+
+    assert night["asleep_minutes"] == 420
+    assert night["time_to_bed"] == start
+    for key in ("asleep_minutes", "time_to_bed", "time_in_bed_minutes"):
+        assert night[key] == detail[key]

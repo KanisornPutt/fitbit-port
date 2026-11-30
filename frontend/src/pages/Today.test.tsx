@@ -15,6 +15,9 @@ const night: SummarySleep = {
   night_date: '2026-11-28',
   type: 'STAGES',
   duration_minutes: 413,
+  asleep_minutes: 389,
+  time_to_bed: '2026-11-28T02:29:00+07:00',
+  time_in_bed_minutes: 413,
   stage_minutes: { AWAKE: 24, LIGHT: 202, DEEP: 104, REM: 83 },
 }
 
@@ -24,6 +27,9 @@ const flag = (flagged: boolean, count: number, z: number, mean: number, sd: numb
   latest_z: z,
   status: 'ok' as const,
   baseline: { mean, stddev: sd, n: 28, valid: true },
+  direction: 'above' as const,
+  z_threshold: 2,
+  usual_range: { low: mean - 2 * sd, high: mean + 2 * sd },
 })
 
 const points = (vals: number[]) => vals.map((value, i) => ({ date: `2026-11-${String(20 + i).padStart(2, '0')}`, value }))
@@ -138,7 +144,7 @@ describe('Today page', () => {
 })
 
 describe('LastNightCard (backlog C5)', () => {
-  const props = { detail: undefined, goalMinutes: 480, today: '2026-11-30' }
+  const props = { goalMinutes: 480, today: '2026-11-30' }
 
   it('shows the latest synced night, dated, when last night is not synced yet', () => {
     render(<LastNightCard lastNight={null} latest={night} {...props} />)
@@ -146,6 +152,12 @@ describe('LastNightCard (backlog C5)', () => {
     expect(screen.getByText(/last night's sleep \(sun → mon\) hasn't synced yet/i)).toBeInTheDocument()
     expect(screen.getByText('6h 53m')).toBeInTheDocument()
     expect(screen.getAllByText('1h 7m short').length).toBeGreaterThan(0)
+  })
+
+  it('reads asleep time and bedtime from the summary entry itself (R2-11)', () => {
+    render(<LastNightCard lastNight={night} latest={night} {...props} />)
+    expect(screen.getByText('6h 29m')).toBeInTheDocument() // asleep 389 min
+    expect(screen.getByText('2:29 AM')).toBeInTheDocument() // to bed
   })
 
   it('shows last night without a caveat when it is synced', () => {

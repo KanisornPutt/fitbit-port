@@ -6,7 +6,6 @@ import type { JournalCorrelation } from '../../lib/api'
 import { formatNumber } from '../../lib/format'
 import { Card, CardHead, ProgressBar } from '../ui'
 
-import { CORRELATION_MIN_ENTRIES } from './config'
 
 const FACTOR_LABELS: Record<string, string> = {
   caffeine: 'Caffeine',
@@ -64,13 +63,13 @@ function CorrelationBar({ c }: { c: JournalCorrelation & { r: number } }) {
   )
 }
 
-export function CorrelationsCard({ correlations }: { correlations: JournalCorrelation[] }) {
+export function CorrelationsCard({ correlations, minEntries }: { correlations: JournalCorrelation[]; minEntries: number }) {
   const ready = correlations.filter((c): c is JournalCorrelation & { r: number } => c.sufficient && c.r !== null)
   const pending = correlations.filter((c) => !c.sufficient || c.r === null)
   const entries = correlations.reduce((m, c) => Math.max(m, c.n), 0)
   const factors = [...new Set(pending.map((c) => FACTOR_LABELS[c.factor] ?? c.factor))]
   const metrics = [...new Set(pending.map((c) => CORRELATION_METRIC_LABELS[c.metric] ?? c.metric))]
-  const remaining = Math.max(0, CORRELATION_MIN_ENTRIES - entries)
+  const remaining = Math.max(0, minEntries - entries)
 
   return (
     <Card as="section" aria-labelledby="correlations-h" className="lg:col-span-2">
@@ -86,12 +85,12 @@ export function CorrelationsCard({ correlations }: { correlations: JournalCorrel
         <div className="grid gap-3" data-testid="correlation-progress">
           <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
             <p className="m-0 font-heading text-lg font-bold">
-              {entries} of {CORRELATION_MIN_ENTRIES} journal entries
-              <span className="font-normal text-fg-muted"> — correlations unlock at {CORRELATION_MIN_ENTRIES}</span>
+              {entries} of {minEntries} journal entries
+              <span className="font-normal text-fg-muted"> — correlations unlock at {minEntries}</span>
             </p>
             {remaining > 0 && <span className="text-sm text-fg-muted">{remaining} to go</span>}
           </div>
-          <ProgressBar progress={entries / CORRELATION_MIN_ENTRIES} color="var(--main)" />
+          <ProgressBar progress={entries / minEntries} color="var(--main)" />
           <p className="m-0 max-w-[62ch] text-[0.9375rem] text-fg-muted">
             Then this shows whether {listJoin(factors.map((f) => f.toLowerCase()), 'or')} on a given day moves your{' '}
             {listJoin(metrics)} ({pending.length} pairs). Held back until then so a handful of days isn't over-read.

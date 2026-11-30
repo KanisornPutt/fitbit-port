@@ -8,7 +8,6 @@ import { localDateKey } from '../../lib/dates'
 import { Icon } from '../icons'
 import { Card, CardHead, EmptyState, LegendItem, StatusPill } from '../ui'
 import { addDays } from '../vitals/chartMath'
-import { TRAINING_WINDOW_DAYS } from './config'
 import { MiniTrend } from './MiniTrend'
 
 type Trend = TrainingLoad['load_trend']
@@ -32,7 +31,9 @@ function Panel({
   unit,
   start,
   end,
+  windowDays,
 }: {
+  windowDays: number
   title: string
   trend: Trend
   metric: string
@@ -42,7 +43,7 @@ function Panel({
   start: string
   end: string
 }) {
-  const { data } = useQuery({ queryKey: ['insights-trend', metric], queryFn: () => fetchTrend(metric, TRAINING_WINDOW_DAYS) })
+  const { data } = useQuery({ queryKey: ['insights-trend', metric], queryFn: () => fetchTrend(metric, windowDays) })
   const points = (data?.points ?? []).filter((p) => p.date >= start && p.date <= end)
   return (
     <figure className="m-0 min-w-0">
@@ -60,7 +61,7 @@ function Panel({
           kind={kind}
           color={color}
           unit={unit}
-          ariaLabel={`${title}, last ${TRAINING_WINDOW_DAYS} days, trend ${trend}`}
+          ariaLabel={`${title}, last ${windowDays} days, trend ${trend}`}
         />
       ) : (
         <p className="m-0 text-sm text-fg-muted">{data ? 'Not enough days synced to draw this yet.' : 'Loading…'}</p>
@@ -69,13 +70,13 @@ function Panel({
   )
 }
 
-export function TrainingLoadCard({ load }: { load: TrainingLoad }) {
+export function TrainingLoadCard({ load, windowDays }: { load: TrainingLoad; windowDays: number }) {
   const end = localDateKey()
-  const start = addDays(end, -(TRAINING_WINDOW_DAYS - 1))
+  const start = addDays(end, -(windowDays - 1))
 
   return (
     <Card as="section" aria-labelledby="training-load-h" className="lg:col-span-2">
-      <CardHead id="training-load-h" title="Training load vs. recovery" aside={`last ${TRAINING_WINDOW_DAYS} days`} />
+      <CardHead id="training-load-h" title="Training load vs. recovery" aside={`last ${windowDays} days`} />
       {load.status === 'insufficient_data' ? (
         <EmptyState title="Not enough data yet" icon="clock">
           This compares your active zone minutes with your HRV once a week of both has synced.
@@ -106,6 +107,7 @@ export function TrainingLoadCard({ load }: { load: TrainingLoad }) {
               unit="min"
               start={start}
               end={end}
+              windowDays={windowDays}
             />
             <Panel
               title="Recovery · HRV"
@@ -116,11 +118,12 @@ export function TrainingLoadCard({ load }: { load: TrainingLoad }) {
               unit="ms"
               start={start}
               end={end}
+              windowDays={windowDays}
             />
           </div>
           <div className="mt-3 text-sm text-fg-muted">
             <LegendItem color="var(--fg)" kind="dashed">
-              {TRAINING_WINDOW_DAYS}-day trend
+              {windowDays}-day trend
             </LegendItem>
           </div>
         </>

@@ -46,7 +46,6 @@ export function Today() {
   const data = summary.data
   const today = data?.date ?? localDateKey()
   const night = data?.last_night_sleep ?? data?.latest_sleep ?? null
-  const detail = night ? sleep.data?.sessions.find((s) => s.id === night.id) : undefined
   const sleepGoal = sleep.data?.goal_minutes_per_night ?? null
   const stepsGoal = goals.data?.goals.find((g) => g.metric === 'steps')?.target ?? null
   const stepsToday = data?.today_activity.steps ?? null
@@ -112,7 +111,6 @@ export function Today() {
           <LastNightCard
             lastNight={data?.last_night_sleep ?? null}
             latest={data?.latest_sleep ?? null}
-            detail={detail}
             goalMinutes={sleepGoal}
             today={today}
           />

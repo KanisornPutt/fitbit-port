@@ -7,13 +7,12 @@ import { type AnomalyFlag, type MetricSummary, fetchVitals } from '../lib/api'
 import { formatShortDate, localDateKey } from '../lib/dates'
 import { formatNumber, plural } from '../lib/format'
 import {
-  ANOMALY_DIRECTION,
-  ANOMALY_Z_THRESHOLD,
   VITAL_STATUS_WORDS,
   nightsOutside,
   outsideWord,
   usualRange,
   vitalStatus,
+  worseDirection,
 } from '../lib/vitalStatus'
 
 type VitalMeta = {
@@ -109,12 +108,12 @@ function vitalsStory(
   const flagged = keys.filter((k) => vitalStatus(flags[k]) === 'red')
   const within = keys.filter((k) => vitalStatus(flags[k]) === 'green')
   const building = keys.filter((k) => vitalStatus(flags[k]) === 'muted')
-  const rule = `A flag needs 2 nights in a row outside your usual range (shaded: your baseline ± ${ANOMALY_Z_THRESHOLD} SD); a single odd night isn't one.`
+  const rule = `A flag needs 2 nights in a row outside your usual range (shaded: your baseline ± ${Object.values(flags)[0]?.z_threshold ?? 2} SD); a single odd night isn't one.`
 
   if (flagged.length === 1) {
     const k = flagged[0]
     const n = flags[k].consecutive_count
-    const dir = ANOMALY_DIRECTION[k] === 'below' ? 'below' : 'above'
+    const dir = worseDirection(flags[k])
     return {
       headline: (
         <>
@@ -207,7 +206,7 @@ function VitalCard({
   const meta = metaFor(metricKey)
   const status = vitalStatus(flag)
   const range = usualRange(flag)
-  const direction = ANOMALY_DIRECTION[metricKey] ?? 'above'
+  const direction = worseDirection(flag)
   const points = [...data.points].sort((a, b) => a.date.localeCompare(b.date))
   const streak = nightsOutside(flag)
   const outsideDates = points.slice(points.length - Math.min(streak, points.length)).map((p) => p.date)
@@ -218,7 +217,7 @@ function VitalCard({
   const pill =
     status === 'red' ? (
       <StatusPill status="attention" icon={direction === 'below' ? 'down' : 'up'}>
-        {outsideWord(metricKey)} · {plural(streak, 'night')}
+        {outsideWord(flag)} · {plural(streak, 'night')}
       </StatusPill>
     ) : status === 'green' ? (
       <StatusPill status="good">{VITAL_STATUS_WORDS.green}</StatusPill>

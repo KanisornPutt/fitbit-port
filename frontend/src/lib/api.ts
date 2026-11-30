@@ -37,6 +37,10 @@ export type SummarySleep = {
   night_date: string
   type: string | null
   duration_minutes: number
+  /** Time actually asleep (non-AWAKE stages); null when no stages. */
+  asleep_minutes: number | null
+  time_to_bed: string | null
+  time_in_bed_minutes: number | null
   stage_minutes: Record<string, number>
 }
 
@@ -89,6 +93,12 @@ export type AnomalyFlag = {
   latest_z: number | null
   status: 'ok' | 'insufficient_baseline'
   baseline: { mean: number | null; stddev: number | null; n: number; valid: boolean }
+  /** Which direction counts as "worse" for this vital (metrics/config.yaml). */
+  direction: 'above' | 'below'
+  /** The z threshold the usual range and the flag use (metrics/config.yaml). */
+  z_threshold: number
+  /** Baseline mean ± z_threshold × SD; null while the baseline is building. */
+  usual_range: { low: number; high: number } | null
 }
 
 export type VitalsResponse = {
@@ -180,7 +190,15 @@ export type JournalCorrelation = {
   sufficient: boolean
 }
 
+/** Thresholds the Insights page explains itself with (metrics/config.yaml). */
+export type InsightsThresholds = {
+  correlation_min_entries: number
+  sedentary_min_streak_days: number
+  training_lookback_days: number
+}
+
 export type InsightsResponse = {
+  thresholds: InsightsThresholds
   recovery: RecoveryScore
   anomaly_flags: Record<string, AnomalyFlag>
   training_load: TrainingLoad

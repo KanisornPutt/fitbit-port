@@ -72,3 +72,22 @@ def test_vitals_anomaly_flags_cover_the_vitals_metrics(tmp_db):
         "respiratory_rate_breaths_per_min",
         "skin_temp_nightly_celsius",
     }
+
+
+def test_vitals_flags_carry_direction_z_threshold_and_usual_range_from_config(tmp_db):
+    today = datetime.now(TZ).date()
+    for i in range(20):
+        _insert_vital(tmp_db, "resting_heart_rate_bpm", (today - timedelta(days=25 - i)).isoformat(), 55 + (i % 3))
+    tmp_db.commit()
+
+    flags = TestClient(app).get("/api/vitals").json()["anomaly_flags"]
+
+    rhr = flags["resting_heart_rate_bpm"]
+    assert rhr["direction"] == "above"
+    assert flags["heart_rate_variability_ms"]["direction"] == "below"
+    assert rhr["z_threshold"] == 2.0
+    base = rhr["baseline"]
+    assert rhr["usual_range"]["low"] == base["mean"] - 2.0 * base["stddev"]
+    assert rhr["usual_range"]["high"] == base["mean"] + 2.0 * base["stddev"]
+    # No history: no usual range yet.
+    assert flags["heart_rate_variability_ms"]["usual_range"] is None

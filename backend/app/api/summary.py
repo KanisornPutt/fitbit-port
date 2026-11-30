@@ -6,8 +6,10 @@ from datetime import datetime, timedelta
 from fastapi import APIRouter
 
 from app.api._queries import TZ, metric_summary, today_str
+from app.api._vital_meta import annotate_flags
 from app.db.session import get_connection
-from app.api.sleep import night_date
+from app.api.sleep import _asleep_minutes, _time_in_bed_minutes
+from app.metrics.sleep import night_date
 from app.metrics.service import compute_anomaly_flags, compute_recovery
 
 router = APIRouter(prefix="/api", tags=["summary"])
@@ -44,6 +46,10 @@ def _session_summary(sid: str, start: str, end: str, payload_json: str) -> dict:
         "type": payload.get("type"),
         "duration_minutes": duration_minutes,
         "stage_minutes": {k: round(v) for k, v in stage_minutes.items()},
+        # Same helpers /api/sleep uses (R2-11).
+        "asleep_minutes": _asleep_minutes(stages),
+        "time_to_bed": stages[0]["start"] if stages else None,
+        "time_in_bed_minutes": _time_in_bed_minutes(stages),
     }
 
 
@@ -96,5 +102,5 @@ def get_summary() -> dict:
         "vitals": vitals,
         "today_activity": today_activity,
         "recovery": recovery,
-        "anomaly_flags": {m: all_flags[m] for m in VITALS_FOR_SUMMARY if m in all_flags},
+        "anomaly_flags": annotate_flags({m: all_flags[m] for m in VITALS_FOR_SUMMARY if m in all_flags}),
     }

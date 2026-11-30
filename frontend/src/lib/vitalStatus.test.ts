@@ -9,6 +9,9 @@ function flag(overrides: Partial<AnomalyFlag>): AnomalyFlag {
     latest_z: 0,
     status: 'ok',
     baseline: { mean: 60, stddev: 2, n: 28, valid: true },
+    direction: 'above',
+    z_threshold: 2,
+    usual_range: { low: 56, high: 64 },
     ...overrides,
   }
 }
@@ -33,13 +36,14 @@ describe('vitalStatus (backlog C4)', () => {
 })
 
 describe('usualRange', () => {
-  it('is the baseline ± 2 SD, the band a night must leave to count towards a flag', () => {
+  it('is the usual range the API returns, the band a night must leave to count towards a flag', () => {
     expect(usualRange(flag({}))).toEqual({ low: 56, high: 64 })
+    expect(usualRange(flag({ usual_range: { low: 10, high: 20 } }))).toEqual({ low: 10, high: 20 })
   })
 
   it('is null while the baseline is building', () => {
     expect(usualRange(flag({ status: 'insufficient_baseline' }))).toBeNull()
-    expect(usualRange(flag({ baseline: { mean: null, stddev: null, n: 2, valid: false } }))).toBeNull()
+    expect(usualRange(flag({ usual_range: null }))).toBeNull()
     expect(usualRange(undefined)).toBeNull()
   })
 })
@@ -52,7 +56,7 @@ describe('nightsOutside / outsideWord', () => {
   })
 
   it('words the direction that counts as worse', () => {
-    expect(outsideWord('resting_heart_rate_bpm')).toBe('Above usual')
-    expect(outsideWord('heart_rate_variability_ms')).toBe('Below usual')
+    expect(outsideWord(flag({ direction: 'above' }))).toBe('Above usual')
+    expect(outsideWord(flag({ direction: 'below' }))).toBe('Below usual')
   })
 })

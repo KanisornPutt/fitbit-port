@@ -30,6 +30,9 @@ const ok = (mean: number, sd: number, extra: Partial<AnomalyFlag> = {}): Anomaly
   latest_z: 0,
   status: 'ok',
   baseline: { mean, stddev: sd, n: 28, valid: true },
+  direction: 'above',
+  z_threshold: 2,
+  usual_range: { low: mean - 2 * sd, high: mean + 2 * sd },
   ...extra,
 })
 
