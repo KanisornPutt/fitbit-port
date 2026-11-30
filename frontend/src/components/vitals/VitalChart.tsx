@@ -107,7 +107,7 @@ export function VitalChart({
             </SvgText>
           </g>
         ))}
-        <SvgText x={PAD.l - 8} y={12} anchor="end">
+        <SvgText x={2} y={12} anchor="start">
           {unit}
         </SvgText>
         <line x1={PAD.l} x2={PAD.l + iw} y1={PAD.t + ih} y2={PAD.t + ih} stroke="var(--rule)" />
