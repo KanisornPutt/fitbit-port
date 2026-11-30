@@ -2,7 +2,7 @@
    "Progressive" layout: four steps on one scrolling card, each unlocking in
    place below the previous. A sticky step bar tracks the current step from
    scroll position; Save is pinned at the bottom. A dialog from 768px up, a
-   full-screen sheet below. Approved mockup: design-directions/journal-checkin
+   full-screen sheet below. Approved mockup: design/mockups/journal-checkin
    (variant B). */
 
 import { useMutation, useQueryClient } from '@tanstack/react-query'

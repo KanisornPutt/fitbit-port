@@ -1,4 +1,4 @@
-/* Theme state for React: Auto / Light / Dark (docs/v.0.1/design-system.md, "Theme").
+/* Theme state for React: Auto / Light / Dark (docs/design/design-system.md, "Theme").
    The inline boot script in index.html (themeBootScript) has already set
    html[data-theme] before first paint; this provider takes over from there,
    re-checks Auto every minute and persists explicit choices. */

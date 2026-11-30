@@ -1,6 +1,6 @@
 # Tunable thresholds and weights for the metrics layer.
 # Placeholder defaults — recalibrate during the tuning phase (see
-# docs/v.0.1/raw/requirements.md) once 2-4 weeks of real data exist.
+# docs/archive/raw/requirements.md) once 2-4 weeks of real data exist.
 
 baselines:
   window_days: 28

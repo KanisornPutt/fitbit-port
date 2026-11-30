@@ -1,0 +1,192 @@
+# FitBit Port — Backlog (v0.1)
+
+Feedback logged for future sessions, not yet scheduled into a phase.
+
+> **⚠ Before implementing anything from this backlog** _(user request, 2026-11-30)_: first turn the open items into a proper SDLC requirements document (requirements, acceptance criteria, open questions resolved with the user). Start with the Journal check-in (item 12) and the Appearance move (item 13). Remind the user of this when they return, and get their go-ahead on the doc before any implementation.
+>
+> **Update 2026-11-30:** the requirements doc is now **built** (R2-01…R2-17, 2026-11-30); only R2-18 (OAuth Testing-mode expiry) remains open. See its §11 build log. Drafted as [requirements-release-0.2.md](requirements/requirements-release-0.2.md), covering items 12 and 13 plus the redesign follow-ups. **Approved 2026-11-30**, with every recommendation in §7 accepted, and built per its §8 delivery plan.
+
+## History calendar refinements (from live review, 2026-11-23) — digested into FRs on 2026-11-29
+
+The 4 items originally logged here on 2026-11-23 have been written into `functional-requirements.md` and `design-system.md`. No action has been taken on the implementation yet — this is documentation only. See:
+
+1. Calendar cell density (dot + summary, not flat block) → **FR-028a**, design-system.md's "Cell shape" bullet.
+2. Apple-Health-style sleep detail (time to bed, time in bed, interruptions) → **FR-023**'s new bullet, design-system.md's Sleep bullet. Confirmed `sleep_sessions.payload_json.stages` already carries per-interval start/end/type — no schema change needed.
+3. Activity graded shading + per-day workout listing → **FR-025**'s new bullet, design-system.md's Activity bullet.
+4. Journal mood presets, Apple "State of Mind"-style → **FR-011a** (new, additive to the required `felt_rating`). This one *does* need a schema change (new mood-tags table/column) and touches the MCP `log_journal` tool and FR-019's calibration assumptions — flagged explicitly in FR-011a's checklist.
+
+Next step for whoever picks this up: implement FR-028a, FR-023's addition, and FR-025's addition together (pure UI/derivation work, no schema change) as one calendar-polish pass; treat FR-011a as a separate pass since it's schema-level.
+
+**Status 2026-11-29:** all 4 shipped (calendar polish commit `71d50ba`; FR-011a in two follow-up commits).
+
+## UI/UX refinement — "generic, hard to use, no personality" (user live review, 2026-11-29)
+
+Overall verdict from the user: the UI reads as a generic "Claude-made" dashboard — minimal, but not very usable and without a personality of its own. Phase 6 (AI Coach) stays paused until this is addressed. Direction is not yet decided; the user is not a designer and wants a known method/skill to drive it rather than ad-hoc tweaks.
+
+User-reported items, verbatim intent:
+
+1. **Text color + size** — minimal is good, but it is hard to read (contrast and size too low).
+2. **Daily journal** — not UX-friendly; needs actual design that makes logging pleasant, not a bare form.
+3. **Calendar** — much cleaner after the polish pass, but still looks off proportionally.
+4. **Charts** — proportions are off, scales hard to read, no X-axis labels, no legends.
+5. **Activity tab** — clean and minimal, but the user does not want to *read text* to understand it; it should communicate visually.
+6. **Detail panel next to each calendar** — too much empty space for the content; needs layout/space-to-content tuning and some design tricks to make it attractive.
+7. **Recent-session logs** — undesigned, reads as a cluttered list.
+8. **Insights tab** — just a grid of cards filled with lists; needs design ideas.
+9. **Goals tab** — literally empty.
+10. **Responsive, large and small screens** _(added 2026-11-29)_ — the redesign must work on both. On the user's big screen the proportions look strange right now. Written up as acceptance criteria in design-system.md, "Responsive layout".
+11. **Theme: light + dark, automatic by local time, with a manual override** _(added 2026-11-29)_ — written up as acceptance criteria in design-system.md, "Theme".
+12. **Journal: step-by-step check-in with a decision tree** _(requirement given 2026-11-30; **DONE 2026-11-30**: R2-01…R2-09, commits `9547e5b`, `004498c`, `22971a6`, `8f35d7e`, plus a follow-up commit for 375px tap targets; folded into FR-011/011a/029)_. Modelled on Apple Health's "State of Mind" flow. Each step unlocks the next, so logging is guided and notes have a structure to build from.
+    - **Step 1, overall mood (required).** Five levels: **Unpleasant · Mildly unpleasant · Neutral · Mildly pleasant · Pleasant**. These are labels on the existing required 1–5 `felt_rating` (1 = Unpleasant … 5 = Pleasant), so FR-019's calibration ground truth and the History-calendar colour rule keep working. No new score column.
+    - **Step 2, mood tags (optional, multi-select).** Shown only after Step 1. The chosen level decides which group is shown first, but every tag stays selectable, so mixed states like "mildly pleasant with a little anxiety" are possible:
+      - Unpleasant: unpleasant group open, pleasant collapsed.
+      - Mildly unpleasant: unpleasant group first, pleasant visible.
+      - Neutral: both groups shown equally.
+      - Mildly pleasant: pleasant group first, unpleasant visible.
+      - Pleasant: pleasant group open, unpleasant collapsed.
+
+      The orchestrator chose the tag lists (the user left it open). This replaces the fixed 10-tag preset in FR-011a:
+      - **Pleasant (12):** content, calm, grateful, energized, happy, *relaxed, hopeful, proud, confident, focused, motivated, peaceful*.
+      - **Unpleasant (12):** anxious, stressed, tired, irritable, overwhelmed, *sad, lonely, frustrated, worried, restless, bored, drained*.
+      - Italic tags are new; the original 10 are kept so existing entries stay valid.
+    - **Step 3, factors affecting today (optional, multi-select).** Examples from the user: health (sick or tired on a bad day, energized on a good day), fitness, work, relationship, food, lifestyle. The orchestrator chose 14 factors:
+      - Health, Sleep, Fitness, Food & drink, Work, Money
+      - Partner, Family, Friends, Social life
+      - Self-care, Hobbies, Weather, Travel
+    - **Step 4, note (optional free text),** prefilled with nothing, but with a short prompt based on the choices above (e.g. "What made work stressful?").
+    - **Open questions for the requirements doc:**
+      - (a) Should each factor carry a direction (helped / hurt), or should it be inferred from the mood level?
+      - (b) Optional sub-details per factor, e.g. Health → sick / tired / pain / energized / recovered?
+      - (c) How do the existing lifestyle toggles (caffeine, alcohol, late meal, stress, gym) fit? They must stay as structured booleans because FR-018 correlations use them. Map them under factors (Food & drink → late meal; Lifestyle → caffeine, alcohol; Fitness → gym; Work → stress), or keep them as a separate "habits" step?
+      - (d) Can a day have more than one entry (morning and evening, like Apple), or does it stay one per date (FR-011)?
+    - **Impact to carry into the requirements doc:**
+      - FR-011 / FR-011a: revise the tag preset; add a `journal_factors` table keyed by journal date.
+      - Validate the new preset lists server-side.
+      - The MCP `log_journal` tool (FR-029) and the chat write path (FR-034) accept factors too.
+      - Insights may later correlate factors and tags with metrics.
+      - Fixes backlog redesign follow-up 6 (JournalForm tap targets under 44px) as part of the redesign.
+13. **Move the Appearance (theme) selector to the Settings page only** _(requirement given 2026-11-30; **DONE 2026-11-30**: R2-10, commit `00f1534`)_. Remove the Auto · Light · Dark control from the sidebar footer (wide screens) and from the top of the page (phones). Settings already has the same control, which becomes the only one. Auto-by-local-time behaviour is unchanged. Update design-system.md's "Theme" acceptance criterion, which currently says "sidebar footer", in the requirements doc.
+
+### Findings from the Claude-in-Chrome walkthrough (2026-11-29)
+
+Walked all 8 pages in the built-in browser (Claude in Chrome was not connected) at ~1:30 AM local, with live synced data. Items marked **[bug]** are functional/data defects that should be fixed regardless of which visual direction is chosen; everything else is design/UX.
+
+#### A. Cross-cutting
+
+- **Readability is measurably below standard (confirms item 1).** `text-muted` `#6B7280` on `bg-card` is **3.78:1** contrast (WCAG AA needs 4.5:1 for body text); on Today 29 of 83 text runs (35%) fail. Nearly all text is 12–14px; the largest heading on most pages is 24px, so there's almost no type hierarchy. Sleep alone has 37 text runs at 10px (calendar deltas, day-strip letters).
+- **No URL routing.** Every page stays at `/`; refresh always lands on Today, browser Back doesn't work, no page can be bookmarked.
+- **Sidebar isn't fixed.** On long pages the sidebar scrolls away and its background ends partway down the window.
+- **Three date formats in use:** "Sunday, November 29", "11/27/2026", and ISO "2026-11-27" (sometimes on the same page).
+- **Units and precision are inconsistent.** Sleep mixes minutes (chart, stat cards) and hours (calendar). Raw floats leak everywhere ("7d avg 13834.86", "178.1 min stddev", "7d 117.93 · 28d 119.83"). Steps have no thousands separator ("56155").
+- **Charts share the same gaps (confirms item 4):**
+  - No x-axis or date labels on any chart.
+  - No legends.
+  - Goal and baseline values are shown as text but never drawn as a reference line or band.
+  - Smoothed splines invent peaks and dips between points.
+  - Y-axis ticks are uneven (150/100/75/50, 62/58/56/54).
+  - Gaps in the data render inconsistently (a line segment that just stops, a dot floating on its own).
+  - Every chart replays a ~1.5s draw animation on each page switch, so pages look empty for a moment.
+- **Top-bar day strip** repeats on every page, but it isn't clear what it does, and it duplicates the History calendar on Journal/Sleep/Activity.
+- **Empty states are bare text** ("No sleep data synced yet.", "not enough data yet (n=3)").
+- **Red is overused.** Most Sleep calendar days are red, the Insights overreaching banner is red, and the Vitals anomaly is a red border. When almost everything is red, it reads as constant failure, and the user learns to tune it out.
+
+#### B. Per page
+
+- **Today**
+  - The recovery card's sub-scores are labeled like raw readings ("Resting heart rate: 19" sits next to a real RHR of 61 bpm).
+  - Steps has no goal ring, even though a Steps goal exists and design-system.md reserves rings for goal-relative values.
+  - Health Monitor's "7d 59.6" pill is tiny and unexplained.
+  - The Recovery and Last-night cards are each half-width and mostly empty.
+- **Journal (confirms item 2)**
+  - A selected day opens straight into an edit form; there's no read view of what was logged.
+  - The form has its own date input, which can disagree with the calendar's selected day.
+  - Native checkboxes and date picker.
+  - The 1–5 rating has no meaning labels or faces.
+  - Mood chips aren't grouped into pleasant/unpleasant until selected.
+  - "Felt rating is required." shows in amber before the user has touched anything.
+  - Two near-identical teal outlines mark "selected" and "today" on the calendar.
+- **Sleep**
+  - The selected night is numbers only, with no stage timeline (hypnogram).
+  - Recent sessions is a text list of stage minutes (confirms item 7) where small stacked stage bars would read at a glance.
+  - Same-day naps (11/23: 57 min and 335 min) aren't labeled as naps.
+  - "Bedtime consistency 178.1 min stddev" is jargon with no good/bad context.
+  - Sleep debt is shown as "936 min".
+- **Vitals**
+  - The page subtitle promises "vs. your personal baseline", but no baseline band is drawn.
+  - Anomaly nights aren't marked on the line; only the whole card gets a red border.
+  - The 5 cards leave an orphan in the 2-column grid.
+- **Activity (confirms item 5)**
+  - Every calendar cell carries a ±k number to read; the graded-intensity dots are too small to carry meaning on their own.
+  - Workouts (selected day and the list) show only time + type: no duration, distance, or icon. Timestamps carry seconds.
+  - The list isn't grouped by day.
+- **Insights (confirms item 8)**
+  - Ends in 10 identical "not enough data yet (n=3)" rows. These should collapse into one "3 of N entries — correlations unlock at N" progress element.
+  - The overreaching banner states a conclusion without showing the load-vs-recovery trend behind it.
+  - Says "12 day(s)".
+- **Goals (confirms item 9)**
+  - One goal card plus a native-select form, with no history, streaks, or edit/delete.
+  - The Sleep goal lives in `metrics/config.yaml` and can't be set here, even though the Sleep page uses it.
+  - Early in the day the ring reads as failure ("6%") with no "on pace" context.
+- **Settings**
+  - The token is <1 day from expiry. That warning appears only here; the sidebar footer still shows a green "Connected".
+
+#### C. Functional / data bugs surfaced by the walkthrough
+
+1. **[bug] Sleep "time in bed" equals "time asleep"** (409 vs 409 on 11/27) even though the same night reports 1 interruption and 5 min AWAKE. The FR-023 derivation from commit `71d50ba` needs checking.
+2. **[bug] Sedentary minutes include sleep.** About 1,375 sedentary min/day (~23 h). This also makes the Insights "≥600 sedentary minutes" alert permanently on. FR-017's derivation should exclude sleep sessions.
+3. **[bug] Today is judged as a failed day while it's still in progress.** At 1:30 AM the Activity calendar marks the 29th red "−7.5k" and Goals shows "6%". The current day needs an "in progress" state.
+4. **[bug] Today and Vitals disagree on resting heart rate.** Today shows a green "in range" dot while Vitals flags "anomaly: 3 nights" for the same metric.
+5. **[bug] Misleading "No sleep data synced yet."** It appears on Today when tonight simply hasn't happened yet and the last completed night is synced. It should show the latest completed night.
+6. **[check] Night-date attribution.** The session with a 12:57 AM bedtime is labeled 11/27, and the 28th shows no sleep. Confirm whether nights are keyed by bedtime date or wake date, and use one rule everywhere.
+7. **[risk] Lower-is-better goals.** Goals offers resting heart rate as a goal metric, but progress is `current / target`, which runs the wrong way for lower-is-better metrics.
+
+**Status (2026-11-29):** C1–C7 are fixed in commit `ed821d7` (C6 is documented under FR-023: nights are keyed by wake date). The same commit fixes the re-walk's sidebar (now sticky), the ~15px layout shift (`scrollbar-gutter: stable`), and the recovery sub-score labels. Still open from C2: sedentary minutes now exclude sleep, but light activity outside active zones still counts as sedentary. That leaves typical days at ~950–1,000 min, so the ≥600 alert stays on. A real fix needs stepping minutes stored at sync, a backfill, and a recalibrated threshold. **Update 2026-11-29:** done. Per-minute steps are now stored in `steps_intervals`, and FR-017 uses a steps/HR/sleep per-minute rule (see FR-017). The threshold is now 800, and typical days come out at ~650–800 min.
+
+8. **[bug, fixed in `5b1ca5c` (2026-11-29), found 2026-11-29 while building the design mockups] Sleep averages and sleep debt count an unsynced night as 0 minutes.** The 7-day average shows 5h 46m. That's exactly 2,424 min / 7, with the not-yet-synced night of Nov 28 counted as zero. The synced nights alone average about 7h. Sleep debt (15h 36m) is inflated the same way. Average and debt should skip nights with no session rather than treat them as no sleep, and the UI can say "6 of 7 nights synced". Check whether the recovery score's sleep input has the same problem. **Status:** fixed in commit `5b1ca5c`. Averages, debt and consistency now skip unsynced nights and use main sleep only (naps were also being counted as nights). New fields: `nights_counted_7d/28d` and `window_7d/28d`. The recovery sleep input had the nap problem too (a nap could become the "latest night"), and the same commit fixes it. Rule documented under FR-015. Live `/api/sleep?days=35` before: 7d avg 333.7 min / debt 1,024 min. After: 397.1 / 580, with 7 of 7 nights now that 11-28 has synced.
+9. **[bug, open, small, reported 2026-11-29 by the C8 worker] Bedtime consistency doesn't handle midnight.** The bedtime/wake stddev compares clock times naively, so bedtimes of 23:30 and 00:30 look about 23 hours apart instead of 1 hour. No night in the current 7-day window crosses midnight in a way that triggers it, but an ordinary week easily will. Fix it with circular statistics, or by shifting times past noon by −24h before taking the stddev.
+
+### Re-walk in the user's real Chrome window (1920×1057, DPR 1), 2026-11-29
+
+The first walkthrough ran in a narrow (~1024px) browser pane. The user flagged that window size skews proportions, so every page was re-checked in the user's actual Chrome window. **Net result: the proportion problems are real, but at full size they come from content *stretching* to fill the space, not from cramping.** There's no max content width; the main column is ~1,600px on every page.
+
+**Pane-size artifacts, now withdrawn:**
+- Vitals card headers wrapping ("28d / 57.04" split across lines): fine at 1920.
+- The calendar stacking above its detail panel: at 1920 they sit side by side as designed.
+- Vitals charts looking empty: that was the ~1.5s draw animation, not missing data. (The replay-on-every-page-switch note still stands.)
+
+**Confirmed or made worse at full size:**
+- **Calendar cells are 140×140px squares that scale with width.** The calendar is 855px tall, its 5th row falls below the fold, and each cell is ~90% empty (12px date, 6px dot, 10px label). This is the main cause of "calendar looks off proportionally" (item 3). Fix direction: fixed-height cells (~64–80px) or a capped calendar width.
+- **Detail panels stretch to the calendar's 855px height** (the grid row stretches both columns). Journal's form uses ~300px (~65% empty), Sleep's Selected Night ~100px (~85% empty), Activity's Selected Day ~65% empty. This is the root cause of item 6.
+- **Wide, short charts:** the weekly charts on Journal/Sleep/Activity are 1,559×100px (≈15:1), so 7 points spread across ~1,200px and the curve flattens. Activity's 28-day trend charts are 481×100. Vitals (758×120) is the only page where the chart proportions work.
+- **Eye travel in label→value rows.** On Today (Health Monitor) and Insights (week-vs-week, journal correlations), the label and its value are ~1,100–1,200px apart.
+- **Stat cards hold one small number in a 523px-wide box** (Today, Sleep, Activity).
+- **Activity's Workouts list is 2,742px tall,** with no limit, pagination, or day grouping.
+- **Goals is ~85% empty space.** The "New goal" form spans the full width with its controls packed into the left ~300px.
+- **[bug] Sidebar is `position: static`.** Scrolled 2,500px on Activity, the sidebar sits entirely off-screen (top −2,500). This is confirmed in real Chrome, so it isn't a pane artifact.
+- **Layout shifts ~15px between pages.** Only scrolling pages show a scrollbar, so the cards and top-bar day strip jump sideways when switching pages. Vitals/Insights cards end at x=1888 vs 1873 elsewhere. Fix: `scrollbar-gutter: stable`.
+- All functional bugs in section C reproduce identically here (e.g. Sleep "409 min vs. 409 asleep").
+
+## Redesign build status and follow-ups (2026-11-30)
+
+**Shipped (in `fitbit-port`):**
+- `0930563`: foundation (Garden tokens, Auto/Light/Dark theme, react-router URLs, responsive shell, shared components).
+- `afe1e82`: Today.
+- `5c101df`: Sleep, Activity and the planner calendar.
+- `8de5fa3`: Vitals and Insights.
+- `1583ab0`: Goals and Settings.
+- `4f75cf1`: the sidebar connection pill now warns when the Fitbit sign-in has expired (it used to show a green "Fitbit connected" while every sync failed).
+
+Combined state verified by the orchestrator: 144 frontend tests, 152 backend tests, `tsc` and the production build all pass. Each page worker scanned its routes at 375/768/1280/1920/2560 in light and dark. **Final walk done 2026-11-30.** A Sonnet worker walked every page in the user's Chrome at 1920 and 375, in light and dark, using the shared `frontend/scripts/ui-check.js`. It found no contrast, text-size or chart failures. The polish pass fixed its findings in `763dc6b` (Goals phone overflow), `cbf47ee` (vitals axis label), `d960491` (dark headlines → `--fg`), `e5d6d0c` (Insights spacing), `5646eec` (Goals wide layout), `3dd3165` (calendar row fills the column) and `412f6bd` (tap targets). Settings' wide layout was judged already balanced and left as is. The orchestrator re-checked dark mode on Goals, Insights and Sleep: clean. **Redesign complete except Journal**, which is on hold (item 12).
+
+**Resolved 2026-11-30:** the expired Google sign-in, which had stopped all syncing, was reconnected by the user. The next sync pulled 16 of 16 data types. The reconnect exposed a bug: the OAuth callback left the user on a raw JSON page at :8000. It's fixed in `7ac248f`: the callback redirects to Settings with the result and auto-syncs, and old failures no longer read as "expired". The underlying 7-day Testing-mode expiry is tracked as R2-18 in requirements-release-0.2.md.
+
+**Follow-ups:**
+1. **DONE (R2-11, `ce7c3bb`)** **Backend:** add `asleep_minutes` and `time_to_bed` to `/api/summary`'s sleep entry. Today currently fetches `/api/sleep` just for these.
+2. **DONE (R2-12, `ce7c3bb`)** **Backend:** `/api/vitals` should return each vital's usual range (or z-threshold) and its "worse" direction. These are currently duplicated as constants in `frontend/src/lib/vitalStatus.ts`.
+3. **DONE (R2-13, `ce7c3bb`)** **Backend:** `/api/insights` should return its thresholds (correlation minimum 14, sedentary-streak minimum 3, training-load lookback 14 days). These are currently duplicated in `frontend/src/components/insights/config.ts`.
+4. **DONE (R2-15, R2-16; `fe13434`, `c746d21`, `38da1d4`, `d9beb12`)** **Backend + UI:** goals have no edit/delete, and the sleep goal still lives in `metrics/config.yaml` instead of the goals API. The UI says so honestly rather than faking it.
+5. **DONE (R2-17; same commits)** **Product:** there's no active-zone-minutes goal, so the Activity zone chart makes no good/bad judgement.
+6. **DONE (R2-07; `004498c`, `22971a6`, `8f35d7e`, `JournalForm` removed; 375px calendar tap targets in a follow-up commit)** **Journal redesign:** JournalForm's native checkboxes, rating buttons and date field are under 44px. Fix them as part of the Journal redesign once the requirement change arrives.
+7. **DONE (R2-14, same commits)** Section C item 9 (bedtime consistency across midnight) is still open.
+
+**Open after Release 0.2:** R2-18 only: the Google OAuth app is in Testing mode, so refresh tokens expire after about 7 days. The investigation and recommendation are not yet done (see requirements-release-0.2.md).

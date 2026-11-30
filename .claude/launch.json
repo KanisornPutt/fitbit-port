@@ -15,6 +15,12 @@
         "source $HOME/.local/bin/env && cd backend && uv run uvicorn app.main:app --port 8000"
       ],
       "port": 8000
+    },
+    {
+      "name": "design-mockups",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": ["-m", "http.server", "4173", "--bind", "127.0.0.1", "--directory", "design/mockups"],
+      "port": 4173
     }
   ]
 }

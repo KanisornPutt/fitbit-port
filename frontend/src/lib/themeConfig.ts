@@ -1,4 +1,4 @@
-/* Theme rule (docs/v.0.1/design-system.md, "Theme"): Auto is dark from
+/* Theme rule (docs/design/design-system.md, "Theme"): Auto is dark from
    DARK_START_HOUR:00 to LIGHT_START_HOUR-1:59 local time, light otherwise.
    An explicit Light/Dark choice is stored in localStorage and overrides Auto;
    choosing Auto clears it.

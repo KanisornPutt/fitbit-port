@@ -1,4 +1,4 @@
-/* Chart conventions for every Recharts chart (docs/v.0.1/backlog.md, "Charts
+/* Chart conventions for every Recharts chart (docs/backlog.md, "Charts
    share the same gaps"; design-system.md, "Redesign direction"):
    - x-axis day labels, y-axis with even ticks and a unit caption;
    - optional goal line (dashed ink), baseline line (dotted muted) and

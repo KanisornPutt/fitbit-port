@@ -1,5 +1,5 @@
 /* Line icons ported from the reference mockup's <symbol> set
-   (design-directions/direction-c/index.html). 24×24 for nav, 16×16 for
+   (design/mockups/direction-c/index.html). 24×24 for nav, 16×16 for
    status/inline. They inherit colour via currentColor and are decorative
    (aria-hidden) — pair them with words. */
 

@@ -1,8 +1,8 @@
 @import "tailwindcss";
 
 /* FitBit Port — "Field Notes" direction, "Garden" palette.
-   Source of truth: docs/v.0.1/design-system.md ("Colour tokens — Garden") and the
-   reference mockup design-directions/direction-c/index.html?palette=garden.
+   Source of truth: docs/design/design-system.md ("Colour tokens — Garden") and the
+   reference mockup design/mockups/direction-c/index.html?palette=garden.
 
    Role tokens are plain CSS variables on <html>, switched by html[data-theme].
    Tailwind sees them through `@theme inline` below, so components use classes

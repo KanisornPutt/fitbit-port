@@ -1,4 +1,4 @@
-/* Sleep — Field Notes layout (design-directions/direction-c #sleep): masthead,
+/* Sleep — Field Notes layout (design/mockups/direction-c #sleep): masthead,
    story headline, stat row, "The past seven nights", the planner calendar
    with a content-sized selected-night panel, then recent sessions. */
 

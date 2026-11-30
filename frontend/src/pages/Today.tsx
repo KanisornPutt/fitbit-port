@@ -1,4 +1,4 @@
-/* Today — Direction C "Field Notes" (reference: design-directions/direction-c
+/* Today — Direction C "Field Notes" (reference: design/mockups/direction-c
    #today, Garden palette). Masthead, a data-generated story, then Recovery,
    Last night, the journal entry point, Steps (in progress) and the Health
    monitor. Missing data gets a real empty state, never an invented number. */

@@ -1,5 +1,5 @@
 /* Shared building blocks for the "Field Notes" redesign (Garden palette).
-   Styles follow the reference mockup (design-directions/direction-c/index.html):
+   Styles follow the reference mockup (design/mockups/direction-c/index.html):
    cards, labels, mastheads, story headlines, status pills, metric rows, empty
    states, rings and bars. Colours come only from the role tokens in index.css.
    Status is never colour alone: every pill carries an icon and a word. */

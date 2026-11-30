@@ -1,6 +1,6 @@
 """Thin typed wrapper over the Google Health API.
 
-One method per data type listed in docs/v.0.1/raw/requirements.md. Handles
+One method per data type listed in docs/archive/raw/requirements.md. Handles
 paging, 429 backoff, and converts timestamps to `settings.timezone`.
 
 Endpoint shapes below were confirmed two ways: against

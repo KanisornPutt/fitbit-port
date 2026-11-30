@@ -1,5 +1,5 @@
 /* Cell logic for the planner-page month calendar (Journal / Sleep / Activity),
-   per docs/v.0.1/design-system.md "History calendar" and the Field Notes
+   per docs/design/design-system.md "History calendar" and the Field Notes
    mockup. Pure functions, kept apart from the component so the thresholds and
    labels are unit-tested on their own.
 

@@ -1,0 +1,71 @@
+# Changelog
+
+All notable changes to FitBit Port. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
+
+## [0.2.0] — 2026-11-30
+
+The release that turns the journal into a guided daily check-in and tidies up what the redesign left behind. Requirements: [docs/requirements/requirements-release-0.2.md](docs/requirements/requirements-release-0.2.md).
+
+### Added
+- **Guided journal check-in.** A 4-step flow: Mood → Feelings → Factors → Note.
+  - Pick one of five moods, from *Unpleasant* to *Pleasant*.
+  - Feelings come from 24 tags, ordered by your mood, with every tag still selectable.
+  - Factors: 14 things that shaped your day, plus a "Today I had…" row of habits.
+  - The note prompt adapts to your choices.
+  - A sticky step bar follows your scrolling and fills in as you go.
+  - The same check-in is used on the Journal page and on Today.
+- **Redesigned Journal page:** a story headline, a weekly mood chart, faces on the calendar, and a read view of any day with Edit.
+- **Journal vocabulary API** (`GET /api/journal/options`). The app and Claude Desktop (MCP `log_journal`) share one list of moods, feelings, factors and habits, and both accept factors.
+- **Goals:** edit and delete, a sleep goal, and a weekly active-zone-minutes goal (150 min by default) with daily progress.
+- **Activity zone chart:** weekly progress and a pace line once you set a goal.
+
+### Changed
+- The theme switch (Auto / Light / Dark) now lives only in **Settings → Appearance**.
+- Vitals usual ranges and Insights thresholds come from the server instead of being copied into the app.
+- Today reads its sleep details from the daily summary.
+- The sleep goal on the Goals page drives the Sleep page, sleep debt and the calendar colours. The old config value remains the default.
+
+### Fixed
+- **Last night's sleep, today's workouts and today's daily vitals now sync the same day.** They used to arrive a day late, and Today showed the night before.
+- Bedtime consistency now handles bedtimes either side of midnight.
+- Journal calendar days are large enough to tap on phones.
+- The UI check script now reads every colour format, which removes a false contrast alarm during animations.
+
+## [0.1.0] — 2026-11-30
+
+The first complete version: sync, dashboard, metrics and the "Field Notes" redesign.
+
+### Added
+- **Google Health connection and sync.** OAuth with encrypted token storage, a 90-day backfill, then incremental syncs every 30 minutes and on startup. Each data type is synced independently, so one failing type doesn't stop the others.
+- **Dashboard pages:** Today, Journal, Sleep, Vitals, Activity, Insights, Goals and Settings.
+- **Metrics:**
+  - personal baselines and anomaly flags for resting heart rate, HRV, SpO2, breathing rate and skin temperature;
+  - a recovery score;
+  - sleep debt and consistency;
+  - training load vs. recovery;
+  - sedentary streaks;
+  - journal correlations.
+- **Daily journal** with a 1–5 felt rating, mood tags and habits, also loggable from Claude through the MCP server.
+- **History calendars** for Journal, Sleep and Activity.
+- **"Field Notes" redesign** in the Garden palette:
+  - a story headline on each page and annotated charts;
+  - light and dark themes, automatic by local time, with an override;
+  - responsive from phone to wide screens;
+  - one web address per page.
+
+### Fixed
+- **Sleep:**
+  - Time in bed vs. time asleep is now correct.
+  - Unsynced nights no longer count as zero sleep, and naps no longer count as nights.
+  - Durations show as hours and minutes.
+- **Activity:**
+  - Sedentary time no longer counts sleep or walking.
+  - Daily steps no longer double-count the watch and the phone.
+- **Today:** it is shown as "in progress" instead of being judged as a missed day.
+- **Connection status:**
+  - Today and Vitals agree on vitals status.
+  - The sidebar warns when the sign-in has expired.
+- **Google sign-in** now returns to the app instead of showing raw JSON.
+
+[0.2.0]: #020--2026-11-30
+[0.1.0]: #010--2026-11-30

@@ -10,3 +10,9 @@ frontend/node_modules/
 frontend/dist/
 
 .DS_Store
+
+# Personal data — never commit (see README "Before publishing")
+# Mockups inline real health data in their HTML, not just in data-snapshot.json.
+design/mockups/
+# Raw original notes, in the user's own words.
+docs/archive/raw/
