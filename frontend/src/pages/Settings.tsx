@@ -1,23 +1,66 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
-import { Card, Masthead, SectionLabel } from '../components/ui'
+import { ConnectionCard } from '../components/settings/ConnectionCard'
+import { SyncCard } from '../components/settings/SyncCard'
+import { type AuthStatus, type ConnectionState, connectionState } from '../components/settings/settingsLogic'
+import { ThemeSwitch } from '../components/ThemeSwitch'
+import { Card, Masthead, StoryHeadline } from '../components/ui'
 import { fetchSyncStatus, triggerSync } from '../lib/api'
 
-async function fetchAuthStatus() {
+async function fetchAuthStatus(): Promise<AuthStatus> {
   const res = await fetch('/auth/status')
-  return res.json() as Promise<{
-    connected: boolean
-    expired?: boolean
-    age_days?: number
-    reconnect_recommended?: boolean
-  }>
+  if (!res.ok) throw new Error('failed to load auth status')
+  return res.json()
+}
+
+function story(state: ConnectionState | undefined) {
+  switch (state?.kind) {
+    case 'expired':
+      return {
+        headline: (
+          <>
+            Syncing has <em>paused</em>: Google needs you to sign in again.
+          </>
+        ),
+        lede: 'Reconnect below and the next sync picks up where it left off.',
+      }
+    case 'expiring':
+      return {
+        headline: (
+          <>
+            Your Google sign-in <em>expires within a day</em>.
+          </>
+        ),
+        lede: 'Reconnect now to keep syncing without a gap.',
+      }
+    case 'disconnected':
+      return {
+        headline: (
+          <>
+            Connect Google Health <em>to get started</em>.
+          </>
+        ),
+        lede: 'Once connected, your Fitbit data syncs here every 30 minutes.',
+      }
+    case 'ok':
+      return {
+        headline: (
+          <>
+            Everything is <em>connected</em>.
+          </>
+        ),
+        lede: 'Sync status and appearance live here.',
+      }
+    default:
+      return null
+  }
 }
 
 export function Settings() {
   const queryClient = useQueryClient()
-  const { data, isLoading } = useQuery({ queryKey: ['auth-status'], queryFn: fetchAuthStatus })
+  const auth = useQuery({ queryKey: ['auth-status'], queryFn: fetchAuthStatus })
   const [triggering, setTriggering] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [message, setMessage] = useState<string | null>(null)
 
   const { data: syncStatus } = useQuery({
     queryKey: ['sync-status'],
@@ -27,71 +70,41 @@ export function Settings() {
     refetchInterval: (query) => (query.state.data?.syncing ? 2000 : 30000),
   })
 
-  async function handleForceSync() {
-    setError(null)
+  async function handleSync() {
+    setMessage(null)
     setTriggering(true)
     try {
       const result = await triggerSync()
-      if (result.status === 'already_syncing') {
-        setError('A sync is already in progress — try again once it finishes.')
-      }
-      await queryClient.invalidateQueries({ queryKey: ['sync-status'] })
+      if (result.status === 'already_syncing') setMessage('A sync is already running. This updates when it finishes.')
     } catch {
-      setError('Could not reach the backend to trigger a sync.')
+      setMessage("Couldn't reach the backend to start a sync.")
     } finally {
       setTriggering(false)
+      await queryClient.invalidateQueries({ queryKey: ['sync-status'] })
+      await queryClient.invalidateQueries({ queryKey: ['auth-status'] })
     }
   }
 
-  const isSyncing = triggering || syncStatus?.syncing
+  const state = auth.data ? connectionState(auth.data, syncStatus) : undefined
+  const s = story(state)
 
   return (
-    <div className="space-y-6">
+    <div>
       <Masthead kicker="Field notes · Settings" title="Settings" />
-      <Card>
-        <SectionLabel>Connection</SectionLabel>
-        {isLoading && <p className="text-sm text-fg-muted">Checking connection...</p>}
-        {data && !data.connected && (
-          <a href="/auth/login" className="text-sm text-main-text underline">
-            Connect Google Health
-          </a>
-        )}
-        {data?.connected && (
-          <div className="text-sm text-fg">
-            <p>Connected ({data.age_days} days ago)</p>
-            {data.reconnect_recommended && (
-              <a href="/auth/login" className="text-warn-text underline">
-                Token expiring soon — reconnect
-              </a>
-            )}
-          </div>
-        )}
-      </Card>
+      {s ? <StoryHeadline headline={s.headline} lede={s.lede} /> : <div className="pt-6" />}
+      {auth.isError && (
+        <p className="mb-4 font-semibold text-warn-text">Couldn't reach the backend to check the connection.</p>
+      )}
 
-      <Card>
-        <SectionLabel>Sync</SectionLabel>
-        <button
-          type="button"
-          onClick={handleForceSync}
-          disabled={isSyncing}
-          className="rounded-lg bg-main px-3 py-1.5 text-sm font-medium text-on-main disabled:opacity-50"
-        >
-          {isSyncing ? 'Syncing…' : 'Force sync now'}
-        </button>
-
-        {error && <p className="mt-2 text-sm text-attention-text">{error}</p>}
-
-        <div className="mt-2 text-sm text-fg-muted">
-          {syncStatus?.last_finished_at ? (
-            <>Last synced: {new Date(syncStatus.last_finished_at).toLocaleString()}</>
-          ) : (
-            <>No sync recorded yet this session.</>
-          )}
+      <div className="grid items-start gap-6 lg:grid-cols-2">
+        <div className="grid min-w-0 gap-6">
+          <ConnectionCard state={state} loading={auth.isLoading} />
+          <Card as="section" aria-label="Appearance">
+            <ThemeSwitch />
+          </Card>
         </div>
-        {syncStatus?.last_error && (
-          <p className="mt-1 text-sm text-warn-text">Last sync error: {syncStatus.last_error}</p>
-        )}
-      </Card>
+        <SyncCard status={syncStatus} syncing={triggering || !!syncStatus?.syncing} onSync={handleSync} message={message} />
+      </div>
     </div>
   )
 }

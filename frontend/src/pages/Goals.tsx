@@ -1,128 +1,162 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
-import { Card, Masthead, ProgressRing, SectionLabel } from '../components/ui'
-import { type Goal, createGoal, fetchGoals } from '../lib/api'
+import { useQueries, useQuery } from '@tanstack/react-query'
+import { AddGoal } from '../components/goals/AddGoal'
+import { GoalCard } from '../components/goals/GoalCard'
+import { GoalIcon } from '../components/goals/GoalIcon'
+import { historyStats, metaFor, type HistoryStats } from '../components/goals/goalMeta'
+import { Card, EmptyState, Masthead, Note, StoryHeadline } from '../components/ui'
+import { type Goal, fetchGoals, fetchTrend } from '../lib/api'
+import { localDateKey } from '../lib/dates'
+import { plural } from '../lib/format'
 
-const METRIC_OPTIONS: { value: string; label: string }[] = [
-  { value: 'steps', label: 'Steps' },
-  { value: 'active_zone_minutes_total', label: 'Active zone minutes' },
-  { value: 'active_energy_kcal', label: 'Active energy (kcal)' },
-  { value: 'total_calories_kcal', label: 'Total calories (kcal)' },
-  { value: 'resting_heart_rate_bpm', label: 'Resting heart rate (bpm)' },
-  { value: 'heart_rate_variability_ms', label: 'HRV (ms)' },
-]
+const HISTORY_DAYS = 14
 
-const METRIC_LABELS: Record<string, string> = Object.fromEntries(METRIC_OPTIONS.map((m) => [m.value, m.label]))
+function story(goals: Goal[], stats: (HistoryStats | null)[]) {
+  if (goals.length === 0) {
+    return {
+      headline: (
+        <>
+          Pick something <em>to aim for</em>.
+        </>
+      ),
+      lede: 'Set a daily target for steps, active minutes or a vital sign, and every day gets marked against it, with a streak to keep going.',
+    }
+  }
+  const final = goals.filter((g) => g.current !== null && !g.in_progress)
+  const met = final.filter((g) => g.met).length
+  const best = stats
+    .map((s, i) => ({ s, g: goals[i] }))
+    .filter((x) => x.s && x.s.streak > 0)
+    .sort((a, b) => (b.s as HistoryStats).streak - (a.s as HistoryStats).streak)[0]
+  const inProgress = goals.filter((g) => g.in_progress).length
+  const ledeParts: string[] = []
+  if (best) ledeParts.push(`Your best run going is a ${best.s!.streak}-day ${metaFor(best.g.metric).label.toLowerCase()} streak.`)
+  else ledeParts.push('No streak running right now. The next full day is a fresh start.')
+  if (inProgress) ledeParts.push(`${plural(inProgress, 'goal')} still filling up today.`)
 
-function GoalCard({ goal }: { goal: Goal }) {
-  const label = METRIC_LABELS[goal.metric] ?? goal.metric
-  const hasData = goal.current !== null && goal.progress !== null
-
-  return (
-    <Card className="flex items-center gap-4">
-      <ProgressRing
-        progress={goal.progress ?? 0}
-        label={hasData ? `${Math.round((goal.progress ?? 0) * 100)}%` : '—'}
-        // Goal-met (direction-aware) comes from the backend. Today's
-        // still-accumulating value never gets a pass/fail colour.
-        color={hasData && goal.met && !goal.in_progress ? 'var(--good)' : 'var(--main)'}
-      />
-      <div>
-        <SectionLabel>{label}</SectionLabel>
-        <div className="font-heading text-lg text-fg">
-          {hasData ? goal.current : '—'} <span className="text-fg-muted">/ {goal.target}</span>
-        </div>
-        {hasData && goal.direction === 'lower' && (
-          <div className="mt-1 text-sm text-fg-muted">Lower is better</div>
-        )}
-        {hasData && goal.in_progress && <div className="mt-1 text-sm text-fg-muted">Today so far · in progress</div>}
-        {!hasData && <div className="mt-1 text-sm text-fg-muted">No synced data yet for this metric.</div>}
-      </div>
-    </Card>
-  )
+  if (goals.length === 1 && stats[0]) {
+    const s = stats[0]
+    return {
+      headline: (
+        <>
+          You hit your {metaFor(goals[0].metric).noun} goal on{' '}
+          <em>
+            {s.met} of the last {plural(s.judged, 'day')}
+          </em>
+          .
+        </>
+      ),
+      lede: ledeParts.join(' '),
+    }
+  }
+  return {
+    headline:
+      final.length === 0 ? (
+        <>
+          Your goals are <em>waiting for data</em>.
+        </>
+      ) : (
+        <>
+          <em>
+            {met} of {plural(final.length, 'goal')}
+          </em>{' '}
+          met on the latest day.
+        </>
+      ),
+    lede: ledeParts.join(' '),
+  }
 }
 
-function NewGoalForm() {
-  const queryClient = useQueryClient()
-  const [metric, setMetric] = useState(METRIC_OPTIONS[0].value)
-  const [target, setTarget] = useState('')
-
-  const mutation = useMutation({
-    mutationFn: createGoal,
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['goals'] })
-      setTarget('')
-    },
-  })
-
-  function handleSubmit(e: React.FormEvent) {
-    e.preventDefault()
-    const parsed = Number(target)
-    if (!target || Number.isNaN(parsed) || parsed <= 0) return
-    mutation.mutate({ metric, target: parsed })
-  }
-
+function HowItWorks() {
+  const steps: { icon: 'target' | 'steps' | 'zone'; title: string; body: string }[] = [
+    { icon: 'target', title: 'Choose a metric', body: 'Steps, active zone minutes, energy, resting heart rate or HRV.' },
+    { icon: 'steps', title: 'Set a daily target', body: 'Start from a suggestion or your own 28-day average.' },
+    { icon: 'zone', title: 'Watch the streak', body: 'Each day is marked met or short, and today shows as in progress.' },
+  ]
   return (
-    <form onSubmit={handleSubmit} className="flex flex-wrap items-end gap-3">
-      <label className="text-sm text-fg">
-        <span className="mb-1 block text-sm uppercase tracking-wider text-fg-muted">Metric</span>
-        <select
-          value={metric}
-          onChange={(e) => setMetric(e.target.value)}
-          className="rounded-lg border border-border bg-surface-2 px-2 py-1.5 text-fg"
-        >
-          {METRIC_OPTIONS.map((opt) => (
-            <option key={opt.value} value={opt.value}>
-              {opt.label}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label className="text-sm text-fg">
-        <span className="mb-1 block text-sm uppercase tracking-wider text-fg-muted">Target</span>
-        <input
-          type="number"
-          value={target}
-          onChange={(e) => setTarget(e.target.value)}
-          placeholder="e.g. 10000"
-          className="w-32 rounded-lg border border-border bg-surface-2 px-2 py-1.5 font-heading text-fg"
-        />
-      </label>
-      <button
-        type="submit"
-        disabled={mutation.isPending}
-        className="rounded-lg bg-main px-3 py-1.5 text-sm font-medium text-on-main disabled:opacity-50"
-      >
-        {mutation.isPending ? 'Adding…' : 'Add goal'}
-      </button>
-      {mutation.isError && <p className="text-sm text-attention-text">Could not create goal — try again.</p>}
-    </form>
+    <Card as="section" aria-labelledby="goals-empty" className="grid gap-5">
+      <EmptyState title={<span id="goals-empty">No goals yet</span>} icon="info">
+        Add your first goal and it appears here with a progress ring and the last two weeks against the target.
+      </EmptyState>
+      <ol className="m-0 grid list-none gap-4 p-0 sm:grid-cols-3">
+        {steps.map((s, i) => (
+          <li key={s.title} className="grid content-start gap-1.5">
+            <span className="grid h-10 w-10 place-items-center rounded-full bg-main-tint text-main-text">
+              <GoalIcon name={s.icon} size={20} />
+            </span>
+            <span className="font-heading text-lg font-bold">
+              {i + 1}. {s.title}
+            </span>
+            <span className="text-[0.9375rem] text-fg-muted">{s.body}</span>
+          </li>
+        ))}
+      </ol>
+    </Card>
   )
 }
 
 export function Goals() {
   const { data, isLoading, isError } = useQuery({ queryKey: ['goals'], queryFn: fetchGoals })
+  const goals = data?.goals ?? []
+  const todayKey = localDateKey()
+  const metrics = Array.from(new Set(goals.map((g) => g.metric)))
+
+  const trends = useQueries({
+    queries: metrics.map((metric) => ({
+      queryKey: ['trend', metric, HISTORY_DAYS],
+      queryFn: () => fetchTrend(metric, HISTORY_DAYS),
+    })),
+  })
+  const trendFor = (metric: string) => trends[metrics.indexOf(metric)]
+
+  const stats = goals.map((g) => {
+    const t = trendFor(g.metric)?.data
+    return t && t.points.length > 0
+      ? historyStats(t.points, g.target, g.direction, todayKey, todayKey, metaFor(g.metric).accumulates, HISTORY_DAYS)
+      : null
+  })
+  const metCount = goals.filter((g) => g.met && !g.in_progress).length
+  const { headline, lede } = story(goals, stats)
 
   return (
-    <div className="space-y-6">
-      <Masthead kicker="Field notes · Goals" title="Goals" />
-      <Card>
-        <SectionLabel>New goal</SectionLabel>
-        <NewGoalForm />
-      </Card>
+    <div>
+      <Masthead
+        kicker="Field notes · Goals"
+        title="Goals"
+        meta={data && goals.length > 0 ? <span>{plural(goals.length, 'goal')} · {metCount} met</span> : undefined}
+      />
+      {data && <StoryHeadline headline={headline} lede={lede} />}
+      {!data && <div className="pt-6" />}
 
-      {isLoading && <p className="text-sm text-fg-muted">Loading goals…</p>}
-      {isError && <p className="text-sm text-attention-text">Could not load goals.</p>}
-
-      {data && data.goals.length === 0 && (
-        <p className="text-sm text-fg-muted">No goals yet — add one above to start tracking progress.</p>
+      {isLoading && <p className="text-fg-muted">Loading goals…</p>}
+      {isError && (
+        <EmptyState title="Couldn't load goals" icon="alert">
+          The backend didn't answer. Check it's running, then reload.
+        </EmptyState>
       )}
 
-      {data && data.goals.length > 0 && (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {data.goals.map((goal) => (
-            <GoalCard key={goal.id} goal={goal} />
-          ))}
+      {data && (
+        <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(320px,380px)]">
+          <div className="grid min-w-0 gap-5">
+            {goals.length === 0 ? (
+              <HowItWorks />
+            ) : (
+              <>
+                {goals.map((goal) => (
+                  <GoalCard
+                    key={goal.id}
+                    goal={goal}
+                    history={trendFor(goal.metric)?.data}
+                    historyLoading={trendFor(goal.metric)?.isLoading}
+                    todayKey={todayKey}
+                  />
+                ))}
+                <Note>Goals can't be edited or removed from here yet.</Note>
+              </>
+            )}
+          </div>
+          <div className="lg:sticky lg:top-6">
+            <AddGoal existing={goals} emphasised={goals.length === 0} />
+          </div>
         </div>
       )}
     </div>

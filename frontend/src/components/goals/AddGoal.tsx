@@ -1,0 +1,179 @@
+/* Add-goal flow: pick a metric from icon chips, then a target with its unit,
+   suggested round numbers and your own 28-day average as a starting point.
+   The API is create-only (no edit/delete yet), so a second goal for the same
+   metric is allowed but flagged. */
+
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useId, useState } from 'react'
+import { type Goal, createGoal, fetchTrend } from '../../lib/api'
+import { METRIC_COLOR } from '../../lib/chart'
+import { formatNumber } from '../../lib/format'
+import { Button, Card, Note } from '../ui'
+import { GoalIcon } from './GoalIcon'
+import { GOAL_METRICS, LOWER_IS_BETTER, metaFor } from './goalMeta'
+
+export function AddGoal({ existing, emphasised = false }: { existing: Goal[]; emphasised?: boolean }) {
+  const queryClient = useQueryClient()
+  const id = useId()
+  const [metric, setMetric] = useState(GOAL_METRICS[0].metric)
+  const meta = metaFor(metric)
+  const [target, setTarget] = useState(String(meta.suggestions[1] ?? ''))
+  const [invalid, setInvalid] = useState(false)
+
+  const avg = useQuery({ queryKey: ['trend', metric, 28], queryFn: () => fetchTrend(metric, 28), staleTime: 300_000 })
+  const avg28 = avg.data?.avg_28d ?? null
+
+  const mutation = useMutation({
+    mutationFn: createGoal,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['goals'] }),
+  })
+
+  function pick(next: string) {
+    setMetric(next)
+    setTarget(String(metaFor(next).suggestions[1] ?? ''))
+    setInvalid(false)
+    mutation.reset()
+  }
+
+  function handleSubmit(e: React.FormEvent) {
+    e.preventDefault()
+    const parsed = Number(target)
+    if (!target || Number.isNaN(parsed) || parsed <= 0) {
+      setInvalid(true)
+      return
+    }
+    setInvalid(false)
+    mutation.mutate({ metric, target: parsed })
+  }
+
+  const already = existing.filter((g) => g.metric === metric)
+  const lower = LOWER_IS_BETTER.has(metric)
+  const avgSuggestion = avg28 === null ? null : avg28 >= 1000 ? Math.round(avg28 / 100) * 100 : Math.round(avg28)
+  const suggestions = Array.from(new Set([...meta.suggestions, ...(avgSuggestion ? [avgSuggestion] : [])]))
+
+  return (
+    <Card
+      as="section"
+      aria-labelledby={`${id}-title`}
+      className={emphasised ? 'border-main-text' : undefined}
+      style={emphasised ? { borderWidth: 2 } : undefined}
+    >
+      <h2 id={`${id}-title`} className="mb-1 flex items-center gap-2 font-heading text-[1.375rem] leading-tight font-bold">
+        <GoalIcon name="plus" size={22} className="text-main-text" />
+        Add a goal
+      </h2>
+      <p className="m-0 mb-5 text-[0.9375rem] text-fg-muted">Pick what to track, then a daily target.</p>
+
+      <form onSubmit={handleSubmit} className="grid gap-5">
+        <fieldset className="m-0 grid gap-2.5 border-0 p-0">
+          <legend className="mb-2.5 text-sm font-semibold tracking-[0.08em] text-fg-muted uppercase">1 · What to track</legend>
+          <div className="grid grid-cols-1 gap-2 min-[420px]:grid-cols-2">
+            {GOAL_METRICS.map((m) => {
+              const active = m.metric === metric
+              const has = existing.some((g) => g.metric === m.metric)
+              const c = METRIC_COLOR[m.family]
+              return (
+                <button
+                  key={m.metric}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => pick(m.metric)}
+                  className={`flex min-h-12 items-center gap-2.5 rounded-[14px] border px-3 py-2 text-left text-[0.9375rem] font-semibold leading-tight ${
+                    active ? 'border-main-text bg-main-tint text-fg' : 'border-border bg-surface-2 text-fg hover:border-rule-strong'
+                  }`}
+                  style={active ? { boxShadow: 'inset 0 0 0 1px var(--main-text)' } : undefined}
+                >
+                  <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full" style={{ background: c.band, color: c.text }}>
+                    <GoalIcon name={m.icon} size={18} />
+                  </span>
+                  <span className="min-w-0">
+                    {m.label}
+                    {has && <span className="block text-xs font-medium text-fg-muted">Goal set</span>}
+                  </span>
+                </button>
+              )
+            })}
+          </div>
+        </fieldset>
+
+        <div className="grid gap-2.5">
+          <label htmlFor={`${id}-target`} className="text-sm font-semibold tracking-[0.08em] text-fg-muted uppercase">
+            2 · Daily target ({meta.unit})
+          </label>
+          <div
+            className={`flex min-h-12 items-center rounded-[14px] border bg-surface-2 px-3 focus-within:border-main-text ${
+              invalid ? 'border-attention-text' : 'border-border'
+            }`}
+          >
+            <input
+              id={`${id}-target`}
+              type="number"
+              inputMode="decimal"
+              min={0}
+              step="any"
+              value={target}
+              aria-invalid={invalid || undefined}
+              aria-describedby={`${id}-hint`}
+              onChange={(e) => setTarget(e.target.value)}
+              className="min-w-0 flex-1 bg-transparent py-2 font-heading text-[1.5rem] font-bold text-fg tabular-nums outline-none"
+            />
+            <span className="pl-2 text-[0.9375rem] font-semibold text-fg-muted">{meta.unit}</span>
+          </div>
+          <div className="flex flex-wrap gap-2" aria-label="Suggested targets" role="group">
+            {suggestions.map((s) => (
+              <button
+                key={s}
+                type="button"
+                onClick={() => {
+                  setTarget(String(s))
+                  setInvalid(false)
+                }}
+                className={`min-h-11 rounded-full border px-3.5 text-sm font-semibold tabular-nums ${
+                  Number(target) === s ? 'border-main-text bg-main-tint text-fg' : 'border-border bg-surface text-fg'
+                }`}
+              >
+                {formatNumber(s, meta.digits)}
+                {s === avgSuggestion && !meta.suggestions.includes(s) && (
+                  <span className="font-medium text-fg-muted"> · your avg</span>
+                )}
+              </button>
+            ))}
+          </div>
+          <p id={`${id}-hint`} className="m-0 text-sm text-fg-muted">
+            {invalid ? (
+              <span className="font-semibold text-attention-text">Enter a target above zero.</span>
+            ) : avg28 !== null ? (
+              <>
+                Your 28-day average is <b className="font-semibold text-fg">{formatNumber(avg28, meta.digits)} {meta.unit}</b>.
+              </>
+            ) : (
+              'No recent data for this metric yet.'
+            )}
+            {lower && ' Lower is better: the goal is met at or below the target.'}
+          </p>
+        </div>
+
+        {already.length > 0 && (
+          <Note>
+            You already have a {meta.label.toLowerCase()} goal ({already.map((g) => formatNumber(g.target, meta.digits)).join(', ')}{' '}
+            {meta.unit}). Goals can't be edited or removed yet, so a new one is added alongside it.
+          </Note>
+        )}
+
+        <div className="flex flex-wrap items-center gap-3">
+          <Button type="submit" disabled={mutation.isPending}>
+            {mutation.isPending ? 'Adding…' : 'Add goal'}
+          </Button>
+          <span aria-live="polite" className="text-sm">
+            {mutation.isError && <span className="font-semibold text-attention-text">Couldn't save the goal. Try again.</span>}
+            {mutation.isSuccess && <span className="font-semibold text-good-text">Goal added.</span>}
+          </span>
+        </div>
+      </form>
+
+      <div className="mt-5 border-t border-border pt-4">
+        <Note>Sleep goals aren't available here yet: the nightly sleep target is set in the backend config for now.</Note>
+      </div>
+    </Card>
+  )
+}
