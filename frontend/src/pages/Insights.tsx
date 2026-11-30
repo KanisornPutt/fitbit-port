@@ -95,7 +95,7 @@ export function Insights() {
               <Note icon="alert">
                 <span>
                   Vitals: <b className="text-fg">{flaggedVitals.join(', ')}</b> {flaggedVitals.length === 1 ? 'is' : 'are'} outside the usual range.{' '}
-                  <Link to="/vitals" className="font-semibold text-main-text underline underline-offset-2">
+                  <Link to="/vitals" className="inline-flex min-h-11 items-center font-semibold text-main-text underline underline-offset-2">
                     See Vitals
                   </Link>
                 </span>

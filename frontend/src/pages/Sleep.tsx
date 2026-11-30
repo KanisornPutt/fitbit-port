@@ -70,7 +70,7 @@ export function Sleep() {
           </Card>
 
           <div className="my-6 grid items-start gap-6 min-[1100px]:grid-cols-[minmax(0,640px)_minmax(300px,1fr)]">
-            <Card as="article" className="px-3 md:px-6">
+            <Card as="article" className="px-1.5 md:px-6">
               <MonthCalendar
                 month={month}
                 onMonthChange={setMonth}
