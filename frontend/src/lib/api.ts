@@ -134,6 +134,9 @@ export async function fetchWorkoutTrend(days = 28): Promise<{ days: number; work
   return res.json()
 }
 
+export type HabitId = 'caffeine' | 'alcohol' | 'late_meal' | 'stress' | 'gym'
+
+/** One journal day as the API returns it (GET /api/journal). */
 export type JournalEntry = {
   date: string
   caffeine: boolean
@@ -144,6 +147,31 @@ export type JournalEntry = {
   note: string
   felt_rating: number
   mood_tags?: string[]
+  factors?: string[]
+}
+
+/** The POST body: both arrays are always sent explicitly. */
+export type JournalPayload = Omit<JournalEntry, 'mood_tags' | 'factors'> & {
+  mood_tags: string[]
+  factors: string[]
+}
+
+/** GET /api/journal/options: the vocabulary, owned by the server. */
+export type JournalOptions = {
+  moods: { value: number; label: string }[]
+  mood_tags: { pleasant: string[]; unpleasant: string[] }
+  factors: { id: string; label: string }[]
+  habits: { id: string; label: string }[]
+}
+
+export async function fetchJournalOptions(): Promise<JournalOptions> {
+  const res = await fetch('/api/journal/options')
+  if (!res.ok) throw new Error('failed to load journal options')
+  const data = await res.json()
+  if (!Array.isArray(data?.moods) || !data?.mood_tags || !Array.isArray(data?.factors) || !Array.isArray(data?.habits)) {
+    throw new Error('unexpected journal options')
+  }
+  return data
 }
 
 export async function fetchJournal(days = 30): Promise<{ entries: JournalEntry[] }> {
@@ -158,7 +186,7 @@ export async function fetchJournalRange(start: string, end: string): Promise<{ e
   return res.json()
 }
 
-export async function postJournal(entry: JournalEntry): Promise<JournalEntry> {
+export async function postJournal(entry: JournalPayload): Promise<JournalEntry> {
   const res = await fetch('/api/journal', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

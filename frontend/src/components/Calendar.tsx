@@ -69,6 +69,8 @@ export function MonthCalendar({
   legend,
   ariaLabel,
   todayKey = localDateKey(),
+  markFor,
+  todayBadge = false,
 }: {
   month: Date
   onMonthChange: (next: Date) => void
@@ -90,6 +92,10 @@ export function MonthCalendar({
   legend?: ReactNode
   ariaLabel?: string
   todayKey?: string
+  /** Optional extra mark drawn at the cell's foot (the Journal's mood face). */
+  markFor?: (dateKey: string) => ReactNode
+  /** Draw today's date number as a filled badge, so today reads apart from a selected day. */
+  todayBadge?: boolean
 }) {
   const year = month.getFullYear()
   const monthIndex = month.getMonth()
@@ -175,6 +181,10 @@ export function MonthCalendar({
               <span
                 className={`font-heading text-[0.9375rem] leading-none font-bold tabular-nums ${
                   cell.future ? 'text-fg-muted' : isToday ? 'text-ink-text' : 'text-fg'
+                } ${
+                  todayBadge && isToday
+                    ? 'inline-flex h-6 min-w-6 items-center justify-center rounded-full bg-ink-text px-1 !text-surface'
+                    : ''
                 }`}
               >
                 {Number(dateKey.slice(-2))}
@@ -225,6 +235,7 @@ export function MonthCalendar({
                   {cell.label}
                 </span>
               )}
+              {markFor && <span className="flex justify-end">{markFor(dateKey)}</span>}
               {cell.fill !== undefined && cell.fill !== null ? (
                 <span aria-hidden="true" className="relative mt-1 block h-1.5 overflow-hidden rounded-full bg-track">
                   <i
