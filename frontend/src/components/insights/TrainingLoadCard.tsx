@@ -1,0 +1,130 @@
+/* FR-016 training load vs. recovery: the verdict in words, backed by the two
+   14-day series it's computed from (active zone minutes as load, HRV as the
+   recovery proxy), each with its trend line. */
+
+import { useQuery } from '@tanstack/react-query'
+import { type TrainingLoad, fetchTrend } from '../../lib/api'
+import { localDateKey } from '../../lib/dates'
+import { Icon } from '../icons'
+import { Card, CardHead, EmptyState, LegendItem, StatusPill } from '../ui'
+import { addDays } from '../vitals/chartMath'
+import { TRAINING_WINDOW_DAYS } from './config'
+import { MiniTrend } from './MiniTrend'
+
+type Trend = TrainingLoad['load_trend']
+
+function TrendWord({ trend }: { trend: Trend }) {
+  const icon = trend === 'rising' ? 'up' : trend === 'falling' ? 'down' : null
+  return (
+    <span className="inline-flex items-center gap-1 font-semibold text-fg">
+      {icon && <Icon name={icon} size={16} />}
+      {trend}
+    </span>
+  )
+}
+
+function Panel({
+  title,
+  trend,
+  metric,
+  kind,
+  color,
+  unit,
+  start,
+  end,
+}: {
+  title: string
+  trend: Trend
+  metric: string
+  kind: 'bar' | 'line'
+  color: string
+  unit: string
+  start: string
+  end: string
+}) {
+  const { data } = useQuery({ queryKey: ['insights-trend', metric], queryFn: () => fetchTrend(metric, TRAINING_WINDOW_DAYS) })
+  const points = (data?.points ?? []).filter((p) => p.date >= start && p.date <= end)
+  return (
+    <figure className="m-0 min-w-0">
+      <figcaption className="mb-2 flex flex-wrap items-baseline justify-between gap-x-3 text-[0.9375rem]">
+        <span className="font-semibold">{title}</span>
+        <span className="text-fg-muted">
+          trend <TrendWord trend={trend} />
+        </span>
+      </figcaption>
+      {points.length > 1 ? (
+        <MiniTrend
+          points={points}
+          start={start}
+          end={end}
+          kind={kind}
+          color={color}
+          unit={unit}
+          ariaLabel={`${title}, last ${TRAINING_WINDOW_DAYS} days, trend ${trend}`}
+        />
+      ) : (
+        <p className="m-0 text-sm text-fg-muted">{data ? 'Not enough days synced to draw this yet.' : 'Loading…'}</p>
+      )}
+    </figure>
+  )
+}
+
+export function TrainingLoadCard({ load }: { load: TrainingLoad }) {
+  const end = localDateKey()
+  const start = addDays(end, -(TRAINING_WINDOW_DAYS - 1))
+
+  return (
+    <Card as="section" aria-labelledby="training-load-h" className="lg:col-span-2">
+      <CardHead id="training-load-h" title="Training load vs. recovery" aside={`last ${TRAINING_WINDOW_DAYS} days`} />
+      {load.status === 'insufficient_data' ? (
+        <EmptyState title="Not enough data yet" icon="clock">
+          This compares your active zone minutes with your HRV once a week of both has synced.
+        </EmptyState>
+      ) : (
+        <>
+          <div className="mb-5 flex flex-wrap items-center gap-x-3 gap-y-2">
+            {load.overreaching ? (
+              <StatusPill status="attention">Overreaching</StatusPill>
+            ) : (
+              <StatusPill status="good">No overreaching</StatusPill>
+            )}
+            <p className="m-0 max-w-[60ch] text-[0.9375rem] text-fg-muted">
+              Load is <b className="text-fg">{load.load_trend}</b> and recovery is{' '}
+              <b className="text-fg">{load.recovery_trend}</b>.{' '}
+              {load.overreaching
+                ? 'Training harder while recovery slips is the overreaching pattern: consider an easier few days.'
+                : 'Overreaching is load rising while recovery falls.'}
+            </p>
+          </div>
+          <div className="grid gap-6 lg:grid-cols-2">
+            <Panel
+              title="Load · active zone minutes"
+              trend={load.load_trend}
+              metric="active_zone_minutes_total"
+              kind="bar"
+              color="var(--c-steps)"
+              unit="min"
+              start={start}
+              end={end}
+            />
+            <Panel
+              title="Recovery · HRV"
+              trend={load.recovery_trend}
+              metric="heart_rate_variability_ms"
+              kind="line"
+              color="var(--c-hrv-text)"
+              unit="ms"
+              start={start}
+              end={end}
+            />
+          </div>
+          <div className="mt-3 text-sm text-fg-muted">
+            <LegendItem color="var(--fg)" kind="dashed">
+              {TRAINING_WINDOW_DAYS}-day trend
+            </LegendItem>
+          </div>
+        </>
+      )}
+    </Card>
+  )
+}

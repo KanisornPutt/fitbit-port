@@ -1,75 +1,328 @@
 import { useQuery } from '@tanstack/react-query'
-import { TrendChart } from '../components/Chart'
-import type { MetricKey } from '../lib/chart'
-import { Card, EmptyState, Masthead, SectionLabel, StatusPill } from '../components/ui'
+import type { ReactNode } from 'react'
+import { Card, EmptyState, Masthead, Note, StatusPill, StoryHeadline } from '../components/ui'
+import { VitalChart } from '../components/vitals/VitalChart'
+import { addDays } from '../components/vitals/chartMath'
 import { type AnomalyFlag, type MetricSummary, fetchVitals } from '../lib/api'
+import { formatShortDate, localDateKey } from '../lib/dates'
 import { formatNumber, plural } from '../lib/format'
+import {
+  ANOMALY_DIRECTION,
+  ANOMALY_Z_THRESHOLD,
+  VITAL_STATUS_WORDS,
+  nightsOutside,
+  outsideWord,
+  usualRange,
+  vitalStatus,
+} from '../lib/vitalStatus'
 
-const METRICS: Record<string, { label: string; unit: string; metric: MetricKey; digits: number }> = {
-  heart_rate_variability_ms: { label: 'Heart rate variability', unit: 'ms', metric: 'hrv', digits: 0 },
-  resting_heart_rate_bpm: { label: 'Resting heart rate', unit: 'bpm', metric: 'heart', digits: 0 },
-  oxygen_saturation_avg_pct: { label: 'SpO2', unit: '%', metric: 'main', digits: 1 },
-  respiratory_rate_breaths_per_min: { label: 'Breathing rate', unit: 'breaths/min', metric: 'main', digits: 1 },
-  skin_temp_nightly_celsius: { label: 'Skin temperature', unit: '°C', metric: 'main', digits: 1 },
+type VitalMeta = {
+  label: string
+  /** Lower-case name for sentences. */
+  noun: string
+  unit: string
+  digits: number
+  color: string
+  band: string
+  swatch: string
 }
 
-function AnomalyBadge({ flag }: { flag: AnomalyFlag | undefined }) {
-  if (!flag) return null
-  if (flag.status === 'insufficient_baseline') {
-    return <StatusPill status="info">Baseline building</StatusPill>
-  }
-  if (flag.flagged) {
-    return <StatusPill status="attention">Outside usual · {plural(flag.consecutive_count, 'night')}</StatusPill>
-  }
-  return <StatusPill status="good">Within usual</StatusPill>
+/* Metric colours where the palette has one (heart, HRV); ink/neutral tones
+   for the three that don't, so they don't borrow another metric's colour. */
+const VITALS: Record<string, VitalMeta> = {
+  resting_heart_rate_bpm: {
+    label: 'Resting heart rate',
+    noun: 'resting heart rate',
+    unit: 'bpm',
+    digits: 0,
+    color: 'var(--c-heart-text)',
+    band: 'var(--band-heart)',
+    swatch: 'var(--c-heart)',
+  },
+  heart_rate_variability_ms: {
+    label: 'Heart rate variability',
+    noun: 'HRV',
+    unit: 'ms',
+    digits: 0,
+    color: 'var(--c-hrv-text)',
+    band: 'var(--band-hrv)',
+    swatch: 'var(--c-hrv)',
+  },
+  oxygen_saturation_avg_pct: {
+    label: 'Blood oxygen (SpO2)',
+    noun: 'SpO2',
+    unit: '%',
+    digits: 1,
+    color: 'var(--ink-text)',
+    band: 'var(--ink-tint)',
+    swatch: 'var(--ink)',
+  },
+  respiratory_rate_breaths_per_min: {
+    label: 'Breathing rate',
+    noun: 'breathing rate',
+    unit: 'breaths/min',
+    digits: 1,
+    color: 'var(--fg-muted)',
+    band: 'var(--surface-2)',
+    swatch: 'var(--fg-muted)',
+  },
+  skin_temp_nightly_celsius: {
+    label: 'Skin temperature',
+    noun: 'skin temperature',
+    unit: '°C',
+    digits: 1,
+    color: 'var(--ink-text)',
+    band: 'var(--ink-tint)',
+    swatch: 'var(--ink)',
+  },
 }
+const ORDER = Object.keys(VITALS)
+const WINDOW_DAYS = 28
 
-function VitalChart({ metricKey, data, flag }: { metricKey: string; data: MetricSummary; flag: AnomalyFlag | undefined }) {
-  const meta = METRICS[metricKey] ?? { label: metricKey, unit: '', metric: 'main' as const, digits: 1 }
-  const fmt = (v: number) => formatNumber(v, meta.digits)
+function metaFor(key: string): VitalMeta {
   return (
-    <Card>
-      <div className="mb-1 flex flex-wrap items-baseline justify-between gap-2">
-        <SectionLabel className="mb-0">{meta.label}</SectionLabel>
-        <span className="text-sm text-fg-muted">
-          7-day avg <b className="font-heading text-fg">{fmt(data.avg_7d ?? Number.NaN)}</b> · 28-day{' '}
-          <b className="font-heading text-fg">{fmt(data.avg_28d ?? Number.NaN)}</b> {meta.unit}
-        </span>
+    VITALS[key] ?? {
+      label: key,
+      noun: key,
+      unit: '',
+      digits: 1,
+      color: 'var(--fg-muted)',
+      band: 'var(--surface-2)',
+      swatch: 'var(--fg-muted)',
+    }
+  )
+}
+
+function listJoin(words: string[]): string {
+  if (words.length <= 1) return words.join('')
+  return `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}`
+}
+
+const NUM_WORDS = ['no', 'one', 'two', 'three', 'four', 'five']
+const capitalise = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
+
+/** Data-generated headline + lede (design-system.md, "Redesign direction"). */
+function vitalsStory(
+  keys: string[],
+  flags: Record<string, AnomalyFlag>,
+): { headline: ReactNode; lede: ReactNode } {
+  const flagged = keys.filter((k) => vitalStatus(flags[k]) === 'red')
+  const within = keys.filter((k) => vitalStatus(flags[k]) === 'green')
+  const building = keys.filter((k) => vitalStatus(flags[k]) === 'muted')
+  const rule = `A flag needs 2 nights in a row outside your usual range (shaded: your baseline ± ${ANOMALY_Z_THRESHOLD} SD); a single odd night isn't one.`
+
+  if (flagged.length === 1) {
+    const k = flagged[0]
+    const n = flags[k].consecutive_count
+    const dir = ANOMALY_DIRECTION[k] === 'below' ? 'below' : 'above'
+    return {
+      headline: (
+        <>
+          Your <em>{metaFor(k).noun} has run {dir} its usual range</em> for {plural(n, 'night')}.
+        </>
+      ),
+      lede: (
+        <>
+          {within.length > 0 && (
+            <>
+              {capitalise(listJoin(within.map((w) => metaFor(w).noun)))} {within.length === 1 ? 'is' : 'are'} within
+              your usual range.{' '}
+            </>
+          )}
+          {rule}
+        </>
+      ),
+    }
+  }
+  if (flagged.length > 1) {
+    return {
+      headline: (
+        <>
+          <em>{capitalise(NUM_WORDS[flagged.length] ?? String(flagged.length))} vitals are outside</em> their usual
+          range: {listJoin(flagged.map((k) => metaFor(k).noun))}.
+        </>
+      ),
+      lede: (
+        <>
+          Several vitals shifting together is the pattern worth watching (for example before a cold). {rule}
+        </>
+      ),
+    }
+  }
+  if (within.length === 0) {
+    return {
+      headline: (
+        <>
+          Your personal baselines are <em>still building</em>.
+        </>
+      ),
+      lede: <>Each vital needs about a week of nights before it has a usual range to compare against.</>,
+    }
+  }
+  return {
+    headline: (
+      <>
+        All {NUM_WORDS[within.length] ?? within.length} vitals are <em>within your usual range</em>.
+      </>
+    ),
+    lede: (
+      <>
+        {building.length > 0 && <>{capitalise(listJoin(building.map((k) => metaFor(k).noun)))} still building a baseline. </>}
+        {rule}
+      </>
+    ),
+  }
+}
+
+function Figure({ label, value, unit, swatch }: { label: string; value: string; unit?: string; swatch?: string }) {
+  return (
+    <div className="min-w-0">
+      <dt className="flex items-center gap-1.5 text-sm text-fg-muted">
+        {swatch && <span aria-hidden="true" className="inline-block h-3 w-4 rounded-[3px] border border-rule" style={{ background: swatch }} />}
+        {label}
+      </dt>
+      <dd className="m-0 font-heading text-lg font-bold whitespace-nowrap">
+        {value}
+        {unit && value !== '—' && <span className="ml-1 text-sm font-normal text-fg-muted">{unit}</span>}
+      </dd>
+    </div>
+  )
+}
+
+function VitalCard({
+  metricKey,
+  data,
+  flag,
+  start,
+  end,
+  wide,
+}: {
+  metricKey: string
+  data: MetricSummary
+  flag: AnomalyFlag | undefined
+  start: string
+  end: string
+  wide: boolean
+}) {
+  const meta = metaFor(metricKey)
+  const status = vitalStatus(flag)
+  const range = usualRange(flag)
+  const direction = ANOMALY_DIRECTION[metricKey] ?? 'above'
+  const points = [...data.points].sort((a, b) => a.date.localeCompare(b.date))
+  const streak = nightsOutside(flag)
+  const outsideDates = points.slice(points.length - Math.min(streak, points.length)).map((p) => p.date)
+  const latest = points[points.length - 1]
+  const fmt = (v: number | null | undefined) => formatNumber(v, meta.digits)
+  const headingId = `vital-${metricKey}`
+
+  const pill =
+    status === 'red' ? (
+      <StatusPill status="attention" icon={direction === 'below' ? 'down' : 'up'}>
+        {outsideWord(metricKey)} · {plural(streak, 'night')}
+      </StatusPill>
+    ) : status === 'green' ? (
+      <StatusPill status="good">{VITAL_STATUS_WORDS.green}</StatusPill>
+    ) : (
+      <StatusPill status="neutral" icon="clock">
+        {VITAL_STATUS_WORDS.muted}
+      </StatusPill>
+    )
+
+  return (
+    <Card as="article" aria-labelledby={headingId} className={wide ? 'lg:col-span-2' : undefined} data-vital={metricKey}>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+        <h2 id={headingId} className="flex items-center gap-2 font-heading text-[1.25rem] leading-tight font-bold">
+          <span aria-hidden="true" className="inline-block h-3 w-3 rounded-[3px]" style={{ background: meta.swatch }} />
+          {meta.label}
+        </h2>
+        {pill}
       </div>
-      <div className="mb-3">
-        <AnomalyBadge flag={flag} />
-      </div>
-      {data.points.length === 0 ? (
-        <EmptyState title="No data synced yet">It appears here after your tracker's next sync.</EmptyState>
+      <dl className={`mb-3 grid grid-cols-2 gap-x-5 gap-y-2 ${wide ? 'sm:grid-cols-4 sm:max-w-[40rem]' : ''}`}>
+        <Figure label={latest ? `Latest · ${formatShortDate(latest.date)}` : 'Latest'} value={fmt(latest?.value)} unit={meta.unit} />
+        <Figure label="7-day avg" value={fmt(data.avg_7d)} unit={meta.unit} />
+        <Figure label="28-day avg" value={fmt(data.avg_28d)} unit={meta.unit} />
+        <Figure label="Usual range" value={range ? `${fmt(range.low)}–${fmt(range.high)}` : '—'} unit={meta.unit} swatch={range ? meta.band : undefined} />
+      </dl>
+      {points.length === 0 ? (
+        <EmptyState title="No nights synced yet">This chart fills in after your tracker's next sync.</EmptyState>
       ) : (
-        <TrendChart
-          data={data.points}
-          series={[{ key: 'value', label: meta.label, metric: meta.metric }]}
+        <VitalChart
+          points={points}
+          start={start}
+          end={end}
           unit={meta.unit}
-          ariaLabel={`${meta.label} over the past 28 days`}
-          formatValue={fmt}
-          baseline={data.avg_28d !== null ? { value: data.avg_28d, label: `28-day avg ${fmt(data.avg_28d)}` } : undefined}
+          digits={meta.digits}
+          color={meta.color}
+          bandColor={meta.band}
+          band={range}
+          outsideDates={outsideDates}
+          flagged={status === 'red'}
+          direction={direction}
+          ariaLabel={`${meta.label}, ${formatShortDate(start)} to ${formatShortDate(end)}. ${
+            range ? `Usual range ${fmt(range.low)} to ${fmt(range.high)} ${meta.unit}. ` : ''
+          }${streak > 0 ? `Last ${plural(streak, 'night')} ${direction} the usual range.` : 'Latest night within the usual range.'}`}
         />
+      )}
+      {!range && points.length > 0 && (
+        <div className="mt-2">
+          <Note icon="clock">The usual range appears once there are enough nights to set a baseline.</Note>
+        </div>
       )}
     </Card>
   )
 }
 
 export function Vitals() {
-  const { data, isLoading, isError } = useQuery({ queryKey: ['vitals'], queryFn: () => fetchVitals(28) })
+  const { data, isLoading, isError } = useQuery({ queryKey: ['vitals'], queryFn: () => fetchVitals(WINDOW_DAYS) })
+
+  const keys = data
+    ? [...ORDER.filter((k) => k in data.metrics), ...Object.keys(data.metrics).filter((k) => !ORDER.includes(k))]
+    : []
+  // Flagged vitals lead; the rest keep their usual order.
+  const sorted = data
+    ? [...keys].sort((a, b) => Number(vitalStatus(data.anomaly_flags[b]) === 'red') - Number(vitalStatus(data.anomaly_flags[a]) === 'red'))
+    : []
+  const end = data
+    ? keys.flatMap((k) => data.metrics[k].points.map((p) => p.date)).reduce((a, b) => (b > a ? b : a), localDateKey())
+    : localDateKey()
+  const start = addDays(end, -(WINDOW_DAYS - 1))
+  const story = data ? vitalsStory(keys, data.anomaly_flags) : null
 
   return (
-    <div className="space-y-6">
-      <Masthead kicker="Field notes · Vitals" title="Vitals" />
-      <p className="text-fg-muted">The past 28 nights, with anomaly flags vs. your personal baseline.</p>
+    <div>
+      <Masthead
+        kicker="Field notes · Vitals"
+        title="Vitals"
+        meta={
+          <span>
+            {WINDOW_DAYS} nights · {formatShortDate(start)} – {formatShortDate(end)}
+          </span>
+        }
+      />
+      {story && <StoryHeadline headline={story.headline} lede={story.lede} />}
 
-      {isLoading && <p className="text-fg-muted">Loading vitals…</p>}
-      {isError && <p className="text-attention-text">Could not load vitals.</p>}
+      {isLoading && <p className="pt-6 text-fg-muted">Loading vitals…</p>}
+      {isError && (
+        <div className="pt-6">
+          <EmptyState title="Couldn't load vitals" icon="alert">
+            The local server didn't answer. Check it's running, then reload.
+          </EmptyState>
+        </div>
+      )}
 
       {data && (
-        <div className="grid gap-6 lg:grid-cols-2">
-          {Object.entries(data.metrics).map(([metric, metricData]) => (
-            <VitalChart key={metric} metricKey={metric} data={metricData} flag={data.anomaly_flags[metric]} />
+        <div className="grid gap-5 lg:grid-cols-2 lg:gap-6">
+          {sorted.map((k, i) => (
+            <VitalCard
+              key={k}
+              metricKey={k}
+              data={data.metrics[k]}
+              flag={data.anomaly_flags[k]}
+              start={start}
+              end={end}
+              // An odd count would leave an orphan in the 2-column grid: the lead card spans both.
+              wide={sorted.length % 2 === 1 && i === 0}
+            />
           ))}
         </div>
       )}

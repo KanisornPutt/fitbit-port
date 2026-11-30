@@ -1,127 +1,112 @@
 import { useQuery } from '@tanstack/react-query'
+import type { ReactNode } from 'react'
+import { Link } from 'react-router'
 import { PeriodComparison } from '../components/PeriodComparison'
-import { Card, Masthead, SectionLabel } from '../components/ui'
-import { type JournalCorrelation, fetchInsights } from '../lib/api'
+import { CorrelationsCard } from '../components/insights/Correlations'
+import { CORRELATION_MIN_ENTRIES } from '../components/insights/config'
+import { SedentaryCard } from '../components/insights/SedentaryStrip'
+import { TrainingLoadCard } from '../components/insights/TrainingLoadCard'
+import { EmptyState, Masthead, Note, StoryHeadline } from '../components/ui'
+import { type InsightsResponse, fetchInsights } from '../lib/api'
+import { plural } from '../lib/format'
+import { vitalStatus } from '../lib/vitalStatus'
 
-const FACTOR_LABELS: Record<string, string> = {
-  caffeine: 'Caffeine',
-  alcohol: 'Alcohol',
-  late_meal: 'Late meal',
-  stress: 'Stress',
-  gym: 'Gym',
+const VITAL_NOUNS: Record<string, string> = {
+  resting_heart_rate_bpm: 'resting heart rate',
+  heart_rate_variability_ms: 'HRV',
+  oxygen_saturation_avg_pct: 'SpO2',
+  respiratory_rate_breaths_per_min: 'breathing rate',
+  skin_temp_nightly_celsius: 'skin temperature',
 }
 
-const METRIC_LABELS: Record<string, string> = {
-  heart_rate_variability_ms: 'next-night HRV',
-  resting_heart_rate_bpm: 'next-night resting heart rate',
-}
+/** Data-generated headline + lede, most important finding first. */
+function insightsStory(data: InsightsResponse): { headline: ReactNode; lede: ReactNode } {
+  const { training_load: load, sedentary } = data
+  const entries = data.journal_correlations.reduce((m, c) => Math.max(m, c.n), 0)
+  const anyReady = data.journal_correlations.some((c) => c.sufficient && c.r !== null)
 
-function strengthLabel(r: number): string {
-  const abs = Math.abs(r)
-  if (abs >= 0.5) return 'strong'
-  if (abs >= 0.3) return 'moderate'
-  return 'weak'
-}
-
-function CorrelationRow({ correlation }: { correlation: JournalCorrelation }) {
-  const factorLabel = FACTOR_LABELS[correlation.factor] ?? correlation.factor
-  const metricLabel = METRIC_LABELS[correlation.metric] ?? correlation.metric
-
-  if (!correlation.sufficient || correlation.r === null) {
-    return (
-      <div className="flex justify-between border-b border-border py-1.5 text-sm last:border-0">
-        <span className="text-fg">
-          {factorLabel} → {metricLabel}
-        </span>
-        <span className="text-fg-muted">not enough data yet (n={correlation.n})</span>
-      </div>
+  let headline: ReactNode
+  if (load.status === 'insufficient_data') {
+    headline = (
+      <>
+        Insights need <em>a little more history</em> before they can say much.
+      </>
+    )
+  } else if (load.overreaching) {
+    headline = (
+      <>
+        Load is rising while recovery falls: <em>a sign of overreaching</em>.
+      </>
+    )
+  } else if (sedentary.flagged) {
+    headline = (
+      <>
+        <em>{plural(sedentary.current_streak_days, 'day')} in a row</em> of mostly sitting. Time for a few walks.
+      </>
+    )
+  } else if (load.load_trend === 'rising') {
+    headline = (
+      <>
+        You're training more, and <em>recovery is keeping up</em>.
+      </>
+    )
+  } else {
+    headline = (
+      <>
+        Training load is {load.load_trend} and recovery is {load.recovery_trend}: <em>no sign of overreaching</em>.
+      </>
     )
   }
 
-  const direction = correlation.r > 0 ? 'higher' : 'lower'
-  const colorClass = Math.abs(correlation.r) >= 0.3 ? 'text-warn-text' : 'text-fg-muted'
-
-  return (
-    <div className="flex justify-between border-b border-border py-1.5 text-sm last:border-0">
-      <span className="text-fg">
-        {factorLabel} → {metricLabel}
-      </span>
-      <span className={`font-heading ${colorClass}`}>
-        {strengthLabel(correlation.r)} ({direction}), r={correlation.r.toFixed(2)}, n={correlation.n}
-      </span>
-    </div>
-  )
-}
-
-function NotEnoughData({ children }: { children: React.ReactNode }) {
-  return <p className="rounded-lg border border-border bg-surface-2 p-3 text-sm text-fg-muted">{children}</p>
+  const parts: ReactNode[] = []
+  if (!sedentary.flagged) parts.push(sedentary.current_streak_days === 0 ? 'No sitting streak right now.' : `${plural(sedentary.current_streak_days, 'day')} at or above the sitting line, not yet a streak.`)
+  if (!anyReady)
+    parts.push(`Journal correlations unlock at ${CORRELATION_MIN_ENTRIES} entries (${entries} so far).`)
+  return { headline, lede: parts.join(' ') }
 }
 
 export function Insights() {
   const { data, isLoading, isError } = useQuery({ queryKey: ['insights'], queryFn: fetchInsights })
+  const story = data ? insightsStory(data) : null
+  const flaggedVitals = data
+    ? Object.entries(data.anomaly_flags)
+        .filter(([, f]) => vitalStatus(f) === 'red')
+        .map(([k]) => VITAL_NOUNS[k] ?? k)
+    : []
 
   return (
-    <div className="space-y-6">
-      <Masthead kicker="Field notes · Insights" title="Insights" />
-      {isLoading && <p className="text-sm text-fg-muted">Loading insights...</p>}
-      {isError && <p className="text-sm text-attention-text">Could not load insights.</p>}
+    <div>
+      <Masthead kicker="Field notes · Insights" title="Insights" meta={<span>Patterns across the last two weeks</span>} />
+      {story && <StoryHeadline headline={story.headline} lede={story.lede} />}
+
+      {isLoading && <p className="pt-6 text-fg-muted">Loading insights…</p>}
+      {isError && (
+        <div className="pt-6">
+          <EmptyState title="Couldn't load insights" icon="alert">
+            The local server didn't answer. Check it's running, then reload.
+          </EmptyState>
+        </div>
+      )}
 
       {data && (
-        <>
-          <div className="grid gap-4 lg:grid-cols-2">
-            <Card>
-              <SectionLabel>Training load vs. recovery</SectionLabel>
-              {data.training_load.status === 'insufficient_data' ? (
-                <NotEnoughData>Not enough data yet to compare training load against your recovery trend.</NotEnoughData>
-              ) : (
-                <div
-                  className={`rounded-lg border p-3 text-sm ${
-                    data.training_load.overreaching
-                      ? 'border-attention/40 bg-attention-bg text-attention-text'
-                      : 'border-good/40 bg-good-bg text-good-text'
-                  }`}
-                >
-                  Load is <strong>{data.training_load.load_trend}</strong>, recovery is{' '}
-                  <strong>{data.training_load.recovery_trend}</strong>.{' '}
-                  {data.training_load.overreaching
-                    ? 'This looks like overreaching — consider easing up.'
-                    : 'No overreaching pattern detected.'}
-                </div>
-              )}
-            </Card>
-
-            <Card>
-              <SectionLabel>Sedentary pattern</SectionLabel>
-              <div
-                className={`rounded-lg border p-3 text-sm ${
-                  data.sedentary.flagged
-                    ? 'border-warn/40 bg-warn-bg text-warn-text'
-                    : 'border-border bg-surface-2 text-fg-muted'
-                }`}
-              >
-                {data.sedentary.current_streak_days === 0
-                  ? 'No current sedentary streak.'
-                  : `${data.sedentary.current_streak_days} day(s) in a row at or above ${data.sedentary.threshold_minutes} sedentary minutes.`}
-                {data.sedentary.flagged && ' Worth a short walk break.'}
-              </div>
-            </Card>
-          </div>
-
-          <PeriodComparison />
-
-          <Card>
-            <SectionLabel>Journal correlations</SectionLabel>
-            <p className="mb-2 text-sm text-fg-muted">
-              How lifestyle factors logged the day before relate to the next night's metrics. Withheld until enough
-              entries accumulate, to avoid over-reading a handful of days.
-            </p>
-            <div>
-              {data.journal_correlations.map((c) => (
-                <CorrelationRow key={`${c.factor}-${c.metric}`} correlation={c} />
-              ))}
+        <div className="grid gap-5 lg:grid-cols-2 lg:gap-6">
+          {flaggedVitals.length > 0 && (
+            <div className="lg:col-span-2">
+              <Note icon="alert">
+                <span>
+                  Vitals: <b className="text-fg">{flaggedVitals.join(', ')}</b> {flaggedVitals.length === 1 ? 'is' : 'are'} outside the usual range.{' '}
+                  <Link to="/vitals" className="font-semibold text-main-text underline underline-offset-2">
+                    See Vitals
+                  </Link>
+                </span>
+              </Note>
             </div>
-          </Card>
-        </>
+          )}
+          <TrainingLoadCard load={data.training_load} />
+          <SedentaryCard sedentary={data.sedentary} />
+          <PeriodComparison />
+          <CorrelationsCard correlations={data.journal_correlations} />
+        </div>
       )}
     </div>
   )

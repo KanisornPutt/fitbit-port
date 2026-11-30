@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { AnomalyFlag } from './api'
-import { vitalStatus } from './vitalStatus'
+import { VITAL_STATUS_WORDS, nightsOutside, outsideWord, usualRange, vitalStatus } from './vitalStatus'
 
 function flag(overrides: Partial<AnomalyFlag>): AnomalyFlag {
   return {
@@ -25,5 +25,34 @@ describe('vitalStatus (backlog C4)', () => {
   it('is neutral while the baseline is still building or missing', () => {
     expect(vitalStatus(flag({ status: 'insufficient_baseline' }))).toBe('muted')
     expect(vitalStatus(undefined)).toBe('muted')
+  })
+
+  it('has words for every status', () => {
+    expect(VITAL_STATUS_WORDS).toEqual({ green: 'Within usual', red: 'Outside usual', muted: 'Baseline building' })
+  })
+})
+
+describe('usualRange', () => {
+  it('is the baseline ± 2 SD, the band a night must leave to count towards a flag', () => {
+    expect(usualRange(flag({}))).toEqual({ low: 56, high: 64 })
+  })
+
+  it('is null while the baseline is building', () => {
+    expect(usualRange(flag({ status: 'insufficient_baseline' }))).toBeNull()
+    expect(usualRange(flag({ baseline: { mean: null, stddev: null, n: 2, valid: false } }))).toBeNull()
+    expect(usualRange(undefined)).toBeNull()
+  })
+})
+
+describe('nightsOutside / outsideWord', () => {
+  it('counts the running streak, flagged or not yet', () => {
+    expect(nightsOutside(flag({ flagged: true, consecutive_count: 4 }))).toBe(4)
+    expect(nightsOutside(flag({ consecutive_count: 1 }))).toBe(1)
+    expect(nightsOutside(flag({ status: 'insufficient_baseline', consecutive_count: 0 }))).toBe(0)
+  })
+
+  it('words the direction that counts as worse', () => {
+    expect(outsideWord('resting_heart_rate_bpm')).toBe('Above usual')
+    expect(outsideWord('heart_rate_variability_ms')).toBe('Below usual')
   })
 })

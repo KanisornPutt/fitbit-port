@@ -1,65 +1,123 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
+import { render, screen, within } from '@testing-library/react'
+import { MemoryRouter } from 'react-router'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { addDays } from '../components/vitals/chartMath'
+import { localDateKey } from '../lib/dates'
 import { Insights } from './Insights'
 
+const today = localDateKey()
+const series = (metric: string, values: number[], endOffset: number) => ({
+  metric,
+  // values oldest -> newest, ending `endOffset` days before today
+  points: values.map((value, i) => ({ date: addDays(today, endOffset - (values.length - 1 - i)), value })),
+  latest: values[values.length - 1] ?? null,
+  avg_7d: null,
+  avg_28d: null,
+})
+
+function stubApi(insights: unknown) {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string) => {
+      let body: unknown = insights
+      if (url.startsWith('/api/trends')) {
+        const metric = new URL(url, 'http://x').searchParams.get('metric') ?? ''
+        if (metric === 'steps') body = series(metric, [...Array(7).fill(8000), ...Array(7).fill(9000)], -1)
+        else if (metric === 'sedentary_minutes') body = series(metric, [700, 720, 810, 820, 830, 690, 700, 700, 700, 700, 700, 850, 860, 900], -1)
+        else body = series(metric, [], 0)
+      }
+      return { ok: true, json: async () => body }
+    }),
+  )
+}
+
 function renderInsights() {
-  const client = new QueryClient()
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
     <QueryClientProvider client={client}>
-      <Insights />
+      <MemoryRouter>
+        <Insights />
+      </MemoryRouter>
     </QueryClientProvider>,
   )
 }
 
+const correlation = (factor: string, metric: string, n: number) => ({ factor, metric, r: null, n, sufficient: false })
+const FACTORS = ['caffeine', 'alcohol', 'late_meal', 'stress', 'gym']
+const pendingAll = (n: number) =>
+  ['heart_rate_variability_ms', 'resting_heart_rate_bpm'].flatMap((m) => FACTORS.map((f) => correlation(f, m, n)))
+
+afterEach(() => vi.unstubAllGlobals())
+
 describe('Insights', () => {
-  it('shows honest not-enough-data states when the journal has too few entries', async () => {
-    // Mirrors the real journal's current state (~2 days of entries): every
-    // correlation should report insufficient data, never a fabricated r.
-    vi.stubGlobal(
-      'fetch',
-      vi.fn().mockResolvedValue({
-        ok: true,
-        json: async () => ({
-          recovery: { score: null, subscores: { hrv: null, resting_heart_rate: null, sleep: null }, valid: false, status: 'insufficient_data' },
-          anomaly_flags: {},
-          training_load: { load_trend: 'unknown', recovery_trend: 'unknown', overreaching: false, valid: false, status: 'insufficient_data' },
-          sedentary: { current_streak_days: 0, flagged: false, threshold_minutes: 600 },
-          journal_correlations: [
-            { factor: 'alcohol', metric: 'heart_rate_variability_ms', r: null, n: 2, sufficient: false },
-            { factor: 'caffeine', metric: 'heart_rate_variability_ms', r: null, n: 2, sufficient: false },
-          ],
-        }),
-      }),
-    )
+  it('collapses all not-enough-data correlations into one progress element', async () => {
+    stubApi({
+      recovery: { score: null, subscores: { hrv: null, resting_heart_rate: null, sleep: null }, valid: false, status: 'insufficient_data' },
+      anomaly_flags: {},
+      training_load: { load_trend: 'unknown', recovery_trend: 'unknown', overreaching: false, valid: false, status: 'insufficient_data' },
+      sedentary: { current_streak_days: 0, flagged: false, threshold_minutes: 800 },
+      journal_correlations: pendingAll(3),
+    })
 
     renderInsights()
 
-    // Training load section plus both journal correlation rows
-    expect(await screen.findAllByText(/not enough data yet/i)).toHaveLength(3)
-    expect(screen.getByText(/no current sedentary streak/i)).toBeInTheDocument()
+    const progress = await screen.findByTestId('correlation-progress')
+    expect(within(progress).getByText(/3 of 14 journal entries/)).toBeInTheDocument()
+    expect(within(progress).getByText(/unlock at 14/)).toBeInTheDocument()
+    expect(within(progress).getByText(/next-night HRV and next-night resting heart rate/)).toBeInTheDocument()
+    // No per-pair "not enough data yet (n=3)" rows any more.
+    expect(screen.queryByText(/n=3/)).not.toBeInTheDocument()
+    expect(screen.getAllByTestId('correlation-progress')).toHaveLength(1)
+    // Training load says it's waiting for data rather than inventing a verdict.
+    expect(screen.getByText(/not enough data yet/i)).toBeInTheDocument()
+    expect(screen.getByText(/no current streak/i)).toBeInTheDocument()
   })
 
-  it('surfaces a computed correlation once enough samples exist', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn().mockResolvedValue({
-        ok: true,
-        json: async () => ({
-          recovery: { score: 62, subscores: { hrv: 55, resting_heart_rate: 60, sleep: 70 }, valid: true, status: 'ok' },
-          anomaly_flags: {},
-          training_load: { load_trend: 'rising', recovery_trend: 'falling', overreaching: true, valid: true, status: 'ok' },
-          sedentary: { current_streak_days: 3, flagged: true, threshold_minutes: 600 },
-          journal_correlations: [
-            { factor: 'alcohol', metric: 'heart_rate_variability_ms', r: -0.42, n: 20, sufficient: true },
-          ],
-        }),
-      }),
-    )
+  it('backs the overreaching verdict and shows computed correlations as strength bars', async () => {
+    stubApi({
+      recovery: { score: 62, subscores: { hrv: 55, resting_heart_rate: 60, sleep: 70 }, valid: true, status: 'ok' },
+      anomaly_flags: {},
+      training_load: { load_trend: 'rising', recovery_trend: 'falling', overreaching: true, valid: true, status: 'ok' },
+      sedentary: { current_streak_days: 3, flagged: true, threshold_minutes: 800 },
+      journal_correlations: [{ factor: 'alcohol', metric: 'heart_rate_variability_ms', r: -0.42, n: 20, sufficient: true }],
+    })
 
     renderInsights()
 
-    expect(await screen.findByText(/r=-0.42/i)).toBeInTheDocument()
-    expect(screen.getByText(/overreaching/i)).toBeInTheDocument()
+    expect(await screen.findByText(/a sign of overreaching/i)).toBeInTheDocument()
+    expect(screen.getByText('Overreaching')).toBeInTheDocument()
+    expect(screen.getByText(/Load · active zone minutes/)).toBeInTheDocument()
+    expect(screen.getByText(/Recovery · HRV/)).toBeInTheDocument()
+    expect(screen.getByText(/r=−0.42/)).toBeInTheDocument()
+    expect(screen.getByText(/moderate, lower/)).toBeInTheDocument()
+    expect(screen.queryByTestId('correlation-progress')).not.toBeInTheDocument()
+    // "3 days", never "3 day(s)".
+    expect(screen.getAllByText(/3 days in a row/).length).toBeGreaterThan(0)
+    expect(screen.queryByText(/day\(s\)/)).not.toBeInTheDocument()
+  })
+
+  it('compares this week with last week, label and values in one row', async () => {
+    stubApi({
+      recovery: { score: null, subscores: { hrv: null, resting_heart_rate: null, sleep: null }, valid: false, status: 'insufficient_data' },
+      anomaly_flags: {
+        resting_heart_rate_bpm: { flagged: true, consecutive_count: 4, latest_z: 2.4, status: 'ok', baseline: { mean: 56, stddev: 1.5, n: 28, valid: true } },
+      },
+      training_load: { load_trend: 'falling', recovery_trend: 'falling', overreaching: false, valid: true, status: 'ok' },
+      sedentary: { current_streak_days: 0, flagged: false, threshold_minutes: 800 },
+      journal_correlations: pendingAll(3),
+    })
+
+    renderInsights()
+
+    expect(await screen.findByText(/no sign of overreaching/i)).toBeInTheDocument()
+    const steps = await screen.findByText('9,000')
+    const row = steps.closest('li')!
+    expect(within(row).getByText('Steps')).toBeInTheDocument()
+    expect(within(row).getByText(/\+13% better/)).toBeInTheDocument()
+    expect(within(row).getByText(/was 8,000/)).toBeInTheDocument()
+    // A flagged vital is pointed out, with a link to Vitals.
+    expect(screen.getByText('resting heart rate')).toBeInTheDocument() // in the Vitals note
+    expect(screen.getByRole('link', { name: /see vitals/i })).toHaveAttribute('href', '/vitals')
   })
 })
