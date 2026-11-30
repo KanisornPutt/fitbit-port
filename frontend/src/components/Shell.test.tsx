@@ -1,8 +1,8 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen } from '@testing-library/react'
-import { MemoryRouter } from 'react-router'
+import { MemoryRouter, Route, Routes } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ConnectionStatus } from './Shell'
+import { ConnectionStatus, Shell } from './Shell'
 
 function mockApi(auth: object, sync: object) {
   vi.stubGlobal(
@@ -25,6 +25,28 @@ function renderStatus() {
 }
 
 afterEach(() => vi.unstubAllGlobals())
+
+describe('app shell', () => {
+  it('does not render the theme switch; Settings → Appearance is the only control', async () => {
+    mockApi({ connected: true, age_days: 1, reconnect_recommended: false }, { last_result: [] })
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter initialEntries={['/']}>
+          <Routes>
+            <Route element={<Shell />}>
+              <Route path="/" element={<p>page body</p>} />
+            </Route>
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+    expect(await screen.findByText('Fitbit connected')).toBeInTheDocument()
+    expect(screen.getByText('page body')).toBeInTheDocument()
+    expect(screen.queryByRole('radiogroup')).not.toBeInTheDocument()
+    expect(screen.queryByRole('radio', { name: /auto|light|dark/i })).not.toBeInTheDocument()
+  })
+})
 
 describe('sidebar connection status', () => {
   it('warns that data is not syncing once the sign-in has expired', async () => {

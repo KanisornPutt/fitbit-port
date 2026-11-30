@@ -1,9 +1,9 @@
 /* App shell (reference mockup, "Shell"):
-   - >=768px: sticky full-height sidebar with all pages, the theme switch and
-     the connection status; a bounded main column (max 1180px, 1320px >=2400).
+   - >=768px: sticky full-height sidebar with all pages and the connection
+     status; a bounded main column (max 1180px, 1320px >=2400).
    - <768px: bottom tab bar (Today, Journal, Sleep, Activity, More) with
-     >=44px targets; More opens a sheet with the other pages. The theme switch
-     sits at the top of the page, as in the mockup. */
+     >=44px targets; More opens a sheet with the other pages.
+   The theme is changed only in Settings → Appearance. */
 
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
@@ -12,7 +12,6 @@ import { fetchSyncStatus } from '../lib/api'
 import { NAV as PAGES } from '../nav'
 import { type AuthStatus, connectionState } from './settings/settingsLogic'
 import { Icon } from './icons'
-import { ThemeSwitch } from './ThemeSwitch'
 
 async function fetchAuthStatus() {
   const res = await fetch('/auth/status')
@@ -78,9 +77,6 @@ function Sidebar() {
         </ul>
       </nav>
       <div className="mt-auto grid gap-4">
-        <div className="px-1">
-          <ThemeSwitch />
-        </div>
         <ConnectionStatus />
       </div>
     </aside>
@@ -192,9 +188,6 @@ export function Shell() {
       <Sidebar />
       <main className="min-w-0 px-4 pt-5 pb-28 md:px-7 md:pt-8 md:pb-[72px] lg:px-12 lg:pt-10">
         <div className="mx-auto max-w-[1180px] min-[2400px]:max-w-[1320px]">
-          <div className="fp-transition mb-4 rounded-[14px] border border-border bg-surface px-3 py-2.5 md:hidden">
-            <ThemeSwitch compact />
-          </div>
           <Outlet />
         </div>
       </main>
