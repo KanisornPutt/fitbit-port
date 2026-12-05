@@ -129,6 +129,9 @@ def _migrate(conn: sqlite3.Connection) -> None:
         existing = {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}
         if column not in existing:
             conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {decl}")
+    # Rows re-saved while logged_at was never filled on update: their first
+    # re-save is the earliest known logging time.
+    conn.execute("UPDATE journal SET logged_at = updated_at WHERE logged_at IS NULL AND updated_at IS NOT NULL")
 
 
 def init_db() -> None:

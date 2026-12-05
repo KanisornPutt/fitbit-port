@@ -217,12 +217,13 @@ def log_journal(
             INSERT INTO journal (date, entry_json, logged_at, updated_at) VALUES (?, ?, ?, ?)
             ON CONFLICT(date) DO UPDATE SET
                 entry_json = excluded.entry_json,
+                logged_at = COALESCE(journal.logged_at, excluded.logged_at),
                 updated_at = excluded.updated_at
             """,
             (date_str, json.dumps(payload), now, now),
         )
-        # logged_at is set on first insert only. Rows that predate the column
-        # keep NULL (an old entry's true logging time is unknown).
+        # logged_at is kept once set. A row that predates the column (NULL) takes
+        # the time of its first save after it — its true original time is unknown.
         if mood_tags is not None:
             conn.execute("DELETE FROM journal_mood_tags WHERE journal_date = ?", (date_str,))
             if tags:

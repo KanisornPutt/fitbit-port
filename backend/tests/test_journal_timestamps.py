@@ -88,8 +88,27 @@ def test_get_shape_post_response_and_old_rows_null(tmp_db):
     assert entries["2026-11-20"]["updated_at"] == posted["updated_at"]
 
 
-def test_updating_an_old_row_keeps_logged_at_null(tmp_db):
+def test_resaving_an_old_row_gives_it_a_logged_time(tmp_db):
+    # Regression: rows from before the columns existed kept logged_at NULL forever,
+    # so re-saving them never showed "Logged at …" on Today.
     tmp_db.execute("INSERT INTO journal (date, entry_json) VALUES ('2026-11-19', '{}')")
     tmp_db.commit()
     result = log_journal(date="2026-11-19", felt_rating=3)
-    assert result["logged_at"] is None and result["updated_at"] is not None
+    assert result["logged_at"] is not None
+    assert result["logged_at"] == result["updated_at"]
+    again = log_journal(date="2026-11-19", felt_rating=4)
+    assert again["logged_at"] == result["logged_at"]
+
+
+def test_init_db_repairs_rows_resaved_before_the_fix(tmp_db):
+    from app.db.session import init_db
+
+    tmp_db.execute(
+        "INSERT INTO journal (date, entry_json, logged_at, updated_at) VALUES "
+        "('2026-11-18', '{}', NULL, '2026-12-05T14:24:06Z'), ('2026-11-17', '{}', NULL, NULL)"
+    )
+    tmp_db.commit()
+    init_db()
+    rows = dict(tmp_db.execute("SELECT date, logged_at FROM journal WHERE date IN ('2026-11-17','2026-11-18')").fetchall())
+    assert rows["2026-11-18"] == "2026-12-05T14:24:06Z"
+    assert rows["2026-11-17"] is None
