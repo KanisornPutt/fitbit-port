@@ -92,7 +92,16 @@ function renderToday() {
   )
 }
 
-afterEach(() => vi.unstubAllGlobals())
+// The fixtures are dated 2026-11-30; pin "now" to that day (fake only Date,
+// so query timers and promises run normally).
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date(2026, 10, 30, 10, 0))
+})
+afterEach(() => {
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+})
 
 describe('Today page', () => {
   beforeEach(() => mockApi(summary()))

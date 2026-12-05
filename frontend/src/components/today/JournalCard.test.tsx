@@ -6,9 +6,13 @@ import { JournalCard } from './JournalCard'
 const TODAY = '2026-11-30'
 
 beforeEach(() => {
+  // Pin "now" to TODAY (fake only Date, so query timers and promises run normally).
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date(2026, 10, 30, 10, 0))
   HTMLElement.prototype.scrollTo = vi.fn() as unknown as typeof HTMLElement.prototype.scrollTo
 })
 afterEach(() => {
+  vi.useRealTimers()
   vi.unstubAllGlobals()
   delete (HTMLElement.prototype as { scrollTo?: unknown }).scrollTo
 })
