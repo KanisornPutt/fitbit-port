@@ -57,6 +57,13 @@ describe('sidebar connection status', () => {
     expect(screen.queryByText('Fitbit connected')).not.toBeInTheDocument()
   })
 
+  it('counts down from day 5 and links to Settings', async () => {
+    mockApi({ connected: true, age_days: 5.1, reconnect_recommended: false }, { last_result: [] })
+    renderStatus()
+    expect(await screen.findByText(/Sign-in expires in about 2 days/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /reconnect in settings/i })).toHaveAttribute('href', '/settings')
+  })
+
   it('shows connected without a call to action while the sign-in is fresh', async () => {
     mockApi({ connected: true, age_days: 1, reconnect_recommended: false }, { last_result: [] })
     renderStatus()

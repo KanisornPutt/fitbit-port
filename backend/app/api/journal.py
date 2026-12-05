@@ -67,8 +67,8 @@ def list_journal(
 
 @router.post("")
 def upsert_journal(entry: JournalEntry) -> dict:
-    """Upsert by date. An omitted `mood_tags` / `factors` is treated as empty
-    and REPLACES (clears) that date's set; the dashboard always sends both."""
+    """Upsert by date. An omitted `mood_tags` / `factors` KEEPS that date's
+    existing set; an explicit `[]` clears it. The dashboard sends both."""
     try:
         return log_journal(
             date=entry.date,

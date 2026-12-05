@@ -48,10 +48,10 @@ function story(state: ConnectionState | undefined) {
       return {
         headline: (
           <>
-            Your Google sign-in <em>expires within a day</em>.
+            Your Google sign-in <em>is nearing its end</em>.
           </>
         ),
-        lede: 'Reconnect now to keep syncing without a gap.',
+        lede: 'Reconnect any time to keep syncing without a gap.',
       }
     case 'disconnected':
       return {

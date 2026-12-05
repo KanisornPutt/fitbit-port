@@ -1,12 +1,44 @@
 /* Google Health connection: a status pill in words, how old the sign-in is,
    and — when it's expired or about to — a prominent Reconnect action. */
 
+import { useState } from 'react'
 import { formatNumber } from '../../lib/format'
 import { Card, StatusPill } from '../ui'
-import { type ConnectionState, TOKEN_LIFETIME_DAYS } from './settingsLogic'
+import {
+  type ConnectionState,
+  TOKEN_LIFETIME_DAYS,
+  expiryCountdown,
+  expiryNotifyEnabled,
+  notificationsSupported,
+  setExpiryNotify,
+} from './settingsLogic'
 
 const linkButton =
   'inline-flex min-h-[46px] items-center justify-center gap-2 rounded-full px-[22px] py-2.5 font-heading font-bold'
+
+/** Opt-in browser notification (off by default). Permission is only asked
+    when this is switched on. */
+function ExpiryNotifyToggle() {
+  const [on, setOn] = useState(expiryNotifyEnabled() && Notification.permission === 'granted')
+  const [denied, setDenied] = useState(false)
+  async function toggle() {
+    const next = await setExpiryNotify(!on)
+    setDenied(!on && !next)
+    setOn(next)
+  }
+  return (
+    <div className="mt-5 border-t border-border pt-4">
+      <label className="flex min-h-11 cursor-pointer items-center gap-3">
+        <input type="checkbox" checked={on} onChange={toggle} className="size-5 accent-[var(--main-text)]" />
+        <span className="font-medium">Notify me once a day when the sign-in is close to expiring</span>
+      </label>
+      <p className="m-0 mt-1 text-sm text-fg-muted">
+        Shown by your browser while the dashboard is open, from day 5. Off unless you turn it on.
+      </p>
+      {denied && <p className="m-0 mt-1 text-sm font-semibold text-warn-text">The browser did not allow notifications.</p>}
+    </div>
+  )
+}
 
 export function ConnectionCard({ state, loading }: { state?: ConnectionState; loading: boolean }) {
   const urgent = state?.kind === 'expired' || state?.kind === 'disconnected'
@@ -47,9 +79,9 @@ export function ConnectionCard({ state, loading }: { state?: ConnectionState; lo
 
       {state?.kind === 'expiring' && (
         <div className="grid gap-1.5">
-          <p className="m-0 text-lg font-semibold text-fg">Access runs out in about {state.hoursLeft} hours.</p>
+          <p className="m-0 text-lg font-semibold text-fg">{expiryCountdown(state)}</p>
           <p className="m-0 text-[0.9375rem] text-fg-muted">
-            Reconnect now and the {TOKEN_LIFETIME_DAYS}-day clock restarts, so syncing doesn't pause.
+            Reconnect and the {TOKEN_LIFETIME_DAYS}-day clock restarts, so syncing doesn't pause.
           </p>
         </div>
       )}
@@ -74,6 +106,7 @@ export function ConnectionCard({ state, loading }: { state?: ConnectionState; lo
           </a>
         </div>
       )}
+      {(state?.kind === 'ok' || state?.kind === 'expiring') && notificationsSupported() && <ExpiryNotifyToggle />}
     </Card>
   )
 }

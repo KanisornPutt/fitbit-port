@@ -10,7 +10,7 @@ import { useEffect, useRef, useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router'
 import { fetchSyncStatus } from '../lib/api'
 import { NAV as PAGES } from '../nav'
-import { type AuthStatus, connectionState } from './settings/settingsLogic'
+import { type AuthStatus, connectionState, expiryCountdown, notifyExpiryIfDue } from './settings/settingsLogic'
 import { Icon } from './icons'
 
 async function fetchAuthStatus() {
@@ -28,13 +28,21 @@ const CONNECTION_COPY = {
 export function ConnectionStatus() {
   const auth = useQuery({ queryKey: ['auth-status'], queryFn: fetchAuthStatus, staleTime: 60_000 })
   const sync = useQuery({ queryKey: ['sync-status'], queryFn: fetchSyncStatus, staleTime: 60_000 })
+  const authState = auth.data ? connectionState(auth.data, sync.data) : undefined
+  const expiring = authState?.kind === 'expiring'
+  // Dashboard open + notification enabled in Settings: at most once per day.
+  useEffect(() => {
+    if (expiring) notifyExpiryIfDue(authState)
+  }, [expiring, authState])
   if (!auth.data) return null
-  const copy = CONNECTION_COPY[connectionState(auth.data, sync.data).kind]
+  const state = connectionState(auth.data, sync.data)
+  const copy = CONNECTION_COPY[state.kind]
+  const title = state.kind === 'expiring' ? expiryCountdown(state) : copy.title
   return (
     <div className="fp-transition rounded-xl border border-border bg-surface p-3 text-sm text-fg-muted">
       <strong className={`flex items-center gap-1.5 font-semibold ${copy.tone}`}>
         <Icon name={copy.icon} size={14} />
-        {copy.title}
+        {title}
       </strong>
       {copy.hint && (
         <NavLink to="/settings" className="mt-1 inline-flex min-h-[44px] items-center text-main-text underline underline-offset-2">

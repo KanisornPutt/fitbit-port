@@ -1,0 +1,13 @@
+[Unit]
+Description=FitBit Port backend (API and 30-minute sync scheduler)
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=@REPO_DIR@/backend
+ExecStart=@UV_BIN@ run uvicorn app.main:app --port 8000
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

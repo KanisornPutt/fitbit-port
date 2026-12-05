@@ -68,12 +68,12 @@ def log_journal(
             peaceful. Unpleasant: anxious, stressed, tired, irritable,
             overwhelmed, sad, lonely, frustrated, worried, restless, bored,
             drained. Replaces the full tag set for that date; omitting it
-            clears the date's tags.
+            keeps the existing tags, and an empty list [] clears them.
         factors: Optional "what is influencing the day" ids, from the fixed
             preset list only: health, sleep, fitness, food_drink, work, money,
             partner, family, friends, social_life, self_care, hobbies,
             weather, travel. Replaces the full set for that date; omitting it
-            clears the date's factors.
+            keeps the existing factors, and an empty list [] clears them.
     """
     try:
         return _log_journal(

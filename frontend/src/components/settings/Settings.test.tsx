@@ -4,7 +4,18 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { SyncStatus } from '../../lib/api'
 import { ThemeProvider } from '../../lib/theme'
 import { Settings } from '../../pages/Settings'
-import { connectionState, dataTypeLabel, errorSummary, relativeTime, tokenRejected } from './settingsLogic'
+import {
+  connectionState,
+  dataTypeLabel,
+  errorSummary,
+  expiryCountdown,
+  notifyExpiryIfDue,
+  relativeTime,
+  resetExpiryNotifyMemory,
+  setExpiryNotify,
+  syncIsStale,
+  tokenRejected,
+} from './settingsLogic'
 
 const TOKEN_ERR = "Client error '400 Bad Request' for url 'https://oauth2.googleapis.com/token'"
 
@@ -131,5 +142,94 @@ describe('settingsLogic', () => {
     const now = Date.parse('2026-11-30T07:00:00Z')
     expect(relativeTime('2026-11-30T06:55:00Z', now)).toBe('5 min ago')
     expect(relativeTime('2026-11-28T07:00:00Z', now)).toBe('2 days ago')
+  })
+})
+
+describe('expiry countdown (R3-03)', () => {
+  const at = (age_days: number) => connectionState({ connected: true, age_days })
+
+  it('is quiet before day 5 and starts exactly at day 5', () => {
+    expect(at(4.99).kind).toBe('ok')
+    expect(at(5).kind).toBe('expiring')
+    expect(at(6.9).kind).toBe('expiring')
+    expect(at(7).kind).toBe('expired')
+  })
+
+  it('words the remaining time in days, then hours in the last day', () => {
+    const text = (age: number) => {
+      const s = at(age)
+      if (s.kind !== 'expiring') throw new Error('not expiring')
+      return expiryCountdown(s)
+    }
+    expect(text(5)).toBe('Sign-in expires in about 2 days — reconnect any time')
+    expect(text(6)).toBe('Sign-in expires in about 1 day — reconnect any time')
+    expect(text(6.5)).toBe('Sign-in expires in about 12 hours — reconnect any time')
+  })
+
+  it('shows the countdown on the Settings connection card', async () => {
+    mockApi({ connected: true, age_days: 5.2 }, idleSync())
+    renderSettings()
+    expect(await screen.findByText(/Sign-in expires in about 2 days/)).toBeInTheDocument()
+  })
+})
+
+describe('expiry notification (R3-03)', () => {
+  const expiring = connectionState({ connected: true, age_days: 5.5 })
+
+  function stubNotification(permission: NotificationPermission) {
+    const ctor = vi.fn()
+    const Fake = Object.assign(ctor, { permission, requestPermission: vi.fn(async () => permission) })
+    vi.stubGlobal('Notification', Fake)
+    return Fake
+  }
+
+  afterEach(() => {
+    window.localStorage.clear()
+    resetExpiryNotifyMemory()
+  })
+
+  it('stays off by default and never asks for permission on its own', () => {
+    const N = stubNotification('default')
+    expect(notifyExpiryIfDue(expiring)).toBe(false)
+    expect(N.requestPermission).not.toHaveBeenCalled()
+  })
+
+  it('fires once per day when enabled and granted, only inside the window', async () => {
+    const N = stubNotification('granted')
+    expect(await setExpiryNotify(true)).toBe(true)
+    expect(notifyExpiryIfDue(connectionState({ connected: true, age_days: 3 }))).toBe(false)
+    expect(notifyExpiryIfDue(expiring, new Date(2026, 11, 5, 9))).toBe(true)
+    expect(notifyExpiryIfDue(expiring, new Date(2026, 11, 5, 15))).toBe(false)
+    expect(N).toHaveBeenCalledTimes(1)
+    resetExpiryNotifyMemory()
+    expect(notifyExpiryIfDue(expiring, new Date(2026, 11, 6, 9))).toBe(true)
+  })
+
+  it('does not enable when permission is denied', async () => {
+    stubNotification('denied')
+    expect(await setExpiryNotify(true)).toBe(false)
+    expect(notifyExpiryIfDue(expiring)).toBe(false)
+  })
+
+  it('survives unavailable localStorage', async () => {
+    stubNotification('granted')
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new Error('blocked')
+    })
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('blocked')
+    })
+    expect(await setExpiryNotify(true)).toBe(true)
+    expect(notifyExpiryIfDue(expiring)).toBe(false)
+    vi.restoreAllMocks()
+  })
+})
+
+describe('stale sync highlight (R3-05)', () => {
+  it('flags a last sync older than 2 hours', () => {
+    const now = Date.parse('2026-11-30T12:00:00Z')
+    expect(syncIsStale('2026-11-30T10:30:00Z', now)).toBe(false)
+    expect(syncIsStale('2026-11-30T09:59:00Z', now)).toBe(true)
+    expect(syncIsStale(null, now)).toBe(false)
   })
 })

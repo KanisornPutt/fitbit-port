@@ -99,16 +99,37 @@ def test_log_journal_resubmitting_replaces_full_mood_tag_set(tmp_db):
     assert [tag for (tag,) in rows] == ["anxious"]
 
 
-def test_log_journal_resubmitting_with_no_tags_clears_them(tmp_db):
-    log_journal(date="2026-11-20", felt_rating=4, mood_tags=["calm"])
-    result = log_journal(date="2026-11-20", felt_rating=3)
+def test_log_journal_empty_arrays_clear_sets(tmp_db):
+    log_journal(date="2026-11-20", felt_rating=4, mood_tags=["calm"], factors=["work"])
+    result = log_journal(date="2026-11-20", felt_rating=3, mood_tags=[], factors=[])
 
     assert result["mood_tags"] == []
+    assert result["factors"] == []
     with get_connection() as conn:
-        count = conn.execute(
-            "SELECT COUNT(*) FROM journal_mood_tags WHERE journal_date = ?", ("2026-11-20",)
-        ).fetchone()[0]
-    assert count == 0
+        n_tags = conn.execute("SELECT COUNT(*) FROM journal_mood_tags").fetchone()[0]
+        n_facs = conn.execute("SELECT COUNT(*) FROM journal_factors").fetchone()[0]
+    assert (n_tags, n_facs) == (0, 0)
+
+
+def test_log_journal_omitted_arrays_keep_existing_sets(tmp_db):
+    log_journal(date="2026-11-20", felt_rating=4, mood_tags=["calm"], factors=["work"])
+    result = log_journal(date="2026-11-20", felt_rating=2)
+
+    assert result["felt_rating"] == 2
+    assert result["mood_tags"] == ["calm"]
+    assert result["factors"] == ["work"]
+    # Each array is independent: clearing one keeps the other.
+    result = log_journal(date="2026-11-20", felt_rating=2, mood_tags=[])
+    assert result["mood_tags"] == []
+    assert result["factors"] == ["work"]
+
+
+def test_log_journal_values_replace_sets(tmp_db):
+    log_journal(date="2026-11-20", felt_rating=4, mood_tags=["calm"], factors=["work"])
+    result = log_journal(date="2026-11-20", felt_rating=4, mood_tags=["sad"], factors=["sleep"])
+
+    assert result["mood_tags"] == ["sad"]
+    assert result["factors"] == ["sleep"]
 
 
 def test_log_journal_dedupes_repeated_tags(tmp_db):

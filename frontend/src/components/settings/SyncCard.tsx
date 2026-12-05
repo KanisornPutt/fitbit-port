@@ -6,7 +6,7 @@
 import type { SyncStatus } from '../../lib/api'
 import { formatNumber, plural } from '../../lib/format'
 import { Button, Card, StatusPill } from '../ui'
-import { dataTypeLabel, errorSummary, formatStamp, relativeTime } from './settingsLogic'
+import { dataTypeLabel, errorSummary, formatStamp, relativeTime, syncIsStale } from './settingsLogic'
 
 type Row = NonNullable<SyncStatus['last_result']>[number]
 
@@ -39,6 +39,8 @@ export function SyncCard({
   const failSummaries = new Set(failed.map((r) => errorSummary(r.error)))
   const allSame = failed.length > 1 && failSummaries.size === 1
 
+  const stale = syncIsStale(status?.last_finished_at)
+
   let pill = null
   if (syncing) pill = <StatusPill status="info">Syncing…</StatusPill>
   else if (status?.last_error || (results.length > 0 && failed.length === results.length))
@@ -57,11 +59,19 @@ export function SyncCard({
 
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <div className="text-sm font-semibold tracking-[0.08em] text-fg-muted uppercase">Last sync</div>
+          <div className="text-sm font-semibold tracking-[0.08em] text-fg-muted uppercase">Last synced</div>
           {status?.last_finished_at ? (
             <>
-              <div className="font-heading text-[1.75rem] leading-tight font-extrabold">{relativeTime(status.last_finished_at)}</div>
+              <div className={`font-heading text-[1.75rem] leading-tight font-extrabold ${stale ? 'text-warn-text' : ''}`}>
+                {relativeTime(status.last_finished_at)}
+              </div>
               <div className="text-sm text-fg-muted">{formatStamp(status.last_finished_at)}</div>
+              {stale && (
+                <p className="m-0 mt-1 max-w-[34ch] text-sm font-semibold text-warn-text">
+                  Over 2 hours since the last sync. The background service keeps syncing while this page is closed
+                  (see docs/guides/background-service.md).
+                </p>
+              )}
             </>
           ) : (
             <div className="text-fg">No sync since the backend started.</div>

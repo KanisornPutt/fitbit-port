@@ -186,14 +186,22 @@ def test_get_returns_empty_arrays_and_field_order(tmp_db):
     ]
 
 
-def test_upsert_replaces_factors_and_omitted_array_clears(tmp_db):
+def test_upsert_replaces_factors_omitted_keeps_empty_clears(tmp_db):
     client = TestClient(app)
     client.post("/api/journal", json=dict(VALID_ENTRY, mood_tags=["calm"], factors=["work", "sleep"]))
     client.post("/api/journal", json=dict(VALID_ENTRY, mood_tags=["calm"], factors=["travel"]))
     entry = client.get("/api/journal").json()["entries"][0]
     assert entry["factors"] == ["travel"]
-    # Omitted arrays are treated as empty: they replace (clear) the stored sets.
+    # Omitted arrays keep the stored sets (R3-06).
     client.post("/api/journal", json=VALID_ENTRY)
     entry = client.get("/api/journal").json()["entries"][0]
+    assert entry["factors"] == ["travel"]
+    assert entry["mood_tags"] == ["calm"]
+    # One array omitted, the other explicitly empty: only the empty one clears.
+    client.post("/api/journal", json=dict(VALID_ENTRY, factors=[]))
+    entry = client.get("/api/journal").json()["entries"][0]
     assert entry["factors"] == []
+    assert entry["mood_tags"] == ["calm"]
+    client.post("/api/journal", json=dict(VALID_ENTRY, mood_tags=[], factors=[]))
+    entry = client.get("/api/journal").json()["entries"][0]
     assert entry["mood_tags"] == []

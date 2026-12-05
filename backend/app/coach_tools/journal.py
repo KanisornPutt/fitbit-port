@@ -10,9 +10,9 @@ in their own tables (`journal_mood_tags`, `journal_factors`), not the
 `journal` row's JSON blob, so frequency/correlation stays queryable with
 plain SQL. The habit booleans and `felt_rating` stay in the JSON blob.
 
-Omitted-array semantics (mood_tags AND factors alike): an omitted/None array
-is treated as empty, so the upsert REPLACES that date's set with nothing.
-The dashboard always sends both arrays explicitly.
+Omitted-array semantics (mood_tags AND factors alike, R3-06): an omitted
+(None) array KEEPS that date's existing set; an explicit [] CLEARS it; a list
+of values REPLACES it. The dashboard always sends both arrays explicitly.
 """
 
 import json
@@ -101,7 +101,7 @@ def validate_journal_vocabulary(
     mood_tags: list[str] | None, factors: list[str] | None
 ) -> tuple[list[str], list[str]]:
     """The ONE validation function shared by REST and MCP. De-dupes (keeping
-    order); None means empty. Raises InvalidMoodTagError / InvalidFactorError
+    order); None validates as empty (callers decide keep vs clear). Raises InvalidMoodTagError / InvalidFactorError
     naming the first offending value."""
     tags = list(dict.fromkeys(mood_tags or []))
     for tag in tags:
@@ -123,8 +123,8 @@ class JournalEntry(BaseModel):
     gym: bool = False
     note: str = ""
     felt_rating: int = Field(..., ge=1, le=5)
-    mood_tags: list[str] = Field(default_factory=list)
-    factors: list[str] = Field(default_factory=list)
+    mood_tags: list[str] | None = None  # None = keep existing, [] = clear
+    factors: list[str] | None = None  # None = keep existing, [] = clear
 
 
 def _mood_tags_for_date(conn, date_str: str) -> list[str]:
@@ -192,8 +192,8 @@ def log_journal(
 
     `mood_tags` / `factors`, if given, must be subsets of the fixed presets
     (`MOOD_TAGS`, `FACTOR_IDS`) or InvalidMoodTagError / InvalidFactorError is
-    raised. The full set for that date is replaced; an omitted (None) array is
-    treated as empty, so it clears that date's set.
+    raised. A list REPLACES that date's full set, an explicit [] clears it, and
+    an omitted (None) array KEEPS the existing set (R3-06).
     """
     tags, facs = validate_journal_vocabulary(mood_tags, factors)
 
@@ -217,18 +217,24 @@ def log_journal(
             """,
             (date_str, json.dumps(payload)),
         )
-        conn.execute("DELETE FROM journal_mood_tags WHERE journal_date = ?", (date_str,))
-        if tags:
-            conn.executemany(
-                "INSERT INTO journal_mood_tags (journal_date, tag) VALUES (?, ?)",
-                [(date_str, tag) for tag in tags],
-            )
-        conn.execute("DELETE FROM journal_factors WHERE journal_date = ?", (date_str,))
-        if facs:
-            conn.executemany(
-                "INSERT INTO journal_factors (journal_date, factor) VALUES (?, ?)",
-                [(date_str, f) for f in facs],
-            )
+        if mood_tags is not None:
+            conn.execute("DELETE FROM journal_mood_tags WHERE journal_date = ?", (date_str,))
+            if tags:
+                conn.executemany(
+                    "INSERT INTO journal_mood_tags (journal_date, tag) VALUES (?, ?)",
+                    [(date_str, tag) for tag in tags],
+                )
+        else:
+            tags = _mood_tags_for_date(conn, date_str)
+        if factors is not None:
+            conn.execute("DELETE FROM journal_factors WHERE journal_date = ?", (date_str,))
+            if facs:
+                conn.executemany(
+                    "INSERT INTO journal_factors (journal_date, factor) VALUES (?, ?)",
+                    [(date_str, f) for f in facs],
+                )
+        else:
+            facs = _factors_for_date(conn, date_str)
         conn.commit()
     payload["mood_tags"] = tags
     payload["factors"] = facs
