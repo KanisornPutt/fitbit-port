@@ -6,7 +6,7 @@
 
 A local-only, single-user health dashboard for Fitbit Air data. It syncs from the Google Health API into SQLite on your machine and shows sleep, activity, vitals, goals, insights and a daily journal in a React dashboard. It also exposes the journal to Claude Desktop and Claude Code through an MCP server.
 
-**Current version: 0.2.0.** See [CHANGELOG.md](CHANGELOG.md) for release notes and [docs/README.md](docs/README.md) for the full documentation.
+**Current version: 0.3.0.** See [CHANGELOG.md](CHANGELOG.md) for release notes and [docs/README.md](docs/README.md) for the full documentation.
 
 ## Guides
 

@@ -2,6 +2,32 @@
 
 All notable changes to FitBit Port. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.3.0] — 2026-12-05
+
+A housekeeping release: safety nets and complete data, with no new dashboard features. Requirements: [docs/requirements/requirements-release-0.3.md](docs/requirements/requirements-release-0.3.md).
+
+### Added
+- **Automatic backups.**
+  - A compressed copy of your database is saved every night at 03:00 to `~/.local/share/fitbit-port/backups/`.
+  - It keeps 14 daily backups plus one a month for 6 months.
+  - Settings shows the last backup and has a **Back up now** button.
+  - See [Backup and restore](docs/guides/backup-restore.md).
+- **Full-history import** in Settings. It's a one-time, resumable import of anything Google still holds that's older than your current data (workouts and calories back to Jul 30, 2026), with per-type progress. See [History import](docs/guides/history-import.md).
+- **Background service (opt-in).** Run `make service-install` to keep syncing every 30 minutes while the dashboard is closed. See [Background service](docs/guides/background-service.md).
+- **Earlier sign-in reminder.**
+  - A countdown in the sidebar and Settings starts 2 days before the weekly Google sign-in expires.
+  - An optional once-a-day browser notification, off by default.
+- **"Last synced" highlight** when the last sync is more than 2 hours old.
+- **Continuous integration:** tests, type checks and the build run on GitHub for every push. Run `make check` to do the same locally.
+- **Release process guide:** [Release process](docs/guides/release-process.md).
+
+### Changed
+- Updating a journal entry from Claude Desktop (MCP) or the API without sending feelings or factors now **keeps** the existing ones. Sending an empty list still clears them.
+
+### Fixed
+- Two Today page tests had "today" hard-coded and began failing as the date moved on. They now pin their own clock.
+- The UI check script now counts a checkbox's whole label as its tap target.
+
 ## [0.2.0] — 2026-11-30
 
 The release that turns the journal into a guided daily check-in and tidies up what the redesign left behind. Requirements: [docs/requirements/requirements-release-0.2.md](docs/requirements/requirements-release-0.2.md).
@@ -67,5 +93,6 @@ The first complete version: sync, dashboard, metrics and the "Field Notes" redes
   - The sidebar warns when the sign-in has expired.
 - **Google sign-in** now returns to the app instead of showing raw JSON.
 
+[0.3.0]: #030--2026-12-05
 [0.2.0]: #020--2026-11-30
 [0.1.0]: #010--2026-11-30
