@@ -16,6 +16,19 @@ CREATE TABLE IF NOT EXISTS sync_state (
     last_synced_at TEXT
 );
 
+-- R3-04: progress of the one-time "import full history" per data type, so an
+-- interrupted import resumes. Separate from sync_state: the incremental sync
+-- cursor never moves backwards. `oldest_fetched` is a local date: everything
+-- from that date to today has been fetched (inclusive).
+CREATE TABLE IF NOT EXISTS history_import_state (
+    data_type TEXT PRIMARY KEY,
+    status TEXT NOT NULL,
+    oldest_fetched TEXT,
+    earliest_available TEXT,
+    updated_at TEXT,
+    error TEXT
+);
+
 CREATE TABLE IF NOT EXISTS daily_summary (
     date TEXT PRIMARY KEY,
     payload_json TEXT NOT NULL

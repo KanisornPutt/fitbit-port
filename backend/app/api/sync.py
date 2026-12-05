@@ -1,5 +1,6 @@
 from fastapi import APIRouter, HTTPException
 
+from app.sync import history_import
 from app.sync import status as sync_status
 from app.sync.worker import sync_all
 
@@ -20,3 +21,20 @@ async def sync_now() -> dict:
 @router.get("/status")
 def sync_status_endpoint() -> dict:
     return sync_status.status()
+
+
+@router.post("/history-import", status_code=202)
+async def start_history_import() -> dict:
+    """Start the one-time full-history import in the background (R3-04)."""
+    try:
+        history_import.start()
+    except history_import.AlreadyRunning as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except RuntimeError as exc:  # not authenticated
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return {"status": "started"}
+
+
+@router.get("/history-import")
+def history_import_progress() -> dict:
+    return history_import.progress()
