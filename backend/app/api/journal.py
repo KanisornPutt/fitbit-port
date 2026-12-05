@@ -45,17 +45,24 @@ def list_journal(
     with get_connection() as conn:
         if start is not None and end is not None:
             rows = conn.execute(
-                "SELECT entry_json FROM journal WHERE date >= ? AND date <= ? ORDER BY date",
+                "SELECT entry_json, logged_at, updated_at FROM journal "
+                "WHERE date >= ? AND date <= ? ORDER BY date",
                 (start.isoformat(), end.isoformat()),
             ).fetchall()
         else:
             cutoff = cutoff_str(days)
             rows = conn.execute(
-                "SELECT entry_json FROM journal WHERE date >= ? ORDER BY date DESC",
+                "SELECT entry_json, logged_at, updated_at FROM journal "
+                "WHERE date >= ? ORDER BY date DESC",
                 (cutoff,),
             ).fetchall()
 
-    entries = [json.loads(entry_json) for (entry_json,) in rows]
+    entries = []
+    for entry_json, logged_at, updated_at in rows:
+        entry = json.loads(entry_json)
+        entry["logged_at"] = logged_at
+        entry["updated_at"] = updated_at
+        entries.append(entry)
     dates = [entry["date"] for entry in entries]
     tags_by_date = mood_tags_for_dates(dates)
     factors_by_date = factors_for_dates(dates)

@@ -16,6 +16,7 @@ of values REPLACES it. The dashboard always sends both arrays explicitly.
 """
 
 import json
+from datetime import UTC, datetime
 from datetime import date as date_cls
 
 from pydantic import BaseModel, Field
@@ -209,14 +210,19 @@ def log_journal(
     )
     date_str = entry.date.isoformat()
     payload = entry.model_dump(mode="json", exclude={"mood_tags", "factors"})
+    now = datetime.now(UTC).isoformat(timespec="seconds").replace("+00:00", "Z")
     with get_connection() as conn:
         conn.execute(
             """
-            INSERT INTO journal (date, entry_json) VALUES (?, ?)
-            ON CONFLICT(date) DO UPDATE SET entry_json = excluded.entry_json
+            INSERT INTO journal (date, entry_json, logged_at, updated_at) VALUES (?, ?, ?, ?)
+            ON CONFLICT(date) DO UPDATE SET
+                entry_json = excluded.entry_json,
+                updated_at = excluded.updated_at
             """,
-            (date_str, json.dumps(payload)),
+            (date_str, json.dumps(payload), now, now),
         )
+        # logged_at is set on first insert only. Rows that predate the column
+        # keep NULL (an old entry's true logging time is unknown).
         if mood_tags is not None:
             conn.execute("DELETE FROM journal_mood_tags WHERE journal_date = ?", (date_str,))
             if tags:
@@ -235,7 +241,12 @@ def log_journal(
                 )
         else:
             facs = _factors_for_date(conn, date_str)
+        logged_at, updated_at = conn.execute(
+            "SELECT logged_at, updated_at FROM journal WHERE date = ?", (date_str,)
+        ).fetchone()
         conn.commit()
     payload["mood_tags"] = tags
     payload["factors"] = facs
+    payload["logged_at"] = logged_at
+    payload["updated_at"] = updated_at
     return payload

@@ -6,7 +6,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { useCallback, useState } from 'react'
 import { type JournalEntry, fetchJournalRange } from '../../lib/api'
-import { formatDay } from '../../lib/dates'
+import { formatDay, formatLoggedLine } from '../../lib/dates'
 import { CheckIn } from '../checkin/CheckIn'
 import { MoodFace } from '../checkin/MoodFace'
 import { MoodPicker } from '../checkin/MoodPicker'
@@ -25,6 +25,7 @@ export function JournalCard({ today, className }: { today: string; className?: s
   const [toast, setToast] = useState<string | null>(null)
 
   const entry: JournalEntry | undefined = query.data?.entries.find((e) => e.date === today)
+  const loggedLine = entry ? formatLoggedLine(entry.date, entry.logged_at, entry.updated_at) : null
   const close = useCallback(() => setCheckIn(null), [])
   const dismissToast = useCallback(() => setToast(null), [])
   const saved = useCallback(
@@ -54,6 +55,7 @@ export function JournalCard({ today, className }: { today: string; className?: s
         <p className="mt-1.5 mb-0 text-fg-muted">
           {entry ? 'Tap Edit to change anything you logged.' : 'Pick the closest one to start. Feelings, factors and a note are optional.'}
         </p>
+        {loggedLine && <p className="mt-1 mb-0 text-sm text-fg-muted tabular-nums">{loggedLine}</p>}
       </div>
 
       <div className="p-[18px] md:p-7">

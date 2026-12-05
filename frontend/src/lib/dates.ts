@@ -58,3 +58,46 @@ export function formatClock(iso: string): string {
   const m = match[2]
   return `${h % 12 || 12}:${m} ${h < 12 ? 'AM' : 'PM'}`
 }
+
+const APP_TIME_ZONE = 'Asia/Bangkok'
+const bangkokFmt = new Intl.DateTimeFormat('en-US', {
+  timeZone: APP_TIME_ZONE,
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  hour: 'numeric',
+  minute: '2-digit',
+  hourCycle: 'h23',
+})
+
+/** A UTC instant (ISO string) as Bangkok wall-clock parts: date key + "8:45 PM". */
+function bangkokParts(iso: string): { dateKey: string; clock: string } | null {
+  const t = new Date(iso)
+  if (Number.isNaN(t.getTime())) return null
+  const p = Object.fromEntries(bangkokFmt.formatToParts(t).map((x) => [x.type, x.value]))
+  const h = Number(p.hour)
+  return {
+    dateKey: `${p.year}-${p.month}-${p.day}`,
+    clock: `${h % 12 || 12}:${p.minute} ${h < 12 ? 'AM' : 'PM'}`,
+  }
+}
+
+/** The journal "when was this logged" line, in Asia/Bangkok time:
+    "Logged 8:45 PM", "Logged 8:45 PM · edited 9:10 PM" (edit more than a minute
+    later), or "Logged Sat, Dec 6 · 8:45 PM" when logged on another day than the
+    entry's date. Null when there is no logged_at (older entries). */
+export function formatLoggedLine(
+  entryDate: string,
+  loggedAt?: string | null,
+  updatedAt?: string | null,
+): string | null {
+  const logged = loggedAt ? bangkokParts(loggedAt) : null
+  if (!loggedAt || !logged) return null
+  const otherDay = logged.dateKey !== entryDate
+  let line = otherDay ? `Logged ${formatDay(logged.dateKey)} · ${logged.clock}` : `Logged ${logged.clock}`
+  const edited = updatedAt ? bangkokParts(updatedAt) : null
+  if (edited && new Date(updatedAt as string).getTime() - new Date(loggedAt).getTime() > 60_000) {
+    line += ` · edited ${edited.dateKey === logged.dateKey ? edited.clock : `${formatDay(edited.dateKey)} ${edited.clock}`}`
+  }
+  return line
+}

@@ -182,7 +182,7 @@ def test_get_returns_empty_arrays_and_field_order(tmp_db):
     assert entry["factors"] == []
     assert list(entry) == [
         "date", "caffeine", "alcohol", "late_meal", "stress", "gym", "note",
-        "felt_rating", "mood_tags", "factors",
+        "felt_rating", "logged_at", "updated_at", "mood_tags", "factors",
     ]
 
 

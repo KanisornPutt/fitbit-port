@@ -43,7 +43,7 @@ def test_log_journal_writes_the_journal_table(tmp_db):
     assert result["mood_tags"] == []
 
     stored = _entry_row("2026-11-20")
-    assert stored == {k: v for k, v in result.items() if k not in ("mood_tags", "factors")}
+    assert stored == {k: v for k, v in result.items() if k not in ("mood_tags", "factors", "logged_at", "updated_at")}
 
 
 def test_log_journal_resubmitting_same_date_updates_instead_of_duplicating(tmp_db):

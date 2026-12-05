@@ -115,9 +115,26 @@ CREATE TABLE IF NOT EXISTS coach_notes (
 """
 
 
+# Columns added after the first release: (table, column, type). Applied by
+# _migrate() only when missing; existing rows are left untouched (NULL).
+_ADDED_COLUMNS = (
+    ("journal", "logged_at", "TEXT"),
+    ("journal", "updated_at", "TEXT"),
+)
+
+
+def _migrate(conn: sqlite3.Connection) -> None:
+    """Idempotent: ALTER TABLE ADD COLUMN only if PRAGMA table_info lacks it."""
+    for table, column, decl in _ADDED_COLUMNS:
+        existing = {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}
+        if column not in existing:
+            conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {decl}")
+
+
 def init_db() -> None:
     with get_connection() as conn:
         conn.executescript(SCHEMA)
+        _migrate(conn)
         conn.commit()
 
 

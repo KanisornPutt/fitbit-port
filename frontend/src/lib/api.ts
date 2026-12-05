@@ -148,10 +148,13 @@ export type JournalEntry = {
   felt_rating: number
   mood_tags?: string[]
   factors?: string[]
+  /** UTC ISO 8601; null for entries saved before timestamps existed. */
+  logged_at?: string | null
+  updated_at?: string | null
 }
 
 /** The POST body: both arrays are always sent explicitly. */
-export type JournalPayload = Omit<JournalEntry, 'mood_tags' | 'factors'> & {
+export type JournalPayload = Omit<JournalEntry, 'mood_tags' | 'factors' | 'logged_at' | 'updated_at'> & {
   mood_tags: string[]
   factors: string[]
 }

@@ -97,4 +97,26 @@ describe("Today's journal card (R2-08)", () => {
     renderWithProviders(<JournalCard today={TODAY} />)
     expect(await screen.findByRole('alert')).toHaveTextContent(/could not load the journal/i)
   })
+
+  describe('when it was logged (Asia/Bangkok)', () => {
+    // 13:45 UTC = 8:45 PM in Bangkok (UTC+7).
+    const logged = '2026-11-30T13:45:00Z'
+
+    async function shows(e: Parameters<typeof entry>[0], text: string | null) {
+      mockJournalApi({ entries: [entry(e)] })
+      renderWithProviders(<JournalCard today={TODAY} />)
+      await screen.findByText('Logged today')
+      if (text) expect(screen.getByText(text)).toBeInTheDocument()
+      else expect(screen.queryByText(/^Logged (?!today)/)).not.toBeInTheDocument()
+    }
+
+    it('logged only', () => shows({ date: TODAY, logged_at: logged, updated_at: logged }, 'Logged 8:45 PM'))
+    it('edited more than a minute later', () =>
+      shows({ date: TODAY, logged_at: logged, updated_at: '2026-11-30T14:10:00Z' }, 'Logged 8:45 PM · edited 9:10 PM'))
+    it('an edit within a minute is not shown', () =>
+      shows({ date: TODAY, logged_at: logged, updated_at: '2026-11-30T13:45:50Z' }, 'Logged 8:45 PM'))
+    it('backfilled on a different day includes the day', () =>
+      shows({ date: TODAY, logged_at: '2026-12-06T13:45:00Z', updated_at: '2026-12-06T13:45:00Z' }, 'Logged Sun, Dec 6 · 8:45 PM'))
+    it('no line for old entries', () => shows({ date: TODAY, logged_at: null, updated_at: null }, null))
+  })
 })
