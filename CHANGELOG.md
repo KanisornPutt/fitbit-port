@@ -2,6 +2,11 @@
 
 All notable changes to FitBit Port. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- **The Today journal card shows when the entry was logged:** "Logged at 8:45 PM", "Logged 8:45 PM · edited 9:10 PM" after a later edit, or "Logged Sun, Dec 6 · 8:45 PM" when logged on a different day. Entries saved before this change have no time recorded and show none.
+
 ## [0.3.0] — 2026-12-05
 
 A housekeeping release: safety nets and complete data, with no new dashboard features. Requirements: [docs/requirements/requirements-release-0.3.md](docs/requirements/requirements-release-0.3.md).
