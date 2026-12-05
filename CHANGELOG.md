@@ -6,7 +6,12 @@ All notable changes to FitBit Port. The format follows [Keep a Changelog](https:
 
 A housekeeping release: safety nets and complete data, with no new dashboard features. Requirements: [docs/requirements/requirements-release-0.3.md](docs/requirements/requirements-release-0.3.md).
 
+![Today page (demo data)](docs/images/today.png)
+
+*The Today page, shown with synthetic demo data (`make demo`).*
+
 ### Added
+- **Demo mode.** `make demo` seeds about 60 days of synthetic data and runs the app on :5174 (API on :8001) with sync switched off, leaving your real stack alone. A new `SYNC_ENABLED` setting (default `true`) turns off every Google call, and `DATABASE_URL` now selects the database file. See [Demo mode](docs/guides/demo-mode.md).
 - **Automatic backups.**
   - A compressed copy of your database is saved every night at 03:00 to `~/.local/share/fitbit-port/backups/`.
   - It keeps 14 daily backups plus one a month for 6 months.

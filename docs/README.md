@@ -13,6 +13,7 @@
 | | [guides/release-process.md](guides/release-process.md) | Cut a release: version bump, changelog, tag, push and GitHub Release |
 | | [guides/backup-restore.md](guides/backup-restore.md) | Local SQLite backups, the schedule, and how to restore one |
 | | [guides/background-service.md](guides/background-service.md) | Run the backend as a background user service so sync continues |
+| | [guides/demo-mode.md](guides/demo-mode.md) | `make demo`: the app on synthetic data with sync off, for screenshots and demos |
 | Planning | [backlog.md](backlog.md) | Feedback, findings and follow-ups, with their status |
 
 **Local only, git-ignored:**
