@@ -6,6 +6,7 @@ from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from fastapi import FastAPI
 
 from app.api import auth as auth_router
+from app.api import backup as backup_router
 from app.api import goals as goals_router
 from app.api import insights as insights_router
 from app.api import journal as journal_router
@@ -14,6 +15,7 @@ from app.api import summary as summary_router
 from app.api import sync as sync_router
 from app.api import trends as trends_router
 from app.api import vitals as vitals_router
+from app.backup import run_backup
 from app.config import settings
 from app.db.session import init_db
 from app.sync import status as sync_status
@@ -32,11 +34,20 @@ async def _scheduled_sync() -> None:
         logger.info("skipping scheduled sync: not authenticated")
 
 
+async def _scheduled_backup() -> None:
+    try:
+        path = await asyncio.to_thread(run_backup)
+        logger.info("database backup written: %s", path)
+    except Exception:
+        logger.exception("scheduled database backup failed")
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_db()
     scheduler = AsyncIOScheduler(timezone=settings.timezone)
     scheduler.add_job(_scheduled_sync, "interval", minutes=settings.sync_interval_minutes)
+    scheduler.add_job(_scheduled_backup, "cron", hour=settings.backup_hour, minute=0)
     scheduler.start()
     # Fire-and-forget: sync on app start per FR-008, but don't make the
     # server wait on it — a slow sync used to block every request (even
@@ -52,6 +63,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="FitBit Port API", version="0.1.0", lifespan=lifespan)
 
 app.include_router(auth_router.router)
+app.include_router(backup_router.router)
 app.include_router(sync_router.router)
 app.include_router(summary_router.router)
 app.include_router(sleep_router.router)

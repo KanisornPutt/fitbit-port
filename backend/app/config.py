@@ -36,6 +36,13 @@ class Settings(BaseSettings):
     of the whole window in one shot — bounds memory for a long backfill at
     1-minute resolution and limits how much work a crash mid-sync can lose."""
 
+    backup_dir: Path = Path.home() / ".local" / "share" / "fitbit-port" / "backups"
+    """Where nightly database backups are written (outside the repo)."""
+    backup_hour: int = 3
+    """Local hour (in `timezone`) of the nightly backup."""
+    backup_keep_daily: int = 14
+    backup_keep_monthly: int = 6
+
     token_encryption_key: str = ""
     """Fernet key for encrypting the token row when the OS keyring is unavailable.
     Generate with: python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"

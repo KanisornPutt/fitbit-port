@@ -1,0 +1,97 @@
+/* Local database backups: when the last one ran, how big it is, a "Back up
+   now" button and the folder they live in. Self-contained: its own fetchers,
+   no props. */
+
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { plural } from '../../lib/format'
+import { Button, Card, StatusPill } from '../ui'
+import { formatStamp, relativeTime } from './settingsLogic'
+
+export type BackupStatus = {
+  dir: string
+  count: number
+  last_backup_at: string | null
+  last_size_bytes: number | null
+}
+
+export async function fetchBackupStatus(): Promise<BackupStatus> {
+  const res = await fetch('/api/backup/status')
+  if (!res.ok) throw new Error(`Backup status failed (${res.status})`)
+  return res.json()
+}
+
+export async function runBackupNow(): Promise<BackupStatus> {
+  const res = await fetch('/api/backup/now', { method: 'POST' })
+  if (!res.ok) throw new Error(`Backup failed (${res.status})`)
+  return res.json()
+}
+
+export function formatBytes(n: number): string {
+  if (n < 1024) return `${n} B`
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(0)} KB`
+  return `${(n / (1024 * 1024)).toFixed(1)} MB`
+}
+
+export function BackupCard() {
+  const client = useQueryClient()
+  const status = useQuery({ queryKey: ['backup-status'], queryFn: fetchBackupStatus })
+  const backup = useMutation({
+    mutationFn: runBackupNow,
+    onSuccess: (data) => client.setQueryData(['backup-status'], data),
+  })
+  const data = status.data
+
+  let pill = null
+  if (backup.isPending) pill = <StatusPill status="info">Backing up…</StatusPill>
+  else if (backup.isError) pill = <StatusPill status="warn" icon="alert">Backup failed</StatusPill>
+  else if (backup.isSuccess) pill = <StatusPill status="good">Backup done</StatusPill>
+  else if (data && data.count === 0) pill = <StatusPill status="warn" icon="alert">No backups yet</StatusPill>
+
+  return (
+    <Card as="section" aria-labelledby="settings-backup">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <h2 id="settings-backup" className="font-heading text-[1.375rem] leading-tight font-bold">
+          Backups
+        </h2>
+        {pill}
+      </div>
+
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <div className="text-sm font-semibold tracking-[0.08em] text-fg-muted uppercase">Last backup</div>
+          {status.isLoading && <div className="text-fg-muted">Checking backups…</div>}
+          {status.isError && <div className="text-warn-text">Couldn't read backup status.</div>}
+          {data?.last_backup_at ? (
+            <>
+              <div className="font-heading text-[1.75rem] leading-tight font-extrabold">{relativeTime(data.last_backup_at)}</div>
+              <div className="text-sm text-fg-muted">
+                {formatStamp(data.last_backup_at)}
+                {data.last_size_bytes != null && ` · ${formatBytes(data.last_size_bytes)}`}
+                {` · ${plural(data.count, 'backup')} kept`}
+              </div>
+            </>
+          ) : (
+            data && <div className="text-fg">No backup yet.</div>
+          )}
+        </div>
+        <Button type="button" onClick={() => backup.mutate()} disabled={backup.isPending}>
+          {backup.isPending ? 'Backing up…' : 'Back up now'}
+        </Button>
+      </div>
+
+      <p className="m-0 mt-3 text-sm text-fg-muted">
+        A copy is saved automatically every night around 3 AM. The newest 14 are kept, plus one per month for 6 months.
+      </p>
+      {data && (
+        <p className="m-0 mt-2 text-sm text-fg-muted">
+          Folder: <code className="break-all">{data.dir}</code>
+        </p>
+      )}
+      {backup.isError && (
+        <p role="alert" className="m-0 mt-2 text-sm font-semibold text-warn-text">
+          {backup.error.message}
+        </p>
+      )}
+    </Card>
+  )
+}
