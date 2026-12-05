@@ -72,8 +72,12 @@ window.uiCheck = async ({ settleMs = 400, maxItems = 8 } = {}) => {
   const targets = [...document.querySelectorAll('a[href], button, [role="button"], input, select, textarea, [role="tab"]')]
     .filter((el) => visible(el) && !el.closest('[hidden]'))
     .map((el) => {
-      const r = el.getBoundingClientRect()
-      return { label: (el.getAttribute('aria-label') || el.textContent || el.tagName).trim().slice(0, 30), w: Math.round(r.width), h: Math.round(r.height) }
+      // A control inside (or tied to) a <label> is tapped through the label, so measure that.
+      const lbl = el.closest('label') || (el.id && document.querySelector(`label[for="${CSS.escape(el.id)}"]`))
+      const hit = lbl && visible(lbl) ? lbl : el
+      const r = hit.getBoundingClientRect()
+      const name = el.getAttribute('aria-label') || (lbl && lbl.textContent) || el.textContent || el.tagName
+      return { label: name.trim().slice(0, 30), w: Math.round(r.width), h: Math.round(r.height) }
     })
     .filter((x) => x.w < 44 || x.h < 44)
 

@@ -1,6 +1,8 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
+import { BackupCard } from '../components/settings/BackupCard'
 import { ConnectionCard } from '../components/settings/ConnectionCard'
+import { HistoryImportCard } from '../components/settings/HistoryImportCard'
 import { SyncCard } from '../components/settings/SyncCard'
 import { type AuthStatus, type ConnectionState, connectionState } from '../components/settings/settingsLogic'
 import { ThemeSwitch } from '../components/ThemeSwitch'
@@ -69,7 +71,7 @@ function story(state: ConnectionState | undefined) {
             Everything is <em>connected</em>.
           </>
         ),
-        lede: 'Sync status and appearance live here.',
+        lede: 'Connection, sync, backups and appearance live here.',
       }
     default:
       return null
@@ -142,8 +144,12 @@ export function Settings() {
           <Card as="section" aria-label="Appearance">
             <ThemeSwitch />
           </Card>
+          <BackupCard />
         </div>
-        <SyncCard status={syncStatus} syncing={triggering || !!syncStatus?.syncing} onSync={handleSync} message={message} />
+        <div className="grid min-w-0 gap-6">
+          <SyncCard status={syncStatus} syncing={triggering || !!syncStatus?.syncing} onSync={handleSync} message={message} />
+          <HistoryImportCard />
+        </div>
       </div>
     </div>
   )
