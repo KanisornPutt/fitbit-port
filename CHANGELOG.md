@@ -5,7 +5,7 @@ All notable changes to FitBit Port. The format follows [Keep a Changelog](https:
 ## [Unreleased]
 
 ### Added
-- **The Today journal card shows when the entry was logged:** "Logged at 8:45 PM", "Logged 8:45 PM · edited 9:10 PM" after a later edit, or "Logged Sun, Dec 6 · 8:45 PM" when logged on a different day. Entries saved before this change have no time recorded and show none.
+- **Today and the Journal page show when an entry was logged:** "Logged at 8:45 PM", "Logged 8:45 PM · edited 9:10 PM" after a later edit, or "Logged Sun, Dec 6 · 8:45 PM" when logged on a different day. Entries saved before this change show no time until their next save.
 
 ## [0.3.0] — 2026-12-05
 

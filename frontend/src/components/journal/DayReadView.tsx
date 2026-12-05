@@ -2,7 +2,7 @@
    "Log this day". Never a form: the check-in opens in its own dialog. */
 
 import type { JournalEntry, JournalOptions } from '../../lib/api'
-import { formatDay } from '../../lib/dates'
+import { formatDay, formatLoggedLine } from '../../lib/dates'
 import { MoodFace } from '../checkin/MoodFace'
 import { GlyphIcon } from '../checkin/icons'
 import { moodLabel } from '../checkin/logic'
@@ -31,6 +31,7 @@ export function DayReadView({
   onOpen: () => void
   openRef?: React.Ref<HTMLButtonElement>
 }) {
+  const loggedLine = entry && !loading ? formatLoggedLine(entry.date, entry.logged_at, entry.updated_at) : null
   return (
     <Card as="article" aria-live="polite" aria-label={`Journal for ${formatDay(date)}`}>
       <div className="mb-3.5 flex flex-wrap items-baseline justify-between gap-3">
@@ -38,6 +39,7 @@ export function DayReadView({
         {isToday && <span className="inline-flex items-center rounded-full bg-ink-tint px-2.5 py-[3px] text-sm font-semibold text-ink-text">Today</span>}
       </div>
       <h2 className="font-heading text-2xl leading-tight font-bold tabular-nums">{formatDay(date)}</h2>
+      {loggedLine && <p className="mt-1 mb-0 text-sm text-fg-muted tabular-nums">{loggedLine}</p>}
 
       {loading ? (
         <p className="mt-3 text-fg-muted" role="status">
