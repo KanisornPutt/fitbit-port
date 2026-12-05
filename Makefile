@@ -1,4 +1,4 @@
-.PHONY: dev sync mcp test install check service-install service-uninstall service-render
+.PHONY: dev sync mcp test install check demo demo-stop service-install service-uninstall service-render
 
 install:
 	cd backend && uv sync --all-extras
@@ -27,6 +27,28 @@ check:
 	cd frontend && pnpm exec vitest run
 	cd frontend && pnpm exec tsc -b
 	cd frontend && pnpm exec vite build
+
+# Demo mode (docs/guides/demo-mode.md): synthetic data, never Google, never the real
+# database. Backend on :8001, frontend on :5174; the real stack on :8000/:5173 is left
+# alone. Both run in the background; stop them with `make demo-stop`.
+DEMO_DATA := $(CURDIR)/backend/data
+
+demo:
+	@if [ -f $(DEMO_DATA)/demo-backend.pid ] && kill -0 $$(cat $(DEMO_DATA)/demo-backend.pid) 2>/dev/null; then echo "Demo already running (make demo-stop first)"; exit 1; fi
+	cd backend && uv run python scripts/seed_demo.py --out data/demo.db
+	cd backend && DATABASE_URL=sqlite:///$(DEMO_DATA)/demo.db SYNC_ENABLED=false BACKUP_DIR=$(DEMO_DATA)/demo-backups \
+		setsid uv run uvicorn app.main:app --port 8001 > data/demo-backend.log 2>&1 & echo $$! > $(DEMO_DATA)/demo-backend.pid
+	cd frontend && VITE_API_TARGET=http://localhost:8001 \
+		setsid pnpm exec vite --port 5174 --strictPort > $(DEMO_DATA)/demo-frontend.log 2>&1 & echo $$! > $(DEMO_DATA)/demo-frontend.pid
+	@echo "Demo (synthetic data, sync disabled): http://localhost:5174  (API on :8001)"
+	@echo "Stop it with: make demo-stop"
+
+# Stops only the sessions `make demo` started (setsid, found via the pid files); never touches :8000/:5173.
+demo-stop:
+	@for f in $(DEMO_DATA)/demo-backend.pid $(DEMO_DATA)/demo-frontend.pid; do \
+		if [ -f $$f ]; then pkill -s $$(cat $$f) 2>/dev/null || true; fi; \
+	done
+	@echo "Demo stopped."
 
 # Opt-in background service (systemd user unit). See docs/guides/background-service.md.
 SERVICE_NAME := fitbit-port.service

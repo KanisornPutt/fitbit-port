@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
-from app.config import settings
+from app.config import SYNC_DISABLED_MESSAGE, settings
 from app.db.session import get_connection
 from app.health_api.client import HealthApiClient
 from app.sync import store
@@ -162,5 +162,7 @@ async def _sync_one(job: SyncJob, client: HealthApiClient) -> dict:
 
 
 async def sync_all() -> list[dict]:
+    if not settings.sync_enabled:
+        raise RuntimeError(SYNC_DISABLED_MESSAGE)
     client = HealthApiClient()
     return [await _sync_one(job, client) for job in JOBS]

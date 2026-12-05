@@ -2,12 +2,12 @@ import time
 from datetime import datetime, timezone
 
 import httpx
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 from fastapi.responses import RedirectResponse
 
 from app.auth.oauth import build_authorization_url, exchange_code_for_tokens
 from app.auth.token_store import StoredToken, load_token, save_token
-from app.config import settings
+from app.config import SYNC_DISABLED_MESSAGE, settings
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -21,6 +21,8 @@ def _back_to_settings(**params: str) -> RedirectResponse:
 
 @router.get("/login")
 def login() -> RedirectResponse:
+    if not settings.sync_enabled:
+        raise HTTPException(status_code=409, detail=SYNC_DISABLED_MESSAGE)
     global _pending_state
     url, _pending_state = build_authorization_url()
     return RedirectResponse(url)
@@ -28,6 +30,8 @@ def login() -> RedirectResponse:
 
 @router.get("/callback")
 async def callback(code: str, state: str) -> RedirectResponse:
+    if not settings.sync_enabled:
+        raise HTTPException(status_code=409, detail=SYNC_DISABLED_MESSAGE)
     if state != _pending_state:
         return _back_to_settings(auth_error="invalid_state")
 
@@ -58,6 +62,17 @@ async def callback(code: str, state: str) -> RedirectResponse:
 
 @router.get("/status")
 def status() -> dict:
+    if not settings.sync_enabled:
+        # Demo mode never touches the keyring, so the demo shows no real sign-in state.
+        now = time.time()
+        return {
+            "connected": True,
+            "expired": False,
+            "age_days": 1.0,
+            "reconnect_recommended": False,
+            "obtained_at": datetime.fromtimestamp(now - 86400, tz=timezone.utc).isoformat(),
+            "demo": True,
+        }
     token = load_token()
     if not token:
         return {"connected": False}

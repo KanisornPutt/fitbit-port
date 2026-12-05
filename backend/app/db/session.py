@@ -1,9 +1,9 @@
 import sqlite3
 from contextlib import contextmanager
 
-from app.config import DATA_DIR
+from app.config import database_path
 
-DB_PATH = DATA_DIR / "fitbit.db"
+DB_PATH = database_path()
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS tokens (

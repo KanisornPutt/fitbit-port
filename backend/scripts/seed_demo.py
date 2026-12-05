@@ -1,0 +1,401 @@
+"""Generate a synthetic demo database (docs/guides/demo-mode.md).
+
+    cd backend && uv run python scripts/seed_demo.py --out data/demo.db
+
+Every number here is invented from a fixed random seed; nothing is read from the
+real database or from Google. The data goes in through the same store functions
+the sync uses (app/sync/store.py) and the journal/goals code, so the stored shapes
+match a real database. It is deterministic: same --today (default: today in
+Asia/Bangkok) and --now give the same file.
+
+Safety: DATABASE_URL and SYNC_ENABLED=false are set *before* the app is imported,
+so the app's own DB path points at --out, and the script refuses to write to
+data/fitbit.db or any file called fitbit.db.
+"""
+
+import argparse
+import math
+import os
+import random
+import sys
+from datetime import date, datetime, time, timedelta
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+SEED = 20261205
+TZ = ZoneInfo("Asia/Bangkok")
+DAYS = 60
+STEPS_GOAL = 8000
+
+
+def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    p.add_argument("--out", required=True, type=Path, help="SQLite file to create (replaced if it exists)")
+    p.add_argument("--today", type=date.fromisoformat, help="last day, YYYY-MM-DD (default: today in Asia/Bangkok)")
+    p.add_argument("--now", help="HH:MM on that day: today's data stops here (default: the current time)")
+    p.add_argument("--days", type=int, default=DAYS)
+    return p.parse_args(argv)
+
+
+def _clip(x: float, lo: float, hi: float) -> float:
+    return max(lo, min(hi, x))
+
+
+def at(day: date, minute_of_day: float) -> datetime:
+    return datetime.combine(day, time(0), tzinfo=TZ) + timedelta(minutes=minute_of_day)
+
+
+# -- Sleep -------------------------------------------------------------------
+
+
+def make_night(rng: random.Random, wake_day: date) -> dict:
+    """One main-sleep session ending on `wake_day` (the night is keyed by that date)."""
+    weekend = wake_day.weekday() >= 5  # Sat/Sun wake-ups follow a late Fri/Sat evening
+    bed_min = rng.gauss(0, 32) + (45 if weekend else 0)  # minutes after 23:00 of the evening before
+    start = at(wake_day - timedelta(days=1), 23 * 60 + round(bed_min))
+    dur = _clip(rng.gauss(7.45 if weekend else 7.2, 0.55) * 60, 340, 540)
+    end = start + timedelta(minutes=round(dur))
+
+    stages: list[tuple[datetime, datetime, str]] = []
+    cursor = start
+
+    def add(kind: str, minutes: float) -> None:
+        nonlocal cursor
+        minutes = min(round(minutes), (end - cursor).total_seconds() / 60)
+        if minutes >= 1:
+            stages.append((cursor, cursor + timedelta(minutes=minutes), kind))
+            cursor += timedelta(minutes=minutes)
+
+    add("AWAKE", rng.randint(2, 8))
+    k = 0
+    while (end - cursor).total_seconds() > 12 * 60:
+        add("LIGHT", rng.randint(22, 44))
+        add("DEEP", max(0, rng.gauss(30 - 8 * k, 6)))
+        add("LIGHT", rng.randint(8, 24))
+        add("REM", max(6, rng.gauss(14 + 8 * k, 5)))
+        if rng.random() < 0.55:
+            add("AWAKE", rng.randint(2, 7))
+        k += 1
+    final_awake = min(rng.randint(3, 9), (end - cursor).total_seconds() / 60)
+    add("LIGHT", (end - cursor).total_seconds() / 60 - final_awake)
+    add("AWAKE", (end - cursor).total_seconds() / 60)
+
+    awake = sum((e - s).total_seconds() for s, e, t in stages if t == "AWAKE") / 60
+    return {
+        "id": f"demo-sleep-{wake_day:%Y%m%d}",
+        "start": start,
+        "end": end,
+        "type": "STAGES",
+        "stages": [{"start": s, "end": e, "type": t} for s, e, t in stages],
+        "summary": {
+            "minutesInSleepPeriod": str(round(dur)),
+            "minutesAsleep": str(round(dur - awake)),
+            "minutesAwake": str(round(awake)),
+        },
+        "duration_h": dur / 60,
+    }
+
+
+# -- Steps / heart rate ------------------------------------------------------
+
+WORKOUT_KINDS = [
+    # (exercise_type, display_name, minutes, steps/min, kcal/min, km/h or None, bpm)
+    ("RUNNING", "Run", (28, 42), 158, 10.5, 9.8, (142, 168)),
+    ("WALKING", "Brisk walk", (35, 55), 112, 5.0, 5.6, (108, 126)),
+    ("STRENGTH_TRAINING", "Strength", (35, 55), 14, 6.5, None, (105, 148)),
+    ("BIKING", "Bike ride", (40, 70), 4, 8.0, 17.0, (118, 150)),
+]
+
+
+def plan_workouts(rng: random.Random, days: list[date], today: date) -> dict[date, dict]:
+    """About three a week, never on `today`; Mon/Wed/Sat-ish with some jitter."""
+    out: dict[date, dict] = {}
+    for d in days:
+        if d == today:
+            continue
+        p = {0: 0.55, 1: 0.12, 2: 0.6, 3: 0.12, 4: 0.3, 5: 0.6, 6: 0.25}[d.weekday()]
+        if rng.random() < p:
+            kind = rng.choices(WORKOUT_KINDS, weights=[3, 3, 3, 1])[0]
+            typ, name, (lo, hi), spm, kcal_pm, kmh, bpm = kind
+            minutes = rng.randint(lo, hi)
+            weekend = d.weekday() >= 5
+            start = at(d, (8 * 60 + 15 if weekend else 18 * 60 + 10) + rng.randint(-20, 25))
+            out[d] = {
+                "id": f"demo-workout-{d:%Y%m%d}",
+                "type": typ, "name": name, "minutes": minutes, "spm": spm,
+                "kcal": round(minutes * kcal_pm * rng.uniform(0.92, 1.08)),
+                "km": None if kmh is None else round(kmh * minutes / 60 * rng.uniform(0.95, 1.05), 2),
+                "bpm": bpm, "start": start, "end": start + timedelta(minutes=minutes),
+            }
+    return out
+
+
+def day_minutes(
+    rng: random.Random, day: date, target: int, wake: datetime, bed: datetime, workout: dict | None, cutoff: datetime | None
+) -> tuple[dict[datetime, int], dict[datetime, int]]:
+    """({minute: steps} for worn awake minutes, {minute: bpm} sparse samples)."""
+    last = min(bed, cutoff) if cutoff else bed
+    first = wake + timedelta(minutes=6)
+    n = int((last - first).total_seconds() // 60)
+    if n <= 0:
+        return {}, {}
+    minutes = [first + timedelta(minutes=i) for i in range(n)]
+    steps = {m: (rng.randint(1, 4) if rng.random() < 0.3 else 0) for m in minutes}
+    moving = {m: False for m in minutes}
+    # Light movement around the house/office: 10-28 steps in ~19% of minutes.
+    for m in minutes:
+        if rng.random() < 0.19:
+            steps[m] = rng.randint(10, 28)
+
+    wo_steps = 0
+    bpm_by_minute: dict[datetime, int] = {}
+    if workout:
+        w = workout
+        cur = w["start"]
+        while cur < w["end"]:
+            if cur in steps:
+                steps[cur] = max(0, round(rng.gauss(w["spm"], max(2, w["spm"] * 0.06))))
+                moving[cur] = True
+                wo_steps += steps[cur]
+                bpm_by_minute[cur] = rng.randint(*w["bpm"])
+            cur += timedelta(minutes=1)
+
+    base_total = sum(steps.values())
+    walk_minutes = max(14, round((target - base_total) / 104))
+    # Walks: commute-ish morning, lunch, evening (weekend: late morning, afternoon).
+    anchors = [(7 * 60 + 35, 0.3), (12 * 60 + 20, 0.3), (17 * 60 + 40, 0.4)] if day.weekday() < 5 else [(10 * 60 + 30, 0.5), (15 * 60 + 30, 0.5)]
+    for a, share in anchors:
+        length = max(4, round(walk_minutes * share))
+        start = at(day, a + rng.randint(-25, 25))
+        for i in range(length):
+            m = start + timedelta(minutes=i)
+            if m in steps and not moving[m]:
+                steps[m] = max(0, round(rng.gauss(104, 9)))
+                moving[m] = True
+                bpm_by_minute[m] = rng.randint(96, 116)
+
+    # Not worn: a morning shower/charge gap. No record at all for those minutes.
+    gap_start = first + timedelta(minutes=rng.randint(10, 40))
+    for i in range(rng.randint(25, 40)):
+        steps.pop(gap_start + timedelta(minutes=i), None)
+
+    # Sparse heart rate: every 5th minute, plus every workout/walk minute.
+    hr: dict[datetime, int] = {}
+    for i, m in enumerate(minutes):
+        if m not in steps:
+            continue
+        if m in bpm_by_minute:
+            hr[m] = bpm_by_minute[m]
+        elif i % 5 == 0:
+            hr[m] = round(rng.gauss(71 if steps[m] < 10 else 84, 5))
+    return steps, hr
+
+
+def main(argv: list[str] | None = None) -> None:
+    args = _parse_args(argv)
+    out = args.out.expanduser().resolve()
+    if out.name == "fitbit.db" or out.name.startswith("fitbit.db"):
+        sys.exit(f"refusing to write {out}: that name is the real database")
+
+    # Point the app at the demo file BEFORE importing it (config is read at import).
+    os.environ["DATABASE_URL"] = f"sqlite:///{out}"
+    os.environ["SYNC_ENABLED"] = "false"
+    for suffix in ("", "-wal", "-shm", "-journal"):
+        Path(f"{out}{suffix}").unlink(missing_ok=True)
+    out.parent.mkdir(parents=True, exist_ok=True)
+
+    from app.api.goals import GoalCreate, create_goal
+    from app.coach_tools.journal import FACTOR_IDS, log_journal
+    from app.config import database_path, settings
+    from app.db.session import DB_PATH, get_connection, init_db
+    from app.sync import store
+
+    assert not settings.sync_enabled and DB_PATH == out == database_path(), "demo DB wiring is wrong"
+
+    now = datetime.now(TZ)
+    today = args.today or now.date()
+    if args.now:
+        h, m = args.now.split(":")
+        now_local = at(today, int(h) * 60 + int(m))
+    else:
+        now_local = now if today == now.date() else at(today, 21 * 60)
+    days = [today - timedelta(days=i) for i in range(args.days - 1, -1, -1)]
+
+    rng = random.Random(SEED)
+    missing_night = days[len(days) // 3 + 4]  # one night with no data (watch off)
+
+    # Habits first: yesterday's evening choices shape the next night's vitals.
+    workouts = plan_workouts(rng, days, today)
+    habits: dict[date, dict] = {}
+    for d in days:
+        fri_sat = d.weekday() in (4, 5)
+        habits[d] = {
+            "caffeine": rng.random() < 0.72,
+            "alcohol": rng.random() < (0.28 if fri_sat else 0.05),
+            "late_meal": rng.random() < 0.16,
+            "stress": rng.random() < 0.28,
+            "gym": d in workouts and workouts[d]["type"] in ("STRENGTH_TRAINING", "RUNNING"),
+        }
+
+    nights = {d: make_night(rng, d) for d in days if d != missing_night}
+
+    init_db()
+
+    with get_connection() as conn:
+        # Sleep sessions
+        store.upsert_sleep_sessions(conn, [{k: v for k, v in n.items() if k != "duration_h"} for n in nights.values()])
+
+        # Overnight vitals, keyed by wake date
+        rhr, hrv, spo2, resp, skin, skin_base = [], [], [], [], [], []
+        baseline_t = 34.1
+        for i, d in enumerate(days):
+            if d not in nights:
+                continue
+            prev = habits.get(d - timedelta(days=1), {})
+            drink = 1.0 if prev.get("alcohol") else 0.0
+            late = 1.0 if prev.get("late_meal") else 0.0
+            hard_day = 1.0 if (d - timedelta(days=1)) in workouts and workouts[d - timedelta(days=1)]["minutes"] > 40 else 0.0
+            sleep_h = nights[d]["duration_h"]
+            wave = 2.0 * math.sin(i / 9.0)
+            r = 57.5 + wave * 0.9 + 2.2 * drink + 0.6 * late + 0.5 * hard_day + rng.gauss(0, 0.9) - 0.6 * (sleep_h - 7.2)
+            h = 47 - wave * 1.6 - 5.5 * drink - 1.2 * late - 1.0 * hard_day + 2.0 * (sleep_h - 7.2) + rng.gauss(0, 3.2)
+            if d == today:  # a good night to end on, so the demo's recovery card isn't a downer
+                r, h = r - 1.5, h + 4.0
+            rhr.append({"date": d, "bpm": round(r)})
+            hrv.append({"date": d, "milliseconds": round(_clip(h, 28, 70), 1)})
+            spo2.append({"date": d, "average_percentage": round(_clip(rng.gauss(96.6, 0.5), 94.5, 98.2), 1)})
+            resp.append({"date": d, "breaths_per_minute": round(_clip(rng.gauss(14.6, 0.35) + 0.2 * drink, 13.2, 16.2), 1)})
+            skin.append({"date": d, "nightly_celsius": round(baseline_t + rng.gauss(0, 0.2) + 0.15 * drink, 2), "baseline_celsius": round(baseline_t, 2)})
+        store.upsert_daily_resting_heart_rate(conn, rhr)
+        store.upsert_daily_heart_rate_variability(conn, hrv)
+        store.upsert_daily_oxygen_saturation(conn, spo2)
+        store.upsert_daily_respiratory_rate(conn, resp)
+        store.upsert_daily_sleep_temperature_derivations(conn, skin)
+        store.upsert_daily_heart_rate_zones(
+            conn,
+            [
+                {
+                    "date": d,
+                    "zones": [
+                        {"zone": "LIGHT", "min_bpm": 94, "max_bpm": 112},
+                        {"zone": "MODERATE", "min_bpm": 113, "max_bpm": 131},
+                        {"zone": "VIGOROUS", "min_bpm": 132, "max_bpm": 156},
+                        {"zone": "PEAK", "min_bpm": 157, "max_bpm": 190},
+                    ],
+                }
+                for d in days
+            ],
+        )
+
+        # Workouts
+        store.upsert_workouts(
+            conn,
+            [
+                {
+                    "id": w["id"], "start": w["start"], "end": w["end"],
+                    "exercise_type": w["type"], "display_name": w["name"],
+                    "metrics_summary": {
+                        "caloriesKcal": w["kcal"],
+                        **({"distanceMillimeters": round(w["km"] * 1_000_000)} if w["km"] is not None else {}),
+                        "averageHeartRateBeatsPerMinute": round(sum(w["bpm"]) / 2),
+                    },
+                }
+                for w in workouts.values()
+            ],
+        )
+
+        # Per-day activity
+        for i, d in enumerate(days):
+            wake = nights[d]["end"] if d in nights else at(d, 6 * 60 + 50)
+            nxt = nights.get(d + timedelta(days=1))
+            bed = nxt["start"] if nxt else at(d, 23 * 60 + 5)
+            if d == today:
+                target = 7400
+                cutoff = now_local
+            else:
+                weekend = d.weekday() >= 5
+                target = round(_clip(rng.gauss(9300 if weekend else 8600, 2600 if weekend else 1500), 3800, 15500))
+                cutoff = None
+            steps, hr = day_minutes(rng, d, target, wake, bed, workouts.get(d), cutoff)
+            if not steps:
+                continue
+            store.upsert_steps(
+                conn,
+                [
+                    {"start": m, "end": m + timedelta(minutes=1), "count": c, "source": "FITBIT"}
+                    for m, c in sorted(steps.items())
+                ],
+            )
+            store.upsert_heart_rate(
+                conn,
+                [{"timestamp": m, "bpm": b, "motion_context": None} for m, b in sorted(hr.items())]
+                + [
+                    {"timestamp": nights[d]["start"] + timedelta(minutes=10 * j), "bpm": round(rng.gauss(55, 3)), "motion_context": None}
+                    for j in range(int(nights[d]["duration_h"] * 6) if d in nights else 0)
+                ],
+            )
+            total = sum(steps.values())
+            wo = workouts.get(d)
+            walk_active = round(total / 190) + (wo["minutes"] if wo else 0) // 3
+            cardio = round(wo["minutes"] * 0.55) if wo and wo["type"] in ("RUNNING", "BIKING") else (round(wo["minutes"] * 0.25) if wo else 0)
+            peak = rng.randint(2, 9) if wo and wo["type"] == "RUNNING" else 0
+            stamp = at(d, 12 * 60)
+            store.upsert_distance(conn, [{"start": stamp, "end": stamp + timedelta(minutes=1), "millimeters": round(total * 0.74 * 1000)}])
+            store.upsert_active_energy_burned(
+                conn, [{"start": stamp, "end": stamp + timedelta(minutes=1), "kcal": round(total * 0.043 + (wo["kcal"] if wo else 0) * 0.85 + rng.uniform(-15, 15), 2)}]
+            )
+            store.upsert_total_calories(conn, [{"date": d, "kcal": round(2150 + total * 0.05 + (wo["kcal"] if wo else 0) * 0.8 + rng.uniform(-40, 40))}])
+            azm = [{"start": stamp, "end": stamp + timedelta(minutes=1), "zone": "FAT_BURN", "minutes": max(3, walk_active)}]
+            if cardio:
+                azm.append({"start": stamp, "end": stamp + timedelta(minutes=1), "zone": "CARDIO", "minutes": cardio})
+            if peak:
+                azm.append({"start": stamp, "end": stamp + timedelta(minutes=1), "zone": "PEAK", "minutes": peak})
+            store.upsert_active_zone_minutes(conn, azm)
+            store.upsert_time_in_heart_rate_zone(
+                conn,
+                [
+                    {"start": stamp, "end": stamp + timedelta(minutes=max(20, walk_active * 2)), "zone": "LIGHT"},
+                    {"start": stamp, "end": stamp + timedelta(minutes=max(6, walk_active)), "zone": "MODERATE"},
+                ],
+            )
+        conn.commit()
+
+    # Journal, through the same function the API and MCP use.
+    pleasant = ["content", "calm", "grateful", "energized", "happy", "relaxed", "hopeful", "proud", "confident", "focused", "motivated", "peaceful"]
+    unpleasant = ["anxious", "stressed", "tired", "irritable", "overwhelmed", "restless", "drained", "worried"]
+    notes = [
+        "", "", "", "", "Quiet day. Got through the to-do list.", "Long meeting block, but a good walk at lunch.",
+        "Early night planned.", "Felt a bit flat this afternoon.", "Cooked at home, no screens after dinner.",
+        "Busy, but in a good way.", "Slow start, better by evening.",
+    ]
+    hrv_by_date = {r["date"]: r["milliseconds"] for r in hrv}
+    for d in days:
+        if d != today and rng.random() < 0.13:
+            continue  # a skipped day
+        h = habits[d]
+        sleep_h = nights[d]["duration_h"] if d in nights else 7.0
+        score = 3.5 + 0.7 * (sleep_h - 7.2) + 0.03 * (hrv_by_date.get(d, 46) - 46) - 0.5 * h["stress"] - 0.4 * h["alcohol"] + rng.gauss(0, 0.65)
+        rating = int(_clip(round(score), 1, 5))
+        if d == today:
+            rating = 4
+        pool = pleasant if rating >= 4 else (unpleasant if rating <= 2 else pleasant[:5] + unpleasant[:3])
+        tags = rng.sample(pool, rng.randint(1, 3))
+        factors = rng.sample(list(FACTOR_IDS), rng.randint(1, 4))
+        note = rng.choice(notes)
+        if d == today:
+            tags, factors, note = ["content", "grateful", "focused"], ["work", "fitness", "friends"], "Productive day, and the evening walk helped reset my head."
+        log_journal(date=d, felt_rating=rating, note=note, mood_tags=tags, factors=factors, **h)
+
+    create_goal(GoalCreate(metric="steps", target=STEPS_GOAL))
+
+    with get_connection() as conn:
+        counts = {
+            t: conn.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]
+            for t in ("daily_summary", "sleep_sessions", "steps_intervals", "heart_rate", "vitals_daily", "workouts", "journal", "goals")
+        }
+    print(f"demo database written to {out}")
+    print(", ".join(f"{k}={v}" for k, v in counts.items()))
+
+
+if __name__ == "__main__":
+    main()

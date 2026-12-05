@@ -22,7 +22,16 @@ class Settings(BaseSettings):
     ]
 
     database_url: str = f"sqlite:///{DATA_DIR / 'fitbit.db'}"
+    """`sqlite:///<path>` (relative paths resolve against the backend dir). Read by
+    `app.db.session`, so `DATABASE_URL=sqlite:///data/demo.db` points the whole app
+    at another file."""
     timezone: str = "Asia/Bangkok"
+
+    sync_enabled: bool = True
+    """Demo mode switch (env `SYNC_ENABLED=false`). When false the app never contacts
+    Google: no startup sync, no scheduled sync or backup, `POST /sync/now` and the
+    history import refuse, and `HealthApiClient` cannot be constructed (so a token
+    found in the OS keyring is never read for syncing). See docs/guides/demo-mode.md."""
 
     sync_interval_minutes: int = 30
     sync_backfill_days: int = 90
@@ -50,3 +59,15 @@ class Settings(BaseSettings):
 
 
 settings = Settings()
+
+SYNC_DISABLED_MESSAGE = "sync disabled (demo mode)"
+
+
+def database_path(url: str | None = None) -> Path:
+    """The SQLite file `database_url` (default: the setting) points at."""
+    url = settings.database_url if url is None else url
+    prefix = "sqlite:///"
+    if not url.startswith(prefix):
+        raise ValueError(f"unsupported database_url {url!r}: expected {prefix}<path>")
+    path = Path(url[len(prefix):]).expanduser()
+    return path if path.is_absolute() else (BACKEND_DIR / path).resolve()

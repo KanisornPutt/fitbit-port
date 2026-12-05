@@ -27,7 +27,7 @@ import httpx
 
 from app.auth.oauth import refresh_access_token
 from app.auth.token_store import StoredToken, load_token, save_token
-from app.config import settings
+from app.config import SYNC_DISABLED_MESSAGE, settings
 
 BASE_URL = "https://health.googleapis.com/v4"
 LOCAL_TZ = ZoneInfo(settings.timezone)
@@ -129,6 +129,9 @@ def _step_source(data_source: dict) -> str:
 
 class HealthApiClient:
     def __init__(self, token: StoredToken | None = None):
+        if not settings.sync_enabled:
+            # Checked before load_token(): demo mode must never read the keyring.
+            raise RuntimeError(SYNC_DISABLED_MESSAGE)
         self._token = token or load_token()
         if not self._token:
             raise RuntimeError("Not authenticated — call /auth/login first.")

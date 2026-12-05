@@ -13,6 +13,9 @@ function themeBoot(): Plugin {
   }
 }
 
+// Where the dev server proxies the API. `make demo` points this at the demo backend on :8001.
+const apiTarget = process.env.VITE_API_TARGET ?? 'http://localhost:8000'
+
 export default defineConfig({
   plugins: [themeBoot(), react(), tailwindcss()],
   // appType 'spa' (the default) serves index.html for deep links like /sleep,
@@ -20,9 +23,9 @@ export default defineConfig({
   appType: 'spa',
   server: {
     proxy: {
-      '/api': 'http://localhost:8000',
-      '/auth': 'http://localhost:8000',
-      '/sync': 'http://localhost:8000',
+      '/api': apiTarget,
+      '/auth': apiTarget,
+      '/sync': apiTarget,
     },
   },
 })

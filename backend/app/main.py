@@ -16,7 +16,7 @@ from app.api import sync as sync_router
 from app.api import trends as trends_router
 from app.api import vitals as vitals_router
 from app.backup import run_backup
-from app.config import settings
+from app.config import SYNC_DISABLED_MESSAGE, settings
 from app.db.session import init_db
 from app.sync import status as sync_status
 from app.sync.worker import sync_all
@@ -25,6 +25,8 @@ logger = logging.getLogger(__name__)
 
 
 async def _scheduled_sync() -> None:
+    if not settings.sync_enabled:
+        return
     try:
         started, _ = await sync_status.run_guarded(sync_all)
         if not started:
@@ -45,6 +47,12 @@ async def _scheduled_backup() -> None:
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_db()
+    if not settings.sync_enabled:
+        # Demo mode: no scheduler at all. The nightly backup is skipped too, so
+        # a demo database can never write into (or prune) the real backups.
+        logger.warning("%s: no startup sync, scheduled sync or backup", SYNC_DISABLED_MESSAGE)
+        yield
+        return
     scheduler = AsyncIOScheduler(timezone=settings.timezone)
     scheduler.add_job(_scheduled_sync, "interval", minutes=settings.sync_interval_minutes)
     scheduler.add_job(_scheduled_backup, "cron", hour=settings.backup_hour, minute=0)

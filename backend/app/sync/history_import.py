@@ -25,7 +25,7 @@ import logging
 from collections.abc import Callable
 from datetime import UTC, date, datetime, time, timedelta
 
-from app.config import settings
+from app.config import SYNC_DISABLED_MESSAGE, settings
 from app.db.session import get_connection
 from app.health_api.client import LOCAL_TZ, HealthApiClient
 from app.sync.worker import JOBS, SyncJob
@@ -201,6 +201,8 @@ def start(client_factory: Callable[[], HealthApiClient] | None = None) -> None:
     """Start the import as a background task. Raises AlreadyRunning, or
     RuntimeError if not authenticated (checked before anything is started)."""
     global _running, _task
+    if not settings.sync_enabled:
+        raise RuntimeError(SYNC_DISABLED_MESSAGE)
     if _running:
         raise AlreadyRunning("A history import is already running.")
     client = (client_factory or HealthApiClient)()
