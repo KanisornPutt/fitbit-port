@@ -27,7 +27,7 @@ afterEach(() => vi.unstubAllGlobals())
 describe('BackupCard', () => {
   it('shows size, count and folder', async () => {
     setup({ status: base })
-    expect(await screen.findByText(/2\.5 MB/)).toBeInTheDocument()
+    expect(await screen.findByText(/2\.5 MB compressed/)).toBeInTheDocument()
     expect(screen.getByText(/3 backups kept/)).toBeInTheDocument()
     expect(screen.getByText(base.dir)).toBeInTheDocument()
   })

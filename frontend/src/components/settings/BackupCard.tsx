@@ -66,7 +66,7 @@ export function BackupCard() {
               <div className="font-heading text-[1.75rem] leading-tight font-extrabold">{relativeTime(data.last_backup_at)}</div>
               <div className="text-sm text-fg-muted">
                 {formatStamp(data.last_backup_at)}
-                {data.last_size_bytes != null && ` · ${formatBytes(data.last_size_bytes)}`}
+                {data.last_size_bytes != null && ` · ${formatBytes(data.last_size_bytes)} compressed`}
                 {` · ${plural(data.count, 'backup')} kept`}
               </div>
             </>

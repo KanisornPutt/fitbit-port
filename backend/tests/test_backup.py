@@ -1,3 +1,4 @@
+import gzip
 import sqlite3
 from datetime import datetime
 
@@ -16,7 +17,7 @@ def name(y, mo, d, h=3):
 
 def test_filename_roundtrip():
     n = name(2026, 12, 5)
-    assert n == "fitbit-20261205-030000.db"
+    assert n == "fitbit-20261205-030000.db.gz"
     assert backup.parse_backup_time(n) == datetime(2026, 12, 5, 3, 0, 0)
     assert backup.parse_backup_time("other.db") is None
 
@@ -54,9 +55,13 @@ def test_run_backup_copies_and_restores(tmp_path):
     src = tmp_path / "src.db"
     make_db(src)
     out = backup.run_backup(src, tmp_path / "b", datetime(2026, 12, 5, 3))
-    assert out.name == "fitbit-20261205-030000.db"
-    assert sqlite3.connect(out).execute("select count(*) from t").fetchone()[0] == 100
+    assert out.name == "fitbit-20261205-030000.db.gz"
+    restored = tmp_path / "restored.db"
+    with gzip.open(out, "rb") as f:
+        restored.write_bytes(f.read())
+    assert sqlite3.connect(restored).execute("select count(*) from t").fetchone()[0] == 100
     assert not list((tmp_path / "b").glob("*.tmp"))
+    assert backup.status(tmp_path / "b")["last_size_bytes"] == out.stat().st_size
 
 
 def test_run_backup_prunes(tmp_path, monkeypatch):
@@ -88,3 +93,22 @@ def test_api_status_empty_then_now(api, tmp_path):
     body = r.json()
     assert body["count"] == 1 and body["last_size_bytes"] > 0 and body["last_backup_at"]
     assert api.get("/api/backup/status").json()["count"] == 1
+
+
+def test_failed_compress_cleans_temp_files(tmp_path, monkeypatch):
+    src = tmp_path / "src.db"
+    make_db(src)
+
+    def boom(*a, **k):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(backup.shutil, "copyfileobj", boom)
+    with pytest.raises(OSError):
+        backup.run_backup(src, tmp_path / "b", datetime(2026, 12, 5, 3))
+    assert list((tmp_path / "b").iterdir()) == []
+
+
+def test_retention_mixed_legacy_and_gz():
+    legacy = "fitbit-20261201-030000.db"
+    names = [legacy] + [name(2026, 12, d) for d in range(2, 20)]
+    assert backup.select_to_delete(names, 14, 0) == [legacy, name(2026, 12, 2), name(2026, 12, 3), name(2026, 12, 4), name(2026, 12, 5)]

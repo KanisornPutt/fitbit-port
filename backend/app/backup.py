@@ -1,6 +1,8 @@
-"""Local database backups via SQLite's online-backup API (safe while the app writes)."""
+"""Local database backups (gzip-compressed) via SQLite's online-backup API (safe while the app writes)."""
 
+import gzip
 import re
+import shutil
 import sqlite3
 from collections.abc import Iterable
 from datetime import datetime
@@ -9,11 +11,11 @@ from pathlib import Path
 from app.config import settings
 from app.db import session as db_session
 
-_NAME_RE = re.compile(r"^fitbit-(\d{8})-(\d{6})\.db$")
+_NAME_RE = re.compile(r"^fitbit-(\d{8})-(\d{6})\.db(\.gz)?$")
 
 
 def backup_filename(now: datetime) -> str:
-    return f"fitbit-{now:%Y%m%d-%H%M%S}.db"
+    return f"fitbit-{now:%Y%m%d-%H%M%S}.db.gz"
 
 
 def parse_backup_time(name: str) -> datetime | None:
@@ -60,17 +62,24 @@ def run_backup(
     d = backup_dir or settings.backup_dir
     d.mkdir(parents=True, exist_ok=True)
     dest = d / backup_filename(now or datetime.now())
-    tmp = dest.with_suffix(".db.tmp")
-    src = sqlite3.connect(f"file:{source}?mode=ro", uri=True)
+    raw = dest.with_name(dest.name[: -len(".gz")] + ".raw.tmp")
+    gz_tmp = dest.with_name(dest.name + ".tmp")
     try:
-        dst = sqlite3.connect(tmp)
+        src = sqlite3.connect(f"file:{source}?mode=ro", uri=True)
         try:
-            src.backup(dst)
+            dst = sqlite3.connect(raw)
+            try:
+                src.backup(dst)
+            finally:
+                dst.close()
         finally:
-            dst.close()
+            src.close()
+        with open(raw, "rb") as fin, gzip.open(gz_tmp, "wb", compresslevel=6) as fout:
+            shutil.copyfileobj(fin, fout, 1024 * 1024)
+        gz_tmp.replace(dest)
     finally:
-        src.close()
-    tmp.replace(dest)
+        raw.unlink(missing_ok=True)
+        gz_tmp.unlink(missing_ok=True)
     prune(d)
     return dest
 
