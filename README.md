@@ -1,8 +1,18 @@
 # FitBit Port
 
+[![CI](https://github.com/KanisornPutt/fitbit-port/actions/workflows/ci.yml/badge.svg)](https://github.com/KanisornPutt/fitbit-port/actions/workflows/ci.yml)
+
+> The repository is private, so this badge renders only for viewers signed in to GitHub with access to it.
+
 A local-only, single-user health dashboard for Fitbit Air data. It syncs from the Google Health API into SQLite on your machine and shows sleep, activity, vitals, goals, insights and a daily journal in a React dashboard. It also exposes the journal to Claude Desktop and Claude Code through an MCP server.
 
 **Current version: 0.2.0.** See [CHANGELOG.md](CHANGELOG.md) for release notes and [docs/README.md](docs/README.md) for the full documentation.
+
+## Guides
+
+- [Release process](docs/guides/release-process.md): bump the version, update the changelog, tag and publish a GitHub Release
+- [Backup and restore](docs/guides/backup-restore.md): the local SQLite backups and how to restore one
+- [Background service](docs/guides/background-service.md): run the backend as a user service so sync continues when the dashboard is closed
 
 ## Stack
 
