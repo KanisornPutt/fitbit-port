@@ -42,7 +42,7 @@ describe('Coach notes card (R4-08)', () => {
     mockNotes([note({ id: 2, note: 'Keep the evening walk.' }), note({ id: 1, note: 'Older note', for_date: '2026-12-04', source: 'digest' })])
     renderWithProviders(<CoachNotesCard />)
     expect(await screen.findByText('Keep the evening walk.')).toBeInTheDocument()
-    expect(screen.getByText('Sun, Dec 6').parentElement).toHaveTextContent('for Sun, Dec 6 · from Claude Desktop')
+    expect(screen.getByText('for Sun, Dec 6 · from Claude Desktop')).toBeInTheDocument()
     expect(screen.queryByText('Older note')).not.toBeInTheDocument()
   })
 

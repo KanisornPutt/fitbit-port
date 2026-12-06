@@ -248,3 +248,14 @@ async def test_set_goal_validation_errors_are_clean(tmp_db):
         result = await _call("set_goal", args)
         assert result.is_error is True
         assert "UnexpectedToolError" not in result.content[0].text
+
+
+def test_main_migrates_the_database_before_serving(monkeypatch):
+    """The MCP server may start before the dashboard backend ever ran on new code."""
+    import mcp_server.server as server
+
+    calls: list[str] = []
+    monkeypatch.setattr("app.db.session.init_db", lambda: calls.append("init_db"))
+    monkeypatch.setattr(server.mcp, "run", lambda **kw: calls.append("run"))
+    server.main()
+    assert calls == ["init_db", "run"]

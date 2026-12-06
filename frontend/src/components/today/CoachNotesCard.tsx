@@ -17,15 +17,14 @@ const SOURCE_LABEL: Record<string, string> = {
 
 const sourceLabel = (source: string | null) => (source ? (SOURCE_LABEL[source] ?? `from ${source}`) : null)
 
-function NoteBody({ note }: { note: CoachNote }) {
+/** `showDate`: false inside the "See all" list, where a day heading already names it. */
+function NoteBody({ note, showDate = true }: { note: CoachNote; showDate?: boolean }) {
   const label = sourceLabel(note.source)
+  const meta = [showDate ? `for ${formatDay(note.for_date)}` : null, label].filter(Boolean).join(' · ')
   return (
     <>
       <p className="m-0 text-[1.0625rem] leading-relaxed text-fg">{note.note}</p>
-      <p className="m-0 mt-1.5 text-sm text-fg-muted">
-        for <span className="tabular-nums">{formatDay(note.for_date)}</span>
-        {label && ` · ${label}`}
-      </p>
+      {meta && <p className="m-0 mt-1.5 text-sm text-fg-muted tabular-nums">{meta}</p>}
     </>
   )
 }
@@ -41,7 +40,7 @@ function NoteRow({ note }: { note: CoachNote }) {
     <li className="grid gap-2 border-t border-border py-3 first:border-t-0 first:pt-0">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <NoteBody note={note} />
+          <NoteBody note={note} showDate={false} />
         </div>
         {!confirming && (
           <button

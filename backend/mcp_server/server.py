@@ -297,5 +297,16 @@ def weekly_review(weeks_ago: int = 0) -> str:
     return _prompts.weekly_review(weeks_ago)
 
 
-if __name__ == "__main__":
+def main() -> None:
+    # Claude Desktop/Code may start this server before the dashboard backend
+    # has ever run on the current code, so apply the schema and idempotent
+    # migrations here too; otherwise new columns (e.g. coach_notes.source)
+    # would be missing and writes would fail.
+    from app.db.session import init_db
+
+    init_db()
     mcp.run(transport="stdio")
+
+
+if __name__ == "__main__":
+    main()
