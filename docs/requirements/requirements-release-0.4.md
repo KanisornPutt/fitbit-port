@@ -134,6 +134,26 @@ _Added 2026-12-06 at the user's request; approved the same day._
 
 **R4-16 (S) — Usage meter.** Settings → Coach shows chats and model turns per day for the last 14 days, from the R4-10 log.
 
+### Phase 7 — Coach quality (M) · after phase 6
+
+_Drafted 2026-12-07 at the user's request; to be approved before it starts._ Better answers come mainly from what the coach knows about this app and the user's data, and from the tools it can call, more than from a bigger model.
+
+**R4-18 (M) — Coaching playbook.** A versioned guide in the repo, served by our own MCP server as a resource (e.g. `guide://coaching`) and referenced from the chat and digest system prompts, so it works the same in Claude Code, Claude Desktop, the dashboard chat and any future provider (not a Claude-only Skill: the dashboard engine runs with skills off).
+- [ ] How to read each metric for this user (HRV, resting HR, SpO2, breathing rate, skin temperature, sleep stages, sleep debt, recovery's ~70 centre and bands), and the app's conventions (sleep filed under the wake-up day, daily summaries only, flags ≠ diagnosis).
+- [ ] What a good suggestion looks like (specific, one at a time, based on this user's data, framed as a try), and the tone: a casual recap, then data bullets.
+- [ ] 3–5 short example answers.
+
+**R4-19 (S) — `get_insights` tool.** Exposes what the Insights page already computes (journal-vs-metric correlations, sedentary streaks, training load vs recovery) as one compact read tool, so "what improves my sleep?" is answered from evidence in one call. Read-only; summary level (FR-037).
+
+**R4-20 (S) — A small evaluation set.** About 10 typical questions run against the demo data, each with the facts a correct answer must contain (the right numbers and day, no invented figures, the medical boundary). Run on demand (it spends a little plan usage) after any prompt, playbook or model change; results saved locally for comparison.
+
+**R4-21 (S) — Digest model setting.** Settings → Coach lets the user pick the digest's model (default Sonnet; Opus allowed). One call a day either way.
+
+**R4-22 (S) — Coach card on Insights.** A card at the top of the Insights page with the coach's view of longer-term patterns, distinct from Today's daily notes:
+- [ ] A new note kind `insight` (pattern-level, e.g. "Your HRV runs higher in weeks with 3+ workouts"), written by `weekly_review` after the user's yes; the card shows the latest one.
+- [ ] A short summary of things to try: how many were done, skipped or unanswered in the last 30 days, and, where the weekly review found one, what seemed to help.
+- [ ] Plain data, no model call on page load; empty state points to running a weekly review.
+
 ## 5. Decisions (recommendations, for approval)
 
 | # | Question | Recommendation |
@@ -168,6 +188,7 @@ Phases run in order, one worker at a time, because each builds on the last. Sonn
 | Phase 4 | Sonnet. Opus only if the spike gets complicated. | R4-09 (report first), then R4-10 |
 | Phase 5 | Sonnet | R4-11 |
 | Phase 6 | Sonnet. The panel design is picked from 2–3 clickable mockups first. | R4-12 … R4-16. Then release 0.5.0. |
+| Phase 7 | Sonnet; the playbook text is drafted and reviewed in the main session | R4-18 … R4-22. Then release 0.5.x or 0.6.0. |
 
 After each phase, the main session verifies the result against demo data (and Claude Desktop for phases 1–3) before the next one starts.
 
