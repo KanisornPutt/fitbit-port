@@ -93,40 +93,37 @@ export function Today() {
         <StoryHeadline id="today-story" headline={render(buildHeadline(story))} lede={render(buildLede(story))} />
       )}
 
-      <div className="grid grid-cols-1 items-start gap-6 min-[1100px]:grid-cols-12">
-        <div className="min-w-0 min-[1100px]:col-span-5">
-          <RecoveryCard
-            loading={summary.isLoading}
-            recovery={data?.recovery}
-            ctx={{
-              sleepInBedMinutes: night?.duration_minutes ?? null,
-              hrvLatest: hrv?.latest ?? null,
-              rhrLatest: rhr?.latest ?? null,
-              rhrFlagged: !!flags?.resting_heart_rate_bpm?.flagged,
-              hrvFlagged: !!flags?.heart_rate_variability_ms?.flagged,
-            }}
-          />
+      {/* Wide screens: a narrow "numbers" column (Recovery, Steps) beside a wide
+          "story" column (Last night, Journal). The two columns end level: the
+          journal card grows to fill its column. Health monitor spans the bottom. */}
+      <div className="grid grid-cols-1 gap-6">
+        <div className="grid grid-cols-1 gap-6 min-[1100px]:grid-cols-12">
+          <div className="flex min-w-0 flex-col gap-6 min-[1100px]:col-span-5">
+            <RecoveryCard
+              loading={summary.isLoading}
+              recovery={data?.recovery}
+              ctx={{
+                sleepInBedMinutes: night?.duration_minutes ?? null,
+                hrvLatest: hrv?.latest ?? null,
+                rhrLatest: rhr?.latest ?? null,
+                rhrFlagged: !!flags?.resting_heart_rate_bpm?.flagged,
+                hrvFlagged: !!flags?.heart_rate_variability_ms?.flagged,
+              }}
+            />
+            <StepsCard stepsToday={stepsToday} goal={stepsGoal} trend={steps.data} today={today} />
+          </div>
+          <div className="flex min-w-0 flex-col gap-6 min-[1100px]:col-span-7">
+            <LastNightCard
+              lastNight={data?.last_night_sleep ?? null}
+              latest={data?.latest_sleep ?? null}
+              goalMinutes={sleepGoal}
+              today={today}
+            />
+            {/* Journal: the emotional centre. The shared CheckIn opens from this card. */}
+            <JournalCard today={today} className="min-[1100px]:flex-1" />
+          </div>
         </div>
-        <div className="min-w-0 min-[1100px]:col-span-7">
-          <LastNightCard
-            lastNight={data?.last_night_sleep ?? null}
-            latest={data?.latest_sleep ?? null}
-            goalMinutes={sleepGoal}
-            today={today}
-          />
-        </div>
-
-        {/* Journal: the emotional centre. The shared CheckIn opens from this card. */}
-        <JournalCard today={today} className="min-[1100px]:col-span-7" />
-
-        <div className="min-w-0 min-[1100px]:col-span-5">
-          <StepsCard stepsToday={stepsToday} goal={stepsGoal} trend={steps.data} today={today} />
-        </div>
-
-        {/* Full width across the bottom: resting HR and HRV side by side on wide screens. */}
-        <div className="min-w-0 min-[1100px]:col-span-12">
-          <HealthMonitor vitals={data?.vitals} flags={flags} />
-        </div>
+        <HealthMonitor vitals={data?.vitals} flags={flags} />
       </div>
     </div>
   )

@@ -6,7 +6,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { useCallback, useState } from 'react'
 import { type JournalEntry, fetchJournalRange } from '../../lib/api'
-import { formatDay, formatLoggedLine } from '../../lib/dates'
+import { formatDay, formatLoggedLine, formatWeekday, localDateKey, parseDateKey } from '../../lib/dates'
 import { CheckIn } from '../checkin/CheckIn'
 import { MoodFace } from '../checkin/MoodFace'
 import { MoodPicker } from '../checkin/MoodPicker'
@@ -36,7 +36,7 @@ export function JournalCard({ today, className }: { today: string; className?: s
   return (
     <section
       aria-labelledby="j-h"
-      className={`fp-transition min-w-0 overflow-hidden rounded-card border border-border bg-surface shadow-card ${className ?? ''}`}
+      className={`fp-transition flex min-w-0 flex-col overflow-hidden rounded-card border border-border bg-surface shadow-card ${className ?? ''}`}
     >
       <div className="border-b border-border bg-[linear-gradient(180deg,var(--main-tint),var(--surface))] px-[18px] pt-5 pb-3.5 md:px-7 md:pt-[26px] md:pb-[18px]">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -58,7 +58,7 @@ export function JournalCard({ today, className }: { today: string; className?: s
         {loggedLine && <p className="mt-1 mb-0 text-sm text-fg-muted tabular-nums">{loggedLine}</p>}
       </div>
 
-      <div className="p-[18px] md:p-7">
+      <div className="flex flex-1 flex-col gap-6 p-[18px] md:p-7">
         {query.isLoading || optionsLoading ? (
           <p className="m-0 text-fg-muted" role="status">
             Loading…
@@ -87,8 +87,12 @@ export function JournalCard({ today, className }: { today: string; className?: s
             )}
           </div>
         ) : (
-          <MoodPicker moods={options.moods} value={null} compact onPick={(mood) => setCheckIn({ mood })} label="How did today feel?" />
+          // Centred in whatever height the card has, so a tall card (wide layout) has even space around the faces.
+          <div className="flex flex-1 flex-col justify-center">
+            <MoodPicker moods={options.moods} value={null} onPick={(mood) => setCheckIn({ mood })} label="How did today feel?" />
+          </div>
         )}
+        {options && <WeekStrip today={today} options={options} />}
       </div>
 
       {checkIn && options && (
@@ -96,5 +100,49 @@ export function JournalCard({ today, className }: { today: string; className?: s
       )}
       <SavedToast message={toast} onDone={dismissToast} />
     </section>
+  )
+}
+
+
+/** The last 7 days' moods (today on the right). Sits at the bottom of the card,
+ *  so when the card grows to fill its column (wide Today layout) the space
+ *  between the check-in and this strip absorbs the difference. */
+function WeekStrip({ today, options }: { today: string; options: NonNullable<ReturnType<typeof useJournalOptions>['options']> }) {
+  const end = parseDateKey(today)
+  const days = Array.from({ length: 7 }, (_, i) => {
+    const d = new Date(end)
+    d.setDate(end.getDate() - (6 - i))
+    return localDateKey(d)
+  })
+  const query = useQuery({ queryKey: ['journal', 'range', days[0], today], queryFn: () => fetchJournalRange(days[0], today) })
+  const byDate = new Map((query.data?.entries ?? []).map((e) => [e.date, e]))
+  const logged = days.filter((d) => byDate.has(d)).length
+  return (
+    <div className="mt-auto border-t border-border pt-4">
+      <div className="mb-2.5 flex items-baseline justify-between gap-3">
+        <span className="text-sm font-semibold tracking-[0.08em] text-fg-muted uppercase">This week</span>
+        <span className="text-sm text-fg-muted tabular-nums">{logged} of 7 days logged</span>
+      </div>
+      <ol className="m-0 grid list-none grid-cols-7 gap-1 p-0" aria-label="Moods logged over the last 7 days">
+        {days.map((d) => {
+          const e = byDate.get(d)
+          const isToday = d === today
+          return (
+            <li
+              key={d}
+              className={`flex flex-col items-center gap-1 rounded-xl py-2 ${isToday ? 'bg-surface-2' : ''}`}
+              aria-label={`${formatDay(d)}: ${e ? moodLabel(options, e.felt_rating) : 'not logged'}`}
+            >
+              <span className={`text-sm ${isToday ? 'font-bold text-fg' : 'text-fg-muted'}`}>{isToday ? 'Today' : formatWeekday(d)}</span>
+              {e ? (
+                <MoodFace level={e.felt_rating} size={30} />
+              ) : (
+                <span aria-hidden="true" className="block h-[30px] w-[30px] rounded-full border-2 border-dashed border-border" />
+              )}
+            </li>
+          )
+        })}
+      </ol>
+    </div>
   )
 }

@@ -31,6 +31,24 @@ describe("Today's journal card (R2-08)", () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
+  it('shows the last 7 days as a mood strip, with unlogged days marked', async () => {
+    mockJournalApi({
+      entries: [
+        entry({ date: '2026-11-24', felt_rating: 2 }), // Tue, first day of the strip
+        entry({ date: '2026-11-28', felt_rating: 4 }),
+        entry({ date: '2026-11-20', felt_rating: 5 }), // before the strip: not counted
+      ],
+    })
+    renderWithProviders(<JournalCard today={TODAY} />)
+    expect(await screen.findByText('2 of 7 days logged')).toBeInTheDocument()
+    const strip = screen.getByRole('list', { name: 'Moods logged over the last 7 days' })
+    const days = within(strip).getAllByRole('listitem')
+    expect(days).toHaveLength(7)
+    expect(days[0]).toHaveAccessibleName('Tue, Nov 24: Mildly unpleasant')
+    expect(days[6]).toHaveAccessibleName('Mon, Nov 30: not logged')
+    expect(within(days[6]).getByText('Today')).toBeInTheDocument()
+  })
+
   it('has no old form: no checkboxes, no date field, no "Daily journal"', async () => {
     mockJournalApi()
     const { container } = renderWithProviders(<JournalCard today={TODAY} />)

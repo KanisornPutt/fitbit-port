@@ -73,9 +73,9 @@ function VitalRow({ meta, data, flag }: { meta: VitalMeta; data: MetricSummary |
           ariaLabel={`${meta.label}, past ${points.length} days${range ? ', with your usual range shaded' : ''}${flaggedDates.size ? `; the last ${plural(flaggedDates.size, 'night')} flagged ${outsideWord(flag).toLowerCase()}` : ''}`}
           band={range ? { from: range.low, to: range.high, label: 'usual', metric: meta.metric } : undefined}
           highlight={(p) => flaggedDates.has(p.date)}
-          aspect={3}
-          minHeight={120}
-          maxHeight={170}
+          aspect={2.4}
+          minHeight={160}
+          maxHeight={240}
           xFormat="date"
         />
       ) : (
