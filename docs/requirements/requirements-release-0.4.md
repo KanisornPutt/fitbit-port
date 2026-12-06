@@ -183,6 +183,7 @@ After each phase, the main session verifies the result against demo data (and Cl
 | `1e1fe87` | Phase 3 frontend: Coach notes card on Today, under the Journal card (R4-08) |
 | `697f854` | Phase 3.1 backend: `coach_notes` gained `kind`, `status` and `status_at`; `save_coach_note(kind)`, new `update_coach_note`, `PATCH /api/coach/notes/<id>`; expiry (> 7 days open) is computed on read; `weekly_review` looks at the week's tries (R4-17) |
 | `8e669d3` | Phase 3.1 frontend: Coach notes card shows open tries first with Done / Skip and a short Undo; "See all" shows kind and outcome (R4-17) |
+| `510bace` | Phase 4 backend: `POST /api/chat` (SSE) on the local Claude Code through the Agent SDK, behind a `ChatEngine` interface; read tools only, 6-turn cap with a forced final answer, follow-ups via `chat_conversations`, 90 s timeout, 2 at once, `chat_usage` log without text, `GET /api/chat/usage`, `COACH_*` settings (R4-10). See docs/guides/coach-chat-engine.md. |
 
 **Notes from real use (2026-12-06):**
 - **Where the coach runs.** The tools and prompts work in Claude Code sessions, where the prompts appear as `/mcp__fitbit-port__morning_checkin` and so on. On this Linux build of Claude Desktop, the Chat tab never starts local MCP servers from `claude_desktop_config.json`: the entry is read, but the server is never launched. Phases 4–6 move the coach into the dashboard, so this matters less over time.

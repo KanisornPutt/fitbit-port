@@ -1,0 +1,79 @@
+# Coach chat engine (`POST /api/chat`)
+
+The backend half of the dashboard chat (Release 0.4, phase 4, R4-10). It streams the coach's answer as server-sent events. There is no chat panel yet (phase 6), so for now you try it with `curl`.
+
+## How it works
+
+1. `POST /api/chat` validates the message and starts one run of the **local Claude Code** through the Claude Agent SDK (`claude-agent-sdk`, pinned). It uses your own Claude Code sign-in (Pro/Max): there is no API key, and `ANTHROPIC_API_KEY` / `ANTHROPIC_AUTH_TOKEN` are blanked in the child process so it can never switch to API billing.
+2. Claude Code runs with only this app's **read tools** (`get_day`, `get_metric_trend`, `get_goals`, `get_coach_notes`) from our MCP server, started with the backend's own Python on the same database file the app uses. No built-in tools (no files, shell or web), no user settings or hooks, no slash commands, and an empty scratch working directory (`~/.cache/fitbit-port/coach-scratch`). The write tools are blocked: chat is read-only until R4-14.
+3. The model gets at most **6 turns** (a turn is one model call). If it runs out, the engine resumes the session once with no tools and asks it to answer with what it has; the answer says what it couldn't check, and `done.cap_reached` is `true`.
+4. Follow-ups: send the `conversation_id` from the first `done` event. The server maps it to the Claude Code session (table `chat_conversations`) and resumes it.
+5. Behind it all is a small interface (`app/chat/engine.py`), so another engine could be added later. Tests use a scripted fake engine; CI never calls Claude.
+
+## Requirements
+
+- Claude Code installed and signed in (run `claude` once in a terminal). The backend finds `claude` on `PATH`, then `~/.local/bin/claude`. If the backend runs as a service whose `PATH` lacks it, set `COACH_CLAUDE_PATH`.
+- Without it the stream ends with an `engine_unavailable` error.
+
+## Settings (environment or `backend/.env`)
+
+| Variable | Default | |
+|---|---|---|
+| `COACH_ENABLED` | `true` | `false` makes `POST /api/chat` answer 503 and never starts Claude Code. `make demo` sets it to `false`. |
+| `COACH_MODEL_DEFAULT` | `opus` | Used when the request has no `model`. The request may ask for `opus` or `sonnet`. |
+| `COACH_MAX_TURNS` | `6` | Model turns per message before the forced answer. |
+| `COACH_TIMEOUT_S` | `90` | Wall-clock limit per message. |
+| `COACH_MAX_CONCURRENT` | `2` | Messages answered at once; more get a `busy` error. |
+| `COACH_CLAUDE_PATH` | empty | Path of the `claude` binary. |
+
+## API
+
+`POST /api/chat`, JSON body:
+
+```json
+{"message": "How did I sleep last night?", "conversation_id": "optional", "model": "sonnet",
+ "context": [{"label": "Sleep, last 7 days", "metric": "sleep", "range": "7d", "values": {"2026-12-05": "7h 15m"}}]}
+```
+
+- `message`: required, 1 to 4000 characters.
+- `conversation_id`: optional, 1 to 64 letters, digits, `-` or `_`. Use the same one for follow-ups.
+- `model`: `opus` (default) or `sonnet`.
+- `context`: optional pinned items (FR-028), at most 8 and about 2 KB in total. They are put into the prompt as a delimited block and the coach is told to use them first.
+
+Response: `text/event-stream`. Events:
+
+| Event | Data |
+|---|---|
+| `token` | `{"text": "..."}` a piece of the answer |
+| `tool` | `{"tool": "get_metric_trend", "summary": "metric=resting_hr, days=7"}` the coach looked something up (name and short arguments, no data) |
+| `done` | `{"session_id", "num_turns", "cap_reached", "terminal_reason", "conversation_id", "tool_count"}` always last on success |
+| `error` | `{"code", "message"}` always last on failure; code is `rate_limited`, `timeout`, `engine_unavailable`, `engine_error` or `busy` |
+
+`503` (JSON) when `COACH_ENABLED=false`; `422` for an invalid body. Like the rest of the API it is meant for localhost only.
+
+`GET /api/chat/usage?days=14` returns the log rows (newest first, no message text) and per-day totals (`chats`, `turns`, `tool_calls`, `cost_usd`, `capped`, `aborted`, `errors`) for the last `days` local days.
+
+## Try it
+
+```bash
+curl -N http://localhost:8000/api/chat -H 'Content-Type: application/json' \
+  -d '{"message": "How did I sleep last night? Two lines.", "model": "sonnet"}'
+
+curl -s 'http://localhost:8000/api/chat/usage?days=7' | python3 -m json.tool | head -40
+```
+
+`-N` turns off curl's buffering so the tokens appear as they arrive. To stop a message, press Ctrl-C: the backend stops Claude Code and logs the message as `aborted`.
+
+## What is logged
+
+Table `chat_usage`, one row per message: time (UTC), model, model turns, tool names and count, duration, API duration, cost (informational: on a plan nothing is billed per message), input/output tokens, terminal reason, `cap_reached`, `aborted`, error code, the plan's 5-hour and 7-day utilization at the time (0 to 1, from Claude Code's rate-limit events) and the conversation id. **The question and the answer are never stored by the app.** The conversation map holds only ids.
+
+Claude Code itself keeps its own session transcripts under `~/.claude/projects/` (needed to resume follow-ups); that is outside this app and not part of the backups.
+
+## Rate limits and failures
+
+If your plan's limit is hit, the stream ends with `rate_limited` and a message suggesting to try later or to use Sonnet. A stale `conversation_id` whose Claude Code session is gone ends in `engine_error`; start a new conversation id.
+
+## Personal use only
+
+This drives your own, unmodified Claude Code, signed in with your own login, from your own machine. Anthropic's terms ask products built on the Agent SDK to use API-key authentication and don't allow offering a claude.ai login to other people, so keep this as a personal single-user tool: don't share it as a product, don't expose it beyond localhost, and don't run it in high-volume loops (plan limits assume ordinary individual use). The app never reads or copies your Claude credentials.

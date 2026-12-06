@@ -4,6 +4,9 @@ All notable changes to FitBit Port. The format follows [Keep a Changelog](https:
 
 ## [Unreleased]
 
+### Added
+- **Coach chat engine (Release 0.4, phase 4, backend only):** `POST /api/chat` streams the coach's answer as server-sent events from your local Claude Code (your own sign-in, no API key), limited to the read tools, 6 model turns, 90 seconds and 2 chats at once. Follow-ups resume the conversation; pinned dashboard context is accepted. `GET /api/chat/usage` lists the usage log (counts and timings, never message text). New settings `COACH_ENABLED` (`make demo` turns it off), `COACH_MODEL_DEFAULT`, `COACH_MAX_TURNS`, `COACH_TIMEOUT_S`. See docs/guides/coach-chat-engine.md.
+
 ## [0.4.1] — 2026-12-06
 
 Coach notes learn what worked: a note can be a suggestion to try, with quick Done and Skip feedback. Phase 3.1 (R4-17) of [docs/requirements/requirements-release-0.4.md](docs/requirements/requirements-release-0.4.md).
