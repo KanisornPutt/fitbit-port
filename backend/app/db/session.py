@@ -112,6 +112,38 @@ CREATE TABLE IF NOT EXISTS coach_notes (
     created_at TEXT NOT NULL,
     note TEXT NOT NULL
 );
+
+-- R4-10: which Claude Code session continues which dashboard conversation.
+CREATE TABLE IF NOT EXISTS chat_conversations (
+    conversation_id TEXT PRIMARY KEY,
+    session_id TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+-- R4-10: one row per chat message. Counts and timings only; never the question or
+-- the answer. Timestamps are UTC ISO-8601.
+CREATE TABLE IF NOT EXISTS chat_usage (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    started_at TEXT NOT NULL,
+    model TEXT NOT NULL,
+    num_turns INTEGER,
+    tools TEXT NOT NULL DEFAULT '[]',
+    tool_count INTEGER NOT NULL DEFAULT 0,
+    duration_ms INTEGER,
+    duration_api_ms INTEGER,
+    cost_usd REAL,
+    input_tokens INTEGER,
+    output_tokens INTEGER,
+    terminal_reason TEXT,
+    cap_reached INTEGER NOT NULL DEFAULT 0,
+    aborted INTEGER NOT NULL DEFAULT 0,
+    error_code TEXT,
+    rate_limit_5h REAL,
+    rate_limit_7d REAL,
+    conversation_id TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_chat_usage_started ON chat_usage (started_at);
 """
 
 

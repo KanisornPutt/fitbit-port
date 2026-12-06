@@ -52,6 +52,20 @@ class Settings(BaseSettings):
     backup_keep_daily: int = 14
     backup_keep_monthly: int = 6
 
+    coach_enabled: bool = True
+    """Dashboard chat switch (env `COACH_ENABLED`). `make demo` sets it false: with it off
+    `POST /api/chat` answers 503 and Claude Code is never started."""
+    coach_model_default: str = "opus"
+    """Model for a chat message that doesn't ask for one (`opus` or `sonnet`)."""
+    coach_max_turns: int = 6
+    """Model turns per chat message before the coach must answer with what it has."""
+    coach_timeout_s: int = 90
+    """Wall-clock limit for one chat message."""
+    coach_max_concurrent: int = 2
+    """Chat messages running at once; more get a `busy` error."""
+    coach_claude_path: str = ""
+    """Path of the `claude` binary; empty = look it up on PATH, then ~/.local/bin."""
+
     token_encryption_key: str = ""
     """Fernet key for encrypting the token row when the OS keyring is unavailable.
     Generate with: python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"

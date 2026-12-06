@@ -36,11 +36,11 @@ DEMO_DATA := $(CURDIR)/backend/data
 demo:
 	@if [ -f $(DEMO_DATA)/demo-backend.pid ] && kill -0 $$(cat $(DEMO_DATA)/demo-backend.pid) 2>/dev/null; then echo "Demo already running (make demo-stop first)"; exit 1; fi
 	cd backend && uv run python scripts/seed_demo.py --out data/demo.db
-	cd backend && DATABASE_URL=sqlite:///$(DEMO_DATA)/demo.db SYNC_ENABLED=false BACKUP_DIR=$(DEMO_DATA)/demo-backups \
+	cd backend && DATABASE_URL=sqlite:///$(DEMO_DATA)/demo.db SYNC_ENABLED=false COACH_ENABLED=false BACKUP_DIR=$(DEMO_DATA)/demo-backups \
 		setsid uv run uvicorn app.main:app --port 8001 > data/demo-backend.log 2>&1 & echo $$! > $(DEMO_DATA)/demo-backend.pid
 	cd frontend && VITE_API_TARGET=http://localhost:8001 \
 		setsid pnpm exec vite --port 5174 --strictPort > $(DEMO_DATA)/demo-frontend.log 2>&1 & echo $$! > $(DEMO_DATA)/demo-frontend.pid
-	@echo "Demo (synthetic data, sync disabled): http://localhost:5174  (API on :8001)"
+	@echo "Demo (synthetic data, sync and chat disabled): http://localhost:5174  (API on :8001)"
 	@echo "Stop it with: make demo-stop"
 
 # Stops only the sessions `make demo` started (setsid, found via the pid files); never touches :8000/:5173.
