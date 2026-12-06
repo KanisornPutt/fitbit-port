@@ -37,9 +37,22 @@ export function hourLabel(minutes: number): string {
   return `${h % 12 || 12} ${h < 12 ? 'AM' : 'PM'}`
 }
 
-/** Whole-hour tick positions inside [x0, x1], every hour, or every 2 hours for a long span. */
-export function hourTicks(x0: number, x1: number): number[] {
-  const step = x1 - x0 > 9 * 60 ? 120 : 60
+/** Smallest gap between hour labels, in px, so "12 AM" labels never touch. */
+const MIN_LABEL_GAP_PX = 48
+
+/** Whole-hour tick positions inside [x0, x1]: every hour, or every 2 hours
+ *  for a long span. Given the plot width in px, the step widens (2h, 3h, 4h,
+ *  6h) until labels are at least MIN_LABEL_GAP_PX apart, so narrow cards
+ *  (the selected-night column) don't overlap. */
+export function hourTicks(x0: number, x1: number, plotWidthPx?: number): number[] {
+  let step = x1 - x0 > 9 * 60 ? 120 : 60
+  if (plotWidthPx && x1 > x0) {
+    const pxPerMin = plotWidthPx / (x1 - x0)
+    for (const s of [60, 120, 180, 240, 360]) {
+      step = Math.max(step, s)
+      if (s * pxPerMin >= MIN_LABEL_GAP_PX) break
+    }
+  }
   const out: number[] = []
   for (let t = Math.ceil(x0 / step) * step; t <= x1; t += step) out.push(t)
   return out

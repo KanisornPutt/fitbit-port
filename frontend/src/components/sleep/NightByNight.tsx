@@ -11,7 +11,8 @@ import type { Night } from './sleepModel'
 import { TIMELINE_ROWS, hourLabel, hourTicks, placeSegments, rowIndex } from './timeline'
 import { useElementWidth } from './useElementWidth'
 
-const ROW_H = 30
+const ROW_H = 44 // whole row is the tap target: 44px minimum
+const BAR_H = 24 // the night's blocks, centred in the row
 const PAD_L = 104
 const PAD_R = 10
 const TOP = 4
@@ -69,10 +70,10 @@ export function NightByNight({
         <>
           <div ref={ref} className="overflow-x-auto">
             <svg viewBox={`0 0 ${W} ${H}`} width={W} height={H} role="group" aria-label="Sleep stages for each of the past nights on one clock" className="block max-w-none">
-              {hourTicks(axis.x0, axis.x1).map((t) => (
+              {hourTicks(axis.x0, axis.x1, W - PAD_L - PAD_R).map((t) => (
                 <g key={t} aria-hidden="true">
                   <line x1={X(t)} x2={X(t)} y1={TOP} y2={H - AXIS} style={{ stroke: 'var(--border)' }} />
-                  <text x={X(t)} y={H - 6} fontSize="11.5" textAnchor="middle" style={{ fill: 'var(--fg-muted)' }}>
+                  <text x={X(t)} y={H - 6} fontSize="12" textAnchor="middle" style={{ fill: 'var(--fg-muted)' }}>
                     {hourLabel(t)}
                   </text>
                 </g>
@@ -96,7 +97,7 @@ export function NightByNight({
                     <text x={6} y={y0 + ROW_H / 2 + 4} fontSize="12.5" fontWeight={isSel ? 700 : 400} style={{ fill: 'var(--fg)' }}>
                       {dayLabel(r.date)}
                     </text>
-                    <text x={PAD_L - 8} y={y0 + ROW_H / 2 + 4} fontSize="11.5" textAnchor="end" style={{ fill: 'var(--fg-muted)' }}>
+                    <text x={PAD_L - 8} y={y0 + ROW_H / 2 + 4} fontSize="12" textAnchor="end" style={{ fill: 'var(--fg-muted)' }}>
                       {asleep !== null ? formatDuration(asleep) : '—'}
                     </text>
                     {r.placed.map((s, j) => (
@@ -104,9 +105,9 @@ export function NightByNight({
                         key={j}
                         data-stage={s.stage}
                         x={X(s.a)}
-                        y={y0 + 4}
+                        y={y0 + (ROW_H - BAR_H) / 2}
                         width={Math.max(1, X(s.b) - X(s.a) - 0.4)}
-                        height={ROW_H - 8}
+                        height={BAR_H}
                         rx="2"
                         style={{ fill: TIMELINE_ROWS[rowIndex(s.stage)].color }}
                       />

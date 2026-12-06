@@ -77,6 +77,9 @@ describe('timeline helpers', () => {
     expect(hourLabel(14 * 60)).toBe('2 PM')
     expect(hourTicks(60, 4 * 60)).toEqual([60, 120, 180, 240])
     expect(hourTicks(0, 10 * 60)).toEqual([0, 120, 240, 360, 480, 600])
+    // A narrow plot (the selected-night column) widens the step so labels don't touch.
+    expect(hourTicks(60, 9 * 60, 140)).toEqual([180, 360, 540])
+    expect(hourTicks(60, 4 * 60, 600)).toEqual([60, 120, 180, 240])
     expect(rangeLabel(5 * 60 + 41, 6 * 60)).toBe('5:41–6:00 AM')
   })
 })

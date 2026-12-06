@@ -79,8 +79,8 @@ export function SleepTimeline({ segments, className }: { segments: SleepSegment[
           />
         ))}
         <g aria-hidden="true">
-          {hourTicks(x0, x1).map((t) => (
-            <text key={t} x={X(t)} y={HEIGHT - 5} fontSize="11.5" textAnchor="middle" style={{ fill: 'var(--fg-muted)' }}>
+          {hourTicks(x0, x1, plotW).map((t) => (
+            <text key={t} x={X(t)} y={HEIGHT - 5} fontSize="12" textAnchor="middle" style={{ fill: 'var(--fg-muted)' }}>
               {hourLabel(t)}
             </text>
           ))}
