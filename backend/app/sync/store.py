@@ -135,10 +135,16 @@ def upsert_daily_sleep_temperature_derivations(conn: sqlite3.Connection, records
 def _daily_summary_patch(conn: sqlite3.Connection, patches: dict[str, dict]) -> None:
     """Merge `patches` (date-string -> {key: value}) into daily_summary.payload_json.
 
-    Each patched date's record always covers every raw point for that date in
-    the current fetch window (the API returns the complete set for a range,
-    not a delta), so overwriting those specific keys is idempotent — re-running
-    the same window produces the same payload, per FR-007.
+    Contract: each patched key is OVERWRITTEN with the value given, so a patch
+    must already be the day's complete value. A fetch window does not cover whole
+    days (sync starts at `cursor - overlap`, a timestamp, and runs in chunks whose
+    edges are not local midnights), so callers must never patch a total summed
+    from just the fetched records. Interval-backed metrics (steps, active zone
+    minutes, distance, active energy) store the raw records first and patch the
+    total recomputed from ALL of that date's stored intervals. Metrics whose API
+    record is already a complete per-day value (daily vitals, total calories)
+    patch it directly. Either way re-running a window yields the same payload
+    (FR-007).
     """
     for date_str, updates in patches.items():
         row = conn.execute(
@@ -231,19 +237,79 @@ def upsert_steps(conn: sqlite3.Connection, records: list[dict]) -> int:
     return len(records)
 
 
+def _day_bounds(date_str: str) -> tuple[str, str]:
+    """ISO-string bounds [start, end) of a local date, for comparing against
+    `start_time` columns (stored as local-offset ISO strings)."""
+    return date_str, (date.fromisoformat(date_str) + timedelta(days=1)).isoformat()
+
+
+def recompute_daily_distance(conn: sqlite3.Connection, dates: set[str]) -> None:
+    patches = {}
+    for d in dates:
+        lo, hi = _day_bounds(d)
+        total = conn.execute(
+            "SELECT COALESCE(SUM(millimeters), 0) FROM distance_intervals WHERE start_time >= ? AND start_time < ?",
+            (lo, hi),
+        ).fetchone()[0]
+        patches[d] = {"distance_mm": int(total)}
+    _daily_summary_patch(conn, patches)
+
+
+def recompute_daily_active_energy(conn: sqlite3.Connection, dates: set[str]) -> None:
+    patches = {}
+    for d in dates:
+        lo, hi = _day_bounds(d)
+        total = conn.execute(
+            "SELECT COALESCE(SUM(kcal), 0) FROM active_energy_intervals WHERE start_time >= ? AND start_time < ?",
+            (lo, hi),
+        ).fetchone()[0]
+        patches[d] = {"active_energy_kcal": round(total, 2)}
+    _daily_summary_patch(conn, patches)
+
+
+def recompute_daily_azm(conn: sqlite3.Connection, dates: set[str]) -> None:
+    patches = {}
+    for d in dates:
+        lo, hi = _day_bounds(d)
+        rows = conn.execute(
+            "SELECT zone, SUM(minutes) FROM azm_intervals WHERE start_time >= ? AND start_time < ? GROUP BY zone",
+            (lo, hi),
+        ).fetchall()
+        patches[d] = {"active_zone_minutes_by_zone": {zone: int(m) for zone, m in rows}}
+    _daily_summary_patch(conn, patches)
+
+
 def upsert_distance(conn: sqlite3.Connection, records: list[dict]) -> int:
-    totals: dict[str, int] = defaultdict(int)
+    touched: set[str] = set()
     for r in records:
-        totals[_date_key(r["start"])] += r["millimeters"]
-    _daily_summary_patch(conn, {d: {"distance_mm": total} for d, total in totals.items()})
+        touched.add(_date_key(r["start"]))
+        conn.execute(
+            """
+            INSERT INTO distance_intervals (start_time, end_time, millimeters)
+            VALUES (?, ?, ?)
+            ON CONFLICT(start_time) DO UPDATE SET
+                end_time = excluded.end_time, millimeters = excluded.millimeters
+            """,
+            (r["start"].isoformat(), r["end"].isoformat(), r["millimeters"]),
+        )
+    recompute_daily_distance(conn, touched)
     return len(records)
 
 
 def upsert_active_energy_burned(conn: sqlite3.Connection, records: list[dict]) -> int:
-    totals: dict[str, float] = defaultdict(float)
+    touched: set[str] = set()
     for r in records:
-        totals[_date_key(r["start"])] += r["kcal"]
-    _daily_summary_patch(conn, {d: {"active_energy_kcal": round(total, 2)} for d, total in totals.items()})
+        touched.add(_date_key(r["start"]))
+        conn.execute(
+            """
+            INSERT INTO active_energy_intervals (start_time, end_time, kcal)
+            VALUES (?, ?, ?)
+            ON CONFLICT(start_time) DO UPDATE SET
+                end_time = excluded.end_time, kcal = excluded.kcal
+            """,
+            (r["start"].isoformat(), r["end"].isoformat(), r["kcal"]),
+        )
+    recompute_daily_active_energy(conn, touched)
     return len(records)
 
 
@@ -254,11 +320,19 @@ def upsert_total_calories(conn: sqlite3.Connection, records: list[dict]) -> int:
 
 
 def upsert_active_zone_minutes(conn: sqlite3.Connection, records: list[dict]) -> int:
-    totals: dict[str, dict[str, int]] = defaultdict(lambda: defaultdict(int))
+    touched: set[str] = set()
     for r in records:
-        totals[_date_key(r["start"])][r["zone"]] += r["minutes"]
-    patches = {d: {"active_zone_minutes_by_zone": dict(zones)} for d, zones in totals.items()}
-    _daily_summary_patch(conn, patches)
+        touched.add(_date_key(r["start"]))
+        conn.execute(
+            """
+            INSERT INTO azm_intervals (start_time, end_time, zone, minutes)
+            VALUES (?, ?, ?, ?)
+            ON CONFLICT(start_time, zone) DO UPDATE SET
+                end_time = excluded.end_time, minutes = excluded.minutes
+            """,
+            (r["start"].isoformat(), r["end"].isoformat(), r["zone"], r["minutes"]),
+        )
+    recompute_daily_azm(conn, touched)
     return len(records)
 
 

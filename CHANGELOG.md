@@ -14,6 +14,7 @@ All notable changes to FitBit Port. The format follows [Keep a Changelog](https:
 - **The morning digest reads like a coach:** a short, casual recap ending with one suggestion for today, then the numbers as bullets (Recovery, Sleep, Resting HR, HRV, Flags). It no longer mentions today's steps or activity. Coach notes show "- " lines as a list.
 
 ### Fixed
+- **Active zone minutes, distance and active energy were undercounted on days split across syncs;** the next sync re-fetches the last 90 days to repair them.
 - **History import in Settings works again.** The card called the wrong address, so it showed "Could not read import progress" and the Import button failed (since 0.3.0).
 ## [0.4.1] — 2026-12-06
 

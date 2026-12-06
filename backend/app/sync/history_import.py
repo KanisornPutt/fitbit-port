@@ -11,9 +11,9 @@ Progress lives in `history_import_state`, committed in the same transaction
 as each chunk's data, so an interruption resumes from the last stored chunk.
 
 Windows are aligned to local midnights so every day lies wholly inside one
-chunk. That matters because several store functions overwrite a day's total
-from the fetched window (`_daily_summary_patch`); a window cutting a day in
-half would replace a complete total with a partial one.
+chunk. Totals backed by interval tables (steps, active zone minutes, distance,
+active energy) are recomputed from all stored intervals, so they don't depend
+on this; the day-level types that still patch a fetched value would.
 
 Metrics (baselines, recovery, trends) are computed on read from the stored
 tables, and the steps store recomputes `daily_summary.steps` per chunk, so

@@ -60,6 +60,26 @@ CREATE TABLE IF NOT EXISTS steps_intervals (
     PRIMARY KEY (start_time, source)
 );
 
+-- Raw active-zone-minutes / distance / active-energy records, so a day's total is
+-- recomputed from every stored interval no matter how syncs split the day.
+CREATE TABLE IF NOT EXISTS azm_intervals (
+    start_time TEXT NOT NULL,
+    end_time TEXT NOT NULL,
+    zone TEXT NOT NULL,
+    minutes INTEGER NOT NULL,
+    PRIMARY KEY (start_time, zone)
+);
+CREATE TABLE IF NOT EXISTS distance_intervals (
+    start_time TEXT NOT NULL PRIMARY KEY,
+    end_time TEXT NOT NULL,
+    millimeters INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS active_energy_intervals (
+    start_time TEXT NOT NULL PRIMARY KEY,
+    end_time TEXT NOT NULL,
+    kcal REAL NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS vitals_daily (
     date TEXT NOT NULL,
     metric TEXT NOT NULL,

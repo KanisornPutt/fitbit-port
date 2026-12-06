@@ -5,8 +5,8 @@ Each data type gets its own `sync_state` cursor. On first run (no cursor
 row) it backfills from `settings.sync_backfill_days` ago. On every run it
 re-fetches from `cursor - settings.sync_overlap_days` so today's
 still-accumulating daily aggregates get refreshed rather than frozen the
-first time they're touched (see app/sync/store.py's `_daily_summary_patch`
-docstring for why that's still idempotent).
+first time they're touched (interval-backed totals are recomputed from all stored
+intervals, see app/sync/store.py's `_daily_summary_patch`).
 """
 
 import logging
@@ -161,8 +161,37 @@ async def _sync_one(job: SyncJob, client: HealthApiClient) -> dict:
     return {"data_type": job.data_type, "status": "ok", "count": total_count}
 
 
+# Data types whose daily totals were once undercounted (batch-only sums) and are
+# now rebuilt from interval tables; see repair_interval_cursors.
+INTERVAL_REPAIR_TYPES = ("active-zone-minutes", "distance", "active-energy-burned")
+INTERVAL_REPAIR_FLAG = "interval_repair_done"
+_INTERVAL_TABLES = ("azm_intervals", "distance_intervals", "active_energy_intervals")
+
+
+def repair_interval_cursors() -> bool:
+    """One-time repair: days stored before the interval tables existed hold
+    partial totals. If the tables are still empty, drop the sync cursors of
+    exactly the three affected data types so the next sync backfills
+    `sync_backfill_days` for them (recomputing every touched day from full
+    intervals). Guarded by an `app_settings` flag, so it runs once. Returns
+    True if it ran."""
+    from app import app_settings
+
+    if app_settings.get_setting(INTERVAL_REPAIR_FLAG) == "1":
+        return False
+    with get_connection() as conn:
+        if all(_table_is_empty(conn, t) for t in _INTERVAL_TABLES):
+            conn.executemany(
+                "DELETE FROM sync_state WHERE data_type = ?", [(t,) for t in INTERVAL_REPAIR_TYPES]
+            )
+            conn.commit()
+    app_settings.set_settings({INTERVAL_REPAIR_FLAG: "1"})
+    return True
+
+
 async def sync_all() -> list[dict]:
     if not settings.sync_enabled:
         raise RuntimeError(SYNC_DISABLED_MESSAGE)
+    repair_interval_cursors()
     client = HealthApiClient()
     return [await _sync_one(job, client) for job in JOBS]
