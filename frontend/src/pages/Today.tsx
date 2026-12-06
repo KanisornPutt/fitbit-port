@@ -120,9 +120,11 @@ export function Today() {
               goalMinutes={sleepGoal}
               today={today}
             />
+            {/* Coach notes sit above the Journal (user request, 2026-12-07): the
+                morning digest and open tries are read first, then the check-in. */}
+            <CoachNotesCard />
             {/* Journal: the emotional centre. The shared CheckIn opens from this card. */}
             <JournalCard today={today} />
-            <CoachNotesCard />
           </div>
         </div>
         <HealthMonitor vitals={data?.vitals} flags={flags} />

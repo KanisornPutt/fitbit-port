@@ -232,11 +232,11 @@ describe('StepsCard', () => {
 })
 
 describe('Today page: coach notes placement', () => {
-  it('puts the Coach notes card directly after the Journal card', async () => {
+  it('puts the Coach notes card directly above the Journal card', async () => {
     mockApi(summary())
     renderToday()
     const journal = (await screen.findByRole('heading', { name: 'How did today feel?' })).closest('section')!
     const coach = (await screen.findByRole('heading', { name: 'Coach notes' })).closest('section')!
-    expect(journal.nextElementSibling).toBe(coach)
+    expect(coach.nextElementSibling).toBe(journal)
   })
 })
