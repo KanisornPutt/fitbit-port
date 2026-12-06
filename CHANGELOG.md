@@ -4,6 +4,10 @@ All notable changes to FitBit Port. The format follows [Keep a Changelog](https:
 
 ## [Unreleased]
 
+## [0.4.1] — 2026-12-06
+
+Coach notes learn what worked: a note can be a suggestion to try, with quick Done and Skip feedback. Phase 3.1 (R4-17) of [docs/requirements/requirements-release-0.4.md](docs/requirements/requirements-release-0.4.md).
+
 ### Added
 - **Things to try (Release 0.4, phase 3.1):** a coach note can now be a suggestion to try; Today's Coach notes card lists open tries first with Done and Skip buttons (and a brief Undo), an unanswered try quietly shows as "No answer" after 7 days, and `weekly_review` compares done days with other days when there is enough data. New `update_coach_note` tool and `PATCH /api/coach/notes/{id}`. See docs/guides/mcp-server-setup.md.
 
@@ -124,6 +128,7 @@ The first complete version: sync, dashboard, metrics and the "Field Notes" redes
   - The sidebar warns when the sign-in has expired.
 - **Google sign-in** now returns to the app instead of showing raw JSON.
 
+[0.4.1]: #041--2026-12-06
 [0.4.0]: #040--2026-12-06
 [0.3.0]: #030--2026-12-05
 [0.2.0]: #020--2026-11-30
