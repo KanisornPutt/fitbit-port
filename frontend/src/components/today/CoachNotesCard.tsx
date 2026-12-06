@@ -226,6 +226,10 @@ export function CoachNotesCard() {
           )}
           {latestObservation && (
             <section aria-label="Latest observation">
+              {/* Only needed to tell it apart from the tries above it. */}
+              {tries.length > 0 && (
+                <h3 className="mb-2 text-sm font-semibold tracking-[0.08em] text-fg-muted uppercase">Latest observation</h3>
+              )}
               <NoteBody note={latestObservation} />
             </section>
           )}
