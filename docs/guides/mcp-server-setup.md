@@ -8,7 +8,7 @@ store — never the live Google Health API. It exposes `log_journal`
 two resources (`profile://me`, `summary://week`) and three prompts
 (`morning_checkin`, `evening_reflection`, `weekly_review`); see
 "Resources and prompts" below. Phase 3 adds the coach's memory and goal
-writes (`save_coach_note`, `get_coach_notes`, `delete_coach_note`, `set_goal`);
+writes (`save_coach_note`, `get_coach_notes`, `update_coach_note`, `delete_coach_note`, `set_goal`);
 see "Writing: coach notes and goals" below.
 
 This lets you log the daily journal entry (including the required 1-5 "felt"
@@ -55,7 +55,7 @@ path to this repo's `backend` directory on your machine:
 Quit and reopen Claude Desktop. The `fitbit-port` server should appear under
 the MCP tools indicator, with `ping`, `log_journal`, `get_day`,
 `get_metric_trend`, `get_goals`, `save_coach_note`, `get_coach_notes`,
-`delete_coach_note` and `set_goal` available, plus two resources and three
+`update_coach_note`, `delete_coach_note` and `set_goal` available, plus two resources and three
 prompts.
 
 ## 4. Try it
@@ -194,18 +194,25 @@ to). Both are small (under 1.5 KB) and daily-summary only.
 
 ## Writing: coach notes and goals (Release 0.4, phase 3)
 
-Three tools change your data. **Confirm-first rule:** each tool's description
+Four tools change your data. **Confirm-first rule:** each tool's description
 tells Claude to show you exactly what will be written (the note text, or the
 goal change from -> to) and to wait for an explicit yes before calling it;
 it must never call them on its own initiative. Claude Desktop also asks for
 permission on each tool call, so you get two chances to say no.
 
-- `save_coach_note(note, date?)`: saves one short note (1-600 characters,
+- `save_coach_note(note, date?, kind?)`: saves one short note (1-600 characters,
   trimmed) to the "Coach notes" card on Today. `date` is the day it is about
   (`YYYY-MM-DD`, `today` or `yesterday`; default today). Notes are recorded
-  with source `desktop`. Notes stay observational: no diagnoses.
+  with source `desktop`. Notes stay observational: no diagnoses. `kind` is
+  `note` (an observation, the default) or `try` (a suggestion; see "Things to
+  try" below).
 - `get_coach_notes(limit?)`: lists saved notes, newest first (1-100,
-  default 30), each with `id`, `note`, `for_date` and `source`. Read-only.
+  default 30), each with `id`, `note`, `for_date`, `source`, `kind`, and for
+  tries `status` (`open`, `done`, `skipped`), `status_at` and `expired`.
+  Read-only.
+- `update_coach_note(id, status)`: marks one *try* `done` or `skipped`, after
+  you have said how it went. Observations have no status. (Setting a try back
+  to open is done from the dashboard.)
 - `delete_coach_note(id)`: removes one note (ids come from `get_coach_notes`).
   You can also delete from the dashboard's "See all" list.
 - `set_goal(metric, target)`: creates the goal for a metric, or changes the
@@ -214,7 +221,21 @@ permission on each tool call, so you get two chances to say no.
   target above 0. It returns `before` (null for a new goal), `after` and an
   `action` of `created`, `updated` or `unchanged`.
 
-Errors (an empty or over-long note, a bad date, an unknown metric, a target of
+### Things to try (Release 0.4.1)
+
+A note of kind `try` is a suggestion ("aim for lights out by 12:30 this week").
+It is not a to-do list: no due dates, reminders or overdue states. Today's
+Coach notes card lists open tries first, each with **Done** and **Skip**
+buttons (no confirmation; a short **Undo** appears after you answer). The API
+behind them is `PATCH /api/coach/notes/{id}` with `{"status": "done" | "skipped" | "open"}`.
+A try left open for more than 7 days is reported as `expired: true` and shown as
+"No answer"; it drops out of the open list but nothing is deleted. Skipped and
+"No answer" are plain information, not failures. "See all" shows every note with
+its kind and outcome. The `weekly_review` prompt reads the week's tries and,
+when there are enough days, compares the days a try was done with the others
+(for example bedtime and time asleep); otherwise it says there isn't enough data.
+
+Errors (an empty or over-long note, an unknown kind or status, a status on an observation, a bad date, an unknown metric, a target of
 0 or less, an unknown note id) come back as a plain message, not a crash. The
 `morning_checkin` and `weekly_review` prompts may offer to save a one-line note,
 and only call the tool after you agree.

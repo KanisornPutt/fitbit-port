@@ -181,6 +181,8 @@ After each phase, the main session verifies the result against demo data (and Cl
 | `92d6270` | Fix found in real use: the morning check-in read "yesterday", but a night's sleep is filed under the wake-up day, so last night is "today". `get_day` now reports `last_synced` for today and yesterday, so the coach flags stale data instead of passing off an earlier night as last night. |
 | `c8e42bb` | Phase 3 backend: `save_coach_note`, `get_coach_notes`, `delete_coach_note` and `set_goal` in `coach_tools` and on the MCP server, all confirm-first (R4-07). `coach_notes` gained `source` and `for_date`. The goal create/update logic moved into `metrics/goals.py`, shared by the Goals API and `set_goal`. `GET /api/coach/notes`, `DELETE /api/coach/notes/<built-in function id>`. |
 | `1e1fe87` | Phase 3 frontend: Coach notes card on Today, under the Journal card (R4-08) |
+| `697f854` | Phase 3.1 backend: `coach_notes` gained `kind`, `status` and `status_at`; `save_coach_note(kind)`, new `update_coach_note`, `PATCH /api/coach/notes/<id>`; expiry (> 7 days open) is computed on read; `weekly_review` looks at the week's tries (R4-17) |
+| `8e669d3` | Phase 3.1 frontend: Coach notes card shows open tries first with Done / Skip and a short Undo; "See all" shows kind and outcome (R4-17) |
 
 **Notes from real use (2026-12-06):**
 - **Where the coach runs.** The tools and prompts work in Claude Code sessions, where the prompts appear as `/mcp__fitbit-port__morning_checkin` and so on. On this Linux build of Claude Desktop, the Chat tab never starts local MCP servers from `claude_desktop_config.json`: the entry is read, but the server is never launched. Phases 4–6 move the coach into the dashboard, so this matters less over time.

@@ -4,6 +4,9 @@ All notable changes to FitBit Port. The format follows [Keep a Changelog](https:
 
 ## [Unreleased]
 
+### Added
+- **Things to try (Release 0.4, phase 3.1):** a coach note can now be a suggestion to try; Today's Coach notes card lists open tries first with Done and Skip buttons (and a brief Undo), an unanswered try quietly shows as "No answer" after 7 days, and `weekly_review` compares done days with other days when there is enough data. New `update_coach_note` tool and `PATCH /api/coach/notes/{id}`. See docs/guides/mcp-server-setup.md.
+
 ## [0.4.0] — 2026-12-06
 
 The first part of the AI Coach: Claude can read your data, run short coaching routines, and keep notes or set goals, all through the local MCP server and with your confirmation before anything is written. Phases 1–3 of [docs/requirements/requirements-release-0.4.md](docs/requirements/requirements-release-0.4.md); the dashboard chat (phases 4–6) comes in 0.5.0. The coach tools work in Claude Code; on this Linux build of Claude Desktop the Chat tab doesn't start local MCP servers (see the build log).
