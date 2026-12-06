@@ -97,7 +97,7 @@ describe('Goals', () => {
     const fetchMock = mockApi([])
     renderGoals()
     fireEvent.click(await screen.findByRole('button', { name: /active zone minutes/i }))
-    fireEvent.click(screen.getByRole('button', { name: '300' }))
+    fireEvent.click(screen.getByRole('button', { name: '5h' }))
     fireEvent.click(screen.getByRole('button', { name: /add goal/i }))
     await vi.waitFor(() => {
       expect(fetchMock).toHaveBeenCalledWith(
@@ -189,14 +189,14 @@ describe('Goals', () => {
     const card = await screen.findByRole('article', { name: 'Active zone minutes' })
     expect(within(card).getByText(/this week so far/i)).toBeInTheDocument()
     expect(within(card).getByText('In progress')).toBeInTheDocument()
-    expect(within(card).getByRole('img', { name: /this week: 40 of 150/i })).toBeInTheDocument()
+    expect(within(card).getByRole('img', { name: /this week: 40m of 2h 30m/i })).toBeInTheDocument()
   })
 
-  it('offers a sleep goal in minutes', async () => {
+  it('offers a sleep goal in hours and minutes, stored as minutes', async () => {
     const fetchMock = mockApi([])
     renderGoals()
     fireEvent.click(await screen.findByRole('button', { name: /^sleep$/i }))
-    fireEvent.click(screen.getByRole('button', { name: '480' }))
+    fireEvent.click(screen.getByRole('button', { name: '8h' }))
     fireEvent.click(screen.getByRole('button', { name: /add goal/i }))
     await vi.waitFor(() => {
       expect(fetchMock).toHaveBeenCalledWith(
@@ -204,6 +204,100 @@ describe('Goals', () => {
         expect.objectContaining({ method: 'POST', body: JSON.stringify({ metric: 'sleep_minutes_per_night', target: 480 }) }),
       )
     })
+  })
+})
+
+const sleepGoal = (over: Json = {}) => ({
+  id: 7, metric: 'sleep_minutes_per_night', target: 450, created_at: '2026-11-20T00:00:00+00:00',
+  current: 420, current_date: daysBack(1), direction: 'higher', progress: 0.93, met: false, in_progress: false,
+  ...over,
+})
+
+describe('time goals in hours and minutes', () => {
+  it('shows a sleep goal target as 7h 30m, never 450', async () => {
+    mockApi([sleepGoal()])
+    renderGoals()
+    const card = await screen.findByRole('article', { name: 'Sleep' })
+    expect(within(card).getByText('7h 30m')).toBeInTheDocument()
+    expect(within(card).getByText('7h')).toBeInTheDocument()
+    expect(within(card).getByText('30m to go')).toBeInTheDocument()
+    expect(within(card).queryByText('450')).not.toBeInTheDocument()
+  })
+
+  it('sends minutes from an hours + minutes entry when adding', async () => {
+    const fetchMock = mockApi([])
+    renderGoals()
+    fireEvent.click(await screen.findByRole('button', { name: /^sleep$/i }))
+    fireEvent.change(screen.getByLabelText('Hours'), { target: { value: '7' } })
+    fireEvent.change(screen.getByLabelText('Minutes'), { target: { value: '30' } })
+    fireEvent.click(screen.getByRole('button', { name: /add goal/i }))
+    await vi.waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        '/api/goals',
+        expect.objectContaining({ body: JSON.stringify({ metric: 'sleep_minutes_per_night', target: 450 }) }),
+      )
+    })
+  })
+
+  it('edits a sleep goal with hours + minutes and PATCHes minutes', async () => {
+    const fetchMock = mockApi([sleepGoal()])
+    renderGoals()
+    fireEvent.click(await screen.findByRole('button', { name: /edit sleep goal/i }))
+    expect(screen.getByLabelText('Hours')).toHaveValue(7)
+    expect(screen.getByLabelText('Minutes')).toHaveValue(30)
+    fireEvent.change(screen.getByLabelText('Hours'), { target: { value: '8' } })
+    fireEvent.change(screen.getByLabelText('Minutes'), { target: { value: '15' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await vi.waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith('/api/goals/7', expect.objectContaining({ method: 'PATCH', body: JSON.stringify({ target: 495 }) }))
+    })
+  })
+
+  it('rejects a zero or over-24-hour time', async () => {
+    const fetchMock = mockApi([])
+    renderGoals()
+    fireEvent.click(await screen.findByRole('button', { name: /^sleep$/i }))
+    fireEvent.change(screen.getByLabelText('Hours'), { target: { value: '0' } })
+    fireEvent.change(screen.getByLabelText('Minutes'), { target: { value: '0' } })
+    fireEvent.click(screen.getByRole('button', { name: /add goal/i }))
+    expect(await screen.findByText(/enter a time above 0 and up to 24h/i)).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('Hours'), { target: { value: '24' } })
+    fireEvent.change(screen.getByLabelText('Minutes'), { target: { value: '30' } })
+    fireEvent.click(screen.getByRole('button', { name: /add goal/i }))
+    expect(await screen.findByText(/up to 24h/i)).toBeInTheDocument()
+    expect(fetchMock).not.toHaveBeenCalledWith('/api/goals', expect.objectContaining({ method: 'POST' }))
+  })
+
+  it('stores a per-day active zone minutes target as daily x 7 and shows the other unit', async () => {
+    const fetchMock = mockApi([])
+    renderGoals()
+    fireEvent.click(await screen.findByRole('button', { name: /active zone minutes/i }))
+    expect(screen.getByLabelText('Hours')).toHaveValue(2)
+    expect(screen.getByText('≈ 21 min a day')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Per day' }))
+    expect(screen.getByLabelText('Minutes')).toHaveValue(21)
+    fireEvent.change(screen.getByLabelText('Hours'), { target: { value: '0' } })
+    fireEvent.change(screen.getByLabelText('Minutes'), { target: { value: '30' } })
+    expect(screen.getByText('= 3h 30m a week')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /add goal/i }))
+    await vi.waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        '/api/goals',
+        expect.objectContaining({ body: JSON.stringify({ metric: 'active_zone_minutes', target: 210 }) }),
+      )
+    })
+  })
+
+  it('shows the daily equivalent on the weekly active zone minutes card', async () => {
+    const day = daysBack(0)
+    const daily = Array.from({ length: 7 }, (_, i) => ({ date: day, value: i === 0 ? 40 : null }))
+    mockApi([
+      { id: 5, metric: 'active_zone_minutes', target: 150, created_at: '2026-11-20T00:00:00+00:00', current: 40, current_date: day, direction: 'higher', progress: 0.27, met: false, in_progress: true, period: 'week', period_start: day, daily },
+    ])
+    renderGoals()
+    const card = await screen.findByRole('article', { name: 'Active zone minutes' })
+    expect(within(card).getByText(/a week · about 21 min a day/)).toBeInTheDocument()
+    expect(within(card).getByText(/even pace of about 21 min a day/)).toBeInTheDocument()
   })
 })
 

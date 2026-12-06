@@ -4,6 +4,7 @@
 
 import { METRIC_COLOR, type MetricKey } from '../../lib/chart'
 import { formatDay } from '../../lib/dates'
+import { formatDuration, formatDurationWords, weeklyToDaily } from '../../lib/duration'
 import { formatNumber } from '../../lib/format'
 import type { GoalDay } from './goalApi'
 
@@ -15,20 +16,25 @@ export function WeeklyProgress({
   unit,
   family,
   todayKey,
+  duration = false,
 }: {
   daily: GoalDay[]
   target: number
   unit: string
   family: MetricKey
   todayKey: string
+  /** Values are minutes: show "2h 30m" and a per-day pace in plain words. */
+  duration?: boolean
 }) {
+  const fmt = (v: number) => (duration ? formatDuration(v) : formatNumber(v))
   const color = METRIC_COLOR[family]
   const values = daily.map((d) => d.value ?? 0)
   const total = values.reduce((a, b) => a + b, 0)
   const peak = Math.max(...values, target / 7, 1) * 1.1
   const pace = target / 7
-  const summary = `This week: ${formatNumber(total)} of ${formatNumber(target)} ${unit}. ${daily
-    .map((d) => `${formatDay(d.date)} ${d.value === null ? 'no data' : formatNumber(d.value)}`)
+  const todayValue = daily.find((d) => d.date === todayKey)?.value ?? null
+  const summary = `This week: ${fmt(total)} of ${fmt(target)}${duration ? '' : ` ${unit}`}. ${daily
+    .map((d) => `${formatDay(d.date)} ${d.value === null ? 'no data' : fmt(d.value)}`)
     .join(', ')}.`
 
   return (
@@ -42,7 +48,7 @@ export function WeeklyProgress({
               <div key={d.date} className="flex h-full min-w-0 flex-1 items-end">
                 <div
                   className="w-full rounded-t-[3px]"
-                  title={`${formatDay(d.date)}: ${d.value === null ? (future ? 'upcoming' : 'no data') : `${formatNumber(d.value)} min`}`}
+                  title={`${formatDay(d.date)}: ${d.value === null ? (future ? 'upcoming' : 'no data') : fmt(d.value)}`}
                   style={
                     d.value === null
                       ? { height: 3, background: 'var(--track)' }
@@ -61,7 +67,7 @@ export function WeeklyProgress({
             style={{ bottom: `${(pace / peak) * 100}%` }}
           >
             <span className="absolute right-0 bottom-0.5 rounded bg-surface px-1 text-xs font-semibold text-ink-text">
-              pace {formatNumber(pace, 0)}/day
+              pace {duration ? `${formatDuration(pace)}/day` : `${formatNumber(pace, 0)}/day`}
             </span>
           </div>
         </div>
@@ -74,9 +80,12 @@ export function WeeklyProgress({
         ))}
       </div>
       <figcaption className="m-0 text-sm text-fg-muted">
-        <b className="font-semibold text-fg tabular-nums">{formatNumber(total)}</b> of{' '}
-        <b className="font-semibold text-fg tabular-nums">{formatNumber(target)}</b> {unit.replace(' / week', '')} this week.
-        Each day's bar is its share; the dashed line is an even pace.
+        <b className="font-semibold text-fg tabular-nums">{fmt(total)}</b> of{' '}
+        <b className="font-semibold text-fg tabular-nums">{fmt(target)}</b>
+        {duration ? '' : ` ${unit.replace(' / week', '')}`} this week.
+        Each day's bar is its share; the dashed line is an even pace
+        {duration && ` of about ${formatDurationWords(weeklyToDaily(target))} a day`}.
+        {duration && todayValue !== null && ` Today so far: ${formatDurationWords(todayValue)}.`}
       </figcaption>
     </figure>
   )

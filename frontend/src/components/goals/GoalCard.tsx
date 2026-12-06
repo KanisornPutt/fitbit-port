@@ -8,12 +8,14 @@ import { useState } from 'react'
 import type { MetricSummary } from '../../lib/api'
 import { METRIC_COLOR } from '../../lib/chart'
 import { formatDay } from '../../lib/dates'
-import { formatNumber, plural } from '../../lib/format'
+import { formatDurationWords, weeklyToDaily } from '../../lib/duration'
+import { plural } from '../../lib/format'
 import { Button, Card, Metric, ProgressRing, StatusPill } from '../ui'
 import { type GoalFull, deleteGoal, updateGoal } from './goalApi'
+import { DurationTarget } from './DurationTarget'
 import { GoalHistory } from './GoalHistory'
 import { GoalIcon } from './GoalIcon'
-import { historyStats, metaFor } from './goalMeta'
+import { formatGoalValue, historyStats, maxTarget, metaFor, targetProblem } from './goalMeta'
 import { WeeklyProgress } from './WeeklyProgress'
 
 export function GoalCard({
@@ -31,7 +33,8 @@ export function GoalCard({
   const queryClient = useQueryClient()
   const [mode, setMode] = useState<'view' | 'edit' | 'delete'>('view')
   const [draft, setDraft] = useState(String(goal.target))
-  const [invalid, setInvalid] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const invalid = error !== null
   const weekly = goal.period === 'week' && !!goal.daily
   const refresh = () => {
     queryClient.invalidateQueries({ queryKey: ['goals'] })
@@ -49,17 +52,18 @@ export function GoalCard({
   function submitEdit(e: React.FormEvent) {
     e.preventDefault()
     const parsed = Number(draft)
-    if (!draft || Number.isNaN(parsed) || parsed <= 0) {
-      setInvalid(true)
+    const problem = draft ? targetProblem(meta, parsed) : targetProblem(meta, 0)
+    if (problem) {
+      setError(problem)
       return
     }
-    setInvalid(false)
+    setError(null)
     save.mutate({ id: goal.id, target: parsed })
   }
   const color = METRIC_COLOR[meta.family]
   const hasData = goal.current !== null && goal.progress !== null
   const lower = goal.direction === 'lower'
-  const fmt = (v: number) => formatNumber(v, meta.digits)
+  const fmt = (v: number) => formatGoalValue(meta, v)
   const gap = hasData ? Math.abs((goal.current as number) - goal.target) : 0
 
   let pill: React.ReactNode
@@ -96,7 +100,7 @@ export function GoalCard({
                 type="button"
                 onClick={() => {
                   setDraft(String(goal.target))
-                  setInvalid(false)
+                  setError(null)
                   save.reset()
                   setMode('edit')
                 }}
@@ -123,20 +127,36 @@ export function GoalCard({
 
       {mode === 'edit' && (
         <form onSubmit={submitEdit} className="flex flex-wrap items-center gap-3 rounded-[14px] bg-surface-2 p-3">
-          <label htmlFor={`goal-${goal.id}-target`} className="text-sm font-semibold text-fg-muted">
-            New target ({meta.unit})
-          </label>
-          <input
-            id={`goal-${goal.id}-target`}
-            type="number"
-            inputMode="decimal"
-            min={0}
-            step="any"
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            aria-invalid={invalid || undefined}
-            className="min-h-11 w-32 rounded-[10px] border border-border bg-surface px-3 font-heading text-lg font-bold tabular-nums text-fg"
-          />
+          {meta.duration ? (
+            <DurationTarget
+              legend="New target"
+              minutes={Number(draft) || 0}
+              weekly={meta.period === 'week'}
+              maxMinutes={maxTarget(meta) as number}
+              invalid={invalid}
+              onChange={(m) => {
+                setDraft(String(m))
+                setError(null)
+              }}
+            />
+          ) : (
+            <>
+              <label htmlFor={`goal-${goal.id}-target`} className="text-sm font-semibold text-fg-muted">
+                New target ({meta.unit})
+              </label>
+              <input
+                id={`goal-${goal.id}-target`}
+                type="number"
+                inputMode="decimal"
+                min={0}
+                step="any"
+                value={draft}
+                onChange={(e) => setDraft(e.target.value)}
+                aria-invalid={invalid || undefined}
+                className="min-h-11 w-32 rounded-[10px] border border-border bg-surface px-3 font-heading text-lg font-bold tabular-nums text-fg"
+              />
+            </>
+          )}
           <Button type="submit" disabled={save.isPending}>
             {save.isPending ? 'Saving…' : 'Save'}
           </Button>
@@ -144,7 +164,7 @@ export function GoalCard({
             Cancel
           </button>
           <span aria-live="polite" className="text-sm font-semibold text-attention-text">
-            {invalid && 'Enter a target above zero.'}
+            {error}
             {save.isError && "Couldn't save the goal. Try again."}
           </span>
         </form>
@@ -152,7 +172,7 @@ export function GoalCard({
 
       {mode === 'delete' && (
         <div role="alertdialog" aria-label={`Delete ${meta.label} goal?`} className="flex flex-wrap items-center gap-3 rounded-[14px] bg-surface-2 p-3">
-          <span className="text-[0.9375rem] font-semibold text-fg">Delete this {meta.label.toLowerCase()} goal? This can't be undone.</span>
+          <span className="text-[0.9375rem] font-semibold text-fg">Delete this {meta.label.toLowerCase()} goal ({fmt(goal.target)}{weekly ? ' a week' : ''})? This can't be undone.</span>
           <Button type="button" disabled={remove.isPending} onClick={() => remove.mutate(goal.id)}>
             {remove.isPending ? 'Deleting…' : 'Delete goal'}
           </Button>
@@ -177,10 +197,11 @@ export function GoalCard({
           <div className="min-w-0">
             <div>
               <Metric className="text-[2rem]">{hasData ? fmt(goal.current as number) : '—'}</Metric>
-              <span className="ml-1 text-sm text-fg-muted">{meta.unit}</span>
+              {!meta.duration && <span className="ml-1 text-sm text-fg-muted">{meta.unit}</span>}
             </div>
             <div className="mt-1 text-sm text-fg-muted">
               target <b className="font-semibold text-fg">{fmt(goal.target)}</b>{weekly && ' a week'}
+              {weekly && meta.duration && ` · about ${formatDurationWords(weeklyToDaily(goal.target))} a day`}
               {lower && ' · lower is better'}
             </div>
             {hasData && goal.current_date && (
@@ -193,7 +214,7 @@ export function GoalCard({
 
         <div className="min-w-0">
           {weekly ? (
-            <WeeklyProgress daily={goal.daily!} target={goal.target} unit={meta.unit} family={meta.family} todayKey={todayKey} />
+            <WeeklyProgress daily={goal.daily!} target={goal.target} unit={meta.unit} family={meta.family} todayKey={todayKey} duration={meta.duration} />
           ) : stats ? (
             <>
               <GoalHistory
@@ -202,6 +223,7 @@ export function GoalCard({
                 family={meta.family}
                 unit={meta.unit}
                 digits={meta.digits}
+                duration={meta.duration}
                 zeroBased={meta.accumulates}
               />
               <p className="m-0 mt-2 text-sm text-fg-muted">

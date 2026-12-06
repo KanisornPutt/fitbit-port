@@ -3,6 +3,7 @@
    the metric's fill, short days a pale tint of it, today (still filling up)
    an outline. Colour is backed by the legend and the "met N of M" summary. */
 
+import { formatDuration } from '../../lib/duration'
 import { formatCompact, formatNumber } from '../../lib/format'
 import { formatDay, formatShortDate } from '../../lib/dates'
 import { METRIC_COLOR, type MetricKey } from '../../lib/chart'
@@ -15,6 +16,7 @@ export function GoalHistory({
   unit,
   digits,
   zeroBased,
+  duration = false,
 }: {
   stats: HistoryStats
   target: number
@@ -23,6 +25,8 @@ export function GoalHistory({
   digits: number
   /** Daily totals start at 0; nightly vitals zoom to their range. */
   zeroBased: boolean
+  /** Values are minutes: show "7h 30m". */
+  duration?: boolean
 }) {
   const color = METRIC_COLOR[family]
   const values = stats.days.map((d) => d.value).filter((v): v is number => v !== null)
@@ -51,7 +55,7 @@ export function GoalHistory({
                 key={d.date}
                 className="min-w-0 flex-1 rounded-t-[3px]"
                 style={style}
-                title={`${formatDay(d.date)}: ${d.value === null ? 'no data' : `${formatNumber(d.value, digits)} ${unit}`}${d.today ? ' (today)' : ''}`}
+                title={`${formatDay(d.date)}: ${d.value === null ? 'no data' : duration ? formatDuration(d.value) : `${formatNumber(d.value, digits)} ${unit}`}${d.today ? ' (today)' : ''}`}
               />
             )
           })}
@@ -61,7 +65,7 @@ export function GoalHistory({
             style={{ bottom: `${targetPct}%` }}
           >
             <span className="absolute right-0 bottom-0.5 rounded bg-surface px-1 text-xs font-semibold text-ink-text">
-              goal {formatCompact(target)}
+              goal {duration ? formatDuration(target) : formatCompact(target)}
             </span>
           </div>
         </div>

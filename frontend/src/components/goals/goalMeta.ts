@@ -4,6 +4,8 @@
    (`Goal.direction`); LOWER_IS_BETTER mirrors backend/app/api/goals.py so the
    add flow can say "lower is better" before a goal exists. */
 
+import { formatDuration } from '../../lib/duration'
+import { formatNumber } from '../../lib/format'
 import type { MetricKey } from '../../lib/chart'
 import type { GoalIconName } from './GoalIcon'
 
@@ -21,21 +23,23 @@ export type GoalMetric = {
   accumulates: boolean
   /** 'week' when the target is a per-week total rather than a daily one. */
   period?: 'week'
+  /** Target and values are minutes: shown as "7h 30m" and entered as hours + minutes. */
+  duration?: boolean
 }
 
 export const GOAL_METRICS: GoalMetric[] = [
   { metric: 'steps', label: 'Steps', noun: 'steps', unit: 'steps', family: 'steps', icon: 'steps', digits: 0, suggestions: [7000, 8000, 10000], accumulates: true },
-  { metric: 'active_zone_minutes', label: 'Active zone minutes', noun: 'active-minutes', unit: 'min / week', family: 'steps', icon: 'zone', digits: 0, suggestions: [75, 150, 300], accumulates: true, period: 'week' },
+  { metric: 'active_zone_minutes', label: 'Active zone minutes', noun: 'active-minutes', unit: 'min / week', family: 'steps', icon: 'zone', digits: 0, suggestions: [75, 150, 300], accumulates: true, period: 'week', duration: true },
   { metric: 'active_energy_kcal', label: 'Active energy', noun: 'active-energy', unit: 'kcal', family: 'steps', icon: 'flame', digits: 0, suggestions: [300, 400, 500], accumulates: true },
   { metric: 'total_calories_kcal', label: 'Total calories', noun: 'calories', unit: 'kcal', family: 'main', icon: 'flame', digits: 0, suggestions: [2000, 2300, 2600], accumulates: true },
   { metric: 'resting_heart_rate_bpm', label: 'Resting heart rate', noun: 'resting-heart-rate', unit: 'bpm', family: 'heart', icon: 'heart', digits: 0, suggestions: [65, 60, 55], accumulates: false },
   { metric: 'heart_rate_variability_ms', label: 'HRV', noun: 'HRV', unit: 'ms', family: 'hrv', icon: 'wave', digits: 0, suggestions: [40, 50, 60], accumulates: false },
-  { metric: 'sleep_minutes_per_night', label: 'Sleep', noun: 'sleep', unit: 'min', family: 'sleep', icon: 'moon', digits: 0, suggestions: [420, 450, 480], accumulates: false },
+  { metric: 'sleep_minutes_per_night', label: 'Sleep', noun: 'sleep', unit: 'min', family: 'sleep', icon: 'moon', digits: 0, suggestions: [420, 450, 480], accumulates: false, duration: true },
 ]
 
 /** Goals created before the weekly metric existed: a daily active-minutes target. */
 const LEGACY_METRICS: GoalMetric[] = [
-  { metric: 'active_zone_minutes_total', label: 'Active zone minutes (daily)', noun: 'active-minutes', unit: 'min', family: 'steps', icon: 'zone', digits: 0, suggestions: [], accumulates: true },
+  { metric: 'active_zone_minutes_total', label: 'Active zone minutes (daily)', noun: 'active-minutes', unit: 'min', family: 'steps', icon: 'zone', digits: 0, suggestions: [], accumulates: true, duration: true },
 ]
 
 export const LOWER_IS_BETTER = new Set(['resting_heart_rate_bpm'])
@@ -54,6 +58,25 @@ export function metaFor(metric: string): GoalMetric {
       accumulates: false,
     }
   )
+}
+
+/** Largest sensible target: 24 h a day, or 7 x that for a weekly total. */
+export function maxTarget(meta: GoalMetric): number | null {
+  if (!meta.duration) return null
+  return meta.period === 'week' ? 7 * 1440 : 1440
+}
+
+/** Why a target can't be saved, or null when it is fine. */
+export function targetProblem(meta: GoalMetric, value: number): string | null {
+  const max = maxTarget(meta)
+  if (max === null) return Number.isNaN(value) || value <= 0 ? 'Enter a target above zero.' : null
+  if (Number.isNaN(value) || value <= 0 || value > max) return `Enter a time above 0 and up to ${formatDuration(max)}.`
+  return null
+}
+
+/** One value in the metric's own words: "7h 30m" for durations, else a number. */
+export function formatGoalValue(meta: GoalMetric, v: number): string {
+  return meta.duration ? formatDuration(v) : formatNumber(v, meta.digits)
 }
 
 export function meets(value: number, target: number, direction: 'higher' | 'lower'): boolean {

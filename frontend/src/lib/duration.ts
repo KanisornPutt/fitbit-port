@@ -12,3 +12,31 @@ export function formatSignedDuration(minutes: number): string {
   const sign = Math.round(minutes) < 0 ? '-' : '+'
   return `${sign}${formatDuration(minutes)}`
 }
+
+/** Minutes as whole hours + leftover minutes: 450 -> { hours: 7, minutes: 30 }. */
+export function splitMinutes(total: number): { hours: number; minutes: number } {
+  const t = Math.max(0, Math.round(Number.isFinite(total) ? total : 0))
+  return { hours: Math.floor(t / 60), minutes: t % 60 }
+}
+
+/** Inverse of splitMinutes: 7 h 30 min -> 450. Blank or bad parts count as 0. */
+export function joinMinutes(hours: number, minutes: number): number {
+  const part = (n: number) => Math.max(0, Math.round(Number.isFinite(n) ? n : 0))
+  return part(hours) * 60 + part(minutes)
+}
+
+/** Plain words for short spans, as in "21 min" or "2h 30m". */
+export function formatDurationWords(minutes: number): string {
+  const total = Math.round(minutes)
+  return total < 60 ? `${total} min` : formatDuration(total)
+}
+
+/** A weekly minute total as its per-day equivalent, rounded to whole minutes. */
+export function weeklyToDaily(weekly: number): number {
+  return Math.round(weekly / 7)
+}
+
+/** A per-day minute target as the weekly total that gets stored. */
+export function dailyToWeekly(daily: number): number {
+  return Math.round(daily * 7)
+}

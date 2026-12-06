@@ -7,11 +7,13 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useId, useState } from 'react'
 import { type Goal, createGoal } from '../../lib/api'
 import { METRIC_COLOR } from '../../lib/chart'
+import { formatDurationWords } from '../../lib/duration'
 import { formatNumber } from '../../lib/format'
 import { Button, Card, Note } from '../ui'
 import { fetchGoalSeries } from './goalApi'
+import { DurationTarget } from './DurationTarget'
 import { GoalIcon } from './GoalIcon'
-import { GOAL_METRICS, LOWER_IS_BETTER, metaFor } from './goalMeta'
+import { GOAL_METRICS, LOWER_IS_BETTER, formatGoalValue, maxTarget, metaFor, targetProblem } from './goalMeta'
 
 export function AddGoal({ existing, emphasised = false }: { existing: Goal[]; emphasised?: boolean }) {
   const queryClient = useQueryClient()
@@ -19,7 +21,8 @@ export function AddGoal({ existing, emphasised = false }: { existing: Goal[]; em
   const [metric, setMetric] = useState(GOAL_METRICS[0].metric)
   const meta = metaFor(metric)
   const [target, setTarget] = useState(String(meta.suggestions[1] ?? ''))
-  const [invalid, setInvalid] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const invalid = error !== null
 
   const avg = useQuery({ queryKey: ['goalSeries', metric, 28], queryFn: () => fetchGoalSeries(metric, 28), staleTime: 300_000 })
   // A weekly goal compares against a weekly total: the daily average x 7.
@@ -34,18 +37,19 @@ export function AddGoal({ existing, emphasised = false }: { existing: Goal[]; em
   function pick(next: string) {
     setMetric(next)
     setTarget(String(metaFor(next).suggestions[1] ?? ''))
-    setInvalid(false)
+    setError(null)
     mutation.reset()
   }
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
     const parsed = Number(target)
-    if (!target || Number.isNaN(parsed) || parsed <= 0) {
-      setInvalid(true)
+    const problem = target ? targetProblem(meta, parsed) : targetProblem(meta, 0)
+    if (problem) {
+      setError(problem)
       return
     }
-    setInvalid(false)
+    setError(null)
     mutation.mutate({ metric, target: parsed })
   }
 
@@ -100,28 +104,45 @@ export function AddGoal({ existing, emphasised = false }: { existing: Goal[]; em
         </fieldset>
 
         <div className="grid min-w-0 grid-cols-1 gap-2.5">
-          <label htmlFor={`${id}-target`} className="text-sm font-semibold tracking-[0.08em] text-fg-muted uppercase">
-            2 · {meta.period === 'week' ? 'Weekly' : 'Daily'} target ({meta.unit})
-          </label>
-          <div
-            className={`flex min-h-12 items-center rounded-[14px] border bg-surface-2 px-3 focus-within:border-main-text ${
-              invalid ? 'border-attention-text' : 'border-border'
-            }`}
-          >
-            <input
-              id={`${id}-target`}
-              type="number"
-              inputMode="decimal"
-              min={0}
-              step="any"
-              value={target}
-              aria-invalid={invalid || undefined}
-              aria-describedby={`${id}-hint`}
-              onChange={(e) => setTarget(e.target.value)}
-              className="min-w-0 flex-1 bg-transparent py-2 font-heading text-[1.5rem] font-bold text-fg tabular-nums outline-none"
+          {meta.duration ? (
+            <DurationTarget
+              legend={`2 · ${meta.period === 'week' ? 'Weekly' : 'Daily'} target`}
+              minutes={Number(target) || 0}
+              weekly={meta.period === 'week'}
+              maxMinutes={maxTarget(meta) as number}
+              invalid={invalid}
+              describedBy={`${id}-hint`}
+              onChange={(m) => {
+                setTarget(String(m))
+                setError(null)
+              }}
             />
-            <span className="pl-2 text-[0.9375rem] font-semibold text-fg-muted">{meta.unit}</span>
-          </div>
+          ) : (
+            <>
+              <label htmlFor={`${id}-target`} className="text-sm font-semibold tracking-[0.08em] text-fg-muted uppercase">
+                2 · {meta.period === 'week' ? 'Weekly' : 'Daily'} target ({meta.unit})
+              </label>
+              <div
+                className={`flex min-h-12 items-center rounded-[14px] border bg-surface-2 px-3 focus-within:border-main-text ${
+                  invalid ? 'border-attention-text' : 'border-border'
+                }`}
+              >
+                <input
+                  id={`${id}-target`}
+                  type="number"
+                  inputMode="decimal"
+                  min={0}
+                  step="any"
+                  value={target}
+                  aria-invalid={invalid || undefined}
+                  aria-describedby={`${id}-hint`}
+                  onChange={(e) => setTarget(e.target.value)}
+                  className="min-w-0 flex-1 bg-transparent py-2 font-heading text-[1.5rem] font-bold text-fg tabular-nums outline-none"
+                />
+                <span className="pl-2 text-[0.9375rem] font-semibold text-fg-muted">{meta.unit}</span>
+              </div>
+            </>
+          )}
           <div className="flex flex-wrap gap-2" aria-label="Suggested targets" role="group">
             {suggestions.map((s) => (
               <button
@@ -129,13 +150,13 @@ export function AddGoal({ existing, emphasised = false }: { existing: Goal[]; em
                 type="button"
                 onClick={() => {
                   setTarget(String(s))
-                  setInvalid(false)
+                  setError(null)
                 }}
                 className={`min-h-11 rounded-full border px-3.5 text-sm font-semibold tabular-nums ${
                   Number(target) === s ? 'border-main-text bg-main-tint text-fg' : 'border-border bg-surface text-fg'
                 }`}
               >
-                {formatNumber(s, meta.digits)}
+                {formatGoalValue(meta, s)}
                 {s === avgSuggestion && !meta.suggestions.includes(s) && (
                   <span className="font-medium text-fg-muted"> · your avg</span>
                 )}
@@ -144,10 +165,10 @@ export function AddGoal({ existing, emphasised = false }: { existing: Goal[]; em
           </div>
           <p id={`${id}-hint`} className="m-0 text-sm text-fg-muted">
             {invalid ? (
-              <span className="font-semibold text-attention-text">Enter a target above zero.</span>
+              <span className="font-semibold text-attention-text">{error}</span>
             ) : avg28 !== null ? (
               <>
-                Your 28-day average is <b className="font-semibold text-fg">{formatNumber(avg28, meta.digits)} {meta.unit}</b>.
+                Your 28-day average is <b className="font-semibold text-fg">{meta.duration ? formatDurationWords(avg28) : `${formatNumber(avg28, meta.digits)} ${meta.unit}`}</b>.
               </>
             ) : (
               'No recent data for this metric yet.'
@@ -158,8 +179,8 @@ export function AddGoal({ existing, emphasised = false }: { existing: Goal[]; em
 
         {already.length > 0 && (
           <Note>
-            You already have a {meta.label.toLowerCase()} goal ({already.map((g) => formatNumber(g.target, meta.digits)).join(', ')}{' '}
-            {meta.unit}). Edit or delete it from its card, or add this one alongside it.
+            You already have a {meta.label.toLowerCase()} goal ({already.map((g) => formatGoalValue(meta, g.target)).join(', ')}
+            {meta.duration ? '' : ` ${meta.unit}`}). Edit or delete it from its card, or add this one alongside it.
           </Note>
         )}
 
