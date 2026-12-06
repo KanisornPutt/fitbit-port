@@ -20,6 +20,7 @@ const session = (id: string, night_date: string, duration_minutes: number): Slee
   end_time: `${night_date}T08:00:00+07:00`,
   type: 'STAGES',
   asleep_minutes: duration_minutes - 5,
+  segments: [],
   stage_minutes: {},
   time_to_bed: `${night_date}T01:00:00+07:00`,
   time_in_bed_minutes: duration_minutes,

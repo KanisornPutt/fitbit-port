@@ -8,6 +8,7 @@ import { STAGES, minutesFrom } from './sleepAxis'
 import { formatDuration } from '../../lib/duration'
 import { Card, CardHead, EmptyState, LegendItem, Note, StatusPill } from '../ui'
 import { Icon } from '../icons'
+import { SleepTimeline } from '../sleep/SleepTimeline'
 
 function clockLabel(minutes: number): string {
   const h = (((Math.round(minutes / 60) % 24) + 24) % 24)
@@ -171,6 +172,10 @@ export function LastNightCard({
                 {s.label} <span className="text-fg-muted tabular-nums">{formatDuration(night.stage_minutes[s.key])}</span>
               </LegendItem>
             ))}
+          </div>
+          <div className="mt-4">
+            <div className="mb-1.5 text-sm font-semibold tracking-[0.08em] text-fg-muted uppercase">Through the night</div>
+            <SleepTimeline segments={night.segments} />
           </div>
           {!lastNight && (
             <div className="mt-3">

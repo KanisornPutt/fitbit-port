@@ -7,6 +7,7 @@ import { formatDuration, formatSignedDuration } from '../../lib/duration'
 import { Icon } from '../icons'
 import { Card, SectionLabel, StatusPill } from '../ui'
 import type { Night } from './sleepModel'
+import { SleepTimeline } from './SleepTimeline'
 import { STAGES, StageBar } from './StageBar'
 
 function Compare({ label, minutes, max, color }: { label: string; minutes: number; max: number; color: string }) {
@@ -108,6 +109,10 @@ function NightBody({ night, goal }: { night: Night; goal: number }) {
               </>
             )}
           </Fact>
+        </div>
+        <div>
+          <div className="mb-2 text-sm font-semibold tracking-[0.08em] text-fg-muted uppercase">Through the night</div>
+          <SleepTimeline segments={s.segments} />
         </div>
         {stageTotal > 0 && (
           <div>

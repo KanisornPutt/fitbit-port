@@ -6,6 +6,14 @@ export type MetricSummary = {
   avg_28d: number | null
 }
 
+/** One merged run of a sleep stage (consecutive same-stage segments joined). */
+export type SleepSegment = {
+  /** ISO datetime with offset. */
+  start: string
+  end: string
+  stage: 'LIGHT' | 'DEEP' | 'REM' | 'AWAKE' | (string & {})
+}
+
 export type SleepSummary = {
   id: string
   start_time: string
@@ -18,6 +26,8 @@ export type SleepSummary = {
   /** Time actually asleep (non-AWAKE stages); null when no stages. */
   asleep_minutes: number | null
   stage_minutes: Record<string, number>
+  /** Time-ordered stage timeline; empty when the night has no stage data. */
+  segments: SleepSegment[]
   time_to_bed: string | null
   time_in_bed_minutes: number | null
   interruptions: { count: number; duration_minutes: number }
@@ -42,6 +52,8 @@ export type SummarySleep = {
   time_to_bed: string | null
   time_in_bed_minutes: number | null
   stage_minutes: Record<string, number>
+  /** Time-ordered stage timeline; empty when the night has no stage data. */
+  segments: SleepSegment[]
 }
 
 export type SummaryResponse = {

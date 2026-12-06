@@ -6,6 +6,7 @@ import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { MonthCalendar, startOfMonth } from '../components/Calendar'
 import { Icon } from '../components/icons'
+import { NightByNight } from '../components/sleep/NightByNight'
 import { NightDetail } from '../components/sleep/NightDetail'
 import { RecentSessions } from '../components/sleep/RecentSessions'
 import { SleepStats } from '../components/sleep/SleepStats'
@@ -63,6 +64,8 @@ export function Sleep() {
           <Story data={data} dates={dates} nights={nights} goal={goal} />
 
           <SleepStats data={data} windowNights={dates.map((d) => nights[d]).filter(Boolean)} />
+
+          <NightByNight dates={dates} nights={nights} selected={selected} onSelect={setPicked} />
 
           <Card as="article" aria-labelledby="week-h" className="mt-6">
             <CardHead id="week-h" title="The past seven nights" aside="hours of sleep per night, naps stacked on top" />

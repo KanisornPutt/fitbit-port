@@ -19,6 +19,12 @@ const night: SummarySleep = {
   time_to_bed: '2026-11-28T02:29:00+07:00',
   time_in_bed_minutes: 413,
   stage_minutes: { AWAKE: 24, LIGHT: 202, DEEP: 104, REM: 83 },
+  segments: [
+    { start: '2026-11-28T02:29:00+07:00', end: '2026-11-28T03:30:00+07:00', stage: 'LIGHT' },
+    { start: '2026-11-28T03:30:00+07:00', end: '2026-11-28T04:30:00+07:00', stage: 'DEEP' },
+    { start: '2026-11-28T04:30:00+07:00', end: '2026-11-28T05:15:00+07:00', stage: 'REM' },
+    { start: '2026-11-28T05:15:00+07:00', end: '2026-11-28T09:22:00+07:00', stage: 'LIGHT' },
+  ],
 }
 
 const flag = (flagged: boolean, count: number, z: number, mean: number, sd: number) => ({
@@ -180,6 +186,12 @@ describe('LastNightCard (backlog C5)', () => {
     render(<LastNightCard lastNight={night} latest={night} {...props} />)
     expect(screen.queryByText(/hasn't synced yet/i)).not.toBeInTheDocument()
     expect(screen.getByText(/^last night · /i)).toBeInTheDocument()
+  })
+
+  it('shows the stage timeline under the range design', () => {
+    const { container } = render(<LastNightCard lastNight={night} latest={night} {...props} />)
+    expect(screen.getByText('Through the night')).toBeInTheDocument()
+    expect(container.querySelectorAll('rect[data-stage]')).toHaveLength(4)
   })
 
   it('only shows an empty state with no recent session at all', () => {
