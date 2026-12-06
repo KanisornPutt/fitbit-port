@@ -186,3 +186,35 @@ def test_summary_sleep_entry_has_asleep_minutes_and_time_to_bed_like_api_sleep(t
     assert night["time_to_bed"] == start
     for key in ("asleep_minutes", "time_to_bed", "time_in_bed_minutes"):
         assert night[key] == detail[key]
+
+
+def test_summary_sleep_entry_segments_match_api_sleep(tmp_db):
+    today = today_str()
+    yesterday = (datetime.now(TZ).date() - timedelta(days=1)).isoformat()
+    a, b, c, d = (f"{yesterday}T22:00:00+07:00", f"{yesterday}T23:00:00+07:00", f"{yesterday}T23:30:00+07:00", f"{today}T06:00:00+07:00")
+    tmp_db.execute(
+        "INSERT INTO sleep_sessions (id, start_time, end_time, payload_json) VALUES (?, ?, ?, ?)",
+        (
+            "sleep-seg",
+            a,
+            d,
+            json.dumps(
+                {
+                    "type": "STAGES",
+                    "stages": [
+                        {"start": a, "end": b, "type": "LIGHT"},
+                        {"start": b, "end": c, "type": "LIGHT"},
+                        {"start": c, "end": d, "type": "DEEP"},
+                    ],
+                }
+            ),
+        ),
+    )
+    tmp_db.commit()
+
+    client = TestClient(app)
+    night = client.get("/api/summary").json()["latest_sleep"]
+    detail = next(s for s in client.get("/api/sleep").json()["sessions"] if s["id"] == "sleep-seg")
+
+    assert night["segments"] == [{"start": a, "end": c, "stage": "LIGHT"}, {"start": c, "end": d, "stage": "DEEP"}]
+    assert night["segments"] == detail["segments"]

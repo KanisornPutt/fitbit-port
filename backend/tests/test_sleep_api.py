@@ -335,3 +335,40 @@ def test_sleep_goal_uses_user_goal_else_config_default(tmp_db):
 
     client.delete(f"/api/goals/{goal['id']}")
     assert client.get("/api/sleep").json()["goal_minutes_per_night"] == 480
+
+
+def test_sleep_session_segments_are_ordered_and_merge_consecutive_same_stage(tmp_db):
+    day = "2026-11-20"
+    t = lambda h, m=0: f"{day}T{h:02d}:{m:02d}:00+07:00"  # noqa: E731
+    stages = [
+        {"start": t(1), "end": t(2), "type": "DEEP"},
+        {"start": t(0), "end": t(1), "type": "LIGHT"},  # out of order on purpose
+        {"start": t(2), "end": t(3), "type": "DEEP"},  # contiguous with the first DEEP: merges
+        {"start": t(3, 30), "end": t(4), "type": "DEEP"},  # gap before it: stays separate
+        {"start": t(4), "end": t(4), "type": "REM"},  # zero length: dropped
+        {"start": t(4), "end": t(5), "type": "AWAKE"},
+    ]
+    tmp_db.execute(
+        "INSERT INTO sleep_sessions (id, start_time, end_time, payload_json) VALUES (?, ?, ?, ?)",
+        ("seg", t(0), t(5), json.dumps({"type": "STAGES", "stages": stages})),
+    )
+    tmp_db.commit()
+
+    session = TestClient(app).get("/api/sleep?days=365").json()["sessions"][0]
+
+    assert session["segments"] == [
+        {"start": t(0), "end": t(1), "stage": "LIGHT"},
+        {"start": t(1), "end": t(3), "stage": "DEEP"},
+        {"start": t(3, 30), "end": t(4), "stage": "DEEP"},
+        {"start": t(4), "end": t(5), "stage": "AWAKE"},
+    ]
+
+
+def test_sleep_session_without_stages_has_empty_segments(tmp_db):
+    tmp_db.execute(
+        "INSERT INTO sleep_sessions (id, start_time, end_time, payload_json) VALUES (?, ?, ?, ?)",
+        ("bare", "2026-11-20T01:00:00+07:00", "2026-11-20T02:00:00+07:00", json.dumps({"type": "CLASSIC"})),
+    )
+    tmp_db.commit()
+    session = TestClient(app).get("/api/sleep?days=365").json()["sessions"][0]
+    assert session["segments"] == []

@@ -17,6 +17,7 @@ from app.metrics.sleep import (
     night_date,
     nightly_window,
     stage_minutes,
+    stage_segments,
     time_in_bed_minutes,
 )
 
@@ -73,6 +74,7 @@ def get_sleep(days: int = Query(28, ge=1, le=365)) -> dict:
                 "duration_minutes": _duration_minutes(start, end),
                 "asleep_minutes": _asleep_minutes(stages),
                 "stage_minutes": _stage_minutes(stages),
+                "segments": stage_segments(stages),
                 "time_to_bed": stages[0]["start"] if stages else None,
                 "time_in_bed_minutes": _time_in_bed_minutes(stages),
                 "interruptions": _interruptions(stages),

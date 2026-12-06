@@ -137,3 +137,21 @@ def asleep_minutes(stages: list[dict]) -> float | None:
         ),
         1,
     )
+
+
+def stage_segments(stages: list[dict]) -> list[dict]:
+    """Compact, time-ordered timeline for the hypnogram: one
+    `{"start", "end", "stage"}` per run, with consecutive segments of the same
+    stage merged (only when one ends exactly where the next begins; a gap
+    keeps them apart). Segments with no duration are dropped."""
+    out: list[dict] = []
+    for stage in sorted(stages, key=lambda s: datetime.fromisoformat(s["start"])):
+        start, end = stage["start"], stage["end"]
+        if datetime.fromisoformat(end) <= datetime.fromisoformat(start):
+            continue
+        last = out[-1] if out else None
+        if last and last["stage"] == stage["type"] and datetime.fromisoformat(last["end"]) == datetime.fromisoformat(start):
+            last["end"] = end
+        else:
+            out.append({"start": start, "end": end, "stage": stage["type"]})
+    return out
