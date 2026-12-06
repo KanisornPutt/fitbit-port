@@ -1,21 +1,23 @@
-/* Plain-language helpers for the Recovery card. Component scores map a
-   z-score onto 0–100 where 50 = exactly your baseline (backend
-   metrics/recovery.py), so <40 reads "worse than usual". */
+/* Plain-language helpers for the Recovery card. Scores map a z-score onto
+   0–100 where about 70 (the backend's `scale.centre`) = exactly your
+   baseline (backend metrics/recovery.py). The word bands come from the
+   backend with the score, so they are never hard-coded here. */
 
 import { formatDuration } from '../../lib/duration'
+import type { RecoveryScale } from '../../lib/api'
 import { formatNumber } from '../../lib/format'
 import type { SubscoreKey } from './story'
 
-export function recoveryWord(score: number): string {
-  if (score < 34) return 'Rest day'
-  if (score < 67) return 'Go easy today'
+export function recoveryWord(score: number, scale: RecoveryScale): string {
+  if (score < scale.rest_below) return 'Rest day'
+  if (score < scale.ready_from) return 'Go easy today'
   return 'Ready to push'
 }
 
 /** Where a component score sits vs. your baseline, in words. */
-function relative(v: number, better: string, worse: string): string {
-  if (v >= 60) return better
-  if (v < 40) return worse
+function relative(v: number, scale: RecoveryScale, better: string, worse: string): string {
+  if (v >= scale.component_better_from) return better
+  if (v < scale.component_worse_below) return worse
   return 'usual'
 }
 
@@ -28,19 +30,19 @@ export type RecoveryContext = {
   hrvFlagged: boolean
 }
 
-export function subscoreWhy(key: SubscoreKey, v: number, ctx: RecoveryContext): string {
+export function subscoreWhy(key: SubscoreKey, v: number, ctx: RecoveryContext, scale: RecoveryScale): string {
   switch (key) {
     case 'sleep': {
-      const rel = relative(v, 'longer than usual', 'shorter than usual')
+      const rel = relative(v, scale, 'longer than usual', 'shorter than usual')
       return ctx.sleepInBedMinutes !== null ? `${formatDuration(ctx.sleepInBedMinutes)} in bed, ${rel}` : rel
     }
     case 'hrv': {
-      const rel = relative(v, 'above usual', 'below usual')
+      const rel = relative(v, scale, 'above usual', 'below usual')
       return ctx.hrvLatest !== null ? `${formatNumber(ctx.hrvLatest)} ms, ${rel}` : rel
     }
     case 'resting_heart_rate': {
       // Inverted: a low score means the heart rate ran high.
-      const rel = relative(v, 'lower than usual', 'high')
+      const rel = relative(v, scale, 'lower than usual', 'high')
       return ctx.rhrLatest !== null ? `${formatNumber(ctx.rhrLatest)} bpm, ${rel}` : rel
     }
   }

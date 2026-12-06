@@ -1,9 +1,9 @@
 /* Recovery: the 0–100 score as a semicircle gauge, plus its three 0–100
    component scores, each in its metric colour, with a plain-language "why".
-   Component scores map a z-score onto 0–100 where 50 = exactly your baseline
-   (backend metrics/recovery.py), so <40 reads "worse than usual". */
+   Scores map a z-score onto 0–100 where about 70 = exactly your baseline; the
+   centre and word bands come from the backend (metrics/config.yaml). */
 
-import type { RecoveryScore } from '../../lib/api'
+import type { RecoveryScale, RecoveryScore } from '../../lib/api'
 import { Card, CardHead, EmptyState, SectionLabel } from '../ui'
 import { Icon } from '../icons'
 import { type RecoveryContext, recoveryWord, subscoreWhy } from './recovery'
@@ -24,7 +24,7 @@ function arc(a: number, b: number): string {
   return `M${x1.toFixed(1)} ${y1.toFixed(1)} A${r} ${r} 0 0 1 ${x2.toFixed(1)} ${y2.toFixed(1)}`
 }
 
-function Gauge({ score }: { score: number }) {
+function Gauge({ score, scale }: { score: number; scale: RecoveryScale }) {
   const { W, H, cx, cy, r } = GAUGE
   const f = Math.max(0, Math.min(1, score / 100))
   return (
@@ -36,7 +36,7 @@ function Gauge({ score }: { score: number }) {
     >
       <path d={arc(0, 1)} fill="none" stroke="var(--track)" strokeWidth={14} strokeLinecap="round" />
       {f > 0 && <path d={arc(0, f)} fill="none" stroke="var(--main)" strokeWidth={14} strokeLinecap="round" />}
-      {[0.34, 0.67].map((t) => (
+      {[scale.rest_below / 100, scale.ready_from / 100].map((t) => (
         <line
           key={t}
           x1={cx - (r - 11) * Math.cos(Math.PI * t)}
@@ -67,7 +67,7 @@ export function RecoveryCard({
   loading?: boolean
 }) {
   const ready = recovery && recovery.status !== 'insufficient_data' && recovery.score !== null
-  const weakest = ready ? weakestSubscore(recovery.subscores) : null
+  const weakest = ready ? weakestSubscore(recovery.subscores, recovery.scale) : null
   const weakestFlagged =
     (weakest === 'resting_heart_rate' && ctx.rhrFlagged) || (weakest === 'hrv' && ctx.hrvFlagged)
 
@@ -85,11 +85,11 @@ export function RecoveryCard({
       ) : (
         <>
           <div className="flex flex-wrap items-center gap-5">
-            <Gauge score={recovery.score as number} />
+            <Gauge score={recovery.score as number} scale={recovery.scale} />
             <div className="min-w-0">
-              <div className="font-heading text-2xl font-bold text-main-text">{recoveryWord(recovery.score as number)}</div>
+              <div className="font-heading text-2xl font-bold text-main-text">{recoveryWord(recovery.score as number, recovery.scale)}</div>
               <p className="mt-1 mb-0 max-w-[34ch] text-[0.9375rem] text-fg-muted">
-                A 0–100 score blending three component scores. Each is 0–100, where 50 is your usual and higher means more recovered.
+                A 0–100 score blending three component scores. Each is 0–100, where about {Math.round(recovery.scale.centre)} is your usual and higher means more recovered.
               </p>
             </div>
           </div>
@@ -103,7 +103,7 @@ export function RecoveryCard({
                     <span aria-hidden="true" className="mr-[7px] inline-block h-2.5 w-2.5 rounded-[3px]" style={{ background: `var(--c-${metric})` }} />
                     {label}
                     <small className="block text-sm font-normal text-fg-muted">
-                      {v === null ? 'no reading' : subscoreWhy(key, v, ctx)}
+                      {v === null ? 'no reading' : subscoreWhy(key, v, ctx, recovery.scale)}
                     </small>
                   </div>
                   <div
@@ -114,8 +114,8 @@ export function RecoveryCard({
                     {v !== null && (
                       <i className="absolute inset-y-0 left-0 rounded-full" style={{ width: `${v}%`, background: `var(--c-${metric})` }} />
                     )}
-                    {/* 50 = your usual */}
-                    <span aria-hidden="true" className="absolute inset-y-0 left-1/2 w-0.5 bg-surface" />
+                    {/* the centre = your usual */}
+                    <span aria-hidden="true" className="absolute inset-y-0 w-0.5 bg-surface" style={{ left: `${recovery.scale.centre}%` }} />
                   </div>
                   <div className="text-right font-heading font-bold tabular-nums" style={{ color: `var(--c-${metric}-text)` }}>
                     {v === null ? '—' : Math.round(v)}

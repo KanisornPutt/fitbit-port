@@ -6,6 +6,7 @@
 
 import { formatDay } from '../../lib/dates'
 import { formatDuration } from '../../lib/duration'
+import type { RecoveryScale } from '../../lib/api'
 import { formatNumber } from '../../lib/format'
 
 export type Segment = string | { em: string } | { b: string }
@@ -21,7 +22,7 @@ export type VitalFlagInput = {
 export type Subscores = { hrv: number | null; resting_heart_rate: number | null; sleep: number | null }
 
 export type StoryInput = {
-  recovery: { score: number | null; subscores: Subscores } | null
+  recovery: { score: number | null; subscores: Subscores; scale: RecoveryScale } | null
   /** Last night if synced, else the latest synced night (isLastNight false). */
   night: { nightDate: string; inBedMinutes: number; isLastNight: boolean } | null
   sleepGoalMinutes: number | null
@@ -47,16 +48,16 @@ export const SUBSCORE_NAMES = {
 
 export type SubscoreKey = keyof typeof SUBSCORE_NAMES
 
-/** The component pulling recovery down: the lowest one, if it is below 40
-    (50 = exactly your baseline; under 40 is noticeably worse than usual). */
-export function weakestSubscore(subscores: Subscores): SubscoreKey | null {
+/** The component pulling recovery down: the lowest one, if it is below the
+    scale's `component_worse_below` (noticeably worse than your usual). */
+export function weakestSubscore(subscores: Subscores, scale: RecoveryScale): SubscoreKey | null {
   let worst: SubscoreKey | null = null
   for (const key of Object.keys(SUBSCORE_NAMES) as SubscoreKey[]) {
     const v = subscores[key]
     if (v === null || v === undefined) continue
     if (worst === null || v < (subscores[worst] as number)) worst = key
   }
-  return worst !== null && (subscores[worst] as number) < 40 ? worst : null
+  return worst !== null && (subscores[worst] as number) < scale.component_worse_below ? worst : null
 }
 
 function nightIsShort(input: StoryInput): boolean | null {
@@ -110,7 +111,7 @@ export function buildLede(input: StoryInput): Segment[] {
 
   const score = input.recovery?.score
   if (score !== null && score !== undefined) {
-    const weakest = input.recovery ? weakestSubscore(input.recovery.subscores) : null
+    const weakest = input.recovery ? weakestSubscore(input.recovery.subscores, input.recovery.scale) : null
     out.push('Recovery is ', { b: `${Math.round(score)} of 100` })
     if (weakest) {
       const name = weakest === 'resting_heart_rate' && input.rhr?.flagged ? 'that heart rate' : `your ${SUBSCORE_NAMES[weakest]}`

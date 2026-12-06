@@ -24,6 +24,27 @@ recovery_score:
     hrv: 0.4
     resting_heart_rate: 0.3
     sleep: 0.3
+  # Rescaled 2026-12-07 (user-approved): subscore = clamp(centre + slope * z,
+  # 0, 100), z clipped to +/-3, so a normal day reads about 70 (like
+  # Fitbit/Oura/Whoop readiness), +2.5 sd reaches 100 and -3 sd is 34.
+  centre: 70
+  slope: 12
+  # Smallest spread a component's z is measured against: sd = max(baseline sd,
+  # min_sd), so tiny normal wobbles (e.g. 1 bpm of resting HR) don't swing the
+  # score. Units are the component's own baseline units: bpm, ms, and minutes
+  # for sleep (45 min = 0.75 h).
+  min_sd:
+    resting_heart_rate: 3
+    hrv: 10
+    sleep: 45
+  # Word bands on the 0-100 score, returned with the score so the UI never
+  # hard-codes them. Same z as the old 50-centred cut-offs (34 / 67 / 40 / 60):
+  # z -0.96 and +1.02 for the overall score, -0.6 / +0.6 for components.
+  bands:
+    rest_below: 58              # below: "Rest day"
+    ready_from: 82              # at or above: "Ready to push"; between: "Go easy today"
+    component_worse_below: 63   # a component under this is "worse than usual"
+    component_better_from: 77   # at or above: "better than usual"
 
 sleep:
   debt_window_days: 7

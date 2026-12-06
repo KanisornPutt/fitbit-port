@@ -33,7 +33,23 @@ export type SleepSummary = {
   interruptions: { count: number; duration_minutes: number }
 }
 
+/** Where "usual" sits on the 0–100 recovery scale and the word bands, from
+    the backend (metrics/config.yaml recovery_score), never hard-coded here. */
+export type RecoveryScale = {
+  /** The score of a normal day (about 70). */
+  centre: number
+  /** Overall score below this reads "Rest day". */
+  rest_below: number
+  /** Overall score at or above this reads "Ready to push". */
+  ready_from: number
+  /** A component score below this is worse than usual. */
+  component_worse_below: number
+  /** A component score at or above this is better than usual. */
+  component_better_from: number
+}
+
 export type RecoveryScore = {
+  scale: RecoveryScale
   score: number | null
   subscores: { hrv: number | null; resting_heart_rate: number | null; sleep: number | null }
   valid: boolean

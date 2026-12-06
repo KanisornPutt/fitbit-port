@@ -56,7 +56,7 @@ function renderWith(ui: React.ReactElement) {
           latest_sleep: null,
           vitals: METRICS,
           today_activity: { steps: null, active_energy_kcal: null },
-          recovery: { score: null, subscores: { hrv: null, resting_heart_rate: null, sleep: null }, valid: false, status: 'insufficient_data' },
+          recovery: { scale: { centre: 70, rest_below: 58, ready_from: 82, component_worse_below: 63, component_better_from: 77 }, score: null, subscores: { hrv: null, resting_heart_rate: null, sleep: null }, valid: false, status: 'insufficient_data' },
           anomaly_flags: FLAGS,
         }
       else if (url.startsWith('/api/sleep')) body = { sessions: [], goal_minutes_per_night: 480 }

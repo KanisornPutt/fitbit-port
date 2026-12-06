@@ -6,16 +6,30 @@ a separate tuning-phase process, not implemented here."""
 
 from dataclasses import dataclass
 
+from app.metrics.baselines import Baseline
 
-def _subscore(z: float | None, *, invert: bool = False) -> float | None:
-    """Maps a z-score onto a 0-100 subscore, 50 = exactly at baseline. Clipped
-    to +/-3 standard deviations so a single wild outlier can't swing the
-    score to 0 or 100."""
+
+def recovery_z(value: float, baseline: Baseline, min_sd: float) -> float | None:
+    """z of `value` against the baseline, measured in sd = max(baseline sd,
+    min_sd) so a very steady baseline doesn't turn a trivial wobble into a big
+    z. None only when the baseline itself is invalid."""
+    if not baseline.valid or baseline.mean is None:
+        return None
+    sd = max(baseline.stddev or 0.0, min_sd)
+    if sd <= 0:
+        return None
+    return (value - baseline.mean) / sd
+
+
+def _subscore(z: float | None, *, centre: float, slope: float, invert: bool = False) -> float | None:
+    """Maps a z-score onto a 0-100 subscore: `centre` = exactly at baseline,
+    `slope` points per standard deviation. z is clipped to +/-3 so a single
+    wild outlier can't swing the score, then the result is clamped to 0-100."""
     if z is None:
         return None
     signed = -z if invert else z
     clipped = max(-3.0, min(3.0, signed))
-    return round(50 + (clipped / 3.0) * 50, 1)
+    return round(max(0.0, min(100.0, centre + slope * clipped)), 1)
 
 
 @dataclass(frozen=True)
@@ -32,14 +46,16 @@ def compute_recovery_score(
     resting_heart_rate_z: float | None,
     sleep_z: float | None,
     weights: dict[str, float],
+    centre: float,
+    slope: float,
 ) -> RecoveryScore:
     """Any component missing a valid baseline is dropped and the remaining
     weights are renormalized, rather than failing the whole score. Returns
     `valid=False` only when every component is missing."""
     subscores = {
-        "hrv": _subscore(hrv_z),
-        "resting_heart_rate": _subscore(resting_heart_rate_z, invert=True),
-        "sleep": _subscore(sleep_z),
+        "hrv": _subscore(hrv_z, centre=centre, slope=slope),
+        "resting_heart_rate": _subscore(resting_heart_rate_z, centre=centre, slope=slope, invert=True),
+        "sleep": _subscore(sleep_z, centre=centre, slope=slope),
     }
     available = {k: v for k, v in subscores.items() if v is not None}
     total_weight = sum(weights.get(k, 0) for k in available)

@@ -63,7 +63,7 @@ TREND_METRICS: dict[str, tuple[str, str]] = {
     "skin_temp": ("celsius", "nightly skin temperature"),
     "steps": ("steps", "daily step total"),
     "azm": ("minutes", "daily active zone minutes"),
-    "recovery": ("score 0-100", "locally computed recovery score (HRV, RHR, sleep vs baseline)"),
+    "recovery": ("score 0-100", "locally computed recovery score (HRV, RHR, sleep vs baseline); about 70 is a normal day"),
     "felt_rating": ("1-5", "how the day felt, from the journal (1 unpleasant .. 5 pleasant)"),
 }
 # Cumulative-through-the-day metrics: today's value is partial.

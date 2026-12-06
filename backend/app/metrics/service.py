@@ -65,21 +65,29 @@ def effective_sleep_goal(conn: sqlite3.Connection) -> int | float:
     return load_config()["sleep"]["goal_minutes_per_night"]
 
 
+def recovery_scale(cfg: dict | None = None) -> dict:
+    """The score's centre and word bands (FR-014), so clients never hard-code
+    what "usual" or "go easy" mean on the 0-100 scale."""
+    rcfg = (cfg or load_config())["recovery_score"]
+    return {"centre": rcfg["centre"], **rcfg["bands"]}
+
+
 def compute_recovery(conn: sqlite3.Connection, cfg: dict | None = None) -> dict:
     cfg = cfg or load_config()
     window_days = cfg["baselines"]["window_days"]
     min_required = cfg["baselines"]["min_nights_required"]
-    weights = cfg["recovery_score"]["weights"]
+    rcfg = cfg["recovery_score"]
+    min_sd = rcfg["min_sd"]
 
-    def _latest_z(metric: str) -> float | None:
+    def _latest_z(metric: str, component: str) -> float | None:
         values = _series_values(conn, metric, window_days)
         if not values:
             return None
         baseline = baselines.compute_baseline(values, window_days=window_days, min_required=min_required)
-        return anomaly.z_score(values[-1], baseline)
+        return recovery.recovery_z(values[-1], baseline, min_sd[component])
 
-    hrv_z = _latest_z("heart_rate_variability_ms")
-    rhr_z = _latest_z("resting_heart_rate_bpm")
+    hrv_z = _latest_z("heart_rate_variability_ms", "hrv")
+    rhr_z = _latest_z("resting_heart_rate_bpm", "resting_heart_rate")
 
     sleep_values = _sleep_durations_minutes(conn, window_days)
     sleep_z = None
@@ -87,16 +95,22 @@ def compute_recovery(conn: sqlite3.Connection, cfg: dict | None = None) -> dict:
         sleep_baseline = baselines.compute_baseline(
             sleep_values, window_days=window_days, min_required=min_required
         )
-        sleep_z = anomaly.z_score(sleep_values[-1], sleep_baseline)
+        sleep_z = recovery.recovery_z(sleep_values[-1], sleep_baseline, min_sd["sleep"])
 
     result = recovery.compute_recovery_score(
-        hrv_z=hrv_z, resting_heart_rate_z=rhr_z, sleep_z=sleep_z, weights=weights
+        hrv_z=hrv_z,
+        resting_heart_rate_z=rhr_z,
+        sleep_z=sleep_z,
+        weights=rcfg["weights"],
+        centre=rcfg["centre"],
+        slope=rcfg["slope"],
     )
     return {
         "score": result.score,
         "subscores": result.subscores,
         "valid": result.valid,
         "status": result.status,
+        "scale": recovery_scale(cfg),
     }
 
 
@@ -116,7 +130,8 @@ def recovery_by_day(
         return {}
     window_days = cfg["baselines"]["window_days"]
     min_required = cfg["baselines"]["min_nights_required"]
-    weights = cfg["recovery_score"]["weights"]
+    rcfg = cfg["recovery_score"]
+    min_sd = rcfg["min_sd"]
 
     today = date.fromisoformat(today_str())
     lookback = (today - date.fromisoformat(min(dates))).days + window_days + 1
@@ -126,21 +141,23 @@ def recovery_by_day(
         "sleep": dict(sleep_minutes_by_night(conn, lookback)),
     }
 
-    def _z(values: dict[str, float], day: str) -> float | None:
+    def _z(values: dict[str, float], day: str, component: str) -> float | None:
         if day not in values:
             return None
         start = (date.fromisoformat(day) - timedelta(days=window_days - 1)).isoformat()
         window = [v for d, v in sorted(values.items()) if start <= d <= day]
         baseline = baselines.compute_baseline(window, window_days=window_days, min_required=min_required)
-        return anomaly.z_score(window[-1], baseline)
+        return recovery.recovery_z(window[-1], baseline, min_sd[component])
 
     out: dict[str, float | None] = {}
     for day in dates:
         result = recovery.compute_recovery_score(
-            hrv_z=_z(series["hrv"], day),
-            resting_heart_rate_z=_z(series["resting_heart_rate"], day),
-            sleep_z=_z(series["sleep"], day),
-            weights=weights,
+            hrv_z=_z(series["hrv"], day, "hrv"),
+            resting_heart_rate_z=_z(series["resting_heart_rate"], day, "resting_heart_rate"),
+            sleep_z=_z(series["sleep"], day, "sleep"),
+            weights=rcfg["weights"],
+            centre=rcfg["centre"],
+            slope=rcfg["slope"],
         )
         out[day] = result.score
     return out

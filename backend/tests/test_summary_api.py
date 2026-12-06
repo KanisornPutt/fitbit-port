@@ -52,6 +52,7 @@ def test_summary_returns_last_night_sleep_and_today_activity(tmp_db):
     # recovery score (FR-014/FR-022) should honestly report insufficient data.
     assert body["recovery"]["status"] == "insufficient_data"
     assert body["recovery"]["score"] is None
+    assert body["recovery"]["scale"]["centre"] == 70  # the UI reads the bands from here
 
 
 def test_summary_handles_no_data_yet(tmp_db):

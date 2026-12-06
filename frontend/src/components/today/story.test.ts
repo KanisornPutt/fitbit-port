@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { type StoryInput, buildHeadline, buildLede, segmentsText, weakestSubscore } from './story'
 
+const SCALE = { centre: 70, rest_below: 58, ready_from: 82, component_worse_below: 63, component_better_from: 77 }
 const base: StoryInput = {
-  recovery: { score: 48, subscores: { hrv: 60.2, resting_heart_rate: 28.6, sleep: 51.3 } },
+  recovery: { scale: { centre: 70, rest_below: 58, ready_from: 82, component_worse_below: 63, component_better_from: 77 }, score: 69, subscores: { hrv: 77.4, resting_heart_rate: 54.6, sleep: 70.9 } },
   night: { nightDate: '2026-11-28', inBedMinutes: 413, isLastNight: false },
   sleepGoalMinutes: 480,
   rhr: { flagged: true, consecutive: 4, z: 2.36 },
@@ -46,7 +47,7 @@ describe('buildHeadline', () => {
 
   it('falls back to recovery, then to an honest nothing-synced line', () => {
     const noNight = { ...base, night: null, rhr: null, hrv: null }
-    expect(headline(noNight)).toBe('Recovery is 48 of 100 today.')
+    expect(headline(noNight)).toBe('Recovery is 69 of 100 today.')
     expect(headline({ ...noNight, recovery: null })).toMatch(/^Nothing has synced yet/)
   })
 
@@ -58,7 +59,7 @@ describe('buildHeadline', () => {
 describe('buildLede', () => {
   it('names the weakest component, the latest night and today’s steps', () => {
     expect(lede(base)).toBe(
-      'Recovery is 48 of 100, held back mostly by that heart rate. Your latest synced night, Sat, Nov 28, ran 6h 53m in bed: −1h 7m against your goal. Today is still unfolding: 1,307 steps so far.',
+      'Recovery is 69 of 100, held back mostly by that heart rate. Your latest synced night, Sat, Nov 28, ran 6h 53m in bed: −1h 7m against your goal. Today is still unfolding: 1,307 steps so far.',
     )
   })
 
@@ -73,17 +74,17 @@ describe('buildLede', () => {
   })
 
   it('omits the "held back" clause when every component is near usual', () => {
-    expect(lede({ ...base, recovery: { score: 55, subscores: { hrv: 55, resting_heart_rate: 48, sleep: 52 } } })).toMatch(
-      /^Recovery is 55 of 100\. /,
+    expect(lede({ ...base, recovery: { ...base.recovery!, score: 72, subscores: { hrv: 75, resting_heart_rate: 68, sleep: 70 } } })).toMatch(
+      /^Recovery is 72 of 100\. /,
     )
   })
 })
 
 describe('weakestSubscore', () => {
-  it('returns the lowest component under 40, ignoring missing ones', () => {
-    expect(weakestSubscore({ hrv: 60, resting_heart_rate: 29, sleep: 51 })).toBe('resting_heart_rate')
-    expect(weakestSubscore({ hrv: null, resting_heart_rate: 45, sleep: 35 })).toBe('sleep')
-    expect(weakestSubscore({ hrv: 45, resting_heart_rate: 50, sleep: 41 })).toBeNull()
+  it('returns the lowest component under the scale0027s worse-than-usual line, ignoring missing ones', () => {
+    expect(weakestSubscore({ hrv: 77, resting_heart_rate: 55, sleep: 71 }, SCALE)).toBe('resting_heart_rate')
+    expect(weakestSubscore({ hrv: null, resting_heart_rate: 62.9, sleep: 50 }, SCALE)).toBe('sleep')
+    expect(weakestSubscore({ hrv: 63, resting_heart_rate: 70, sleep: 65 }, SCALE)).toBeNull()
   })
 })
 

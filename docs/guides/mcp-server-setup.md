@@ -122,7 +122,7 @@ included). `days` is 1-90 (default 14; out-of-range values are clamped, with a
 | `skin_temp` | celsius | nightly skin temperature |
 | `steps` | steps | daily step total |
 | `azm` | minutes | daily active zone minutes |
-| `recovery` | 0-100 | local recovery score (HRV, RHR, sleep vs baseline) |
+| `recovery` | 0-100 | local recovery score (HRV, RHR, sleep vs baseline); about 70 is a normal day |
 | `felt_rating` | 1-5 | the journal's "how the day felt" |
 
 > *"Has my HRV been dropping this month? Compare the last 7 days with the 7 before."*
