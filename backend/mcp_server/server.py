@@ -4,6 +4,8 @@ Reads/writes the local SQLite DB only — never the live Google Health API —
 so it's fast, works offline, and adds no rate-limit pressure. Tools are thin
 wrappers over app.coach_tools (FR-029): `log_journal` (write) and the
 read-only `get_day`, `get_metric_trend`, `get_goals` (Release 0.4 phase 1),
+the confirm-first writes `set_goal` / `save_coach_note` plus `get_coach_notes`
+and `delete_coach_note` (phase 3),
 plus the `profile://me` / `summary://week` resources and the `morning_checkin`
 / `evening_reflection` / `weekly_review` prompts (phase 2).
 All read output is daily summaries, never intraday data (FR-037).
@@ -11,10 +13,21 @@ All read output is daily summaries, never intraday data (FR-037).
 
 from pydantic import ValidationError
 
-from app.coach_tools import TREND_METRICS, InvalidDateError, InvalidMetricError
+from app.coach_tools import (
+    TREND_METRICS,
+    InvalidDateError,
+    InvalidGoalError,
+    InvalidMetricError,
+    InvalidNoteError,
+    NoteNotFoundError,
+)
+from app.coach_tools import delete_coach_note as _delete_coach_note
 from app.coach_tools import get_day as _get_day
 from app.coach_tools import get_goals as _get_goals
 from app.coach_tools import get_metric_trend as _get_metric_trend
+from app.coach_tools import list_coach_notes as _list_coach_notes
+from app.coach_tools import save_coach_note as _save_coach_note
+from app.coach_tools import set_goal as _set_goal
 from app.coach_tools import prompts as _prompts
 from app.coach_tools import resources as _resources
 from app.coach_tools.journal import InvalidFactorError, InvalidMoodTagError
@@ -23,9 +36,6 @@ from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 
 mcp = MCPServer("fitbit-port")
-
-
-# TODO (Release 0.4 phase 3) tools: set_goal, save_coach_note.
 
 
 @mcp.tool()
@@ -102,6 +112,91 @@ def get_metric_trend(metric: str, days: int = 14) -> dict:
 def get_goals() -> dict:
     """Takes no arguments."""
     return _get_goals()
+
+
+_CONFIRM_FIRST = (
+    "BEFORE calling this, show the user exactly what will be written ({what}) and get an "
+    "explicit yes. Never call it on your own initiative, and never without that yes. "
+)
+
+
+@mcp.tool(
+    description=(
+        "Save ONE short coach note to the user's dashboard (the 'Coach notes' card on Today): a "
+        "one- or two-sentence observation or agreed takeaway worth remembering, such as 'Slept "
+        "best on days with a walk before 6pm; try it again this week.' "
+        + _CONFIRM_FIRST.format(what="the note text, and which day it is for")
+        + "Max 600 characters, plain wording. Keep to what the data shows: no diagnoses, no "
+        "medical claims. date is the day the note is about (YYYY-MM-DD, 'today' or 'yesterday'; "
+        "default today)."
+    )
+)
+def save_coach_note(note: str, date: str | None = None) -> dict:
+    """Args:
+    note: The note text, 1-600 characters, exactly as the user approved it.
+    date: The day the note is about: YYYY-MM-DD, "today" or "yesterday". Default today.
+    """
+    try:
+        return _save_coach_note(note, date, source="desktop")
+    except (InvalidNoteError, InvalidDateError) as exc:
+        raise ToolError(str(exc)) from exc
+
+
+@mcp.tool(
+    description=(
+        "List the coach notes saved earlier (newest first), each with its id, text, the day it is "
+        "about and where it came from. Read-only. Use it to recall what was agreed before, e.g. "
+        "when starting a check-in or review. limit is 1-100 (default 30). An empty list means "
+        "no notes yet."
+    )
+)
+def get_coach_notes(limit: int = 30) -> dict:
+    """Args:
+    limit: How many of the newest notes to return, 1-100.
+    """
+    try:
+        return _list_coach_notes(limit)
+    except InvalidNoteError as exc:
+        raise ToolError(str(exc)) from exc
+
+
+@mcp.tool(
+    description=(
+        "Delete ONE coach note by id (ids come from get_coach_notes). "
+        + _CONFIRM_FIRST.format(what="the note text that will be removed")
+        + "Deleting cannot be undone."
+    )
+)
+def delete_coach_note(id: int) -> dict:
+    """Args:
+    id: The note id from get_coach_notes.
+    """
+    try:
+        return _delete_coach_note(id)
+    except NoteNotFoundError as exc:
+        raise ToolError(str(exc)) from exc
+
+
+@mcp.tool(
+    description=(
+        "Create or change the user's goal for ONE metric (the same goals as the dashboard's Goals "
+        "card). "
+        + _CONFIRM_FIRST.format(what="the goal change, from the current target to the new one, e.g. 'steps: 8,000 -> 10,000 per day'; call get_goals first to know the current value")
+        + "Valid metrics are the goal names that get_goals returns (e.g. steps, "
+        "sleep_minutes_per_night, active_zone_minutes (a weekly total)); target must be greater than 0 "
+        "and in that metric's unit. Returns the goal before (null if new) and after. Targets "
+        "are the user's own choice: do not set one the user did not state."
+    )
+)
+def set_goal(metric: str, target: float) -> dict:
+    """Args:
+    metric: The goal metric name, as returned by get_goals.
+    target: The new target, greater than 0, in the metric's unit.
+    """
+    try:
+        return _set_goal(metric, target)
+    except InvalidGoalError as exc:
+        raise ToolError(str(exc)) from exc
 
 
 @mcp.tool()

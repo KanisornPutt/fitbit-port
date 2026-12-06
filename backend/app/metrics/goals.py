@@ -2,7 +2,7 @@
 along each goal is. Lives in the metrics layer so the dashboard's /api/goals
 and coach_tools.get_goals report identical numbers."""
 
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 from app.api._queries import (
     ALL_METRICS,
@@ -128,3 +128,46 @@ def with_progress(conn, goal_id: int, metric: str, target: float, created_at: st
         "met": met,
         "in_progress": in_progress,
     }
+
+
+# ---------------------------------------------------------------------------
+# Writes, shared by the Goals API and the coach's set_goal tool (R4-07)
+# ---------------------------------------------------------------------------
+
+
+class InvalidGoalError(ValueError):
+    """Unknown metric or a non-positive target."""
+
+
+def validate_goal(metric: str, target: float) -> None:
+    if metric not in GOAL_METRICS:
+        raise InvalidGoalError(f"unknown metric: {metric}")
+    if not target > 0:
+        raise InvalidGoalError("target must be greater than 0")
+
+
+def insert_goal(conn, metric: str, target: float) -> dict:
+    """Create a goal and return it with its progress. The metric must already be validated."""
+    created_at = datetime.now(UTC).isoformat()
+    cursor = conn.execute(
+        "INSERT INTO goals (metric, target, created_at) VALUES (?, ?, ?)",
+        (metric, target, created_at),
+    )
+    conn.commit()
+    return with_progress(conn, cursor.lastrowid, metric, target, created_at)
+
+
+def find_active_goal(conn, metric: str) -> dict | None:
+    """The metric's active goal: its newest row (the dashboard allows more than one)."""
+    row = conn.execute(
+        "SELECT id, metric, target, created_at FROM goals WHERE metric = ? "
+        "ORDER BY created_at DESC, id DESC LIMIT 1",
+        (metric,),
+    ).fetchone()
+    return None if row is None else with_progress(conn, *row)
+
+
+def update_goal_target(conn, goal_id: int, metric: str, target: float, created_at: str) -> dict:
+    conn.execute("UPDATE goals SET target = ? WHERE id = ?", (target, goal_id))
+    conn.commit()
+    return with_progress(conn, goal_id, metric, target, created_at)

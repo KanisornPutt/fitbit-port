@@ -25,6 +25,10 @@ async def test_lists_expected_tools(tmp_db):
                 "get_day",
                 "get_metric_trend",
                 "get_goals",
+                "save_coach_note",
+                "get_coach_notes",
+                "delete_coach_note",
+                "set_goal",
             }
 
 
@@ -185,3 +189,62 @@ async def test_lists_and_gets_prompts(tmp_db):
         body = text(result)
         assert "worth paying attention to" in body and "doctor" in body
         assert "Never invent a figure" in body and "at most 4 tool calls" in body
+
+
+async def _call(name, args):
+    async with InMemoryTransport(mcp) as (read, write):
+        async with ClientSession(read, write) as session:
+            await session.initialize()
+            return await session.call_tool(name, args)
+
+
+async def test_write_tools_listed_and_require_confirmation(tmp_db):
+    async with InMemoryTransport(mcp) as (read, write):
+        async with ClientSession(read, write) as session:
+            await session.initialize()
+            tools = {t.name: t for t in (await session.list_tools()).tools}
+    assert {"save_coach_note", "get_coach_notes", "delete_coach_note", "set_goal"} <= set(tools)
+    for name in ("save_coach_note", "set_goal", "delete_coach_note"):
+        text = tools[name].description
+        assert "explicit yes" in text and "Never call it on your own initiative" in text
+    assert "no diagnoses" in tools["save_coach_note"].description
+
+
+async def test_save_and_get_coach_notes_round_trip(tmp_db):
+    saved = await _call("save_coach_note", {"note": "  Walk before 6pm helped sleep.  ", "date": "yesterday"})
+    assert saved.is_error is False
+    data = json.loads(saved.content[0].text)
+    assert data["note"] == "Walk before 6pm helped sleep."
+    assert data["source"] == "desktop"
+    listed = json.loads((await _call("get_coach_notes", {})).content[0].text)
+    assert [n["id"] for n in listed["notes"]] == [data["id"]]
+    deleted = await _call("delete_coach_note", {"id": data["id"]})
+    assert deleted.is_error is False
+    assert json.loads((await _call("get_coach_notes", {})).content[0].text)["notes"] == []
+
+
+async def test_coach_note_validation_errors_are_clean(tmp_db):
+    for args in ({"note": "   "}, {"note": "x" * 601}, {"note": "ok", "date": "not-a-date"}):
+        result = await _call("save_coach_note", args)
+        assert result.is_error is True
+        assert "UnexpectedToolError" not in result.content[0].text
+    assert (await _call("get_coach_notes", {"limit": 0})).is_error is True
+    missing = await _call("delete_coach_note", {"id": 999})
+    assert missing.is_error is True and "999" in missing.content[0].text
+
+
+async def test_set_goal_creates_then_updates_with_before_after(tmp_db):
+    created = json.loads((await _call("set_goal", {"metric": "steps", "target": 8000})).content[0].text)
+    assert created["action"] == "created" and created["before"] is None
+    assert created["after"]["target"] == 8000
+    updated = json.loads((await _call("set_goal", {"metric": "steps", "target": 10000})).content[0].text)
+    assert updated["action"] == "updated"
+    assert updated["before"]["target"] == 8000 and updated["after"]["target"] == 10000
+    assert updated["before"]["id"] == updated["after"]["id"]
+
+
+async def test_set_goal_validation_errors_are_clean(tmp_db):
+    for args in ({"metric": "nope", "target": 5}, {"metric": "steps", "target": 0}, {"metric": "steps", "target": -3}):
+        result = await _call("set_goal", args)
+        assert result.is_error is True
+        assert "UnexpectedToolError" not in result.content[0].text

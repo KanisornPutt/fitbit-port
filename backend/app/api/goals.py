@@ -3,8 +3,6 @@ tracked metric and see progress against its current value, reusing the
 existing metric-summary helper — no new computation layer, just the
 previously-unused `goals` table (FR-021's sibling)."""
 
-from datetime import UTC, datetime
-
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
 
@@ -12,7 +10,11 @@ from app.api._queries import cutoff_str, rolling_average
 from app.db.session import get_connection
 from app.metrics.goals import (  # noqa: F401  (week_start re-exported)
     GOAL_METRICS,
+    InvalidGoalError,
     goal_series,
+    insert_goal,
+    update_goal_target,
+    validate_goal,
     week_start,
     with_progress as _with_progress,
 )
@@ -60,16 +62,12 @@ def list_goals() -> dict:
 
 @router.post("")
 def create_goal(goal: GoalCreate) -> dict:
-    if goal.metric not in GOAL_METRICS:
-        raise HTTPException(status_code=400, detail=f"unknown metric: {goal.metric}")
-    created_at = datetime.now(UTC).isoformat()
+    try:
+        validate_goal(goal.metric, goal.target)
+    except InvalidGoalError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     with get_connection() as conn:
-        cursor = conn.execute(
-            "INSERT INTO goals (metric, target, created_at) VALUES (?, ?, ?)",
-            (goal.metric, goal.target, created_at),
-        )
-        conn.commit()
-        return _with_progress(conn, cursor.lastrowid, goal.metric, goal.target, created_at)
+        return insert_goal(conn, goal.metric, goal.target)
 
 
 def _get_goal(conn, goal_id: int):
@@ -85,9 +83,7 @@ def _get_goal(conn, goal_id: int):
 def update_goal(goal_id: int, update: GoalUpdate) -> dict:
     with get_connection() as conn:
         _, metric, _, created_at = _get_goal(conn, goal_id)
-        conn.execute("UPDATE goals SET target = ? WHERE id = ?", (update.target, goal_id))
-        conn.commit()
-        return _with_progress(conn, goal_id, metric, update.target, created_at)
+        return update_goal_target(conn, goal_id, metric, update.target, created_at)
 
 
 @router.delete("/{goal_id}", status_code=204)

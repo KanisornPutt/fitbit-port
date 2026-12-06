@@ -1,0 +1,117 @@
+import sqlite3
+
+import pytest
+
+from app.api._queries import today_str
+from app.coach_tools import (
+    InvalidGoalError,
+    InvalidNoteError,
+    NoteNotFoundError,
+    delete_coach_note,
+    list_coach_notes,
+    save_coach_note,
+    set_goal,
+)
+from app.coach_tools.reads import InvalidDateError
+from app.db import session as db_session
+from app.db.session import get_connection
+
+
+def test_save_trims_and_defaults(tmp_db):
+    saved = save_coach_note("  Keep the evening walk.  ")
+    assert saved["note"] == "Keep the evening walk."
+    assert saved["source"] == "desktop"
+    assert saved["for_date"] == today_str()
+    assert list_coach_notes()["notes"][0] == saved
+
+
+def test_save_for_given_date(tmp_db):
+    assert save_coach_note("x", "2026-12-01")["for_date"] == "2026-12-01"
+
+
+@pytest.mark.parametrize("bad", ["", "   ", None])
+def test_save_rejects_empty(tmp_db, bad):
+    with pytest.raises(InvalidNoteError):
+        save_coach_note(bad)
+
+
+def test_save_length_limit(tmp_db):
+    assert save_coach_note("x" * 600)
+    with pytest.raises(InvalidNoteError, match="601"):
+        save_coach_note("x" * 601)
+
+
+def test_save_rejects_bad_date_and_source(tmp_db):
+    with pytest.raises(InvalidDateError):
+        save_coach_note("x", "2999-01-01")
+    with pytest.raises(InvalidNoteError):
+        save_coach_note("x", source="robot")
+    assert list_coach_notes()["notes"] == []
+
+
+def test_list_newest_first_and_limit(tmp_db):
+    ids = [save_coach_note(f"n{i}")["id"] for i in range(5)]
+    assert [n["id"] for n in list_coach_notes(3)["notes"]] == ids[::-1][:3]
+    for bad in (0, 101, "5", True):
+        with pytest.raises(InvalidNoteError):
+            list_coach_notes(bad)
+
+
+def test_old_rows_without_source_still_list(tmp_db):
+    with get_connection() as conn:
+        conn.execute("INSERT INTO coach_notes (created_at, note) VALUES ('2026-12-05T20:00:00+00:00', 'old')")
+        conn.commit()
+    note = list_coach_notes()["notes"][0]
+    assert note["source"] is None
+    assert note["for_date"].startswith("2026-12-0")
+
+
+def test_delete(tmp_db):
+    saved = save_coach_note("bye")
+    assert delete_coach_note(saved["id"])["deleted"]["note"] == "bye"
+    with pytest.raises(NoteNotFoundError):
+        delete_coach_note(saved["id"])
+
+
+def test_migration_adds_columns_to_old_table_idempotently(tmp_path, monkeypatch):
+    path = tmp_path / "old.db"
+    monkeypatch.setattr(db_session, "DB_PATH", path)
+    conn = sqlite3.connect(path)
+    conn.executescript(
+        "CREATE TABLE coach_notes (id INTEGER PRIMARY KEY AUTOINCREMENT, created_at TEXT NOT NULL, note TEXT NOT NULL);"
+        "INSERT INTO coach_notes (created_at, note) VALUES ('2026-12-01T10:00:00+00:00', 'kept');"
+    )
+    conn.close()
+    db_session.init_db()
+    db_session.init_db()
+    with get_connection() as c:
+        cols = [r[1] for r in c.execute("PRAGMA table_info(coach_notes)")]
+        assert cols.count("source") == 1 and cols.count("for_date") == 1
+        assert c.execute("SELECT note FROM coach_notes").fetchone()[0] == "kept"
+
+
+def test_set_goal_create_update_unchanged(tmp_db):
+    first = set_goal("steps", 8000)
+    assert first["action"] == "created" and first["before"] is None and first["after"]["target"] == 8000
+    second = set_goal("steps", 9000)
+    assert second["action"] == "updated"
+    assert second["before"]["target"] == 8000 and second["after"]["target"] == 9000
+    assert set_goal("steps", 9000)["action"] == "unchanged"
+    with get_connection() as conn:
+        assert conn.execute("SELECT COUNT(*) FROM goals").fetchone()[0] == 1
+
+
+def test_set_goal_updates_newest_when_several(tmp_db):
+    with get_connection() as conn:
+        conn.execute("INSERT INTO goals (metric, target, created_at) VALUES ('steps', 5000, '2026-01-01T00:00:00+00:00')")
+        conn.execute("INSERT INTO goals (metric, target, created_at) VALUES ('steps', 6000, '2026-02-01T00:00:00+00:00')")
+        conn.commit()
+    assert set_goal("steps", 7000)["before"]["target"] == 6000
+    with get_connection() as conn:
+        assert sorted(r[0] for r in conn.execute("SELECT target FROM goals")) == [5000, 7000]
+
+
+@pytest.mark.parametrize("metric,target", [("nope", 5), ("steps", 0), ("steps", -1), ("steps", "9"), ("steps", True)])
+def test_set_goal_validation(tmp_db, metric, target):
+    with pytest.raises(InvalidGoalError):
+        set_goal(metric, target)

@@ -7,6 +7,7 @@ from fastapi import FastAPI
 
 from app.api import auth as auth_router
 from app.api import backup as backup_router
+from app.api import coach as coach_router
 from app.api import goals as goals_router
 from app.api import insights as insights_router
 from app.api import journal as journal_router
@@ -80,6 +81,7 @@ app.include_router(trends_router.router)
 app.include_router(journal_router.router)
 app.include_router(insights_router.router)
 app.include_router(goals_router.router)
+app.include_router(coach_router.router)
 
 
 @app.get("/health")

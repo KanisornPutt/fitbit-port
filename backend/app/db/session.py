@@ -120,6 +120,9 @@ CREATE TABLE IF NOT EXISTS coach_notes (
 _ADDED_COLUMNS = (
     ("journal", "logged_at", "TEXT"),
     ("journal", "updated_at", "TEXT"),
+    # Coach notes (R4-07): who wrote it (desktop | chat | digest) and the local day it is about.
+    ("coach_notes", "source", "TEXT"),
+    ("coach_notes", "for_date", "TEXT"),
 )
 
 
