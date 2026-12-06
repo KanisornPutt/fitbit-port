@@ -2,17 +2,19 @@ import { describe, expect, it } from 'vitest'
 import type { RecoveryScale } from '../../lib/api'
 import { recoveryWord, subscoreWhy } from './recovery'
 
-const SCALE: RecoveryScale = { centre: 70, rest_below: 58, ready_from: 82, component_worse_below: 63, component_better_from: 77 }
+const SCALE: RecoveryScale = { centre: 70, rest_below: 58, easy_below: 64, ready_from: 82, component_worse_below: 63, component_better_from: 77 }
 const ctx = { sleepInBedMinutes: null, hrvLatest: null, rhrLatest: null, rhrFlagged: false, hrvFlagged: false }
 
 describe('recoveryWord', () => {
-  it('reads a normal day (about 70) as "Go easy today", not "Ready to push"', () => {
-    expect(recoveryWord(70, SCALE)).toBe('Go easy today')
+  it('reads a normal day (about 70) as "Normal day"', () => {
+    expect(recoveryWord(70, SCALE)).toBe('Normal day')
   })
   it('uses the backend bands for the edges', () => {
     expect(recoveryWord(57.9, SCALE)).toBe('Rest day')
     expect(recoveryWord(58, SCALE)).toBe('Go easy today')
-    expect(recoveryWord(81.9, SCALE)).toBe('Go easy today')
+    expect(recoveryWord(63.9, SCALE)).toBe('Go easy today')
+    expect(recoveryWord(64, SCALE)).toBe('Normal day')
+    expect(recoveryWord(81.9, SCALE)).toBe('Normal day')
     expect(recoveryWord(82, SCALE)).toBe('Ready to push')
   })
 })

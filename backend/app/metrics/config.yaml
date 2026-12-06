@@ -42,7 +42,8 @@ recovery_score:
   # z -0.96 and +1.02 for the overall score, -0.6 / +0.6 for components.
   bands:
     rest_below: 58              # below: "Rest day"
-    ready_from: 82              # at or above: "Ready to push"; between: "Go easy today"
+    easy_below: 64              # 58-63: "Go easy today" (z -0.5); 64-81: "Normal day" (added 2026-12-07)
+    ready_from: 82              # at or above: "Ready to push"
     component_worse_below: 63   # a component under this is "worse than usual"
     component_better_from: 77   # at or above: "better than usual"
 

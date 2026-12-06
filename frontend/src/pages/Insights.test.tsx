@@ -53,7 +53,7 @@ afterEach(() => vi.unstubAllGlobals())
 describe('Insights', () => {
   it('collapses all not-enough-data correlations into one progress element', async () => {
     stubApi({
-      recovery: { scale: { centre: 70, rest_below: 58, ready_from: 82, component_worse_below: 63, component_better_from: 77 }, score: null, subscores: { hrv: null, resting_heart_rate: null, sleep: null }, valid: false, status: 'insufficient_data' },
+      recovery: { scale: { centre: 70, rest_below: 58, easy_below: 64, ready_from: 82, component_worse_below: 63, component_better_from: 77 }, score: null, subscores: { hrv: null, resting_heart_rate: null, sleep: null }, valid: false, status: 'insufficient_data' },
       anomaly_flags: {},
       training_load: { load_trend: 'unknown', recovery_trend: 'unknown', overreaching: false, valid: false, status: 'insufficient_data' },
       sedentary: { current_streak_days: 0, flagged: false, threshold_minutes: 800 },
@@ -77,7 +77,7 @@ describe('Insights', () => {
 
   it('uses the thresholds the API returns, not built-in numbers (R2-13)', async () => {
     stubApi({
-      recovery: { scale: { centre: 70, rest_below: 58, ready_from: 82, component_worse_below: 63, component_better_from: 77 }, score: null, subscores: { hrv: null, resting_heart_rate: null, sleep: null }, valid: false, status: 'insufficient_data' },
+      recovery: { scale: { centre: 70, rest_below: 58, easy_below: 64, ready_from: 82, component_worse_below: 63, component_better_from: 77 }, score: null, subscores: { hrv: null, resting_heart_rate: null, sleep: null }, valid: false, status: 'insufficient_data' },
       anomaly_flags: {},
       training_load: { load_trend: 'unknown', recovery_trend: 'unknown', overreaching: false, valid: false, status: 'insufficient_data' },
       sedentary: { current_streak_days: 0, flagged: false, threshold_minutes: 800 },
@@ -95,7 +95,7 @@ describe('Insights', () => {
 
   it('backs the overreaching verdict and shows computed correlations as strength bars', async () => {
     stubApi({
-      recovery: { scale: { centre: 70, rest_below: 58, ready_from: 82, component_worse_below: 63, component_better_from: 77 }, score: 62, subscores: { hrv: 55, resting_heart_rate: 60, sleep: 70 }, valid: true, status: 'ok' },
+      recovery: { scale: { centre: 70, rest_below: 58, easy_below: 64, ready_from: 82, component_worse_below: 63, component_better_from: 77 }, score: 62, subscores: { hrv: 55, resting_heart_rate: 60, sleep: 70 }, valid: true, status: 'ok' },
       anomaly_flags: {},
       training_load: { load_trend: 'rising', recovery_trend: 'falling', overreaching: true, valid: true, status: 'ok' },
       sedentary: { current_streak_days: 3, flagged: true, threshold_minutes: 800 },
@@ -119,7 +119,7 @@ describe('Insights', () => {
 
   it('compares this week with last week, label and values in one row', async () => {
     stubApi({
-      recovery: { scale: { centre: 70, rest_below: 58, ready_from: 82, component_worse_below: 63, component_better_from: 77 }, score: null, subscores: { hrv: null, resting_heart_rate: null, sleep: null }, valid: false, status: 'insufficient_data' },
+      recovery: { scale: { centre: 70, rest_below: 58, easy_below: 64, ready_from: 82, component_worse_below: 63, component_better_from: 77 }, score: null, subscores: { hrv: null, resting_heart_rate: null, sleep: null }, valid: false, status: 'insufficient_data' },
       anomaly_flags: {
         resting_heart_rate_bpm: { flagged: true, consecutive_count: 4, latest_z: 2.4, status: 'ok', baseline: { mean: 56, stddev: 1.5, n: 28, valid: true } },
       },

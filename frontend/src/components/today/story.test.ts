@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { type StoryInput, buildHeadline, buildLede, segmentsText, weakestSubscore } from './story'
 
-const SCALE = { centre: 70, rest_below: 58, ready_from: 82, component_worse_below: 63, component_better_from: 77 }
+const SCALE = { centre: 70, rest_below: 58, easy_below: 64, ready_from: 82, component_worse_below: 63, component_better_from: 77 }
 const base: StoryInput = {
-  recovery: { scale: { centre: 70, rest_below: 58, ready_from: 82, component_worse_below: 63, component_better_from: 77 }, score: 69, subscores: { hrv: 77.4, resting_heart_rate: 54.6, sleep: 70.9 } },
+  recovery: { scale: { centre: 70, rest_below: 58, easy_below: 64, ready_from: 82, component_worse_below: 63, component_better_from: 77 }, score: 69, subscores: { hrv: 77.4, resting_heart_rate: 54.6, sleep: 70.9 } },
   night: { nightDate: '2026-11-28', inBedMinutes: 413, isLastNight: false },
   sleepGoalMinutes: 480,
   rhr: { flagged: true, consecutive: 4, z: 2.36 },

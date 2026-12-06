@@ -40,6 +40,8 @@ export type RecoveryScale = {
   centre: number
   /** Overall score below this reads "Rest day". */
   rest_below: number
+  /** Overall score below this (and at or above rest_below) reads "Go easy today"; from here to ready_from it reads "Normal day". */
+  easy_below: number
   /** Overall score at or above this reads "Ready to push". */
   ready_from: number
   /** A component score below this is worse than usual. */

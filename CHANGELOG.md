@@ -8,6 +8,10 @@ All notable changes to FitBit Port. The format follows [Keep a Changelog](https:
 - **Morning digest (Release 0.4, phase 5):** once a day, after last night's sleep has synced, the coach (Sonnet, read-only) writes a short note of at most 80 words onto Today's Coach notes card. On by default; Settings has a new Coach card with a "Morning digest" switch and the last run. At most 3 tries a day, never on a page load, and logged in the usage log as a digest. New `GET`/`PUT /api/coach/settings`. See docs/guides/coach-chat-engine.md.
 - **Coach chat engine (Release 0.4, phase 4, backend only):** `POST /api/chat` streams the coach's answer as server-sent events from your local Claude Code (your own sign-in, no API key), limited to the read tools, 6 model turns, 90 seconds and 2 chats at once. Follow-ups resume the conversation; pinned dashboard context is accepted. `GET /api/chat/usage` lists the usage log (counts and timings, never message text). New settings `COACH_ENABLED` (`make demo` turns it off), `COACH_MODEL_DEFAULT`, `COACH_MAX_TURNS`, `COACH_TIMEOUT_S`. See docs/guides/coach-chat-engine.md.
 
+### Changed
+- **Recovery reads like other readiness scores:** a normal day for you is now about **70** (it was 50), with "Rest day" below 58, "Go easy today" 58–63, "Normal day" 64–81 and "Ready to push" from 82. Resting heart rate, HRV and sleep each count a minimum spread (±3 bpm, ±10 ms, ±45 min), so tiny normal wobbles no longer drag the score down. Past days are rescored the same way.
+- **The morning digest reads like a coach:** a short, casual recap ending with one suggestion for today, then the numbers as bullets (Recovery, Sleep, Resting HR, HRV, Flags). It no longer mentions today's steps or activity. Coach notes show "- " lines as a list.
+
 ### Fixed
 - **History import in Settings works again.** The card called the wrong address, so it showed "Could not read import progress" and the Import button failed (since 0.3.0).
 ## [0.4.1] — 2026-12-06

@@ -10,7 +10,8 @@ import type { SubscoreKey } from './story'
 
 export function recoveryWord(score: number, scale: RecoveryScale): string {
   if (score < scale.rest_below) return 'Rest day'
-  if (score < scale.ready_from) return 'Go easy today'
+  if (score < scale.easy_below) return 'Go easy today'
+  if (score < scale.ready_from) return 'Normal day'
   return 'Ready to push'
 }
 

@@ -144,6 +144,7 @@ def test_recovery_scale_is_exposed_with_the_score_for_the_ui():
     assert recovery_scale() == {
         "centre": 70,
         "rest_below": 58,
+        "easy_below": 64,
         "ready_from": 82,
         "component_worse_below": 63,
         "component_better_from": 77,

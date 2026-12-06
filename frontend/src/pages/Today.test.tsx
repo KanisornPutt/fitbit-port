@@ -50,7 +50,7 @@ function summary(overrides: Partial<SummaryResponse> = {}): SummaryResponse {
       heart_rate_variability_ms: { metric: 'heart_rate_variability_ms', points: points([120, 118, 122, 119, 121, 117, 120, 131]), latest: 131.5, avg_7d: 119, avg_28d: 120 },
     },
     today_activity: { steps: 1307, active_energy_kcal: null },
-    recovery: { scale: { centre: 70, rest_below: 58, ready_from: 82, component_worse_below: 63, component_better_from: 77 }, score: 69, subscores: { hrv: 77.4, resting_heart_rate: 54.6, sleep: 70.9 }, valid: true, status: 'ok' },
+    recovery: { scale: { centre: 70, rest_below: 58, easy_below: 64, ready_from: 82, component_worse_below: 63, component_better_from: 77 }, score: 69, subscores: { hrv: 77.4, resting_heart_rate: 54.6, sleep: 70.9 }, valid: true, status: 'ok' },
     anomaly_flags: {
       resting_heart_rate_bpm: flag(true, 4, 2.36, 56.46, 1.5),
       heart_rate_variability_ms: flag(false, 0, 0.68, 120.1, 16.7),
@@ -126,7 +126,7 @@ describe('Today page', () => {
     renderToday()
     const gauge = await screen.findByRole('img', { name: 'Recovery 69 of 100' })
     const card = gauge.closest('article')!
-    expect(within(card).getByText('Go easy today')).toBeInTheDocument()
+    expect(within(card).getByText('Normal day')).toBeInTheDocument()
     expect(within(card).getByRole('img', { name: 'Resting HR score 55 of 100' })).toBeInTheDocument()
     expect(within(card).getByText('60 bpm, high')).toBeInTheDocument()
     expect(within(card).getByText(/resting heart rate is the score pulling recovery down/i)).toBeInTheDocument()
@@ -155,7 +155,7 @@ describe('Today page', () => {
         vitals: {},
         anomaly_flags: {},
         today_activity: { steps: null, active_energy_kcal: null },
-        recovery: { scale: { centre: 70, rest_below: 58, ready_from: 82, component_worse_below: 63, component_better_from: 77 }, score: null, subscores: { hrv: null, resting_heart_rate: null, sleep: null }, valid: false, status: 'insufficient_data' },
+        recovery: { scale: { centre: 70, rest_below: 58, easy_below: 64, ready_from: 82, component_worse_below: 63, component_better_from: 77 }, score: null, subscores: { hrv: null, resting_heart_rate: null, sleep: null }, valid: false, status: 'insufficient_data' },
       }),
     )
     renderToday()
