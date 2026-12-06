@@ -137,7 +137,7 @@ _Added 2026-12-06 at the user's request; approved the same day._
 
 | # | Question | Recommendation |
 |---|---|---|
-| Q1 | Default model for dashboard chat | **Sonnet**, with a per-chat switch to a larger model. |
+| Q1 | Default model for dashboard chat | **Decided 2026-12-06: Opus** (the user prioritises accuracy and will use the chat a lot). A per-chat switch to a smaller model stays possible. |
 | Q2 | Turn cap per chat message | **6 model turns**, then the coach answers with what it has. |
 | Q3 | Keep chat history? | **Yes, locally in SQLite**, searchable and deletable. |
 | Q4 | Can the chat write (journal, goals, notes)? | **Yes, always through a confirmation card** (R4-14). |
