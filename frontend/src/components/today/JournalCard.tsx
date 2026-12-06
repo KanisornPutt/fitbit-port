@@ -87,10 +87,7 @@ export function JournalCard({ today, className }: { today: string; className?: s
             )}
           </div>
         ) : (
-          // Centred in whatever height the card has, so a tall card (wide layout) has even space around the faces.
-          <div className="flex flex-1 flex-col justify-center">
-            <MoodPicker moods={options.moods} value={null} onPick={(mood) => setCheckIn({ mood })} label="How did today feel?" />
-          </div>
+          <MoodPicker moods={options.moods} value={null} onPick={(mood) => setCheckIn({ mood })} label="How did today feel?" />
         )}
         {options && <WeekStrip today={today} options={options} />}
       </div>
@@ -104,9 +101,7 @@ export function JournalCard({ today, className }: { today: string; className?: s
 }
 
 
-/** The last 7 days' moods (today on the right). Sits at the bottom of the card,
- *  so when the card grows to fill its column (wide Today layout) the space
- *  between the check-in and this strip absorbs the difference. */
+/** The last 7 days' moods (today on the right), at the foot of the card. */
 function WeekStrip({ today, options }: { today: string; options: NonNullable<ReturnType<typeof useJournalOptions>['options']> }) {
   const end = parseDateKey(today)
   const days = Array.from({ length: 7 }, (_, i) => {
@@ -118,7 +113,7 @@ function WeekStrip({ today, options }: { today: string; options: NonNullable<Ret
   const byDate = new Map((query.data?.entries ?? []).map((e) => [e.date, e]))
   const logged = days.filter((d) => byDate.has(d)).length
   return (
-    <div className="mt-auto border-t border-border pt-4">
+    <div className="border-t border-border pt-4">
       <div className="mb-2.5 flex items-baseline justify-between gap-3">
         <span className="text-sm font-semibold tracking-[0.08em] text-fg-muted uppercase">This week</span>
         <span className="text-sm text-fg-muted tabular-nums">{logged} of 7 days logged</span>

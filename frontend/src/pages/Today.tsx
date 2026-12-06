@@ -94,8 +94,8 @@ export function Today() {
       )}
 
       {/* Wide screens: a narrow "numbers" column (Recovery, Steps) beside a wide
-          "story" column (Last night, Journal). The two columns end level: the
-          journal card grows to fill its column. Health monitor spans the bottom. */}
+          "story" column (Last night, Journal). Cards keep their natural height,
+          so a column may end with some space. Health monitor spans the bottom. */}
       <div className="grid grid-cols-1 gap-6">
         <div className="grid grid-cols-1 gap-6 min-[1100px]:grid-cols-12">
           <div className="flex min-w-0 flex-col gap-6 min-[1100px]:col-span-5">
@@ -120,7 +120,7 @@ export function Today() {
               today={today}
             />
             {/* Journal: the emotional centre. The shared CheckIn opens from this card. */}
-            <JournalCard today={today} className="min-[1100px]:flex-1" />
+            <JournalCard today={today} />
           </div>
         </div>
         <HealthMonitor vitals={data?.vitals} flags={flags} />
