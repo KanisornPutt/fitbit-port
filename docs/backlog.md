@@ -190,3 +190,11 @@ Combined state verified by the orchestrator: 144 frontend tests, 152 backend tes
 7. **DONE (R2-14, same commits)** Section C item 9 (bedtime consistency across midnight) is still open.
 
 **Open after Release 0.2:** R2-18 only: the Google OAuth app is in Testing mode, so refresh tokens expire after about 7 days. The investigation and recommendation are not yet done (see requirements-release-0.2.md).
+
+## Background service: on/off switch (user request, 2026-12-06)
+
+The background sync service (R3-05, `make service-install`) is opt-in and must stay optional. In normal use you start the app before chatting with the coach, and that run syncs on startup. The user wants a simple way to **turn the service on and off**, not just install it and uninstall it with `make`. A possible approach: a Settings → Sync toggle that runs `systemctl --user enable --now` / `disable --now`, with the service's state shown next to it. A `make service-on` / `service-off` pair is a cheaper first step.
+
+- **Current state:** installed and **on** during local development of Release 0.4, so the coach always has fresh data. Turn it off with `make service-uninstall`.
+- **Related:** the coach must not assume fresh data. `get_day` returns `last_synced` and the prompts say when data is stale (`92d6270`).
+- **When:** decide whether it joins Release 0.4 (for example alongside phase 4, when the dashboard chat makes the app the main entry point) or a later housekeeping release.
