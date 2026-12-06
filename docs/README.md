@@ -5,6 +5,8 @@
 | Requirements | [requirements/functional-requirements.md](requirements/functional-requirements.md) | Numbered FR-xxx requirements, as shipped |
 | | [requirements/non-functional-requirements.md](requirements/non-functional-requirements.md) | NFR-xxx: privacy, performance, reliability, config |
 | | [requirements/requirements-release-0.2.md](requirements/requirements-release-0.2.md) | Release 0.2 spec: decisions, acceptance criteria, build log |
+| | [requirements/requirements-release-0.3.md](requirements/requirements-release-0.3.md) | Release 0.3 spec (housekeeping): decisions, build log |
+| | [requirements/requirements-release-0.4.md](requirements/requirements-release-0.4.md) | Release 0.4 spec (AI Coach, six phases): phase 1 approved, decisions open |
 | Design | [design/design-system.md](design/design-system.md) | "Field Notes" + Garden palette: tokens, type, theme, responsive rules, patterns |
 | | [design/inspiration-and-credits.md](design/inspiration-and-credits.md) | Projects and references the design builds on |
 | Guides | [guides/google-oauth-setup.md](guides/google-oauth-setup.md) | Create the Google Cloud project, OAuth client and `.env` |
