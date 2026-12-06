@@ -198,3 +198,13 @@ The background sync service (R3-05, `make service-install`) is opt-in and must s
 - **Current state:** installed and **on** during local development of Release 0.4, so the coach always has fresh data. Turn it off with `make service-uninstall`.
 - **Related:** the coach must not assume fresh data. `get_day` returns `last_synced` and the prompts say when data is stale (`92d6270`).
 - **When:** decide whether it joins Release 0.4 (for example alongside phase 4, when the dashboard chat makes the app the main entry point) or a later housekeeping release.
+
+## Sleep stage timeline (hypnogram) (user request, 2026-12-06) — before Release 0.4 phase 3
+
+Every night is already stored with its full stage timeline: segments with start, end and type (LIGHT, DEEP, REM, AWAKE; Google sends no separate "restless" stage). The dashboard only shows proportional totals (`StageBar`, not in time order). The user wants a Google Health-style timeline showing *when* each stage happened, in three places:
+
+1. **Today → "Last night" card:** under the current range design (the bed → wake bar).
+2. **Sleep page:** a new card above "Past seven nights".
+3. **Sleep page → selected night:** above the "Sleep stages" section.
+
+Style chosen from 2–3 clickable mockups on real data. Scheduled before phase 3.
