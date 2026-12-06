@@ -4,7 +4,10 @@
 (FR-029) over MCP, stdio transport, reading/writing only the local SQLite
 store — never the live Google Health API. It exposes `log_journal`
 (FR-011, a write), three read-only tools — `get_day`, `get_metric_trend` and
-`get_goals` (Release 0.4, phase 1) — and the `ping` smoke test.
+`get_goals` (Release 0.4, phase 1) — and the `ping` smoke test. Phase 2 adds
+two resources (`profile://me`, `summary://week`) and three prompts
+(`morning_checkin`, `evening_reflection`, `weekly_review`); see
+"Resources and prompts" below.
 
 This lets you log the daily journal entry (including the required 1-5 "felt"
 rating) and ask Claude questions about your own data from Claude Desktop or
@@ -49,7 +52,8 @@ path to this repo's `backend` directory on your machine:
 
 Quit and reopen Claude Desktop. The `fitbit-port` server should appear under
 the MCP tools indicator, with `ping`, `log_journal`, `get_day`,
-`get_metric_trend` and `get_goals` available.
+`get_metric_trend` and `get_goals` available, plus two resources and three
+prompts.
 
 ## 4. Try it
 
@@ -152,6 +156,38 @@ Daily goals report each day's value and `days_met`; the weekly active zone
 minutes goal reports the week-to-date `total`, `progress` (0-1) and `met`
 instead. An empty `goals` list means none are set. Sleep goals are in minutes
 per night (the trend tool reports sleep in hours).
+
+## Resources and prompts (Release 0.4, phase 2)
+
+### Prompts: one-click coaching routines
+
+In Claude Desktop, click the **"+"** (attach) button in the message box and
+choose the `fitbit-port` server, then pick a prompt (in Claude Code, type `/`
+and look for the `fitbit-port` prompts). Each one tells Claude which tools to
+call, to batch them (4 tool calls or fewer), to give a short scannable answer
+with sleep as "7h 15m", and to end with one concrete suggestion. All three
+also tell Claude that flags are "worth paying attention to", not a diagnosis
+(persistent or AFib-related signals: see a doctor), and to say when data is
+missing or not synced yet instead of guessing.
+
+| prompt | what it does |
+|---|---|
+| `morning_checkin` | `get_day("yesterday")` + `get_goals`: last night's sleep, recovery, flags, goal progress, one suggestion for today. |
+| `evening_reflection` | `get_day("today")` recap, then asks for your mood (1-5), feelings, factors and habits, reads them back and only calls `log_journal` after you confirm. |
+| `weekly_review` | The `summary://week` resource plus a 14-day `get_metric_trend` of sleep, recovery, RHR and HRV and `get_goals`, compared with the week before. Optional `weeks_ago` (default 0) reviews an earlier week. |
+
+### Resources: context Claude can read
+
+Attach them from the same "+" menu (or Claude reads them when a prompt says
+to). Both are small (under 1.5 KB) and daily-summary only.
+
+- `profile://me` (JSON): active goals with targets, the sleep target, your
+  usual range for each vital (`null` until there is enough history) and the
+  journal vocabulary (mood scale, feelings, factors, habits).
+- `summary://week` (plain text): the last 7 days, one line per day, e.g.
+  `2026-12-05: sleep 6h 56m; recovery 61; steps 7,087; mood Mildly pleasant`,
+  with `flags: ...` when a vital is outside its usual range. Missing values are
+  spelled out ("sleep not synced yet", "mood not logged"), never shown as 0.
 
 ## Logging on days you don't have laptop access
 

@@ -5,6 +5,7 @@ All notable changes to FitBit Port. The format follows [Keep a Changelog](https:
 ## [Unreleased]
 
 ### Added
+- **Coach prompts and resources over MCP (Release 0.4, phase 2):** pick `morning_checkin`, `evening_reflection` or `weekly_review` from Claude Desktop's "+" menu for a short, grounded coaching routine, and attach `profile://me` (goals, usual ranges, journal vocabulary) or `summary://week` (one line per day) as context. See docs/guides/mcp-server-setup.md.
 - **Coach read tools over MCP (Release 0.4, phase 1):** `get_day`, `get_metric_trend` and `get_goals` let Claude Desktop answer questions about your sleep, vitals, activity, journal and goals from the local database (daily summaries only; missing data comes back as null with a reason). See docs/guides/mcp-server-setup.md.
 - **Today and the Journal page show when an entry was logged:** "Logged at 8:45 PM", "Logged 8:45 PM · edited 9:10 PM" after a later edit, or "Logged Sun, Dec 6 · 8:45 PM" when logged on a different day. Entries saved before this change show no time until their next save.
 

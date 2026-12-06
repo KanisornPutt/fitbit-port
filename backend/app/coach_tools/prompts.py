@@ -1,0 +1,75 @@
+"""Instruction text for the coach's MCP prompts (R4-06, FR-032).
+
+Plain strings, no MCP code. Each prompt names the tools to call, caps the
+tool calls (at most 4 model turns on typical data), and carries the FR-036
+boundary and format rules.
+"""
+
+BOUNDARY = """\
+Rules (always):
+- Flags are "worth paying attention to", never a diagnosis. If something is persistent (several nights in a row) or involves an irregular heart rhythm / AFib, suggest talking to a doctor.
+- Never invent a figure. If a value is null, missing or "not synced yet", say so plainly instead of estimating.
+- Data is daily summaries only. Do not claim minute-level detail."""
+
+FORMAT = """\
+Format: short and scannable (a few bullets or one small table, no long paragraphs). Write sleep durations like "7h 15m". End with exactly one concrete suggestion."""
+
+BUDGET = "Use at most 4 tool calls in total: batch independent calls together in one turn and do not over-fetch."
+
+
+def morning_checkin() -> str:
+    return f"""\
+Do a short morning check-in for me using my FitBit Port data.
+
+1. In one turn, call get_day("yesterday") (last night's sleep, recovery score, vitals against my usual ranges, flags) together with get_goals.
+2. Reply with: last night's sleep (time asleep, and how it compares with my sleep goal if I have one), recovery score, any flags, and where I stand on my goals so far this week. Today's steps and active minutes are still accumulating, so don't judge them.
+3. Finish with one concrete suggestion for today.
+
+If last night's sleep or recovery is "not synced yet", say so and base the answer on what is available.
+
+{BUDGET}
+{BOUNDARY}
+{FORMAT}"""
+
+
+def evening_reflection() -> str:
+    return f"""\
+Help me reflect on today and log my journal, using my FitBit Port data.
+
+1. Call get_day("today"). Today is in progress: steps and active zone minutes may be partial, and anything missing may simply be not synced yet.
+2. Give a quick recap: steps, active minutes, workouts and anything flagged; mention my existing journal entry if there is one.
+3. Ask me how the day felt: mood on the 1-5 scale (1 Unpleasant .. 5 Pleasant), feelings, what influenced the day (factors) and habits (caffeine, alcohol, late meal, stress, gym). The valid feelings and factors are in the profile://me resource; use only those.
+4. WAIT for my answers. Then read back what you will log and get my explicit confirmation BEFORE calling log_journal. Never write to my journal without that confirmation, and never guess a value I did not give you. Logging again for the same date updates the entry.
+5. After logging, end with one concrete suggestion for tonight (e.g. a wind-down or bedtime).
+
+{BUDGET} (Normally get_day, then log_journal once confirmed.)
+{BOUNDARY}
+{FORMAT}"""
+
+
+def weekly_review(weeks_ago: int = 0) -> str:
+    if weeks_ago <= 0:
+        window = "the last 7 days"
+        sources = (
+            "Read the summary://week resource (one line per day). Then, in one batched turn, call "
+            'get_metric_trend for "sleep", "recovery", "rhr" and "hrv" with days=14 (the older 7 days are the comparison week) '
+            "together with get_goals."
+        )
+    else:
+        days = 7 * (weeks_ago + 2)  # the window plus the comparison week before it
+        window = f"the 7 days that ended {weeks_ago} week(s) ago"
+        sources = (
+            f'In one batched turn, call get_metric_trend for "sleep", "recovery", "rhr" and "hrv" with days={days} '
+            f"(only the 7-day window ending {weeks_ago} week(s) back counts; the 7 days before it are the comparison week) "
+            "together with get_goals. The summary://week resource covers only the most recent 7 days, so skip it."
+        )
+    return f"""\
+Write my weekly review for {window} from my FitBit Port data.
+
+1. {sources}
+2. Summarise as a small table or a few bullets: average sleep (and best/worst night), recovery trend, resting HR and HRV against my usual range, goals met this week and any flagged days. Compare with the week before.
+3. Finish with one concrete suggestion for the coming week.
+
+{BUDGET}
+{BOUNDARY}
+{FORMAT}"""

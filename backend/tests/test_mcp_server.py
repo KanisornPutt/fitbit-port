@@ -138,3 +138,50 @@ async def test_get_goals_round_trips(tmp_db):
 
     assert result.is_error is False
     assert json.loads(result.content[0].text)["goals"] == []
+
+
+# ---------------------------------------------------------- resources / prompts
+
+
+async def test_lists_and_reads_resources(tmp_db):
+    async with InMemoryTransport(mcp) as (read, write):
+        async with ClientSession(read, write) as session:
+            await session.initialize()
+            listed = {str(r.uri): r for r in (await session.list_resources()).resources}
+            assert set(listed) == {"profile://me", "summary://week"}
+
+            profile = await session.read_resource("profile://me")
+            week = await session.read_resource("summary://week")
+
+    body = json.loads(profile.contents[0].text)
+    assert body["goals"] == [] and "journal" in body
+    assert len(profile.contents[0].text.encode()) < 1500
+    lines = week.contents[0].text.splitlines()
+    assert len(lines) == 8 and "not synced yet" in lines[-1]
+    assert len(week.contents[0].text.encode()) < 1500
+
+
+async def test_lists_and_gets_prompts(tmp_db):
+    async with InMemoryTransport(mcp) as (read, write):
+        async with ClientSession(read, write) as session:
+            await session.initialize()
+            listed = {p.name: p for p in (await session.list_prompts()).prompts}
+            assert set(listed) == {"morning_checkin", "evening_reflection", "weekly_review"}
+            assert all(p.description for p in listed.values())
+
+            morning = await session.get_prompt("morning_checkin")
+            evening = await session.get_prompt("evening_reflection")
+            weekly = await session.get_prompt("weekly_review")
+            older = await session.get_prompt("weekly_review", {"weeks_ago": "1"})
+
+    def text(result) -> str:
+        return "\n".join(m.content.text for m in result.messages)
+
+    assert "get_day" in text(morning) and "get_goals" in text(morning)
+    assert "log_journal" in text(evening) and "confirmation" in text(evening)
+    assert "summary://week" in text(weekly)
+    assert "days=14" in text(weekly) and "days=21" in text(older)
+    for result in (morning, evening, weekly):
+        body = text(result)
+        assert "worth paying attention to" in body and "doctor" in body
+        assert "Never invent a figure" in body and "at most 4 tool calls" in body

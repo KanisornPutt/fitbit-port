@@ -3,7 +3,9 @@
 Reads/writes the local SQLite DB only — never the live Google Health API —
 so it's fast, works offline, and adds no rate-limit pressure. Tools are thin
 wrappers over app.coach_tools (FR-029): `log_journal` (write) and the
-read-only `get_day`, `get_metric_trend`, `get_goals` (Release 0.4 phase 1).
+read-only `get_day`, `get_metric_trend`, `get_goals` (Release 0.4 phase 1),
+plus the `profile://me` / `summary://week` resources and the `morning_checkin`
+/ `evening_reflection` / `weekly_review` prompts (phase 2).
 All read output is daily summaries, never intraday data (FR-037).
 """
 
@@ -13,6 +15,8 @@ from app.coach_tools import TREND_METRICS, InvalidDateError, InvalidMetricError
 from app.coach_tools import get_day as _get_day
 from app.coach_tools import get_goals as _get_goals
 from app.coach_tools import get_metric_trend as _get_metric_trend
+from app.coach_tools import prompts as _prompts
+from app.coach_tools import resources as _resources
 from app.coach_tools.journal import InvalidFactorError, InvalidMoodTagError
 from app.coach_tools.journal import log_journal as _log_journal
 from mcp.server.mcpserver import MCPServer
@@ -22,10 +26,6 @@ mcp = MCPServer("fitbit-port")
 
 
 # TODO (Release 0.4 phase 3) tools: set_goal, save_coach_note.
-#
-# TODO resources: profile://me (goals, preferences), summary://week.
-#
-# TODO prompts: morning_checkin, evening_reflection, weekly_review.
 
 
 @mcp.tool()
@@ -163,6 +163,41 @@ def log_journal(
         raise ToolError(f"Invalid journal entry — {messages}") from exc
     except (InvalidMoodTagError, InvalidFactorError) as exc:
         raise ToolError(str(exc)) from exc
+
+
+@mcp.resource(
+    "profile://me",
+    name="profile",
+    description="The user's active goals, sleep target, usual range for each vital and the journal vocabulary (compact JSON).",
+    mime_type="application/json",
+)
+def profile_me() -> str:
+    return _resources.profile_me()
+
+
+@mcp.resource(
+    "summary://week",
+    name="week_summary",
+    description="The last 7 days, one line per day: sleep, recovery, steps, mood and flags. Missing data is spelled out, never 0.",
+    mime_type="text/plain",
+)
+def summary_week() -> str:
+    return _resources.summary_week()
+
+
+@mcp.prompt(description="Short morning check-in: last night's sleep, recovery, flags and goals, with one suggestion for today.")
+def morning_checkin() -> str:
+    return _prompts.morning_checkin()
+
+
+@mcp.prompt(description="Evening recap of today, then log the journal (asks for mood, feelings, factors and confirms before writing).")
+def evening_reflection() -> str:
+    return _prompts.evening_reflection()
+
+
+@mcp.prompt(description="Weekly review of sleep, recovery, resting HR, HRV and goals. weeks_ago=0 is the last 7 days.")
+def weekly_review(weeks_ago: int = 0) -> str:
+    return _prompts.weekly_review(weeks_ago)
 
 
 if __name__ == "__main__":
