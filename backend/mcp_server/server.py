@@ -50,7 +50,9 @@ _METRIC_LIST = "; ".join(f"{name} ({unit}: {meaning})" for name, (unit, meaning)
         "specific day (how did I sleep last night? what happened on Tuesday?) and before giving "
         "advice about today. For patterns over many days use get_metric_trend instead. "
         "Data is a daily summary, never minute-by-minute. Dates are local; a night counts for the "
-        "morning you woke up. "
+        "morning you woke up, so LAST NIGHT's sleep is get_day(\"today\"). For today and "
+        "yesterday the result includes last_synced (local time of the latest sync): if it is "
+        "hours old, tell the user the data may be stale. "
         + _MISSING_RULE
         + " Flags are 'worth paying attention to', not a diagnosis."
     )

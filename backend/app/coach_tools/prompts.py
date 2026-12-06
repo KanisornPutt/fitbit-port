@@ -21,11 +21,11 @@ def morning_checkin() -> str:
     return f"""\
 Do a short morning check-in for me using my FitBit Port data.
 
-1. In one turn, call get_day("yesterday") (last night's sleep, recovery score, vitals against my usual ranges, flags) together with get_goals.
+1. In one turn, call get_day("today") together with get_goals. A night's sleep is filed under the day I woke up, so last night's sleep, recovery score, vitals (against my usual ranges) and flags are all on today.
 2. Reply with: last night's sleep (time asleep, and how it compares with my sleep goal if I have one), recovery score, any flags, and where I stand on my goals so far this week. Today's steps and active minutes are still accumulating, so don't judge them.
 3. Finish with one concrete suggestion for today.
 
-If last night's sleep or recovery is "not synced yet", say so and base the answer on what is available.
+If last night's sleep or recovery is "not synced yet", say so plainly, give the "last_synced" time, and do NOT substitute an earlier night's data. Then answer with what is available (goals so far this week).
 
 {BUDGET}
 {BOUNDARY}

@@ -80,7 +80,10 @@ def test_prompts_name_tools_and_carry_boundary():
     evening = prompts.evening_reflection()
     weekly = prompts.weekly_review()
 
-    assert 'get_day("yesterday")' in morning and "get_goals" in morning
+    # Last night's sleep is filed under the wake-up day, i.e. today.
+    assert 'get_day("today")' in morning and "get_goals" in morning
+    assert 'get_day("yesterday")' not in morning
+    assert "last_synced" in morning
     assert 'get_day("today")' in evening and "log_journal" in evening
     assert "confirmation" in evening and "WAIT" in evening
     assert "summary://week" in weekly and "get_metric_trend" in weekly and "get_goals" in weekly

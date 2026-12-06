@@ -20,7 +20,7 @@ Conventions
 
 import json
 import sqlite3
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 from app.api._queries import VITALS_METRICS, get_metric_series, today_str
 from app.api._vital_meta import annotate_flags
@@ -268,6 +268,7 @@ def get_day(date: str = "today") -> dict:  # noqa: A002 - public parameter name 
         summary_row = conn.execute("SELECT payload_json FROM daily_summary WHERE date = ?", (day,)).fetchone()
         workouts = _workouts(conn, day)
         recovery = recovery_by_day(conn, [day], cfg)[day]
+        synced_row = conn.execute("SELECT MAX(last_synced_at) FROM sync_state").fetchone()
 
     sleep = None
     if session is None:
@@ -315,9 +316,22 @@ def get_day(date: str = "today") -> dict:  # noqa: A002 - public parameter name 
         "flags": flags,
         "missing": missing,
     }
+    if recent:
+        # So the coach can say "last synced 9 hours ago" instead of presenting
+        # stale data as current (FR-036). Local time, minute precision.
+        out["last_synced"] = _last_synced(synced_row[0] if synced_row else None)
     if parsed == today:
         out["in_progress"] = True  # today's steps / azm / workouts are partial
     return out
+
+
+def _last_synced(raw: str | None) -> str | None:
+    if not raw:
+        return None
+    try:
+        return datetime.fromisoformat(raw).astimezone().strftime("%Y-%m-%d %H:%M")
+    except ValueError:
+        return None
 
 
 # --------------------------------------------------------------------------

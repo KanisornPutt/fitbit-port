@@ -161,6 +161,19 @@ def test_get_day_today_in_progress_says_not_synced_yet(tmp_db):
     assert day["steps"] is None
 
 
+def test_get_day_reports_last_synced_for_recent_days_only(tmp_db):
+    from app.db.session import get_connection
+
+    assert get_day("today")["last_synced"] is None  # never synced
+    with get_connection() as conn:
+        conn.execute("INSERT OR REPLACE INTO sync_state VALUES ('sleep', '2026-12-05T15:27:20+00:00')")
+        conn.execute("INSERT OR REPLACE INTO sync_state VALUES ('steps', '2026-12-05T15:25:04+00:00')")
+        conn.commit()
+    synced = get_day("yesterday")["last_synced"]
+    assert synced is not None and len(synced) == len("2026-12-05 22:27")
+    assert "last_synced" not in get_day(_day(5))
+
+
 def test_get_day_accepts_yesterday_and_rejects_bad_or_future_dates(tmp_db):
     assert get_day("yesterday")["date"] == _day(1)
     with pytest.raises(InvalidDateError):
