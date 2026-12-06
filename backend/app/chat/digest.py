@@ -44,7 +44,7 @@ assume what a good score is.
 Format: two parts, in this order, plain text only (no headings, markdown, bold or greeting).
 
 Part 1, the recap: 2-3 short sentences in plain, casual words, like a friendly coach or \
-doctor talking to me. No jargon, no z-scores, no diagnosis. If a flag is worth paying \
+doctor talking to me. No jargon, no z-scores, no diagnosis. Don't guess how I feel; talk about what the data shows. If a flag is worth paying \
 attention to, say so gently. End with exactly one concrete suggestion for today. At most \
 60 words in total.
 
