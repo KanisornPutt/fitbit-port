@@ -123,6 +123,11 @@ _ADDED_COLUMNS = (
     # Coach notes (R4-07): who wrote it (desktop | chat | digest) and the local day it is about.
     ("coach_notes", "source", "TEXT"),
     ("coach_notes", "for_date", "TEXT"),
+    # Things to try (R4-17): kind (note | try; NULL reads as note), status
+    # (open | done | skipped, tries only) and when the status was last set.
+    ("coach_notes", "kind", "TEXT"),
+    ("coach_notes", "status", "TEXT"),
+    ("coach_notes", "status_at", "TEXT"),
 )
 
 

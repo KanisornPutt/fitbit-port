@@ -15,6 +15,7 @@ from app.coach_tools.notes import (
     delete_coach_note,
     list_coach_notes,
     save_coach_note,
+    update_coach_note,
 )
 from app.coach_tools.reads import (
     TREND_METRICS,
@@ -32,6 +33,7 @@ __all__ = [
     "delete_coach_note",
     "list_coach_notes",
     "save_coach_note",
+    "update_coach_note",
     "set_goal",
     "TREND_METRICS",
     "InvalidDateError",

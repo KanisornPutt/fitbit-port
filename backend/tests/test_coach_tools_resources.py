@@ -103,3 +103,13 @@ def test_weekly_review_weeks_ago_changes_window():
     assert "days=28" in past
     assert "2 week(s) ago" in past
     assert "summary://week resource covers only the most recent" in past
+
+
+def test_weekly_review_covers_tries_without_scolding():
+    from app.coach_tools.prompts import weekly_review
+
+    for weeks_ago in (0, 2):
+        text = weekly_review(weeks_ago)
+        assert "get_coach_notes" in text and '"try"' in text
+        assert "isn't enough" in text and "never scold" in text
+        assert "at most 4 tool calls" in text

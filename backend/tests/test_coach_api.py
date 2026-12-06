@@ -28,3 +28,31 @@ def test_delete(tmp_db):
     assert client.delete(f"/api/coach/notes/{note['id']}").status_code == 204
     assert client.get("/api/coach/notes").json() == {"notes": []}
     assert client.delete(f"/api/coach/notes/{note['id']}").status_code == 404
+
+
+def test_get_returns_try_fields(tmp_db):
+    save_coach_note("obs")
+    save_coach_note("try it", kind="try")
+    notes = TestClient(app).get("/api/coach/notes").json()["notes"]
+    assert [(n["kind"], n["status"], n["expired"]) for n in notes] == [("try", "open", False), ("note", None, False)]
+
+
+def test_patch_status_and_undo(tmp_db):
+    t = save_coach_note("try it", kind="try")
+    client = TestClient(app)
+    url = f"/api/coach/notes/{t['id']}"
+    body = client.patch(url, json={"status": "done"}).json()
+    assert body["status"] == "done" and body["status_at"]
+    assert client.patch(url, json={"status": "skipped"}).json()["status"] == "skipped"
+    undone = client.patch(url, json={"status": "open"}).json()
+    assert undone["status"] == "open" and undone["status_at"] is None
+
+
+def test_patch_errors(tmp_db):
+    t = save_coach_note("try it", kind="try")
+    obs = save_coach_note("obs")
+    client = TestClient(app)
+    assert client.patch("/api/coach/notes/999", json={"status": "done"}).status_code == 404
+    assert client.patch(f"/api/coach/notes/{t['id']}", json={"status": "late"}).status_code == 422
+    assert client.patch(f"/api/coach/notes/{t['id']}", json={}).status_code == 422
+    assert client.patch(f"/api/coach/notes/{obs['id']}", json={"status": "done"}).status_code == 422

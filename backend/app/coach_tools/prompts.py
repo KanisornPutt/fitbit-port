@@ -69,8 +69,9 @@ Write my weekly review for {window} from my FitBit Port data.
 
 1. {sources}
 2. Summarise as a small table or a few bullets: average sleep (and best/worst night), recovery trend, resting HR and HRV against my usual range, goals met this week and any flagged days. Compare with the week before.
-3. Finish with one concrete suggestion for the coming week.
-4. You may OFFER to save the main takeaway as a one-line coach note. Show me the exact text (no diagnoses) and call save_coach_note only after I say yes. If I don't want one, don't mention it again.
+3. Things to try: get_coach_notes (include it in the same batched turn as the first data calls) lists the notes; look at those with kind "try" for this window. For the tries marked done, compare the days I did it with the other days (e.g. bedtime and time asleep) using get_day or the trend data you already have; if you need more, fetch the few days you need with get_day in ONE further batched turn (still within the budget below). If there are too few days or the data is missing, say plainly that there isn't enough to tell. Do not claim a try caused a change. Skipped or no-answer tries are neutral: mention them without judgement, and never scold.
+4. Finish with one concrete suggestion for the coming week. If it is something to try, you may offer to save it with kind "try".
+5. You may OFFER to save the main takeaway as a one-line coach note. Show me the exact text (no diagnoses) and call save_coach_note only after I say yes. If I don't want one, don't mention it again.
 
 {BUDGET}
 {BOUNDARY}

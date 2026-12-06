@@ -2,9 +2,16 @@
 `coach_notes` table. Notes are written by the coach (MCP / chat), never here,
 and no model is called."""
 
+from pydantic import BaseModel
 from fastapi import APIRouter, HTTPException, Query
 
-from app.coach_tools.notes import NoteNotFoundError, delete_coach_note, list_coach_notes
+from app.coach_tools.notes import (
+    InvalidNoteError,
+    NoteNotFoundError,
+    delete_coach_note,
+    list_coach_notes,
+    update_coach_note,
+)
 
 router = APIRouter(prefix="/api/coach", tags=["coach"])
 
@@ -20,3 +27,18 @@ def remove_note(note_id: int) -> None:
         delete_coach_note(note_id)
     except NoteNotFoundError as exc:
         raise HTTPException(status_code=404, detail="note not found") from exc
+
+
+class NoteStatus(BaseModel):
+    status: str
+
+
+@router.patch("/notes/{note_id}")
+def set_note_status(note_id: int, body: NoteStatus) -> dict:
+    """The user's own feedback on a try: done, skipped, or back to open (undo)."""
+    try:
+        return update_coach_note(note_id, body.status, allow_open=True)
+    except NoteNotFoundError as exc:
+        raise HTTPException(status_code=404, detail="note not found") from exc
+    except InvalidNoteError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc

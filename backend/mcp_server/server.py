@@ -27,6 +27,7 @@ from app.coach_tools import get_goals as _get_goals
 from app.coach_tools import get_metric_trend as _get_metric_trend
 from app.coach_tools import list_coach_notes as _list_coach_notes
 from app.coach_tools import save_coach_note as _save_coach_note
+from app.coach_tools import update_coach_note as _update_coach_note
 from app.coach_tools import set_goal as _set_goal
 from app.coach_tools import prompts as _prompts
 from app.coach_tools import resources as _resources
@@ -128,16 +129,20 @@ _CONFIRM_FIRST = (
         + _CONFIRM_FIRST.format(what="the note text, and which day it is for")
         + "Max 600 characters, plain wording. Keep to what the data shows: no diagnoses, no "
         "medical claims. date is the day the note is about (YYYY-MM-DD, 'today' or 'yesterday'; "
-        "default today)."
+        "default today). kind is 'note' (an observation; the default) or 'try' (a suggestion for "
+        "the user to try, e.g. 'Aim for lights out by 12:30 this week.'). A try starts open; the user "
+        "marks it Done or Skip on the dashboard, and an unanswered try quietly expires after 7 days. "
+        "Tries are not a to-do list: no due dates, no reminders, nothing nags."
     )
 )
-def save_coach_note(note: str, date: str | None = None) -> dict:
+def save_coach_note(note: str, date: str | None = None, kind: str = "note") -> dict:
     """Args:
     note: The note text, 1-600 characters, exactly as the user approved it.
     date: The day the note is about: YYYY-MM-DD, "today" or "yesterday". Default today.
+    kind: "note" (observation, default) or "try" (a suggestion to try).
     """
     try:
-        return _save_coach_note(note, date, source="desktop")
+        return _save_coach_note(note, date, source="desktop", kind=kind)
     except (InvalidNoteError, InvalidDateError) as exc:
         raise ToolError(str(exc)) from exc
 
@@ -145,7 +150,9 @@ def save_coach_note(note: str, date: str | None = None) -> dict:
 @mcp.tool(
     description=(
         "List the coach notes saved earlier (newest first), each with its id, text, the day it is "
-        "about and where it came from. Read-only. Use it to recall what was agreed before, e.g. "
+        "about, where it came from, its kind ('note' or 'try') and, for tries, status (open, done, "
+        "skipped), status_at and expired (true = an open try left unanswered for more than 7 days; "
+        "treat as 'no answer', never as a failure). Read-only. Use it to recall what was agreed before, e.g. "
         "when starting a check-in or review. limit is 1-100 (default 30). An empty list means "
         "no notes yet."
     )
@@ -157,6 +164,25 @@ def get_coach_notes(limit: int = 30) -> dict:
     try:
         return _list_coach_notes(limit)
     except InvalidNoteError as exc:
+        raise ToolError(str(exc)) from exc
+
+
+@mcp.tool(
+    description=(
+        "Mark ONE 'try' (a coach note of kind 'try', id from get_coach_notes) as done or skipped. "
+        + _CONFIRM_FIRST.format(what="which try, and the new status: done or skipped")
+        + "Only when the user has told you how it went; never guess. Skipped is neutral information, "
+        "not a failure: do not scold. Observations (kind 'note') have no status."
+    )
+)
+def update_coach_note(id: int, status: str) -> dict:
+    """Args:
+    id: The note id from get_coach_notes (must be a try).
+    status: "done" or "skipped".
+    """
+    try:
+        return _update_coach_note(id, status)
+    except (InvalidNoteError, NoteNotFoundError) as exc:
         raise ToolError(str(exc)) from exc
 
 

@@ -27,6 +27,7 @@ async def test_lists_expected_tools(tmp_db):
                 "get_goals",
                 "save_coach_note",
                 "get_coach_notes",
+                "update_coach_note",
                 "delete_coach_note",
                 "set_goal",
             }
@@ -204,7 +205,7 @@ async def test_write_tools_listed_and_require_confirmation(tmp_db):
             await session.initialize()
             tools = {t.name: t for t in (await session.list_tools()).tools}
     assert {"save_coach_note", "get_coach_notes", "delete_coach_note", "set_goal"} <= set(tools)
-    for name in ("save_coach_note", "set_goal", "delete_coach_note"):
+    for name in ("save_coach_note", "set_goal", "delete_coach_note", "update_coach_note"):
         text = tools[name].description
         assert "explicit yes" in text and "Never call it on your own initiative" in text
     assert "no diagnoses" in tools["save_coach_note"].description
@@ -259,3 +260,27 @@ def test_main_migrates_the_database_before_serving(monkeypatch):
     monkeypatch.setattr(server.mcp, "run", lambda **kw: calls.append("run"))
     server.main()
     assert calls == ["init_db", "run"]
+
+
+async def test_tries_over_mcp(tmp_db):
+    tools = {}
+    async with InMemoryTransport(mcp) as (read, write):
+        async with ClientSession(read, write) as session:
+            await session.initialize()
+            tools = {t.name: t for t in (await session.list_tools()).tools}
+    assert "update_coach_note" in tools and "not a to-do list" in tools["save_coach_note"].description
+    assert "not a failure" in tools["update_coach_note"].description
+
+    saved = json.loads((await _call("save_coach_note", {"note": "Lights out by 12:30.", "kind": "try"})).content[0].text)
+    assert saved["kind"] == "try" and saved["status"] == "open" and saved["expired"] is False
+    updated = json.loads((await _call("update_coach_note", {"id": saved["id"], "status": "done"})).content[0].text)
+    assert updated["status"] == "done" and updated["status_at"]
+    listed = json.loads((await _call("get_coach_notes", {})).content[0].text)["notes"][0]
+    assert (listed["kind"], listed["status"], listed["expired"]) == ("try", "done", False)
+
+    assert (await _call("save_coach_note", {"note": "x", "kind": "todo"})).is_error is True
+    assert (await _call("update_coach_note", {"id": saved["id"], "status": "open"})).is_error is True
+    assert (await _call("update_coach_note", {"id": 999, "status": "done"})).is_error is True
+    obs = json.loads((await _call("save_coach_note", {"note": "HRV is back in range."})).content[0].text)
+    assert obs["kind"] == "note" and obs["status"] is None
+    assert (await _call("update_coach_note", {"id": obs["id"], "status": "done"})).is_error is True

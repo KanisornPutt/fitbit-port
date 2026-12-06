@@ -5,9 +5,16 @@ on the dashboard's Today page (R4-08).
 `source` records who wrote the note: `desktop` (Claude Desktop / Claude Code via
 MCP), `chat` (the in-dashboard chat) or `digest` (the opt-in morning note).
 `for_date` is the local day the note is about (default today).
+
+R4-17: a note has a `kind`: `note` (an observation, no status) or `try` (a
+suggestion). A try carries a light `status` (`open`, `done`, `skipped`) and
+`status_at`. It is not a to-do list: no due dates or reminders. An `open` try
+whose `for_date` is more than 7 days before today is reported as
+`expired: true` ("no answer"); that is computed on read and nothing is stored
+or deleted.
 """
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from app.api._queries import TZ, today_str
 from app.coach_tools.reads import InvalidDateError, _parse_day
@@ -15,6 +22,9 @@ from app.db.session import get_connection
 
 NOTE_MAX_CHARS = 600
 SOURCES = ("desktop", "chat", "digest")
+KINDS = ("note", "try")
+STATUSES = ("open", "done", "skipped")
+TRY_EXPIRY_DAYS = 7
 DEFAULT_LIST_LIMIT = 30
 MAX_LIST_LIMIT = 100
 
@@ -34,19 +44,42 @@ def _local_day(created_at: str) -> str:
         return created_at[:10]
 
 
+_COLUMNS = "id, created_at, note, source, for_date, kind, status, status_at"
+
+
 def _row(row) -> dict:
-    note_id, created_at, note, source, for_date = row
+    note_id, created_at, note, source, for_date, kind, status, status_at = row
+    kind = kind or "note"
+    for_date = for_date or _local_day(created_at)
+    if kind == "try":
+        status = status or "open"
+        expired = status == "open" and (_today() - _date(for_date)).days > TRY_EXPIRY_DAYS
+    else:
+        status, status_at, expired = None, None, False
     return {
         "id": note_id,
         "created_at": created_at,
         "note": note,
         "source": source,
-        "for_date": for_date or _local_day(created_at),
+        "for_date": for_date,
+        "kind": kind,
+        "status": status,
+        "status_at": status_at,
+        "expired": expired,
     }
 
 
-def save_coach_note(note: str, date: str | None = None, source: str = "desktop") -> dict:
-    """Save one note. `date` is YYYY-MM-DD, "today" or "yesterday" (default today)."""
+def _today():
+    return _date(today_str())
+
+
+def _date(day: str):
+    return datetime.strptime(day[:10], "%Y-%m-%d").date()
+
+
+def save_coach_note(note: str, date: str | None = None, source: str = "desktop", kind: str = "note") -> dict:
+    """Save one note. `date` is YYYY-MM-DD, "today" or "yesterday" (default today).
+    `kind` is "note" (observation) or "try" (a suggestion; starts `open`)."""
     text = (note or "").strip()
     if not text:
         raise InvalidNoteError("The note is empty: give one short sentence to save.")
@@ -56,15 +89,21 @@ def save_coach_note(note: str, date: str | None = None, source: str = "desktop")
         )
     if source not in SOURCES:
         raise InvalidNoteError(f"Unknown source {source!r}. Valid sources: {', '.join(SOURCES)}")
+    if kind not in KINDS:
+        raise InvalidNoteError(f"Unknown kind {kind!r}. Valid kinds: {', '.join(KINDS)}")
     for_date = _parse_day(date).isoformat() if date else today_str()
     created_at = datetime.now(UTC).isoformat()
+    status = "open" if kind == "try" else None
+    status_at = created_at if kind == "try" else None
     with get_connection() as conn:
         cursor = conn.execute(
-            "INSERT INTO coach_notes (created_at, note, source, for_date) VALUES (?, ?, ?, ?)",
-            (created_at, text, source, for_date),
+            "INSERT INTO coach_notes (created_at, note, source, for_date, kind, status, status_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (created_at, text, source, for_date, kind, status, status_at),
         )
         conn.commit()
-        return {"id": cursor.lastrowid, "created_at": created_at, "note": text, "source": source, "for_date": for_date}
+        row = conn.execute(f"SELECT {_COLUMNS} FROM coach_notes WHERE id = ?", (cursor.lastrowid,)).fetchone()
+    return _row(row)
 
 
 def list_coach_notes(limit: int = DEFAULT_LIST_LIMIT) -> dict:
@@ -73,7 +112,7 @@ def list_coach_notes(limit: int = DEFAULT_LIST_LIMIT) -> dict:
         raise InvalidNoteError(f"limit must be a whole number from 1 to {MAX_LIST_LIMIT}")
     with get_connection() as conn:
         rows = conn.execute(
-            "SELECT id, created_at, note, source, for_date FROM coach_notes ORDER BY created_at DESC, id DESC LIMIT ?",
+            f"SELECT {_COLUMNS} FROM coach_notes ORDER BY created_at DESC, id DESC LIMIT ?",
             (limit,),
         ).fetchall()
     return {"notes": [_row(r) for r in rows]}
@@ -81,9 +120,7 @@ def list_coach_notes(limit: int = DEFAULT_LIST_LIMIT) -> dict:
 
 def delete_coach_note(note_id: int) -> dict:
     with get_connection() as conn:
-        row = conn.execute(
-            "SELECT id, created_at, note, source, for_date FROM coach_notes WHERE id = ?", (note_id,)
-        ).fetchone()
+        row = conn.execute(f"SELECT {_COLUMNS} FROM coach_notes WHERE id = ?", (note_id,)).fetchone()
         if row is None:
             raise NoteNotFoundError(f"No coach note with id {note_id}")
         conn.execute("DELETE FROM coach_notes WHERE id = ?", (note_id,))
@@ -91,7 +128,30 @@ def delete_coach_note(note_id: int) -> dict:
     return {"deleted": _row(row)}
 
 
+def update_coach_note(note_id: int, status: str, allow_open: bool = False) -> dict:
+    """Mark a try `done` or `skipped`. Only tries have a status. `allow_open`
+    lets the dashboard undo an answer (back to `open`); the coach tool doesn't."""
+    allowed = STATUSES if allow_open else ("done", "skipped")
+    if status not in allowed:
+        raise InvalidNoteError(f"Unknown status {status!r}. Valid statuses: {', '.join(allowed)}")
+    with get_connection() as conn:
+        row = conn.execute(f"SELECT {_COLUMNS} FROM coach_notes WHERE id = ?", (note_id,)).fetchone()
+        if row is None:
+            raise NoteNotFoundError(f"No coach note with id {note_id}")
+        if (row[5] or "note") != "try":
+            raise InvalidNoteError(f"Coach note {note_id} is an observation, not a try: only tries have a status.")
+        status_at = None if status == "open" else datetime.now(UTC).isoformat()
+        conn.execute("UPDATE coach_notes SET status = ?, status_at = ? WHERE id = ?", (status, status_at, note_id))
+        conn.commit()
+        row = conn.execute(f"SELECT {_COLUMNS} FROM coach_notes WHERE id = ?", (note_id,)).fetchone()
+    return _row(row)
+
+
 __all__ = [
+    "KINDS",
+    "STATUSES",
+    "TRY_EXPIRY_DAYS",
+    "update_coach_note",
     "NOTE_MAX_CHARS",
     "InvalidDateError",
     "InvalidNoteError",
