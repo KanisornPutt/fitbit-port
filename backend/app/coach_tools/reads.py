@@ -1,0 +1,497 @@
+"""Read-only coach tools (R4-01..R4-03, FR-029): `get_day`, `get_metric_trend`
+and `get_goals`.
+
+Plain Python, no MCP- or Anthropic-specific code. Everything here is a thin
+shaping layer over the same functions the dashboard uses (app.api._queries,
+app.metrics.service / goals / sleep), so the coach and the dashboard never
+disagree. All output is a daily summary (FR-037): no intraday heart rate,
+steps or sleep-stage timelines ever leave this module.
+
+Conventions
+- Dates are local civil dates (settings.timezone), `YYYY-MM-DD`. `get_day`
+  also accepts "today" and "yesterday". A night belongs to the day you woke
+  up (FR-023), so "Tuesday's sleep" is the night ending Tuesday morning.
+- Missing data is `null`, never 0 (FR-036). `get_day` adds a `missing` list
+  with a reason per field: "not synced yet" for today / yesterday, otherwise
+  "not recorded" (and "not logged" for the journal).
+- Only the longest session of a night counts as that night's sleep (naps are
+  dropped), the same rule as the Sleep page.
+"""
+
+import json
+import sqlite3
+from datetime import date, timedelta
+
+from app.api._queries import VITALS_METRICS, get_metric_series, today_str
+from app.api._vital_meta import annotate_flags
+from app.coach_tools.journal import MOODS, factors_for_dates, mood_tags_for_dates
+from app.db.session import get_connection
+from app.metrics import anomaly, baselines
+from app.metrics import goals as goal_metrics
+from app.metrics.config import load_config
+from app.metrics.service import compute_anomaly_flags, recovery_by_day
+from app.metrics.sleep import (
+    asleep_minutes,
+    duration_minutes,
+    main_sleep_by_night,
+    night_date,
+    stage_minutes,
+    time_in_bed_minutes,
+)
+
+MAX_TREND_DAYS = 90
+MIN_TREND_DAYS = 1
+_NOTE_MAX_CHARS = 500
+
+# Coach-facing vital names -> stored metric names.
+VITAL_KEYS = {
+    "rhr": "resting_heart_rate_bpm",
+    "hrv": "heart_rate_variability_ms",
+    "spo2": "oxygen_saturation_avg_pct",
+    "breathing_rate": "respiratory_rate_breaths_per_min",
+    "skin_temp": "skin_temp_nightly_celsius",
+}
+
+# Trend metrics: name -> (unit, one-line meaning). The one list the MCP tool
+# description, the validation error and the docs all draw from.
+TREND_METRICS: dict[str, tuple[str, str]] = {
+    "sleep": ("hours", "time asleep per night (main sleep, awake time excluded)"),
+    "rhr": ("bpm", "resting heart rate"),
+    "hrv": ("ms", "heart rate variability"),
+    "spo2": ("%", "average blood oxygen saturation during sleep"),
+    "breathing_rate": ("breaths/min", "respiratory rate during sleep"),
+    "skin_temp": ("celsius", "nightly skin temperature"),
+    "steps": ("steps", "daily step total"),
+    "azm": ("minutes", "daily active zone minutes"),
+    "recovery": ("score 0-100", "locally computed recovery score (HRV, RHR, sleep vs baseline)"),
+    "felt_rating": ("1-5", "how the day felt, from the journal (1 unpleasant .. 5 pleasant)"),
+}
+# Cumulative-through-the-day metrics: today's value is partial.
+_ACCUMULATING = {"steps", "azm"}
+
+
+class InvalidDateError(ValueError):
+    """A date the tool can't use: unparseable or in the future."""
+
+
+class InvalidMetricError(ValueError):
+    """A metric name outside TREND_METRICS."""
+
+    def __init__(self, metric: str):
+        super().__init__(f"Unknown metric {metric!r}. Valid metrics: {', '.join(TREND_METRICS)}")
+        self.metric = metric
+
+
+def _today() -> date:
+    return date.fromisoformat(today_str())
+
+
+def _round(value: float | int | None, places: int = 2):
+    return None if value is None else round(value, places)
+
+
+def _clock(iso: str) -> str:
+    """'HH:MM' of an ISO timestamp already in local time."""
+    return iso[11:16]
+
+
+# --------------------------------------------------------------------------
+# Sleep
+
+
+def _main_sleep(conn: sqlite3.Connection, day: str) -> dict | None:
+    """The main sleep of the night ending `day`: the longest session with that
+    wake date, with its stage list parsed."""
+    rows = conn.execute(
+        "SELECT start_time, end_time, payload_json FROM sleep_sessions "
+        "WHERE substr(end_time, 1, 10) = ?",
+        (day,),
+    ).fetchall()
+    sessions = []
+    for start, end, payload_json in rows:
+        sessions.append(
+            {
+                "night_date": night_date(end),
+                "duration_minutes": duration_minutes(start, end),
+                "start_time": start,
+                "end_time": end,
+                "stages": json.loads(payload_json).get("stages", []),
+            }
+        )
+    return main_sleep_by_night(sessions).get(day)
+
+
+def _asleep_hours_by_night(conn: sqlite3.Connection, lookback_days: int) -> dict[str, float]:
+    cutoff = (_today() - timedelta(days=lookback_days)).isoformat()
+    rows = conn.execute(
+        "SELECT start_time, end_time, payload_json FROM sleep_sessions WHERE end_time >= ?",
+        (cutoff,),
+    ).fetchall()
+    sessions = [
+        {
+            "night_date": night_date(end),
+            "duration_minutes": duration_minutes(start, end),
+            "stages": json.loads(payload_json).get("stages", []),
+        }
+        for start, end, payload_json in rows
+    ]
+    out = {}
+    for night, session in main_sleep_by_night(sessions).items():
+        minutes = asleep_minutes(session["stages"])
+        if minutes is not None:
+            out[night] = minutes / 60
+    return out
+
+
+# --------------------------------------------------------------------------
+# get_day
+
+
+def _parse_day(day: str) -> date:
+    key = str(day).strip().lower()
+    today = _today()
+    if key == "today":
+        return today
+    if key == "yesterday":
+        return today - timedelta(days=1)
+    try:
+        parsed = date.fromisoformat(key)
+    except ValueError as exc:
+        raise InvalidDateError(
+            f"Invalid date {day!r}: use YYYY-MM-DD, 'today' or 'yesterday'"
+        ) from exc
+    if parsed > today:
+        raise InvalidDateError(f"Date {parsed.isoformat()} is in the future (today is {today.isoformat()})")
+    return parsed
+
+
+def _vitals_block(conn, day: str, usual: dict[str, dict], latest_dates: dict[str, str]) -> tuple[dict, list]:
+    rows = dict(
+        conn.execute(
+            f"SELECT metric, value FROM vitals_daily WHERE date = ? AND metric IN ({','.join('?' * len(VITALS_METRICS))})",
+            (day, *sorted(VITALS_METRICS)),
+        ).fetchall()
+    )
+    block: dict[str, dict] = {}
+    flags: list[dict] = []
+    for key, metric in VITAL_KEYS.items():
+        value = rows.get(metric)
+        flag = usual.get(metric, {})
+        rng = flag.get("usual_range")
+        entry = {
+            "value": _round(value),
+            "usual": [round(rng["low"], 1), round(rng["high"], 1)] if rng else None,
+        }
+        block[key] = entry
+        if value is None or not rng:
+            continue
+        side = None
+        if flag["direction"] == "above" and value > rng["high"]:
+            side = "high"
+        elif flag["direction"] == "below" and value < rng["low"]:
+            side = "low"
+        if side:
+            nights = flag["consecutive_count"] if latest_dates.get(metric) == day else 1
+            flags.append({"metric": key, "side": side, "nights": max(1, nights)})
+    return block, flags
+
+
+def _workouts(conn, day: str) -> list[dict]:
+    out = []
+    for start, end, payload_json in conn.execute(
+        "SELECT start_time, end_time, payload_json FROM workouts "
+        "WHERE substr(start_time, 1, 10) = ? ORDER BY start_time",
+        (day,),
+    ):
+        payload = json.loads(payload_json)
+        summary = payload.get("metrics_summary") or {}
+        out.append(
+            {
+                "type": payload.get("exercise_type"),
+                "name": payload.get("display_name"),
+                "start": _clock(start),
+                "minutes": round(duration_minutes(start, end)),
+                "avg_hr": summary.get("averageHeartRateBeatsPerMinute"),
+            }
+        )
+    return out
+
+
+def _journal_block(day: str) -> dict | None:
+    with get_connection() as conn:
+        row = conn.execute("SELECT entry_json FROM journal WHERE date = ?", (day,)).fetchone()
+    if row is None:
+        return None
+    entry = json.loads(row[0])
+    labels = dict(MOODS)
+    habits = [h for h in ("caffeine", "alcohol", "late_meal", "stress", "gym") if entry.get(h)]
+    note = (entry.get("note") or "").strip()
+    block = {
+        "mood": entry.get("felt_rating"),
+        "mood_label": labels.get(entry.get("felt_rating")),
+        "feelings": mood_tags_for_dates([day]).get(day, []),
+        "factors": factors_for_dates([day]).get(day, []),
+        "habits": habits,
+    }
+    if note:
+        block["note"] = note if len(note) <= _NOTE_MAX_CHARS else note[: _NOTE_MAX_CHARS - 1] + "…"
+    return block
+
+
+def get_day(date: str = "today") -> dict:  # noqa: A002 - public parameter name per FR-029
+    """One local day's compact snapshot. See the module docstring for the
+    conventions; the shape is documented in docs/guides/mcp-server-setup.md.
+
+    `date`: YYYY-MM-DD, "today" or "yesterday". Raises InvalidDateError for a
+    bad or future date."""
+    parsed = _parse_day(date)
+    day = parsed.isoformat()
+    today = _today()
+    recent = (today - parsed).days <= 1
+    reason = "not synced yet" if recent else "not recorded"
+    missing: list[dict] = []
+
+    def miss(field: str, why: str = reason) -> None:
+        missing.append({"field": field, "reason": why})
+
+    cfg = load_config()
+    with get_connection() as conn:
+        session = _main_sleep(conn, day)
+        flags_now = annotate_flags(compute_anomaly_flags(conn, cfg), cfg)
+        latest_dates = {
+            m: d
+            for m, d in conn.execute(
+                "SELECT metric, MAX(date) FROM vitals_daily WHERE value IS NOT NULL GROUP BY metric"
+            )
+        }
+        vitals, flags = _vitals_block(conn, day, flags_now, latest_dates)
+        summary_row = conn.execute("SELECT payload_json FROM daily_summary WHERE date = ?", (day,)).fetchone()
+        workouts = _workouts(conn, day)
+        recovery = recovery_by_day(conn, [day], cfg)[day]
+
+    sleep = None
+    if session is None:
+        miss("sleep")
+    else:
+        stages = session["stages"]
+        sleep = {
+            "asleep_min": round(asleep_minutes(stages)) if stages else None,
+            "in_bed_min": round(time_in_bed_minutes(stages)) if stages else None,
+            "stages_min": {k.lower(): round(v) for k, v in stage_minutes(stages).items()},
+            "bed": _clock(stages[0]["start"]) if stages else _clock(session["start_time"]),
+            "wake": _clock(session["end_time"]),
+        }
+        if not stages:
+            miss("sleep.stages")
+
+    for key, entry in vitals.items():
+        if entry["value"] is None:
+            miss(key)
+
+    payload = json.loads(summary_row[0]) if summary_row else {}
+    steps = payload.get("steps")
+    zones = payload.get("active_zone_minutes_by_zone")
+    azm = sum(zones.values()) if zones else None
+    if steps is None:
+        miss("steps")
+    if azm is None:
+        miss("azm")
+
+    journal = _journal_block(day)
+    if journal is None:
+        miss("journal", "not logged")
+    if recovery is None:
+        miss("recovery", reason if recent else "not enough data to compute")
+
+    out = {
+        "date": day,
+        "sleep": sleep,
+        "vitals": vitals,
+        "steps": steps,
+        "azm_min": _round(azm),
+        "workouts": workouts,
+        "journal": journal,
+        "recovery": recovery,
+        "flags": flags,
+        "missing": missing,
+    }
+    if parsed == today:
+        out["in_progress"] = True  # today's steps / azm / workouts are partial
+    return out
+
+
+# --------------------------------------------------------------------------
+# get_metric_trend
+
+
+def _daily_values(conn, metric: str, dates: list[str]) -> dict[str, float]:
+    """{date: value} for the dates that have data, for one trend metric."""
+    lookback = (_today() - date.fromisoformat(dates[0])).days + 1
+    if metric in VITAL_KEYS:
+        return dict(get_metric_series(conn, VITAL_KEYS[metric], lookback))
+    if metric == "steps":
+        return dict(get_metric_series(conn, "steps", lookback))
+    if metric == "azm":
+        return dict(get_metric_series(conn, "active_zone_minutes_total", lookback))
+    if metric == "sleep":
+        return _asleep_hours_by_night(conn, lookback)
+    if metric == "recovery":
+        return {d: v for d, v in recovery_by_day(conn, dates).items() if v is not None}
+    # felt_rating
+    out = {}
+    for d, entry_json in conn.execute("SELECT date, entry_json FROM journal WHERE date >= ?", (dates[0],)):
+        rating = json.loads(entry_json).get("felt_rating")
+        if rating is not None:
+            out[d] = rating
+    return out
+
+
+def get_metric_trend(metric: str, days: int = 14) -> dict:
+    """One value per local day for `metric` over the last `days` days (today
+    included), the personal baseline (mean and sd over the 28 days up to the
+    latest settled day) and the days flagged as unusual.
+
+    `days` is clamped to 1..90. Days without data are `null`. Raises
+    InvalidMetricError for a metric outside TREND_METRICS."""
+    key = str(metric).strip().lower()
+    if key not in TREND_METRICS:
+        raise InvalidMetricError(metric)
+    cfg = load_config()
+    window = cfg["baselines"]["window_days"]
+    requested = days
+    days = max(MIN_TREND_DAYS, min(MAX_TREND_DAYS, int(days)))
+
+    today = _today()
+    # Fetch enough history for the baseline as well as the shown days.
+    fetch_dates = [(today - timedelta(days=i)).isoformat() for i in range(days + window - 1, -1, -1)]
+    shown = fetch_dates[-days:]
+    with get_connection() as conn:
+        values = _daily_values(conn, key, fetch_dates)
+
+    # Today's total is still accumulating for steps / azm: keep it out of the
+    # baseline and out of the flags.
+    settled = {d: v for d, v in values.items() if not (key in _ACCUMULATING and d == today.isoformat())}
+    base_window = [v for d, v in sorted(settled.items()) if d >= fetch_dates[-window]]
+    base = baselines.compute_baseline(
+        base_window, window_days=window, min_required=cfg["baselines"]["min_nights_required"]
+    )
+
+    flagged: list[str] = []
+    raw = VITAL_KEYS.get(key)
+    direction = cfg["anomaly_flags_metrics"].get(raw) if raw else None
+    if direction and base.valid:
+        threshold = cfg["anomaly_flags"]["z_score_threshold"]
+        for d in shown:
+            z = anomaly.z_score(values[d], base) if d in values else None
+            if z is None:
+                continue
+            if (direction == "above" and z >= threshold) or (direction == "below" and z <= -threshold):
+                flagged.append(d)
+
+    unit, meaning = TREND_METRICS[key]
+    out = {
+        "metric": key,
+        "unit": unit,
+        "days": days,
+        "from": shown[0],
+        "to": shown[-1],
+        "values": {d: _round(values.get(d)) for d in shown},
+        "days_with_data": sum(1 for d in shown if d in values),
+        "baseline": {
+            "mean": _round(base.mean),
+            "sd": _round(base.stddev),
+            "n": base.n,
+            "window_days": window,
+            "valid": base.valid,
+        },
+        "flagged_days": flagged,
+    }
+    if days != requested:
+        out["note"] = f"days={requested} is outside {MIN_TREND_DAYS}..{MAX_TREND_DAYS}; used {days}"
+    if key in _ACCUMULATING:
+        out["note_today"] = "today's value is partial (day in progress) and excluded from the baseline"
+    return out
+
+
+# --------------------------------------------------------------------------
+# get_goals
+
+_GOAL_UNITS = {
+    "steps": "steps",
+    "distance_mm": "mm",
+    "active_energy_kcal": "kcal",
+    "total_calories_kcal": "kcal",
+    "active_zone_minutes_total": "minutes",
+    "active_zone_minutes": "minutes per week",
+    "sedentary_minutes": "minutes",
+    "sleep_minutes_per_night": "minutes",
+    "resting_heart_rate_bpm": "bpm",
+    "heart_rate_variability_ms": "ms",
+    "oxygen_saturation_avg_pct": "%",
+    "respiratory_rate_breaths_per_min": "breaths/min",
+    "skin_temp_nightly_celsius": "celsius",
+    "skin_temp_baseline_celsius": "celsius",
+}
+
+
+def get_goals() -> dict:
+    """Active goals, each with today's value and this week's (Monday to
+    today) progress. Daily goals report each day's value and how many days met
+    the target; the weekly active-zone-minutes goal reports the week-to-date
+    total against its per-week target."""
+    today = _today()
+    start = goal_metrics.week_start(today)
+    week_days = [(start + timedelta(days=i)).isoformat() for i in range((today - start).days + 1)]
+    out = []
+    with get_connection() as conn:
+        rows = conn.execute("SELECT id, metric, target, created_at FROM goals ORDER BY created_at DESC").fetchall()
+        for goal_id, metric, target, created_at in rows:
+            info = goal_metrics.with_progress(conn, goal_id, metric, target, created_at)
+            direction = info["direction"]
+            series = dict(goal_metrics.goal_series(conn, metric, len(week_days)))
+            weekly = info["period"] == "week"
+            today_value = series.get(today.isoformat())
+            accumulating = metric not in VITALS_METRICS and metric != goal_metrics.SLEEP_GOAL_METRIC
+            goal = {
+                "id": goal_id,
+                "metric": metric,
+                "unit": _GOAL_UNITS.get(metric),
+                "target": target,
+                "period": "week" if weekly else "day",
+                "direction": direction,
+                "today": {
+                    "value": _round(today_value),
+                    "in_progress": bool(accumulating and today_value is not None),
+                },
+            }
+            if today_value is None:
+                goal["today"]["missing"] = "not synced yet"
+                if info["current"] is not None:
+                    goal["today"]["latest"] = {"date": info["current_date"], "value": _round(info["current"])}
+            week_values = {d: _round(series.get(d)) for d in week_days}
+            if weekly:
+                goal["this_week"] = {
+                    "start": start.isoformat(),
+                    "total": info["current"],
+                    "progress": _round(info["progress"], 3),
+                    "met": info["met"],
+                    "daily": week_values,
+                }
+            else:
+                met_days = [
+                    d
+                    for d in week_days
+                    if d in series and goal_metrics.goal_progress(series[d], target, direction)[1]
+                ]
+                if today_value is not None:
+                    progress, met = goal_metrics.goal_progress(today_value, target, direction)
+                    goal["today"]["progress"] = _round(progress, 3)
+                    goal["today"]["met"] = met
+                goal["this_week"] = {
+                    "start": start.isoformat(),
+                    "daily": week_values,
+                    "days_met": len(met_days),
+                    "days_with_data": len(series),
+                }
+            out.append(goal)
+    return {"as_of": today.isoformat(), "goals": out}

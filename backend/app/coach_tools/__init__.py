@@ -2,12 +2,28 @@
 (FR-030) and the in-dashboard chat (FR-033), with no MCP- or Anthropic-specific
 code inside it.
 
-Only `log_journal` exists today (Phase 4's pulled-forward slice of Phase 6).
-The rest of FR-029's functions (get_today_summary, get_sleep, get_vitals,
-get_trends, get_flags, compare_periods, get_workouts, get_insights, get_goals,
-set_goal, save_coach_note) land in Phase 6, once baselines/flags exist.
+Today: `log_journal` (write) and the read tools `get_day`, `get_metric_trend`
+and `get_goals` (R4-01..R4-03). `set_goal` and `save_coach_note` land with
+Release 0.4 phase 3.
 """
 
 from app.coach_tools.journal import JournalEntry, log_journal
+from app.coach_tools.reads import (
+    TREND_METRICS,
+    InvalidDateError,
+    InvalidMetricError,
+    get_day,
+    get_goals,
+    get_metric_trend,
+)
 
-__all__ = ["JournalEntry", "log_journal"]
+__all__ = [
+    "TREND_METRICS",
+    "InvalidDateError",
+    "InvalidMetricError",
+    "JournalEntry",
+    "get_day",
+    "get_goals",
+    "get_metric_trend",
+    "log_journal",
+]

@@ -1,15 +1,18 @@
 """FastMCP server, stdio transport, launched by Claude Desktop / Claude Code.
 
 Reads/writes the local SQLite DB only — never the live Google Health API —
-so it's fast, works offline, and adds no rate-limit pressure. Phase 4 pulls
-forward a minimal slice of Phase 6: just `log_journal`, wrapped here, so the
-daily journal can be logged without opening the dashboard. The remaining
-Phase 6 tools (get_day, get_metric_trend, etc. — see FR-029) land once
-baselines/flags exist from the tuning phase.
+so it's fast, works offline, and adds no rate-limit pressure. Tools are thin
+wrappers over app.coach_tools (FR-029): `log_journal` (write) and the
+read-only `get_day`, `get_metric_trend`, `get_goals` (Release 0.4 phase 1).
+All read output is daily summaries, never intraday data (FR-037).
 """
 
 from pydantic import ValidationError
 
+from app.coach_tools import TREND_METRICS, InvalidDateError, InvalidMetricError
+from app.coach_tools import get_day as _get_day
+from app.coach_tools import get_goals as _get_goals
+from app.coach_tools import get_metric_trend as _get_metric_trend
 from app.coach_tools.journal import InvalidFactorError, InvalidMoodTagError
 from app.coach_tools.journal import log_journal as _log_journal
 from mcp.server.mcpserver import MCPServer
@@ -18,8 +21,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 mcp = MCPServer("fitbit-port")
 
 
-# TODO (Phase 6) tools: get_day(date), get_metric_trend(metric, days),
-# get_goals, set_goal, save_coach_note.
+# TODO (Release 0.4 phase 3) tools: set_goal, save_coach_note.
 #
 # TODO resources: profile://me (goals, preferences), summary://week.
 #
@@ -30,6 +32,74 @@ mcp = MCPServer("fitbit-port")
 def ping() -> str:
     """Smoke-test tool confirming the MCP server is wired up and reachable."""
     return "pong"
+
+
+_MISSING_RULE = (
+    "Missing values come back as null with a reason; tell the user the data is "
+    "missing (or not synced yet) rather than estimating or guessing a number."
+)
+_METRIC_LIST = "; ".join(f"{name} ({unit}: {meaning})" for name, (unit, meaning) in TREND_METRICS.items())
+
+
+@mcp.tool(
+    description=(
+        "Get a compact snapshot of ONE day: sleep (time asleep, stages, bed and wake times), "
+        "resting HR / HRV / SpO2 / breathing rate / skin temperature each with the user's usual "
+        "range, steps, active zone minutes, workouts, the journal entry (mood, feelings, factors, "
+        "habits, note), the recovery score and any anomaly flags. Use it for questions about a "
+        "specific day (how did I sleep last night? what happened on Tuesday?) and before giving "
+        "advice about today. For patterns over many days use get_metric_trend instead. "
+        "Data is a daily summary, never minute-by-minute. Dates are local; a night counts for the "
+        "morning you woke up. "
+        + _MISSING_RULE
+        + " Flags are 'worth paying attention to', not a diagnosis."
+    )
+)
+def get_day(date: str = "today") -> dict:
+    """Args:
+    date: YYYY-MM-DD, or "today" / "yesterday".
+    """
+    try:
+        return _get_day(date)
+    except InvalidDateError as exc:
+        raise ToolError(str(exc)) from exc
+
+
+@mcp.tool(
+    description=(
+        "Get one metric as one value per day over the last N days, plus the user's personal baseline "
+        "(mean and standard deviation over 28 days) and the days flagged as unusual. Use it for "
+        "trends, comparisons and 'is this normal for me?' questions (compare two periods by "
+        "calling it twice with different days, or read it across the window). Valid metrics: "
+        + _METRIC_LIST
+        + ". days is 1-90 (default 14). Values are daily summaries, never intraday. Days with no "
+        "data are null; today's steps and active zone minutes are partial. "
+        + _MISSING_RULE
+    )
+)
+def get_metric_trend(metric: str, days: int = 14) -> dict:
+    """Args:
+    metric: One of the valid metric names listed in the tool description.
+    days: How many days back, including today, 1-90.
+    """
+    try:
+        return _get_metric_trend(metric, days)
+    except InvalidMetricError as exc:
+        raise ToolError(str(exc)) from exc
+
+
+@mcp.tool(
+    description=(
+        "List the user's active goals (e.g. steps, sleep, active zone minutes) with today's value "
+        "and this week's progress (Monday to today; days met for daily goals, week-to-date total "
+        "for weekly goals). Use it when the user asks how they are doing against their goals or "
+        "when coaching should reference what they are aiming for. An empty list means no goals "
+        "are set. " + _MISSING_RULE
+    )
+)
+def get_goals() -> dict:
+    """Takes no arguments."""
+    return _get_goals()
 
 
 @mcp.tool()

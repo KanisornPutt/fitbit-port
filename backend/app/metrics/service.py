@@ -100,6 +100,52 @@ def compute_recovery(conn: sqlite3.Connection, cfg: dict | None = None) -> dict:
     }
 
 
+def recovery_by_day(
+    conn: sqlite3.Connection, dates: list[str], cfg: dict | None = None
+) -> dict[str, float | None]:
+    """Recovery score as of each local date in `dates` (None when that day
+    has none of HRV / resting heart rate / sleep, or no valid baseline).
+
+    Same rule as compute_recovery (FR-014) — z of the day's value against the
+    baseline window ending that day — but evaluated per day instead of at the
+    latest value, so coach tools can report a past day's score and a trend.
+    A day's own reading is required: a day without a synced HRV never borrows
+    an older night's value."""
+    cfg = cfg or load_config()
+    if not dates:
+        return {}
+    window_days = cfg["baselines"]["window_days"]
+    min_required = cfg["baselines"]["min_nights_required"]
+    weights = cfg["recovery_score"]["weights"]
+
+    today = date.fromisoformat(today_str())
+    lookback = (today - date.fromisoformat(min(dates))).days + window_days + 1
+    series = {
+        "hrv": dict(get_metric_series(conn, "heart_rate_variability_ms", lookback)),
+        "resting_heart_rate": dict(get_metric_series(conn, "resting_heart_rate_bpm", lookback)),
+        "sleep": dict(sleep_minutes_by_night(conn, lookback)),
+    }
+
+    def _z(values: dict[str, float], day: str) -> float | None:
+        if day not in values:
+            return None
+        start = (date.fromisoformat(day) - timedelta(days=window_days - 1)).isoformat()
+        window = [v for d, v in sorted(values.items()) if start <= d <= day]
+        baseline = baselines.compute_baseline(window, window_days=window_days, min_required=min_required)
+        return anomaly.z_score(window[-1], baseline)
+
+    out: dict[str, float | None] = {}
+    for day in dates:
+        result = recovery.compute_recovery_score(
+            hrv_z=_z(series["hrv"], day),
+            resting_heart_rate_z=_z(series["resting_heart_rate"], day),
+            sleep_z=_z(series["sleep"], day),
+            weights=weights,
+        )
+        out[day] = result.score
+    return out
+
+
 def compute_anomaly_flags(conn: sqlite3.Connection, cfg: dict | None = None) -> dict[str, dict]:
     cfg = cfg or load_config()
     window_days = cfg["baselines"]["window_days"]

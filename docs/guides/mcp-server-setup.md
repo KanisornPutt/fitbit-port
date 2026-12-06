@@ -2,12 +2,13 @@
 
 `backend/mcp_server/server.py` (FR-030) exposes the project's `coach_tools`
 (FR-029) over MCP, stdio transport, reading/writing only the local SQLite
-store — never the live Google Health API. Today it exposes one real tool,
-`log_journal` (FR-011), plus the `ping` smoke test.
+store — never the live Google Health API. It exposes `log_journal`
+(FR-011, a write), three read-only tools — `get_day`, `get_metric_trend` and
+`get_goals` (Release 0.4, phase 1) — and the `ping` smoke test.
 
 This lets you log the daily journal entry (including the required 1-5 "felt"
-rating) from Claude Desktop or Claude Code, without having the dashboard
-open.
+rating) and ask Claude questions about your own data from Claude Desktop or
+Claude Code, without having the dashboard open.
 
 ## 1. Find Claude Desktop's config file
 
@@ -47,7 +48,8 @@ path to this repo's `backend` directory on your machine:
 ## 3. Restart Claude Desktop
 
 Quit and reopen Claude Desktop. The `fitbit-port` server should appear under
-the MCP tools indicator, with `ping` and `log_journal` available.
+the MCP tools indicator, with `ping`, `log_journal`, `get_day`,
+`get_metric_trend` and `get_goals` available.
 
 ## 4. Try it
 
@@ -59,6 +61,97 @@ Ask Claude something like:
 Claude will call `log_journal` with the right fields. Entries are upserted by
 calendar date — re-logging the same date updates it instead of creating a
 duplicate, and the 1-5 `felt_rating` is required on every call.
+
+## The read tools (ask about your data)
+
+The three read tools return **daily summaries only** — never minute-by-minute
+heart rate, steps or sleep timelines. Dates are local (the app's timezone);
+a night counts for the morning you woke up. When a value is missing the tool
+returns `null` (never `0`) and says why, and the tool descriptions tell Claude
+to report that rather than guess.
+
+### `get_day(date)`
+
+One day's snapshot. `date` is `YYYY-MM-DD`, `"today"` or `"yesterday"` (future
+or unparseable dates are an error). About 0.7 KB for a typical day.
+
+> *"How did I sleep last night, and was my resting heart rate normal?"*
+
+```json
+{"date": "2026-12-05",
+ "sleep": {"asleep_min": 416, "in_bed_min": 436, "stages_min": {"awake": 20, "light": 220, "deep": 76, "rem": 120}, "bed": "00:22", "wake": "07:38"},
+ "vitals": {"rhr": {"value": 56.0, "usual": [54.6, 60.0]}, "hrv": {...}, "spo2": {...}, "breathing_rate": {...}, "skin_temp": {...}},
+ "steps": 7087, "azm_min": 37,
+ "workouts": [{"type": "RUNNING", "name": "Run", "start": "18:21", "minutes": 40, "avg_hr": 155}],
+ "journal": {"mood": 4, "mood_label": "Mildly pleasant", "feelings": ["content"], "factors": ["work"], "habits": ["gym"], "note": "..."},
+ "recovery": 60.8,
+ "flags": [{"metric": "rhr", "side": "high", "nights": 2}],
+ "missing": [{"field": "azm", "reason": "not recorded"}]}
+```
+
+- `usual` is the `[low, high]` range for that vital (the dashboard's anomaly
+  range, current as of now); `flags` lists vitals outside it on the worse side.
+  Flags mean "worth paying attention to", not a diagnosis.
+- `habits` lists the habits logged as *yes* for the day; `sleep` is the main
+  sleep of the night (naps are ignored).
+- `missing` gives a reason per null field: `not synced yet` (today and
+  yesterday), `not recorded` (older days) or `not logged` (journal). Today also
+  carries `"in_progress": true` because steps and active zone minutes are
+  still accumulating.
+
+### `get_metric_trend(metric, days)`
+
+One value per local day for one metric over the last `days` days (today
+included). `days` is 1-90 (default 14; out-of-range values are clamped, with a
+`note`). Valid metrics:
+
+| metric | unit | meaning |
+|---|---|---|
+| `sleep` | hours | time asleep per night (main sleep, awake time excluded) |
+| `rhr` | bpm | resting heart rate |
+| `hrv` | ms | heart rate variability |
+| `spo2` | % | average blood oxygen during sleep |
+| `breathing_rate` | breaths/min | respiratory rate during sleep |
+| `skin_temp` | celsius | nightly skin temperature |
+| `steps` | steps | daily step total |
+| `azm` | minutes | daily active zone minutes |
+| `recovery` | 0-100 | local recovery score (HRV, RHR, sleep vs baseline) |
+| `felt_rating` | 1-5 | the journal's "how the day felt" |
+
+> *"Has my HRV been dropping this month? Compare the last 7 days with the 7 before."*
+
+```json
+{"metric": "rhr", "unit": "bpm", "days": 14, "from": "2026-11-23", "to": "2026-12-06",
+ "values": {"2026-11-23": 56.0, "2026-11-24": 55.0, "...": "...", "2026-12-06": null},
+ "days_with_data": 13,
+ "baseline": {"mean": 56.74, "sd": 1.14, "n": 27, "window_days": 28, "valid": true},
+ "flagged_days": []}
+```
+
+`baseline` is the personal mean and standard deviation over the trailing 28
+days (`valid` is false until there are enough nights). `flagged_days` lists
+days a vital (`rhr`, `hrv`, `spo2`, `breathing_rate`, `skin_temp`) sat beyond
+the anomaly threshold on its worse side; other metrics never flag. For `steps`
+and `azm`, today's partial total is shown but kept out of the baseline.
+An unknown metric is an error that lists the valid names.
+
+### `get_goals()`
+
+Active goals with today's value and this week's progress (Monday to today).
+
+> *"How am I doing against my goals this week?"*
+
+```json
+{"as_of": "2026-12-06",
+ "goals": [{"id": 1, "metric": "steps", "unit": "steps", "target": 8000.0, "period": "day", "direction": "higher",
+            "today": {"value": null, "in_progress": false, "missing": "not synced yet", "latest": {"date": "2026-12-05", "value": 7087}},
+            "this_week": {"start": "2026-11-30", "daily": {"2026-11-30": 11945, "...": "...", "2026-12-06": null}, "days_met": 5, "days_with_data": 6}}]}
+```
+
+Daily goals report each day's value and `days_met`; the weekly active zone
+minutes goal reports the week-to-date `total`, `progress` (0-1) and `met`
+instead. An empty `goals` list means none are set. Sleep goals are in minutes
+per night (the trend tool reports sleep in hours).
 
 ## Logging on days you don't have laptop access
 
