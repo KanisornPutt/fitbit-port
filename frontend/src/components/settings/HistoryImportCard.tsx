@@ -24,13 +24,13 @@ export type HistoryImportProgress = {
 }
 
 export async function fetchHistoryImport(): Promise<HistoryImportProgress> {
-  const res = await fetch('/api/sync/history-import')
+  const res = await fetch('/sync/history-import')
   if (!res.ok) throw new Error(`History import status failed (${res.status})`)
   return res.json()
 }
 
 export async function startHistoryImport(): Promise<void> {
-  const res = await fetch('/api/sync/history-import', { method: 'POST' })
+  const res = await fetch('/sync/history-import', { method: 'POST' })
   if (!res.ok) {
     let detail = ''
     try {

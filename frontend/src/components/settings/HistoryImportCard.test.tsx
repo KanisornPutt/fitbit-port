@@ -14,9 +14,9 @@ const idle: HistoryImportProgress = {
 
 function setup(get: HistoryImportProgress, post: { ok: boolean; status?: number; body?: unknown } = { ok: true }) {
   const fetchMock = vi.fn(async (url: string, init?: { method?: string }) => {
-    if (url === '/api/sync/history-import' && init?.method === 'POST')
+    if (url === '/sync/history-import' && init?.method === 'POST')
       return { ok: post.ok, status: post.status ?? 202, json: async () => post.body ?? { status: 'started' } }
-    if (url === '/api/sync/history-import') return { ok: true, json: async () => get }
+    if (url === '/sync/history-import') return { ok: true, json: async () => get }
     return { ok: false, status: 404, json: async () => ({}) }
   })
   vi.stubGlobal('fetch', fetchMock)
@@ -42,7 +42,7 @@ describe('HistoryImportCard', () => {
     const fetchMock = setup(idle)
     fireEvent.click(await screen.findByRole('button', { name: 'Import full history' }))
     await waitFor(() =>
-      expect(fetchMock).toHaveBeenCalledWith('/api/sync/history-import', { method: 'POST' }),
+      expect(fetchMock).toHaveBeenCalledWith('/sync/history-import', { method: 'POST' }),
     )
   })
 
