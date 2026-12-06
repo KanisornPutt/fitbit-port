@@ -208,3 +208,5 @@ Every night is already stored with its full stage timeline: segments with start,
 3. **Sleep page → selected night:** above the "Sleep stages" section.
 
 Style chosen from 2–3 clickable mockups on real data. Scheduled before phase 3.
+
+**DONE (style A, "Stepped"; `5a00b63` API segments, `616e1f8` UI):** `SleepTimeline` on the Today card and the selected night, and a "Night by night" card above "The past seven nights" (click a row to select). Not yet checked in a browser at 375px or in dark mode.
