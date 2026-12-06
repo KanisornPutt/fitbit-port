@@ -1,6 +1,6 @@
 # FitBit Port — Release 0.4 Requirements Specification (AI Coach)
 
-_Status: **Phases 1–3 APPROVED 2026-12-06** (the user said "start the first phase", then approved the following phases); Q7 (phase order) decided by the user 2026-12-05; Q8 (release cadence) approved 2026-12-06, 0.4.0 tagged after phase 3 and 0.4.1 after phase 3.1; Q1 (Opus), Q2 (6 turns) and Q6 (local Claude Code) decided 2026-12-06; still open: Q3–Q5 before phases 5–6 · Drafted 2026-12-05 by the orchestrator session · Follows [requirements-release-0.3.md](requirements-release-0.3.md) · Visual plan: the "AI Coach Plan" page (private artifact)._
+_Status: **Phases 1–3 APPROVED 2026-12-06** (the user said "start the first phase", then approved the following phases); Q7 (phase order) decided by the user 2026-12-05; Q8 (release cadence) approved 2026-12-06, 0.4.0 tagged after phase 3 and 0.4.1 after phase 3.1; Q1 (Opus), Q2 (6 turns) and Q6 (local Claude Code) decided 2026-12-06; Q5 (digest on by default, Sonnet) decided 2026-12-07; phase 5 approved 2026-12-07; still open: Q3–Q4 before phase 6 · Drafted 2026-12-05 by the orchestrator session · Follows [requirements-release-0.3.md](requirements-release-0.3.md) · Visual plan: the "AI Coach Plan" page (private artifact)._
 
 Release 0.4 builds the AI Coach (Phase 6 in the original roadmap, FR-028 … FR-037). It's split into six small phases. Each one ends in something usable, so building can stop after any of them.
 
@@ -110,8 +110,9 @@ _Added 2026-12-06 at the user's request; approved the same day._
 
 ### Phase 5 — Daily digest (S)
 
-**R4-11 (S) — Opt-in morning note** (Q5).
-- [ ] Off by default; turned on in Settings → Coach.
+**R4-11 (S) — Morning digest note** (Q5).
+- [ ] **On by default** (decided 2026-12-06); a Settings → Coach switch turns it off. Off whenever the coach is disabled (`COACH_ENABLED=false`, e.g. demo mode).
+- [ ] Uses **Sonnet**, read-only tools, the same turn cap and usage log as the chat (logged as a digest run).
 - [ ] Once a day, after the first sync that has last night's sleep, the engine writes one short note (at most 80 words) into `coach_notes` with `source = digest`.
 - [ ] It's shown by the phase-3 card. Page loads never generate it.
 - [ ] At most one per day. A failure is logged and retried at the next sync, at most 3 tries a day.
@@ -141,7 +142,7 @@ _Added 2026-12-06 at the user's request; approved the same day._
 | Q2 | Turn cap per chat message | **Decided 2026-12-06: 6 model turns**, then the coach answers with what it has and says what it couldn't check. One setting, revisited using the R4-10 usage log. |
 | Q3 | Keep chat history? | **Yes, locally in SQLite**, searchable and deletable. |
 | Q4 | Can the chat write (journal, goals, notes)? | **Yes, always through a confirmation card** (R4-14). |
-| Q5 | Daily digest | **Opt-in, off by default.** It's the only unprompted model call. |
+| Q5 | Daily digest | **Decided 2026-12-07: on by default**, with a Settings switch to turn it off; it runs on **Sonnet**. It's the only unprompted model call: one a day, at most 3 tries. |
 | Q6 | How the chat talks to Claude | **Decided 2026-12-06: A, the local Claude Code** (Agent SDK, or `claude -p` if the SDK can't use a plan sign-in), on the Pro/Max plan with no API key, restricted to this app's MCP tools. The R4-09 spike confirms it before phase 4 continues. The engine sits behind a small interface so another provider could be added later (backlog). |
 | Q7 | Phase order | **1 → 2 → 3 → 4 → 5 (digest) → 6 (chat panel).** The digest moved ahead of the panel because it only needs the engine (decided 2026-12-05). |
 | Q8 | Release cadence | **Tag a minor release after phase 3 (0.4.0) and after phase 6 (0.5.0)**, so the Desktop-only coach ships without waiting for the chat UI. |
