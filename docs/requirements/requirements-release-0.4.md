@@ -1,6 +1,6 @@
 # FitBit Port — Release 0.4 Requirements Specification (AI Coach)
 
-_Status: **Phases 1–3 APPROVED 2026-12-06** (the user said "start the first phase", then approved the following phases); Q7 (phase order) decided by the user 2026-12-05; Q8 (release cadence) approved 2026-12-06, 0.4.0 tagged after phase 3 and 0.4.1 after phase 3.1; Q1 (Opus), Q2 (6 turns) and Q6 (local Claude Code) decided 2026-12-06; Q5 (digest on by default, Sonnet) decided 2026-12-07; phase 5 approved 2026-12-07; still open: Q3–Q4 before phase 6 · Drafted 2026-12-05 by the orchestrator session · Follows [requirements-release-0.3.md](requirements-release-0.3.md) · Visual plan: the "AI Coach Plan" page (private artifact)._
+_Status: **Phases 1–3 APPROVED 2026-12-06** (the user said "start the first phase", then approved the following phases); Q7 (phase order) decided by the user 2026-12-05; Q8 (release cadence) approved 2026-12-06, 0.4.0 tagged after phase 3 and 0.4.1 after phase 3.1; Q1 (Opus), Q2 (6 turns) and Q6 (local Claude Code) decided 2026-12-06; Q5 (digest on by default, Sonnet) decided 2026-12-07; phase 5 approved 2026-12-07; Q3 and Q4 (chat history kept; chat writes with confirmation) decided 2026-12-07; all decisions made, phase 6 starts with panel mockups · Drafted 2026-12-05 by the orchestrator session · Follows [requirements-release-0.3.md](requirements-release-0.3.md) · Visual plan: the "AI Coach Plan" page (private artifact)._
 
 Release 0.4 builds the AI Coach (Phase 6 in the original roadmap, FR-028 … FR-037). It's split into six small phases. Each one ends in something usable, so building can stop after any of them.
 
@@ -160,8 +160,8 @@ _Drafted 2026-12-07 at the user's request; to be approved before it starts._ Bet
 |---|---|---|
 | Q1 | Default model for dashboard chat | **Decided 2026-12-06: Opus** (the user prioritises accuracy and will use the chat a lot). A per-chat switch to a smaller model stays possible. |
 | Q2 | Turn cap per chat message | **Decided 2026-12-06: 6 model turns**, then the coach answers with what it has and says what it couldn't check. One setting, revisited using the R4-10 usage log. |
-| Q3 | Keep chat history? | **Yes, locally in SQLite**, searchable and deletable. |
-| Q4 | Can the chat write (journal, goals, notes)? | **Yes, always through a confirmation card** (R4-14). |
+| Q3 | Keep chat history? | **Decided 2026-12-07: yes**, locally in SQLite, searchable, each conversation deletable, plus "Delete all" in Settings. |
+| Q4 | Can the chat write (journal, goals, notes)? | **Decided 2026-12-07: yes**, always through a confirmation card showing the exact change (R4-14). |
 | Q5 | Daily digest | **Decided 2026-12-07: on by default**, with a Settings switch to turn it off; it runs on **Sonnet**. It's the only unprompted model call: one a day, at most 3 tries. |
 | Q6 | How the chat talks to Claude | **Decided 2026-12-06: A, the local Claude Code** (Agent SDK, or `claude -p` if the SDK can't use a plan sign-in), on the Pro/Max plan with no API key, restricted to this app's MCP tools. The R4-09 spike confirms it before phase 4 continues. The engine sits behind a small interface so another provider could be added later (backlog). |
 | Q7 | Phase order | **1 → 2 → 3 → 4 → 5 (digest) → 6 (chat panel).** The digest moved ahead of the panel because it only needs the engine (decided 2026-12-05). |
