@@ -3,7 +3,7 @@ per-night goal, plus bedtime/wake-time consistency (stddev of time-of-day)."""
 
 import math
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 
 @dataclass(frozen=True)
@@ -99,3 +99,41 @@ class NightlyWindow:
 def nightly_window(by_night: dict[str, dict], *, today: date, window_days: int) -> NightlyWindow:
     dates = window_night_dates(by_night, today=today, window_days=window_days)
     return NightlyWindow(nights=[by_night[d] for d in dates if d in by_night], window_dates=dates)
+
+
+# --- Per-session stage helpers (shared by /api/sleep, /api/summary and coach_tools) ---
+
+
+def duration_minutes(start: str, end: str) -> float:
+    return round((datetime.fromisoformat(end) - datetime.fromisoformat(start)).total_seconds() / 60, 1)
+
+
+def stage_minutes(stages: list[dict]) -> dict[str, float]:
+    totals: dict[str, float] = {}
+    for stage in stages:
+        s = datetime.fromisoformat(stage["start"])
+        e = datetime.fromisoformat(stage["end"])
+        totals[stage["type"]] = totals.get(stage["type"], 0) + (e - s).total_seconds() / 60
+    return {k: round(v, 1) for k, v in totals.items()}
+
+
+def time_in_bed_minutes(stages: list[dict]) -> float | None:
+    if not stages:
+        return None
+    return duration_minutes(stages[0]["start"], stages[-1]["end"])
+
+
+def asleep_minutes(stages: list[dict]) -> float | None:
+    """Time actually asleep: every stage except AWAKE. Distinct from the
+    session span / time in bed, which includes falling-asleep, mid-night
+    and final-wake AWAKE intervals."""
+    if not stages:
+        return None
+    return round(
+        sum(
+            duration_minutes(stage["start"], stage["end"])
+            for stage in stages
+            if stage["type"] != "AWAKE"
+        ),
+        1,
+    )
