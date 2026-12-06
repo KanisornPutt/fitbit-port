@@ -99,7 +99,15 @@ export function HealthMonitor({
       {!any ? (
         <EmptyState title="No heart readings yet">Resting heart rate and HRV appear here after a synced night.</EmptyState>
       ) : (
-        HEALTH_VITALS.map((m) => <VitalRow key={m.key} meta={m} data={vitals?.[m.key]} flag={flags?.[m.key]} />)
+        // Stacked in a narrow card; side by side (landscape) once the card is
+        // wide, e.g. full width at the bottom of Today on big screens.
+        <div className="@container">
+          <div className="grid @[720px]:grid-cols-2 @[720px]:gap-x-10 @[720px]:[&>*]:border-t-0 @[720px]:[&>*]:py-0 @[720px]:[&>*+*]:border-l @[720px]:[&>*+*]:pl-10">
+            {HEALTH_VITALS.map((m) => (
+              <VitalRow key={m.key} meta={m} data={vitals?.[m.key]} flag={flags?.[m.key]} />
+            ))}
+          </div>
+        </div>
       )}
     </Card>
   )

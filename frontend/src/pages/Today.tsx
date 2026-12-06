@@ -119,8 +119,12 @@ export function Today() {
         {/* Journal: the emotional centre. The shared CheckIn opens from this card. */}
         <JournalCard today={today} className="min-[1100px]:col-span-7" />
 
-        <div className="grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(100%,300px),1fr))] items-start gap-6 min-[1100px]:col-span-5 min-[1100px]:grid-cols-1">
+        <div className="min-w-0 min-[1100px]:col-span-5">
           <StepsCard stepsToday={stepsToday} goal={stepsGoal} trend={steps.data} today={today} />
+        </div>
+
+        {/* Full width across the bottom: resting HR and HRV side by side on wide screens. */}
+        <div className="min-w-0 min-[1100px]:col-span-12">
           <HealthMonitor vitals={data?.vitals} flags={flags} />
         </div>
       </div>
