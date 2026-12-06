@@ -87,7 +87,10 @@ export function JournalCard({ today, className }: { today: string; className?: s
             )}
           </div>
         ) : (
-          <MoodPicker moods={options.moods} value={null} onPick={(mood) => setCheckIn({ mood })} label="How did today feel?" />
+          // Centred in whatever height the card has, so a tall card (wide layout) has even space around the faces.
+          <div className="flex flex-1 flex-col justify-center">
+            <MoodPicker moods={options.moods} value={null} onPick={(mood) => setCheckIn({ mood })} label="How did today feel?" />
+          </div>
         )}
         {options && <WeekStrip today={today} options={options} />}
       </div>
@@ -115,32 +118,27 @@ function WeekStrip({ today, options }: { today: string; options: NonNullable<Ret
   const byDate = new Map((query.data?.entries ?? []).map((e) => [e.date, e]))
   const logged = days.filter((d) => byDate.has(d)).length
   return (
-    // flex-1: when the card is stretched to its column (wide Today layout), the
-    // day tiles grow to take the spare height instead of leaving a blank band.
-    <div className="flex flex-1 flex-col border-t border-border pt-4">
+    <div className="mt-auto border-t border-border pt-4">
       <div className="mb-2.5 flex items-baseline justify-between gap-3">
         <span className="text-sm font-semibold tracking-[0.08em] text-fg-muted uppercase">This week</span>
         <span className="text-sm text-fg-muted tabular-nums">{logged} of 7 days logged</span>
       </div>
-      <ol className="m-0 grid flex-1 list-none grid-cols-7 gap-1.5 p-0" aria-label="Moods logged over the last 7 days">
+      <ol className="m-0 grid list-none grid-cols-7 gap-1 p-0" aria-label="Moods logged over the last 7 days">
         {days.map((d) => {
           const e = byDate.get(d)
           const isToday = d === today
           return (
             <li
               key={d}
-              className={`flex flex-col items-center justify-center gap-1.5 rounded-xl px-0.5 py-2.5 text-center ${isToday ? 'bg-main-tint' : 'bg-surface-2'}`}
+              className={`flex flex-col items-center gap-1 rounded-xl py-2 ${isToday ? 'bg-surface-2' : ''}`}
               aria-label={`${formatDay(d)}: ${e ? moodLabel(options, e.felt_rating) : 'not logged'}`}
             >
               <span className={`text-sm ${isToday ? 'font-bold text-fg' : 'text-fg-muted'}`}>{isToday ? 'Today' : formatWeekday(d)}</span>
               {e ? (
-                <MoodFace level={e.felt_rating} size={36} />
+                <MoodFace level={e.felt_rating} size={30} />
               ) : (
-                <span aria-hidden="true" className="block h-9 w-9 rounded-full border-2 border-dashed border-fg-muted/40" />
+                <span aria-hidden="true" className="block h-[30px] w-[30px] rounded-full border-2 border-dashed border-border" />
               )}
-              <span aria-hidden="true" className="hidden text-sm leading-tight text-fg-muted min-[1100px]:block">
-                {e ? moodLabel(options, e.felt_rating) : '—'}
-              </span>
             </li>
           )
         })}
