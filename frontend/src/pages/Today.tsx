@@ -5,6 +5,7 @@
 
 import { useQuery } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
+import { CoachNotesCard } from '../components/today/CoachNotesCard'
 import { JournalCard } from '../components/today/JournalCard'
 import { HealthMonitor } from '../components/today/HealthMonitor'
 import { LastNightCard } from '../components/today/LastNightCard'
@@ -121,6 +122,7 @@ export function Today() {
             />
             {/* Journal: the emotional centre. The shared CheckIn opens from this card. */}
             <JournalCard today={today} />
+            <CoachNotesCard />
           </div>
         </div>
         <HealthMonitor vitals={data?.vitals} flags={flags} />

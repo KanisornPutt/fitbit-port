@@ -304,3 +304,26 @@ export async function createGoal(goal: { metric: string; target: number }): Prom
   if (!res.ok) throw new Error('failed to create goal')
   return res.json()
 }
+
+export type CoachNote = {
+  id: number
+  created_at: string
+  note: string
+  /** desktop | chat | digest; null for notes saved before the column existed. */
+  source: string | null
+  /** The local day the note is about, YYYY-MM-DD. */
+  for_date: string
+}
+
+export async function fetchCoachNotes(limit = 30): Promise<{ notes: CoachNote[] }> {
+  const res = await fetch(`/api/coach/notes?limit=${limit}`)
+  if (!res.ok) throw new Error('failed to load coach notes')
+  const data = await res.json()
+  if (!Array.isArray(data?.notes)) throw new Error('unexpected coach notes')
+  return data
+}
+
+export async function deleteCoachNote(id: number): Promise<void> {
+  const res = await fetch(`/api/coach/notes/${id}`, { method: 'DELETE' })
+  if (!res.ok) throw new Error('failed to delete coach note')
+}

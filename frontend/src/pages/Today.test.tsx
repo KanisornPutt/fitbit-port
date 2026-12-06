@@ -75,6 +75,7 @@ function mockApi(s: SummaryResponse) {
       habits: [{ id: 'gym', label: 'Gym' }],
     },
     '/api/journal': { entries: [] },
+    '/api/coach/notes': { notes: [] },
   }
   vi.stubGlobal(
     'fetch',
@@ -227,5 +228,15 @@ describe('StepsCard', () => {
     )
     expect(screen.getByText("Today's steps haven't synced yet")).toBeInTheDocument()
     expect(screen.getByText(/sun, nov 29: 1,605 steps/i)).toBeInTheDocument()
+  })
+})
+
+describe('Today page: coach notes placement', () => {
+  it('puts the Coach notes card directly after the Journal card', async () => {
+    mockApi(summary())
+    renderToday()
+    const journal = (await screen.findByRole('heading', { name: 'How did today feel?' })).closest('section')!
+    const coach = (await screen.findByRole('heading', { name: 'Coach notes' })).closest('section')!
+    expect(journal.nextElementSibling).toBe(coach)
   })
 })
