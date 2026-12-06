@@ -79,6 +79,19 @@ MoSCoW priority. Sizes are in worker sessions: S is about one, M about two to th
 
 **R4-08 (S) — Coach notes card on Today.** Shows the latest coach note (with "see all" listing the last 30) as plain data. No model call.
 
+### Phase 3.1 — Things to try (S) · release 0.4.1
+
+_Added 2026-12-06 at the user's request; approved the same day._
+
+**R4-17 (M) — Coach notes become observations or things to try.** Notes are written by the coach (always after the user's yes), never typed into a form. Some are observations ("HRV back in range after two easy days"); some are suggestions ("aim for lights out by 12:30 this week"). A suggestion gets a light feedback status so the coach can learn what worked. **It is not a to-do list:** there are no due dates, reminders or overdue states, and nothing nags.
+- [ ] A note has a `kind`: `note` (observation, no status) or `try` (suggestion). Existing notes are `note`.
+- [ ] A try has a `status`: `open`, `done` or `skipped`, plus `status_at`. "Skipped" is information, not failure; wording never scolds.
+- [ ] An open try **expires after 7 days**: it shows as "no answer" and drops out of the open list automatically; nothing is deleted.
+- [ ] MCP: `save_coach_note` takes `kind` (default `note`); a new `update_coach_note(id, status)` marks a try done or skipped (confirm-first, like the other writes); `get_coach_notes` returns kind, status and whether a try expired.
+- [ ] `weekly_review` looks at the week's tries and, where the data allows, compares the days the try was done with the others (e.g. bedtime and time asleep). If there isn't enough data, it says so rather than guessing (FR-036).
+- [ ] Today's Coach notes card shows **open tries first**, each with **Done** and **Skip** buttons (no confirmation needed: it's the user's own feedback and can be changed back), then the latest observation. "See all" shows every note with its kind and outcome (done, skipped, no answer).
+- [ ] API: `PATCH /api/coach/notes/{id}` with `{status}`; `GET` returns the new fields.
+
 ### Phase 4 — Chat engine (backend) (M)
 
 **R4-09 (M) — Spike: how the engine runs Claude.** Done first, reporting back before any further phase-4 work:
@@ -150,6 +163,7 @@ Phases run in order, one worker at a time, because each builds on the last. Sonn
 | Phase 1 | Sonnet | R4-01 … R4-04 |
 | Phase 2 | Haiku or Sonnet | R4-05, R4-06 |
 | Phase 3 | Sonnet | R4-07, R4-08. Then release 0.4.0. |
+| Phase 3.1 | Sonnet | R4-17. Then release 0.4.1. |
 | Phase 4 | Sonnet. Opus only if the spike gets complicated. | R4-09 (report first), then R4-10 |
 | Phase 5 | Sonnet | R4-11 |
 | Phase 6 | Sonnet. The panel design is picked from 2–3 clickable mockups first. | R4-12 … R4-16. Then release 0.5.0. |
