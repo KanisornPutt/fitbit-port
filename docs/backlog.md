@@ -219,3 +219,12 @@ Let the coach run on other providers, not only Claude. Two separate paths:
 2. **The dashboard chat on another model via its API** (OpenAI, Gemini, …). `coach_tools` has no provider-specific code (FR-029), and phase 4 puts the chat engine behind a small interface (Q6). A second engine would map the same tools to that provider's function calling and use the user's API key, billed by that provider. Needs: a Settings choice of provider and model, key storage like the Google token (encrypted), and the same turn cap and usage log.
 
 **Privacy note:** each provider receives the same compact summaries the coach sends to Anthropic today. The choice should say so.
+
+## Goals: time goals in hours and minutes (user request, 2026-12-07)
+
+The Goals page asks for time targets in raw minutes (the sleep goal shows "450"). Nobody thinks in minutes like that.
+
+1. **Hours + minutes input for every time-based goal.** Sleep: pick e.g. **7 h 30 min**, not 450. Use the same picker everywhere a goal is a duration (sleep, active zone minutes, any future time goal). Store minutes as now; only the input and display change. Show values as "7h 30m", as the rest of the app does.
+2. **Active zone minutes: show a per-day view too.** The weekly goal (150 min by default) should also read as a daily equivalent ("about 21 min a day"), and/or allow choosing a per-day target. To decide when scheduling: either a display-only daily equivalent, or a real per-day/per-week choice.
+
+Not scheduled yet; small (one Sonnet session). Candidate to slot in alongside phase 6 or as a 0.5.x polish.
