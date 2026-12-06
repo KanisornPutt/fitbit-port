@@ -14,7 +14,7 @@ from app.db.session import get_connection
 _COLUMNS = (
     "id, started_at, model, num_turns, tools, tool_count, duration_ms, duration_api_ms, "
     "cost_usd, input_tokens, output_tokens, terminal_reason, cap_reached, aborted, "
-    "error_code, rate_limit_5h, rate_limit_7d, conversation_id"
+    "error_code, rate_limit_5h, rate_limit_7d, conversation_id, run_kind"
 )
 
 
@@ -36,6 +36,8 @@ class UsageRecord:
     rate_limit_5h: float | None = None
     rate_limit_7d: float | None = None
     conversation_id: str | None = None
+    run_kind: str = "chat"
+    """`chat` (a dashboard message) or `digest` (the morning digest, R4-11)."""
 
 
 def log_usage(rec: UsageRecord) -> None:
@@ -43,13 +45,14 @@ def log_usage(rec: UsageRecord) -> None:
         conn.execute(
             "INSERT INTO chat_usage (started_at, model, num_turns, tools, tool_count, duration_ms, "
             "duration_api_ms, cost_usd, input_tokens, output_tokens, terminal_reason, cap_reached, "
-            "aborted, error_code, rate_limit_5h, rate_limit_7d, conversation_id) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "aborted, error_code, rate_limit_5h, rate_limit_7d, conversation_id, run_kind) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 rec.started_at, rec.model, rec.num_turns, json.dumps(rec.tools), len(rec.tools),
                 rec.duration_ms, rec.duration_api_ms, rec.cost_usd, rec.input_tokens,
                 rec.output_tokens, rec.terminal_reason, int(rec.cap_reached), int(rec.aborted),
                 rec.error_code, rec.rate_limit_5h, rec.rate_limit_7d, rec.conversation_id,
+                rec.run_kind,
             ),
         )
         conn.commit()
@@ -91,7 +94,7 @@ def usage_report(days: int, limit: int = 1000) -> dict:
     totals = {
         (first + timedelta(days=i)).isoformat(): {
             "date": (first + timedelta(days=i)).isoformat(),
-            "chats": 0, "turns": 0, "tool_calls": 0, "cost_usd": 0.0,
+            "chats": 0, "digests": 0, "turns": 0, "tool_calls": 0, "cost_usd": 0.0,
             "capped": 0, "aborted": 0, "errors": 0,
         }
         for i in range(days)
@@ -103,14 +106,14 @@ def usage_report(days: int, limit: int = 1000) -> dict:
             "duration_api_ms": r[7], "cost_usd": r[8], "input_tokens": r[9],
             "output_tokens": r[10], "terminal_reason": r[11], "cap_reached": bool(r[12]),
             "aborted": bool(r[13]), "error_code": r[14], "rate_limit_5h": r[15],
-            "rate_limit_7d": r[16], "conversation_id": r[17],
+            "rate_limit_7d": r[16], "conversation_id": r[17], "run_kind": r[18],
         }
         entries.append(entry)
         day = datetime.fromisoformat(r[1]).astimezone(TZ).date().isoformat()
         t = totals.get(day)
         if t is None or entry["error_code"] == "busy":
             continue
-        t["chats"] += 1
+        t["digests" if entry["run_kind"] == "digest" else "chats"] += 1
         t["turns"] += r[3] or 0
         t["tool_calls"] += r[5] or 0
         t["cost_usd"] = round(t["cost_usd"] + (r[8] or 0.0), 4)

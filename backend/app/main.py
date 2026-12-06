@@ -19,6 +19,7 @@ from app.api import trends as trends_router
 from app.api import vitals as vitals_router
 from app.backup import run_backup
 from app.config import SYNC_DISABLED_MESSAGE, settings
+from app.chat import digest
 from app.db.session import init_db
 from app.sync import status as sync_status
 from app.sync.worker import sync_all
@@ -33,6 +34,8 @@ async def _scheduled_sync() -> None:
         started, _ = await sync_status.run_guarded(sync_all)
         if not started:
             logger.info("skipping sync: another sync is already in progress")
+        else:
+            digest.maybe_run_digest()
     except RuntimeError:
         # Not authenticated yet — nothing to sync until the user connects.
         logger.info("skipping scheduled sync: not authenticated")

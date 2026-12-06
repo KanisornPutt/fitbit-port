@@ -48,3 +48,12 @@ def tmp_db(tmp_path, monkeypatch) -> sqlite3.Connection:
     db_session.init_db()
     with db_session.get_connection() as conn:
         yield conn
+
+
+@pytest.fixture(autouse=True)
+def _no_real_coach(monkeypatch):
+    """Tests never start Claude Code (not even via the morning digest's sync hook);
+    the tests that need the coach switch it on and pass a fake engine."""
+    from app.config import settings
+
+    monkeypatch.setattr(settings, "coach_enabled", False)

@@ -15,6 +15,7 @@ from datetime import UTC, datetime
 from app.chat import usage
 from app.chat.engine import (
     ChatEngine,
+    ChatEvent,
     ChatRequest,
     DoneEvent,
     ErrorEvent,
@@ -39,23 +40,44 @@ async def stream_chat(
     engine: ChatEngine, request: ChatRequest, conversation_id: str | None
 ) -> AsyncIterator[str]:
     """Yield SSE frames. Always logs one usage row, also when the client leaves."""
+    inner = run_logged(engine, request, conversation_id)
+    try:
+        async for ev, extra in inner:
+            yield sse_frame(ev, extra)
+    finally:
+        # Stop (the client leaving) must reach the run so it logs and cleans up.
+        await inner.aclose()
+
+
+async def run_logged(
+    engine: ChatEngine,
+    request: ChatRequest,
+    conversation_id: str | None = None,
+    run_kind: str = "chat",
+) -> AsyncIterator[tuple[ChatEvent, dict | None]]:
+    """Run the engine under the concurrency limit and timeout, yielding
+    `(event, sse_extra)`. Always logs one usage row (marked `run_kind`), also when the
+    caller leaves. A `digest` run is not a conversation, so no session is remembered."""
     global _active
-    conv_id = conversation_id or uuid.uuid4().hex
+    is_chat = run_kind == "chat"
+    conv_id = (conversation_id or uuid.uuid4().hex) if is_chat else None
     started_at = datetime.now(UTC).isoformat()
-    rec = usage.UsageRecord(started_at=started_at, model=request.model, conversation_id=conv_id)
+    rec = usage.UsageRecord(
+        started_at=started_at, model=request.model, conversation_id=conv_id, run_kind=run_kind
+    )
 
     if _active >= settings.coach_max_concurrent:
         err = ErrorEvent("busy", "The coach is answering other messages. Try again in a moment.")
         rec.error_code = "busy"
         usage.log_usage(rec)
-        yield sse_frame(err)
+        yield err, None
         return
 
     _active += 1
     t0 = time.monotonic()
     stats: RunStats | None = None
     finished = False
-    if conversation_id:
+    if conversation_id and is_chat:
         request.resume_session_id = usage.get_session_id(conversation_id)
     events = engine.run(request)
     try:
@@ -70,24 +92,25 @@ async def stream_chat(
                         finished = True
                         rec.cap_reached = ev.cap_reached
                         rec.terminal_reason = ev.terminal_reason
-                        if ev.session_id:
+                        if ev.session_id and is_chat:
                             usage.set_session_id(conv_id, ev.session_id)
                         extra = {"conversation_id": conv_id, "tool_count": len(rec.tools)}
                     elif isinstance(ev, ErrorEvent):
                         stats = ev.stats
                         finished = True
                         rec.error_code = ev.code
-                    yield sse_frame(ev, extra)
+                    yield ev, extra
         except TimeoutError:
             rec.error_code = "timeout"
             finished = True
-            yield sse_frame(
+            yield (
                 ErrorEvent("timeout", "The coach took too long to answer. Try again, "
-                           "or ask something narrower.")
+                           "or ask something narrower."),
+                None,
             )
         if not finished:
             rec.error_code = "engine_error"
-            yield sse_frame(ErrorEvent("engine_error", "The coach couldn't answer. Try again."))
+            yield ErrorEvent("engine_error", "The coach couldn't answer. Try again."), None
     except BaseException:
         # The client went away (Stop) or the server is shutting down.
         if not finished:

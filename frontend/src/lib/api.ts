@@ -346,3 +346,30 @@ export async function deleteCoachNote(id: number): Promise<void> {
   const res = await fetch(`/api/coach/notes/${id}`, { method: 'DELETE' })
   if (!res.ok) throw new Error('failed to delete coach note')
 }
+
+export type CoachSettings = {
+  digest_enabled: boolean
+  /** False when the server runs with COACH_ENABLED=false (e.g. demo mode). */
+  coach_enabled: boolean
+  digest: {
+    last_run_at: string | null
+    last_status: 'ok' | 'failed' | null
+    today_note_id: number | null
+  }
+}
+
+export async function fetchCoachSettings(): Promise<CoachSettings> {
+  const res = await fetch('/api/coach/settings')
+  if (!res.ok) throw new Error(`Coach settings failed (${res.status})`)
+  return res.json()
+}
+
+export async function updateCoachSettings(body: { digest_enabled: boolean }): Promise<CoachSettings> {
+  const res = await fetch('/api/coach/settings', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+  if (!res.ok) throw new Error(`Saving the coach setting failed (${res.status})`)
+  return res.json()
+}

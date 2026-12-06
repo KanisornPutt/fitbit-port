@@ -5,6 +5,7 @@ and no model is called."""
 from pydantic import BaseModel
 from fastapi import APIRouter, HTTPException, Query
 
+from app.chat import digest
 from app.coach_tools.notes import (
     InvalidNoteError,
     NoteNotFoundError,
@@ -42,3 +43,18 @@ def set_note_status(note_id: int, body: NoteStatus) -> dict:
         raise HTTPException(status_code=404, detail="note not found") from exc
     except InvalidNoteError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@router.get("/settings")
+def get_coach_settings() -> dict:
+    return digest.settings_payload()
+
+
+class CoachSettingsBody(BaseModel):
+    digest_enabled: bool
+
+
+@router.put("/settings")
+def put_coach_settings(body: CoachSettingsBody) -> dict:
+    digest.set_enabled(body.digest_enabled)
+    return digest.settings_payload()

@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { BackupCard } from '../components/settings/BackupCard'
+import { CoachCard } from '../components/settings/CoachCard'
 import { ConnectionCard } from '../components/settings/ConnectionCard'
 import { HistoryImportCard } from '../components/settings/HistoryImportCard'
 import { SyncCard } from '../components/settings/SyncCard'
@@ -149,6 +150,7 @@ export function Settings() {
         <div className="grid min-w-0 gap-6">
           <SyncCard status={syncStatus} syncing={triggering || !!syncStatus?.syncing} onSync={handleSync} message={message} />
           <HistoryImportCard />
+          <CoachCard />
         </div>
       </div>
     </div>

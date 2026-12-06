@@ -70,6 +70,15 @@ Table `chat_usage`, one row per message: time (UTC), model, model turns, tool na
 
 Claude Code itself keeps its own session transcripts under `~/.claude/projects/` (needed to resume follow-ups); that is outside this app and not part of the backups.
 
+## Morning digest (R4-11)
+
+Once a day the coach writes one short note (at most 80 words) into Today's Coach notes card, labelled "from the morning digest". It is the only model call the app makes unprompted, and it is **on by default**.
+
+- **When it runs:** in the background after a sync finishes (the scheduled sync, the startup sync and "Sync now"), never on a page load. It waits until last night's main sleep (a session ending today, local date) has synced, skips the day if a digest note already exists, and tries at most 3 times a day (a failure is logged and retried after the next sync). Never two at once.
+- **Model and limits:** Sonnet, the same read-only tools, 6-turn cap and 90 s timeout as the chat, through the same engine. An answer over 80 words is cut at a sentence boundary instead of failing.
+- **Turn it off:** Settings -> Coach -> Morning digest, or `PUT /api/coach/settings {"digest_enabled": false}`. `GET /api/coach/settings` returns `{digest_enabled, coach_enabled, digest: {last_run_at, last_status, today_note_id}}`. The switch lives in the `app_settings` table (key `coach_digest_enabled`, default on). With `COACH_ENABLED=false` (demo mode) no digest ever runs.
+- **What is logged:** a `chat_usage` row with `run_kind = 'digest'` (chat rows are `'chat'`); `GET /api/chat/usage` reports `run_kind` per entry and a `digests` count per day next to `chats`. Attempt bookkeeping (`digest_attempt_date`, `digest_attempts`, `digest_last_run_at`, `digest_last_status`) is in `app_settings`. The note text is the note itself, in `coach_notes`.
+
 ## Rate limits and failures
 
 If your plan's limit is hit, the stream ends with `rate_limited` and a message suggesting to try later or to use Sonnet. A stale `conversation_id` whose Claude Code session is gone ends in `engine_error`; start a new conversation id.

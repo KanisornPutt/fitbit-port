@@ -144,6 +144,13 @@ CREATE TABLE IF NOT EXISTS chat_usage (
     conversation_id TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_chat_usage_started ON chat_usage (started_at);
+
+-- R4-11: small server-side key-value settings (the coach's morning digest switch and
+-- its per-day attempt bookkeeping).
+CREATE TABLE IF NOT EXISTS app_settings (
+    key TEXT PRIMARY KEY,
+    value TEXT
+);
 """
 
 
@@ -160,6 +167,8 @@ _ADDED_COLUMNS = (
     ("coach_notes", "kind", "TEXT"),
     ("coach_notes", "status", "TEXT"),
     ("coach_notes", "status_at", "TEXT"),
+    # R4-11: what kind of run a chat_usage row is (chat | digest).
+    ("chat_usage", "run_kind", "TEXT NOT NULL DEFAULT 'chat'"),
 )
 
 
