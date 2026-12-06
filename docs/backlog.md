@@ -210,3 +210,12 @@ Every night is already stored with its full stage timeline: segments with start,
 Style chosen from 2–3 clickable mockups on real data. Scheduled before phase 3.
 
 **DONE (style A, "Stepped"; `5a00b63` API segments, `616e1f8` UI):** `SleepTimeline` on the Today card and the selected night, and a "Night by night" card above "The past seven nights" (click a row to select). Not yet checked in a browser at 375px or in dark mode.
+
+## Other AI providers for the coach (user idea, 2026-12-06) — later, not in 0.4
+
+Let the coach run on other providers, not only Claude. Two separate paths:
+
+1. **Other chat apps over MCP.** The `fitbit-port` MCP server is plain MCP over stdio, so any app that can start a local MCP server can already use the coach tools, prompts and resources. Work: document and test per app (Gemini CLI, for example). Apps that only accept remote MCP servers would need an HTTP transport plus authentication, since the server would then be reachable over the network: a security design step, not just a config change.
+2. **The dashboard chat on another model via its API** (OpenAI, Gemini, …). `coach_tools` has no provider-specific code (FR-029), and phase 4 puts the chat engine behind a small interface (Q6). A second engine would map the same tools to that provider's function calling and use the user's API key, billed by that provider. Needs: a Settings choice of provider and model, key storage like the Google token (encrypted), and the same turn cap and usage log.
+
+**Privacy note:** each provider receives the same compact summaries the coach sends to Anthropic today. The choice should say so.
