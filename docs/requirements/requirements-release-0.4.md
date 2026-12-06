@@ -1,6 +1,6 @@
 # FitBit Port — Release 0.4 Requirements Specification (AI Coach)
 
-_Status: **Phases 1–2 APPROVED 2026-12-06** (the user said "start the first phase", then approved phase 2); decisions Q1–Q8 still open, needed before phase 3 (Q8) and phase 4 (Q1, Q2, Q6) · Drafted 2026-12-05 by the orchestrator session · Follows [requirements-release-0.3.md](requirements-release-0.3.md) · Visual plan: the "AI Coach Plan" page (private artifact)._
+_Status: **Phases 1–3 APPROVED 2026-12-06** (the user said "start the first phase", then approved the following phases); decisions Q1–Q2 and Q6 still open, needed before phase 4 · Drafted 2026-12-05 by the orchestrator session · Follows [requirements-release-0.3.md](requirements-release-0.3.md) · Visual plan: the "AI Coach Plan" page (private artifact)._
 
 Release 0.4 builds the AI Coach (Phase 6 in the original roadmap, FR-028 … FR-037). It's split into six small phases. Each one ends in something usable, so building can stop after any of them.
 
@@ -165,6 +165,8 @@ After each phase, the main session verifies the result against demo data (and Cl
 | `f8e2b7c`, `d52a3cb` | Phase 1: `get_day`, `get_metric_trend` and `get_goals` in `coach_tools` and on the MCP server (R4-01 … R4-04). The sleep-stage and goal-progress maths moved into `metrics/`, so the coach and the dashboard share it. |
 | `74baa54` | Phase 2: `profile://me` and `summary://week` resources, and the `morning_checkin`, `evening_reflection` and `weekly_review` prompts (R4-05, R4-06) |
 | `92d6270` | Fix found in real use: the morning check-in read "yesterday", but a night's sleep is filed under the wake-up day, so last night is "today". `get_day` now reports `last_synced` for today and yesterday, so the coach flags stale data instead of passing off an earlier night as last night. |
+| `c8e42bb` | Phase 3 backend: `save_coach_note`, `get_coach_notes`, `delete_coach_note` and `set_goal` in `coach_tools` and on the MCP server, all confirm-first (R4-07). `coach_notes` gained `source` and `for_date`. The goal create/update logic moved into `metrics/goals.py`, shared by the Goals API and `set_goal`. `GET /api/coach/notes`, `DELETE /api/coach/notes/<built-in function id>`. |
+| `1e1fe87` | Phase 3 frontend: Coach notes card on Today, under the Journal card (R4-08) |
 
 **Notes from real use (2026-12-06):**
 - **Where the coach runs.** The tools and prompts work in Claude Code sessions, where the prompts appear as `/mcp__fitbit-port__morning_checkin` and so on. On this Linux build of Claude Desktop, the Chat tab never starts local MCP servers from `claude_desktop_config.json`: the entry is read, but the server is never launched. Phases 4–6 move the coach into the dashboard, so this matters less over time.

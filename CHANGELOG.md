@@ -5,6 +5,7 @@ All notable changes to FitBit Port. The format follows [Keep a Changelog](https:
 ## [Unreleased]
 
 ### Added
+- **Coach memory and write tools (Release 0.4, phase 3):** Claude Desktop can save a short coach note (`save_coach_note`) or set a goal (`set_goal`), but only after showing you the exact change and getting your yes. A new Coach notes card on Today shows the latest note, with "See all" for the last 30 and a delete button on each. See docs/guides/mcp-server-setup.md.
 - **Sleep stage timeline:** a stepped hypnogram showing when each stage (Awake, REM, Light, Deep) happened through the night, on Today's "Last night" card and on the Sleep page's selected night, plus a new "Night by night" card with the past seven nights on one clock (click a row to select that night). `/api/sleep` sessions and `/api/summary` sleep entries now carry merged `segments`.
 - **Coach prompts and resources over MCP (Release 0.4, phase 2):** pick `morning_checkin`, `evening_reflection` or `weekly_review` from Claude Desktop's "+" menu for a short, grounded coaching routine, and attach `profile://me` (goals, usual ranges, journal vocabulary) or `summary://week` (one line per day) as context. See docs/guides/mcp-server-setup.md.
 - **Coach read tools over MCP (Release 0.4, phase 1):** `get_day`, `get_metric_trend` and `get_goals` let Claude Desktop answer questions about your sleep, vitals, activity, journal and goals from the local database (daily summaries only; missing data comes back as null with a reason). See docs/guides/mcp-server-setup.md.

@@ -7,7 +7,9 @@ store — never the live Google Health API. It exposes `log_journal`
 `get_goals` (Release 0.4, phase 1) — and the `ping` smoke test. Phase 2 adds
 two resources (`profile://me`, `summary://week`) and three prompts
 (`morning_checkin`, `evening_reflection`, `weekly_review`); see
-"Resources and prompts" below.
+"Resources and prompts" below. Phase 3 adds the coach's memory and goal
+writes (`save_coach_note`, `get_coach_notes`, `delete_coach_note`, `set_goal`);
+see "Writing: coach notes and goals" below.
 
 This lets you log the daily journal entry (including the required 1-5 "felt"
 rating) and ask Claude questions about your own data from Claude Desktop or
@@ -52,7 +54,8 @@ path to this repo's `backend` directory on your machine:
 
 Quit and reopen Claude Desktop. The `fitbit-port` server should appear under
 the MCP tools indicator, with `ping`, `log_journal`, `get_day`,
-`get_metric_trend` and `get_goals` available, plus two resources and three
+`get_metric_trend`, `get_goals`, `save_coach_note`, `get_coach_notes`,
+`delete_coach_note` and `set_goal` available, plus two resources and three
 prompts.
 
 ## 4. Try it
@@ -188,6 +191,33 @@ to). Both are small (under 1.5 KB) and daily-summary only.
   `2026-12-05: sleep 6h 56m; recovery 61; steps 7,087; mood Mildly pleasant`,
   with `flags: ...` when a vital is outside its usual range. Missing values are
   spelled out ("sleep not synced yet", "mood not logged"), never shown as 0.
+
+## Writing: coach notes and goals (Release 0.4, phase 3)
+
+Three tools change your data. **Confirm-first rule:** each tool's description
+tells Claude to show you exactly what will be written (the note text, or the
+goal change from -> to) and to wait for an explicit yes before calling it;
+it must never call them on its own initiative. Claude Desktop also asks for
+permission on each tool call, so you get two chances to say no.
+
+- `save_coach_note(note, date?)`: saves one short note (1-600 characters,
+  trimmed) to the "Coach notes" card on Today. `date` is the day it is about
+  (`YYYY-MM-DD`, `today` or `yesterday`; default today). Notes are recorded
+  with source `desktop`. Notes stay observational: no diagnoses.
+- `get_coach_notes(limit?)`: lists saved notes, newest first (1-100,
+  default 30), each with `id`, `note`, `for_date` and `source`. Read-only.
+- `delete_coach_note(id)`: removes one note (ids come from `get_coach_notes`).
+  You can also delete from the dashboard's "See all" list.
+- `set_goal(metric, target)`: creates the goal for a metric, or changes the
+  target of its existing one (the newest, if there are several). It uses the
+  same validation as the Goals page: the metric must be a goal metric and the
+  target above 0. It returns `before` (null for a new goal), `after` and an
+  `action` of `created`, `updated` or `unchanged`.
+
+Errors (an empty or over-long note, a bad date, an unknown metric, a target of
+0 or less, an unknown note id) come back as a plain message, not a crash. The
+`morning_checkin` and `weekly_review` prompts may offer to save a one-line note,
+and only call the tool after you agree.
 
 ## Logging on days you don't have laptop access
 
