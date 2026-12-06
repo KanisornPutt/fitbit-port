@@ -16,7 +16,7 @@ from app import app_settings
 from app.api._queries import today_str
 from app.chat.engine import ChatEngine, ChatRequest, DoneEvent, ErrorEvent, TokenEvent
 from app.chat.service import run_logged
-from app.coach_tools.notes import NOTE_MAX_CHARS, save_coach_note
+from app.coach_tools.notes import save_coach_note
 from app.coach_tools.reads import _main_sleep
 from app.config import settings
 from app.db.session import get_connection
@@ -30,19 +30,36 @@ LAST_RUN_KEY = "digest_last_run_at"
 LAST_STATUS_KEY = "digest_last_status"
 MODEL = "sonnet"
 MAX_ATTEMPTS_PER_DAY = 3
-MAX_WORDS = 80
+MAX_WORDS = 60  # the recap only; the bullets are not word-counted
+RECAP_MAX_CHARS = 420
+MAX_BULLETS = 6
+BULLET_MAX_CHARS = 90
 
 DIGEST_PROMPT = """\
 Write today's morning digest for the dashboard's Today page. Use the tools to read \
 today's recovery and last night's sleep (today's sleep is last night's) and compare \
-them with my usual (the recent trend).
+them with my usual: use the "usual" values and ranges the tools return, and don't \
+assume what a good score is.
 
-Rules:
-- At most 80 words, plain text: no headings, bullets, markdown or greeting.
-- Cover: today's recovery and last night's sleep versus usual; any flag worth \
-paying attention to (never a diagnosis); and one concrete suggestion for today.
-- If something isn't synced or is missing, say so instead of guessing.
-- Reply with the note only."""
+Format: two parts, in this order, plain text only (no headings, markdown, bold or greeting).
+
+Part 1, the recap: 2-3 short sentences in plain, casual words, like a friendly coach or \
+doctor talking to me. No jargon, no z-scores, no diagnosis. If a flag is worth paying \
+attention to, say so gently. End with exactly one concrete suggestion for today. At most \
+60 words in total.
+
+Then a blank line, then Part 2, the data as short technical bullets, one per line, each \
+starting with "- " and written as "Label: value (usual ...)". For example:
+- Recovery: 72 (usual ~70)
+- Sleep: 6h 58m asleep (usual 6h 53m) · deep 1h 17m · REM 1h 41m
+- Resting HR: 58 bpm (usual 56-60)
+- HRV: 50 ms (usual 40-55)
+- Flags: none
+Only include bullets for data that exists. If last night's data is missing, write that \
+bullet as e.g. "- Sleep: not synced yet". Keep each bullet under 90 characters.
+
+Never mention today's steps or active minutes (they are always near zero in the morning).
+Reply with the note only."""
 
 _task: asyncio.Task | None = None
 
@@ -101,7 +118,7 @@ def settings_payload() -> dict:
     }
 
 
-def trim_words(text: str, max_words: int = MAX_WORDS, max_chars: int = NOTE_MAX_CHARS) -> str:
+def trim_words(text: str, max_words: int = MAX_WORDS, max_chars: int = RECAP_MAX_CHARS) -> str:
     """Keep the text if it fits; otherwise cut at a sentence boundary within the limits
     (or at the word limit with an ellipsis if there is no sentence end)."""
     text = text.strip()
@@ -113,6 +130,27 @@ def trim_words(text: str, max_words: int = MAX_WORDS, max_chars: int = NOTE_MAX_
     if ends:
         return cut[: ends[-1]].strip()
     return cut.rstrip(" ,;:-") + "…"
+
+
+def format_digest(text: str) -> str:
+    """Wire format: the recap paragraph, a blank line, then up to MAX_BULLETS lines that
+    start with "- ". The word limit applies to the recap only; a bullet over
+    BULLET_MAX_CHARS is cut with an ellipsis; any other line after the recap is dropped.
+    With no bullets the recap is saved alone."""
+    recap_lines: list[str] = []
+    bullets: list[str] = []
+    for line in text.strip().splitlines():
+        line = line.strip()
+        if line.startswith(("- ", "* ", "• ")):
+            item = line[2:].strip()
+            if item and len(bullets) < MAX_BULLETS:
+                if len(item) > BULLET_MAX_CHARS - 2:
+                    item = item[: BULLET_MAX_CHARS - 3].rstrip(" ,;:-·") + "…"
+                bullets.append(f"- {item}")
+        elif line and not bullets:
+            recap_lines.append(line)
+    recap = trim_words(" ".join(recap_lines))
+    return "\n\n".join(p for p in (recap, "\n".join(bullets)) if p)
 
 
 def eligible() -> bool:
@@ -162,7 +200,7 @@ async def _run(engine: ChatEngine) -> None:
             elif isinstance(ev, ErrorEvent):
                 logger.warning("morning digest failed: %s", ev.code)
                 refund = ev.code == "busy"
-        text = trim_words(text)
+        text = format_digest(text)
         if ok and text:
             note = save_coach_note(text, source="digest", kind="note")
             status = "ok"

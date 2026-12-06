@@ -72,10 +72,26 @@ Claude Code itself keeps its own session transcripts under `~/.claude/projects/`
 
 ## Morning digest (R4-11)
 
-Once a day the coach writes one short note (at most 80 words) into Today's Coach notes card, labelled "from the morning digest". It is the only model call the app makes unprompted, and it is **on by default**.
+Once a day the coach writes one short note (a recap of at most 60 words plus up to 6 data bullets) into Today's Coach notes card, labelled "from the morning digest". It is the only model call the app makes unprompted, and it is **on by default**.
 
 - **When it runs:** in the background after a sync finishes (the scheduled sync, the startup sync and "Sync now"), never on a page load. It waits until last night's main sleep (a session ending today, local date) has synced, skips the day if a digest note already exists, and tries at most 3 times a day (a failure is logged and retried after the next sync). Never two at once.
-- **Model and limits:** Sonnet, the same read-only tools, 6-turn cap and 90 s timeout as the chat, through the same engine. An answer over 80 words is cut at a sentence boundary instead of failing.
+- **Model and limits:** Sonnet, the same read-only tools, 6-turn cap and 90 s timeout as the chat, through the same engine. The prompt tells the model to use the "usual" values the tools return and never to mention today's steps or active minutes.
+- **Format (approved 2026-12-07):** a short casual recap first (2-3 plain sentences, no jargon, no diagnosis, ending with exactly one concrete suggestion for today), then the data as short bullets. Stored in the note as the recap paragraph, a blank line, then lines starting with `- `:
+
+  ```
+  You slept a bit less than usual but recovery looks fine. Keep today easy and get outside for a short walk.
+
+  - Recovery: 72 (usual ~70)
+  - Sleep: 6h 58m asleep (usual 6h 53m) · deep 1h 17m · REM 1h 41m
+  - Resting HR: 58 bpm (usual 56-60)
+  - HRV: 50 ms (usual 40-55)
+  - Flags: none
+  ```
+
+  Missing data gets a bullet such as `- Sleep: not synced yet`.
+- **Trimming:** the 60-word limit applies to the recap only (an over-long recap is cut at a sentence boundary instead of failing). At most 6 bullets are kept, each cut to 90 characters; other lines are dropped. With no bullets the recap is saved alone.
+- **Length limit:** digest notes may be up to 1000 characters (`DIGEST_NOTE_MAX_CHARS`; worst case is about 950). Every other note, including `save_coach_note` from Claude Desktop, keeps the 600-character limit.
+- **Card:** Coach notes shows the recap as a paragraph and `- ` lines as a compact list (label before the colon muted and semibold). Any note can use `- ` lines.
 - **Turn it off:** Settings -> Coach -> Morning digest, or `PUT /api/coach/settings {"digest_enabled": false}`. `GET /api/coach/settings` returns `{digest_enabled, coach_enabled, digest: {last_run_at, last_status, today_note_id}}`. The switch lives in the `app_settings` table (key `coach_digest_enabled`, default on). With `COACH_ENABLED=false` (demo mode) no digest ever runs.
 - **What is logged:** a `chat_usage` row with `run_kind = 'digest'` (chat rows are `'chat'`); `GET /api/chat/usage` reports `run_kind` per entry and a `digests` count per day next to `chats`. Attempt bookkeeping (`digest_attempt_date`, `digest_attempts`, `digest_last_run_at`, `digest_last_status`) is in `app_settings`. The note text is the note itself, in `coach_notes`.
 

@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 from app.api._queries import TZ, today_str
 from app.chat import digest, service
 from app.chat.engine import DoneEvent, ErrorEvent, RunStats, TokenEvent, ToolEvent
+from app.coach_tools import notes as notes_mod
 from app.config import settings
 from app.db import session as db_session
 from app.main import app
@@ -89,7 +90,7 @@ async def test_default_on_and_writes_digest_note():
     assert note["source"] == "digest" and note["kind"] == "note"
     assert note["for_date"] == today_str()
     req = engine.requests[0]
-    assert req.model == "sonnet" and "80 words" in req.message
+    assert req.model == "sonnet" and "60 words" in req.message
     [row] = usage_rows()
     assert row["run_kind"] == "digest" and row["model"] == "sonnet" and row["tool_count"] == 1
     assert row["conversation_id"] is None
@@ -165,19 +166,61 @@ async def test_empty_answer_fails_without_a_note():
     assert notes() == [] and digest.settings_payload()["digest"]["last_status"] == "failed"
 
 
-async def test_long_text_is_trimmed_at_a_sentence():
-    sentences = ["Word " * 19 + "end." for _ in range(6)]  # 20 words each, 120 total
+async def test_long_recap_is_trimmed_at_a_sentence():
+    sentences = ["Word " * 14 + "end." for _ in range(8)]  # 15 words each, 120 total
     await run_once(FakeEngine(FakeEngine.ok_events(" ".join(sentences))))
     [note] = notes()
-    assert len(note["note"].split()) == 80 and note["note"].endswith("end.")
+    assert len(note["note"].split()) == 60 and note["note"].endswith("end.")
     assert note["note"].count("end.") == 4
 
 
 def test_trim_without_sentence_end_adds_ellipsis():
     out = digest.trim_words("word " * 100)
-    assert out.endswith("…") and len(out.split()) <= 80
+    assert out.endswith("…") and len(out.split()) <= 60
     assert digest.trim_words("  Short one.  ") == "Short one."
-    assert len(digest.trim_words("abcdefgh " * 79 + "x.")) <= 600
+
+
+def test_format_keeps_recap_blank_line_and_bullets():
+    raw = "Good sleep. Take a walk today.\n\n- Recovery: 72 (usual ~70)\n- Flags: none"
+    assert digest.format_digest(raw) == raw
+
+
+def test_format_caps_bullets_and_their_length_and_drops_stray_lines():
+    bullets = [f"- Item {i}: " + "x" * 120 for i in range(9)]
+    raw = "Recap here.\n\n" + "\n".join(bullets[:3]) + "\nStray prose line.\n" + "\n".join(bullets[3:])
+    out = digest.format_digest(raw)
+    recap, _, rest = out.partition("\n\n")
+    lines = rest.split("\n")
+    assert recap == "Recap here." and len(lines) == 6
+    assert all(line.startswith("- ") and len(line) <= 90 and line.endswith("…") for line in lines)
+    assert "Stray" not in out
+
+
+def test_format_without_bullets_saves_the_recap_alone():
+    assert digest.format_digest("Just a recap. Rest up.\n") == "Just a recap. Rest up."
+    assert digest.format_digest("   ") == ""
+
+
+def test_worst_case_digest_fits_the_digest_limit():
+    raw = " ".join(["w" * 6 + "."] * 60) + "\n\n" + "\n".join("- " + "y" * 200 for _ in range(8))
+    out = digest.format_digest(raw)
+    assert len(out) <= notes_mod.DIGEST_NOTE_MAX_CHARS
+    assert notes_mod.save_coach_note(out, source="digest")
+
+
+def test_digest_limit_applies_to_digest_notes_only():
+    long = "a" * 700
+    assert notes_mod.save_coach_note(long, source="digest")
+    with pytest.raises(notes_mod.InvalidNoteError):
+        notes_mod.save_coach_note(long, source="desktop")
+
+
+def test_prompt_asks_for_casual_recap_one_suggestion_and_bullets():
+    p = digest.DIGEST_PROMPT
+    assert "casual" in p and "exactly one concrete suggestion" in p and '"- "' in p
+    assert "Never mention today's steps or active minutes" in p
+    assert "not synced yet" in p and "Resting HR" in p and "HRV" in p
+    assert "centre" not in p and "center" not in p
 
 
 async def test_no_two_digests_at_once():

@@ -40,6 +40,27 @@ function mockNotes(notes: CoachNote[]) {
 afterEach(() => vi.unstubAllGlobals())
 
 describe('Coach notes card (R4-08)', () => {
+  const digestText = 'You slept fine. Take a walk today.\n\n- Recovery: 72 (usual ~70)\n- Sleep: not synced yet\n- Flags: none'
+
+  it('renders "- " lines as a real list under the recap paragraph', async () => {
+    mockNotes([note({ id: 3, note: digestText, source: 'digest' })])
+    renderWithProviders(<CoachNotesCard />)
+    expect(await screen.findByText('You slept fine. Take a walk today.')).toBeInTheDocument()
+    const items = within(screen.getByRole('list')).getAllByRole('listitem')
+    expect(items).toHaveLength(3)
+    expect(items[0]).toHaveTextContent('Recovery: 72 (usual ~70)')
+    expect(screen.getByText('Recovery:')).toHaveClass('font-semibold')
+    expect(items[1]).toHaveTextContent('Sleep: not synced yet')
+  })
+
+  it('See all renders the list too', async () => {
+    mockNotes([note({ id: 3, note: digestText, source: 'digest' }), note({ id: 1, for_date: '2026-12-04' })])
+    renderWithProviders(<CoachNotesCard />)
+    fireEvent.click(await screen.findByRole('button', { name: 'See all' }))
+    expect(screen.getByText('Flags:')).toHaveClass('font-semibold')
+    expect(screen.getByText('Recovery:').closest('ul')?.querySelectorAll('li')).toHaveLength(3)
+  })
+
   it('empty: tells the user how to get a note', async () => {
     mockNotes([])
     renderWithProviders(<CoachNotesCard />)

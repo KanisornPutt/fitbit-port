@@ -35,6 +35,62 @@ function kindLabel(note: CoachNote): string {
 
 const isOpenTry = (n: CoachNote) => n.kind === 'try' && n.status === 'open' && !n.expired
 
+type NoteBlock = { type: 'p'; text: string } | { type: 'ul'; items: string[] }
+
+/** A note is paragraphs (blank-line separated) and runs of "- " lines (the morning
+    digest's data bullets; Claude Desktop notes may use them too). */
+export function parseNote(text: string): NoteBlock[] {
+  const blocks: NoteBlock[] = []
+  let para: string[] = []
+  const flush = () => {
+    if (para.length) blocks.push({ type: 'p', text: para.join(' ') })
+    para = []
+  }
+  for (const raw of text.split('\n')) {
+    const line = raw.trim()
+    if (line.startsWith('- ') && line.slice(2).trim()) {
+      flush()
+      const last = blocks[blocks.length - 1]
+      if (last?.type === 'ul') last.items.push(line.slice(2).trim())
+      else blocks.push({ type: 'ul', items: [line.slice(2).trim()] })
+    } else if (line) para.push(line)
+    else flush()
+  }
+  flush()
+  return blocks
+}
+
+/** "Label: value" -> muted semibold label, then the value. */
+function BulletItem({ text }: { text: string }) {
+  const i = text.indexOf(':')
+  if (i < 1 || i > 24) return <li>{text}</li>
+  return (
+    <li>
+      <span className="font-semibold text-fg-muted">{text.slice(0, i + 1)}</span> {text.slice(i + 1).trim()}
+    </li>
+  )
+}
+
+function NoteText({ text }: { text: string }) {
+  return (
+    <div className="grid gap-2">
+      {parseNote(text).map((b, i) =>
+        b.type === 'p' ? (
+          <p key={i} className="m-0 text-[1.0625rem] leading-relaxed text-fg">
+            {b.text}
+          </p>
+        ) : (
+          <ul key={i} className="m-0 grid list-none gap-0.5 p-0 text-[0.9375rem] leading-snug text-fg tabular-nums">
+            {b.items.map((item, j) => (
+              <BulletItem key={j} text={item} />
+            ))}
+          </ul>
+        ),
+      )}
+    </div>
+  )
+}
+
 /** `showDate`: false inside the "See all" list, where a day heading already names it. */
 function NoteBody({ note, showDate = true, showKind = false }: { note: CoachNote; showDate?: boolean; showKind?: boolean }) {
   const label = sourceLabel(note.source)
@@ -42,7 +98,7 @@ function NoteBody({ note, showDate = true, showKind = false }: { note: CoachNote
   return (
     <>
       {showKind && <p className="m-0 mb-1 text-sm font-semibold text-fg-muted">{kindLabel(note)}</p>}
-      <p className="m-0 text-[1.0625rem] leading-relaxed text-fg">{note.note}</p>
+      <NoteText text={note.note} />
       {meta && <p className="m-0 mt-1.5 text-sm text-fg-muted tabular-nums">{meta}</p>}
     </>
   )

@@ -14,13 +14,15 @@ whose `for_date` is more than 7 days before today is reported as
 or deleted.
 """
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 
 from app.api._queries import TZ, today_str
 from app.coach_tools.reads import InvalidDateError, _parse_day
 from app.db.session import get_connection
 
 NOTE_MAX_CHARS = 600
+# Morning digest notes are a short recap plus up to six data bullets, so they get more room.
+DIGEST_NOTE_MAX_CHARS = 1000
 SOURCES = ("desktop", "chat", "digest")
 KINDS = ("note", "try")
 STATUSES = ("open", "done", "skipped")
@@ -83,9 +85,10 @@ def save_coach_note(note: str, date: str | None = None, source: str = "desktop",
     text = (note or "").strip()
     if not text:
         raise InvalidNoteError("The note is empty: give one short sentence to save.")
-    if len(text) > NOTE_MAX_CHARS:
+    limit = DIGEST_NOTE_MAX_CHARS if source == "digest" else NOTE_MAX_CHARS
+    if len(text) > limit:
         raise InvalidNoteError(
-            f"The note is {len(text)} characters; the limit is {NOTE_MAX_CHARS}. Shorten it to one or two sentences."
+            f"The note is {len(text)} characters; the limit is {limit}. Shorten it to one or two sentences."
         )
     if source not in SOURCES:
         raise InvalidNoteError(f"Unknown source {source!r}. Valid sources: {', '.join(SOURCES)}")
@@ -148,15 +151,16 @@ def update_coach_note(note_id: int, status: str, allow_open: bool = False) -> di
 
 
 __all__ = [
+    "DIGEST_NOTE_MAX_CHARS",
     "KINDS",
+    "NOTE_MAX_CHARS",
     "STATUSES",
     "TRY_EXPIRY_DAYS",
-    "update_coach_note",
-    "NOTE_MAX_CHARS",
     "InvalidDateError",
     "InvalidNoteError",
     "NoteNotFoundError",
     "delete_coach_note",
     "list_coach_notes",
     "save_coach_note",
+    "update_coach_note",
 ]
