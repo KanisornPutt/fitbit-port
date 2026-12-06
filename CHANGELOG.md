@@ -4,6 +4,10 @@ All notable changes to FitBit Port. The format follows [Keep a Changelog](https:
 
 ## [Unreleased]
 
+## [0.4.0] — 2026-12-06
+
+The first part of the AI Coach: Claude can read your data, run short coaching routines, and keep notes or set goals, all through the local MCP server and with your confirmation before anything is written. Phases 1–3 of [docs/requirements/requirements-release-0.4.md](docs/requirements/requirements-release-0.4.md); the dashboard chat (phases 4–6) comes in 0.5.0. The coach tools work in Claude Code; on this Linux build of Claude Desktop the Chat tab doesn't start local MCP servers (see the build log).
+
 ### Added
 - **Coach memory and write tools (Release 0.4, phase 3):** Claude Desktop can save a short coach note (`save_coach_note`) or set a goal (`set_goal`), but only after showing you the exact change and getting your yes. A new Coach notes card on Today shows the latest note, with "See all" for the last 30 and a delete button on each. See docs/guides/mcp-server-setup.md.
 - **Sleep stage timeline:** a stepped hypnogram showing when each stage (Awake, REM, Light, Deep) happened through the night, on Today's "Last night" card and on the Sleep page's selected night, plus a new "Night by night" card with the past seven nights on one clock (click a row to select that night). `/api/sleep` sessions and `/api/summary` sleep entries now carry merged `segments`.
@@ -11,7 +15,11 @@ All notable changes to FitBit Port. The format follows [Keep a Changelog](https:
 - **Coach read tools over MCP (Release 0.4, phase 1):** `get_day`, `get_metric_trend` and `get_goals` let Claude Desktop answer questions about your sleep, vitals, activity, journal and goals from the local database (daily summaries only; missing data comes back as null with a reason). See docs/guides/mcp-server-setup.md.
 - **Today and the Journal page show when an entry was logged:** "Logged at 8:45 PM", "Logged 8:45 PM · edited 9:10 PM" after a later edit, or "Logged Sun, Dec 6 · 8:45 PM" when logged on a different day. Entries saved before this change show no time until their next save.
 
+### Changed
+- **Today on wide screens** is laid out in two steady columns: Recovery and Steps beside Last night, Journal and Coach notes, with Health monitor across the bottom showing resting heart rate and HRV side by side, with taller charts. The journal card adds a "This week" mood strip. Phones are unchanged.
+
 ### Fixed
+- **The MCP server now updates the database structure when it starts**, so coach writes work even if the dashboard backend hasn't run since an upgrade.
 - **The coach's morning check-in now reports last night's sleep.** It used to ask for "yesterday", which returned the night before. The coach tools also report when the data last synced, so stale data is flagged instead of presented as current.
 
 ### Docs
@@ -113,6 +121,7 @@ The first complete version: sync, dashboard, metrics and the "Field Notes" redes
   - The sidebar warns when the sign-in has expired.
 - **Google sign-in** now returns to the app instead of showing raw JSON.
 
+[0.4.0]: #040--2026-12-06
 [0.3.0]: #030--2026-12-05
 [0.2.0]: #020--2026-11-30
 [0.1.0]: #010--2026-11-30

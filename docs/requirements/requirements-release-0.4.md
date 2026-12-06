@@ -1,6 +1,6 @@
 # FitBit Port — Release 0.4 Requirements Specification (AI Coach)
 
-_Status: **Phases 1–3 APPROVED 2026-12-06** (the user said "start the first phase", then approved the following phases); Q7 (phase order) decided by the user 2026-12-05; still open: Q8 (release cadence) before tagging, Q1, Q2 and Q6 before phase 4, Q3–Q5 before phases 5–6 · Drafted 2026-12-05 by the orchestrator session · Follows [requirements-release-0.3.md](requirements-release-0.3.md) · Visual plan: the "AI Coach Plan" page (private artifact)._
+_Status: **Phases 1–3 APPROVED 2026-12-06** (the user said "start the first phase", then approved the following phases); Q7 (phase order) decided by the user 2026-12-05; Q8 (release cadence) approved 2026-12-06 and 0.4.0 tagged after phase 3; still open: Q1, Q2 and Q6 before phase 4, Q3–Q5 before phases 5–6 · Drafted 2026-12-05 by the orchestrator session · Follows [requirements-release-0.3.md](requirements-release-0.3.md) · Visual plan: the "AI Coach Plan" page (private artifact)._
 
 Release 0.4 builds the AI Coach (Phase 6 in the original roadmap, FR-028 … FR-037). It's split into six small phases. Each one ends in something usable, so building can stop after any of them.
 
