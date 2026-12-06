@@ -313,6 +313,25 @@ export type CoachNote = {
   source: string | null
   /** The local day the note is about, YYYY-MM-DD. */
   for_date: string
+  /** observation (`note`) or suggestion (`try`). */
+  kind: 'note' | 'try'
+  /** Tries only: open | done | skipped; null for observations. */
+  status: 'open' | 'done' | 'skipped' | null
+  status_at: string | null
+  /** An open try left unanswered for more than 7 days: shown as "No answer". */
+  expired: boolean
+}
+
+export type CoachTryStatus = 'open' | 'done' | 'skipped'
+
+export async function updateCoachNote(id: number, status: CoachTryStatus): Promise<CoachNote> {
+  const res = await fetch(`/api/coach/notes/${id}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ status }),
+  })
+  if (!res.ok) throw new Error('failed to update coach note')
+  return res.json()
 }
 
 export async function fetchCoachNotes(limit = 30): Promise<{ notes: CoachNote[] }> {

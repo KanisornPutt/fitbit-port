@@ -1,11 +1,16 @@
 /* Coach notes (R4-08): the latest note the AI coach saved (with the user's
    yes), and "See all" for the last 30. Plain data from GET /api/coach/notes:
    no model is called here. Each listed note can be deleted after an in-page
-   confirmation. */
+   confirmation.
+
+   R4-17: a note is an observation or a "thing to try". Open tries come first
+   with Done / Skip (the user's own feedback, no confirmation, undoable); they
+   are not a to-do list, so there are no due dates and skipped / no answer are
+   plain neutral facts. */
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
-import { type CoachNote, deleteCoachNote, fetchCoachNotes } from '../../lib/api'
+import { useEffect, useState } from 'react'
+import { type CoachNote, type CoachTryStatus, deleteCoachNote, fetchCoachNotes, updateCoachNote } from '../../lib/api'
 import { formatDay } from '../../lib/dates'
 import { Card, CardHead, EmptyState } from '../ui'
 
@@ -17,12 +22,26 @@ const SOURCE_LABEL: Record<string, string> = {
 
 const sourceLabel = (source: string | null) => (source ? (SOURCE_LABEL[source] ?? `from ${source}`) : null)
 
+const UNDO_MS = 8000
+
+/** What a note is, and for a try how it went: plain words, never a verdict. */
+function kindLabel(note: CoachNote): string {
+  if (note.kind !== 'try') return 'Observation'
+  if (note.expired) return 'Try · No answer'
+  if (note.status === 'done') return 'Try · Done'
+  if (note.status === 'skipped') return 'Try · Skipped'
+  return 'Try · Open'
+}
+
+const isOpenTry = (n: CoachNote) => n.kind === 'try' && n.status === 'open' && !n.expired
+
 /** `showDate`: false inside the "See all" list, where a day heading already names it. */
-function NoteBody({ note, showDate = true }: { note: CoachNote; showDate?: boolean }) {
+function NoteBody({ note, showDate = true, showKind = false }: { note: CoachNote; showDate?: boolean; showKind?: boolean }) {
   const label = sourceLabel(note.source)
   const meta = [showDate ? `for ${formatDay(note.for_date)}` : null, label].filter(Boolean).join(' · ')
   return (
     <>
+      {showKind && <p className="m-0 mb-1 text-sm font-semibold text-fg-muted">{kindLabel(note)}</p>}
       <p className="m-0 text-[1.0625rem] leading-relaxed text-fg">{note.note}</p>
       {meta && <p className="m-0 mt-1.5 text-sm text-fg-muted tabular-nums">{meta}</p>}
     </>
@@ -40,7 +59,7 @@ function NoteRow({ note }: { note: CoachNote }) {
     <li className="grid gap-2 border-t border-border py-3 first:border-t-0 first:pt-0">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <NoteBody note={note} showDate={false} />
+          <NoteBody note={note} showDate={false} showKind />
         </div>
         {!confirming && (
           <button
@@ -76,6 +95,50 @@ function NoteRow({ note }: { note: CoachNote }) {
   )
 }
 
+const ANSWER_WORD: Record<string, string> = { done: 'Done', skipped: 'Skipped' }
+
+/** One open try with Done / Skip. After answering it stays for a few seconds as
+    its outcome with an Undo (back to open); the parent drops it after UNDO_MS. */
+function TryRow({ note, answer, onAnswered, onUndone }: { note: CoachNote; answer?: CoachTryStatus; onAnswered: (s: CoachTryStatus) => void; onUndone: () => void }) {
+  const queryClient = useQueryClient()
+  const set = useMutation({
+    mutationFn: (status: CoachTryStatus) => updateCoachNote(note.id, status),
+    onSuccess: (_data, status) => {
+      if (status === 'open') onUndone()
+      else onAnswered(status)
+      return queryClient.invalidateQueries({ queryKey: ['coach', 'notes'] })
+    },
+  })
+  const btn = 'min-h-11 min-w-11 rounded-full px-[18px] text-sm font-semibold disabled:opacity-60'
+  return (
+    <li className="grid gap-2 border-t border-border py-3 first:border-t-0 first:pt-0">
+      <NoteBody note={note} />
+      {answer ? (
+        <div className="flex flex-wrap items-center gap-3">
+          <span role="status" className="text-sm font-semibold text-fg-muted">
+            Marked {ANSWER_WORD[answer]?.toLowerCase()}.
+          </span>
+          <button type="button" disabled={set.isPending} onClick={() => set.mutate('open')} className="min-h-11 rounded-full px-3.5 text-sm font-semibold text-main-text hover:underline">
+            Undo
+          </button>
+        </div>
+      ) : (
+        <div className="flex flex-wrap items-center gap-3">
+          <button type="button" disabled={set.isPending} onClick={() => set.mutate('done')} aria-label={`Done: ${note.note}`} className={`${btn} bg-main-text text-on-main`}>
+            Done
+          </button>
+          <button type="button" disabled={set.isPending} onClick={() => set.mutate('skipped')} aria-label={`Skip: ${note.note}`} className={`${btn} border border-border text-fg hover:bg-surface-2`}>
+            Skip
+          </button>
+        </div>
+      )}
+      <span aria-live="polite" className="text-sm font-semibold text-attention-text">
+        {set.isError && "Couldn't save that. Try again."}
+      </span>
+    </li>
+  )
+}
+
 /** Notes grouped under their day, newest day first (the API returns newest saved first). */
 function groupByDay(notes: CoachNote[]): [string, CoachNote[]][] {
   const groups = new Map<string, CoachNote[]>()
@@ -89,7 +152,23 @@ export function CoachNotesCard() {
   const query = useQuery({ queryKey: ['coach', 'notes'], queryFn: () => fetchCoachNotes(30) })
   const [showAll, setShowAll] = useState(false)
   const notes = query.data?.notes ?? []
-  const latest = notes[0]
+  // Just-answered tries stay visible (as their outcome, with Undo) for a few seconds.
+  const [recent, setRecent] = useState<Record<number, CoachTryStatus>>({})
+  const [timers] = useState(() => new Map<number, ReturnType<typeof setTimeout>>())
+  useEffect(() => () => timers.forEach(clearTimeout), [timers])
+  const forget = (id: number) => {
+    clearTimeout(timers.get(id))
+    timers.delete(id)
+    setRecent((r) => Object.fromEntries(Object.entries(r).filter(([k]) => Number(k) !== id)))
+  }
+  const remember = (id: number, status: CoachTryStatus) => {
+    setRecent((r) => ({ ...r, [id]: status }))
+    clearTimeout(timers.get(id))
+    timers.set(id, setTimeout(() => forget(id), UNDO_MS))
+  }
+  const tries = notes.filter((n) => isOpenTry(n) || n.id in recent)
+  const latestObservation = notes.find((n) => n.kind !== 'try') ?? (tries.length ? undefined : notes[0])
+  const latest = tries[0] ?? latestObservation
 
   return (
     <Card as="section" aria-labelledby="coach-notes-h">
@@ -134,8 +213,22 @@ export function CoachNotesCard() {
           ))}
         </div>
       ) : (
-        <div id="coach-notes-all">
-          <NoteBody note={latest} />
+        <div id="coach-notes-all" className="grid gap-4">
+          {tries.length > 0 && (
+            <section aria-label="Things to try">
+              <h3 className="mb-2 text-sm font-semibold tracking-[0.08em] text-fg-muted uppercase">Things to try</h3>
+              <ul className="m-0 list-none p-0">
+                {tries.map((n) => (
+                  <TryRow key={n.id} note={n} answer={recent[n.id]} onAnswered={(s) => remember(n.id, s)} onUndone={() => forget(n.id)} />
+                ))}
+              </ul>
+            </section>
+          )}
+          {latestObservation && (
+            <section aria-label="Latest observation">
+              <NoteBody note={latestObservation} />
+            </section>
+          )}
         </div>
       )}
     </Card>
