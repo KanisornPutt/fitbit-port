@@ -228,3 +228,5 @@ The Goals page asks for time targets in raw minutes (the sleep goal shows "450")
 2. **Active zone minutes: show a per-day view too.** The weekly goal (150 min by default) should also read as a daily equivalent ("about 21 min a day"), and/or allow choosing a per-day target. To decide when scheduling: either a display-only daily equivalent, or a real per-day/per-week choice.
 
 Not scheduled yet; small (one Sonnet session). Candidate to slot in alongside phase 6 or as a 0.5.x polish.
+
+**DONE (`a9d047c`):** shared `DurationTarget` (hours + minutes fields) for add and edit, "7h 30m" display on cards, history and weekly progress, and a per week / per day switch for active zone minutes (per day stores daily x 7, with the other unit shown live and a daily equivalent on the card). Not yet checked in a browser at 375px or in dark mode.
