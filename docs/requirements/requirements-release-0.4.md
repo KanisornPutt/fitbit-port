@@ -155,3 +155,17 @@ Phases run in order, one worker at a time, because each builds on the last. Sonn
 | Phase 6 | Sonnet. The panel design is picked from 2–3 clickable mockups first. | R4-12 … R4-16. Then release 0.5.0. |
 
 After each phase, the main session verifies the result against demo data (and Claude Desktop for phases 1–3) before the next one starts.
+
+
+## 8. Build log
+
+| Commit | What |
+|---|---|
+| `25aca48` | This document; phase 1 approved 2026-12-06 |
+| `f8e2b7c`, `d52a3cb` | Phase 1: `get_day`, `get_metric_trend` and `get_goals` in `coach_tools` and on the MCP server (R4-01 … R4-04). The sleep-stage and goal-progress maths moved into `metrics/`, so the coach and the dashboard share it. |
+| `74baa54` | Phase 2: `profile://me` and `summary://week` resources, and the `morning_checkin`, `evening_reflection` and `weekly_review` prompts (R4-05, R4-06) |
+| `92d6270` | Fix found in real use: the morning check-in read "yesterday", but a night's sleep is filed under the wake-up day, so last night is "today". `get_day` now reports `last_synced` for today and yesterday, so the coach flags stale data instead of passing off an earlier night as last night. |
+
+**Notes from real use (2026-12-06):**
+- **Where the coach runs.** The tools and prompts work in Claude Code sessions, where the prompts appear as `/mcp__fitbit-port__morning_checkin` and so on. On this Linux build of Claude Desktop, the Chat tab never starts local MCP servers from `claude_desktop_config.json`: the entry is read, but the server is never launched. Phases 4–6 move the coach into the dashboard, so this matters less over time.
+- **Fresh data.** The first morning check-in ran on data from the evening before, because the backend wasn't running. The background service (R3-05) is now **on during development**. It stays optional for normal use: you start the app before chatting. An on/off switch is in the backlog, to be scheduled, possibly alongside phase 4.

@@ -9,6 +9,12 @@ All notable changes to FitBit Port. The format follows [Keep a Changelog](https:
 - **Coach read tools over MCP (Release 0.4, phase 1):** `get_day`, `get_metric_trend` and `get_goals` let Claude Desktop answer questions about your sleep, vitals, activity, journal and goals from the local database (daily summaries only; missing data comes back as null with a reason). See docs/guides/mcp-server-setup.md.
 - **Today and the Journal page show when an entry was logged:** "Logged at 8:45 PM", "Logged 8:45 PM · edited 9:10 PM" after a later edit, or "Logged Sun, Dec 6 · 8:45 PM" when logged on a different day. Entries saved before this change show no time until their next save.
 
+### Fixed
+- **The coach's morning check-in now reports last night's sleep.** It used to ask for "yesterday", which returned the night before. The coach tools also report when the data last synced, so stale data is flagged instead of presented as current.
+
+### Docs
+- The background service guide explains when the service is worth using (it's optional) and notes the planned on/off switch.
+
 ## [0.3.0] — 2026-12-05
 
 A housekeeping release: safety nets and complete data, with no new dashboard features. Requirements: [docs/requirements/requirements-release-0.3.md](docs/requirements/requirements-release-0.3.md).

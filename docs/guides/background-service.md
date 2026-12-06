@@ -2,6 +2,16 @@
 
 By default the backend only runs while you run `make dev`, so syncs stop when the app is closed and the data has gaps. The opt-in background service runs the backend as a systemd **user** unit that starts at login. The built-in scheduler then syncs every 30 minutes.
 
+## When to use it
+
+The service is **optional**. In normal use you start the app before using the dashboard or the coach, and the backend syncs on startup and every 30 minutes while it runs. Install the service only if you want data kept fresh while the app is closed, for example so Claude Desktop's coach tools always see last night's sleep.
+
+The coach tools don't assume the data is fresh: `get_day` reports `last_synced`, and the coach says so when the data is old.
+
+**Planned:** an on/off switch in Settings (see the backlog, "Background service: on/off switch"). Until then, install and uninstall with the `make` targets below.
+
+**Development note (2026-12-06):** the service is installed and on, on the development machine, during Release 0.4, so the coach always has fresh data.
+
 ## Install
 
 ```bash
