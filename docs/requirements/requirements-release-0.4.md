@@ -154,6 +154,16 @@ _Drafted 2026-12-07 at the user's request; to be approved before it starts._ Bet
 - [ ] A short summary of things to try: how many were done, skipped or unanswered in the last 30 days, and, where the weekly review found one, what seemed to help.
 - [ ] Plain data, no model call on page load; empty state points to running a weekly review.
 
+**R4-23 (M) — A short coach note at the top of each page** _(user request, 2026-12-07)_. Journal, Sleep, Vitals, Activity, Insights and Goals each get a few plain sentences from the coach that explain the page's headline and subtitle for today: what the numbers mean for the user and what stands out. Not on Today (it has the digest and Coach notes) or Settings.
+- [ ] **Only when the page is opened**, never on a schedule, so no unseen calls. The first visit of a coach day generates the note; later visits reuse it.
+- [ ] **A note lasts until 06:00 local time.** After 06:00 the old note has expired and the next visit asks again.
+- [ ] **A small "New note" button under it** forces a fresh one (capped, e.g. 5 per page per day, to protect the plan's usage).
+- [ ] Short: 2–4 sentences in the casual coach voice, built from the same data the page shows (via the read tools or the page's own summary), never a diagnosis, says when data isn't synced.
+- [ ] Runs on the phase-4 engine with **Sonnet** (to be confirmed), read-only tools, the turn cap and the usage log (marked `page_note`). The page renders immediately; the note fills in when ready, with a quiet loading line, and a failure shows a small retry rather than an error page.
+- [ ] Stored separately from Coach notes (e.g. a `page_notes` table keyed by page and coach day), so they don't fill the Coach notes card.
+- [ ] One switch in Settings → Coach turns page notes off; they are always off when the coach is disabled (demo mode).
+- [ ] On Insights, this note sits at the top and the R4-22 coach card follows it.
+
 ## 5. Decisions (recommendations, for approval)
 
 | # | Question | Recommendation |
@@ -188,7 +198,7 @@ Phases run in order, one worker at a time, because each builds on the last. Sonn
 | Phase 4 | Sonnet. Opus only if the spike gets complicated. | R4-09 (report first), then R4-10 |
 | Phase 5 | Sonnet | R4-11 |
 | Phase 6 | Sonnet. The panel design is picked from 2–3 clickable mockups first. | R4-12 … R4-16. Then release 0.5.0. |
-| Phase 7 | Sonnet; the playbook text is drafted and reviewed in the main session | R4-18 … R4-22. Then release 0.5.x or 0.6.0. |
+| Phase 7 | Sonnet; the playbook text is drafted and reviewed in the main session | R4-18 … R4-23. Then release 0.5.x or 0.6.0. |
 
 After each phase, the main session verifies the result against demo data (and Claude Desktop for phases 1–3) before the next one starts.
 

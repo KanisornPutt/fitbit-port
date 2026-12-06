@@ -230,3 +230,7 @@ The Goals page asks for time targets in raw minutes (the sleep goal shows "450")
 Not scheduled yet; small (one Sonnet session). Candidate to slot in alongside phase 6 or as a 0.5.x polish.
 
 **DONE (`a9d047c`):** shared `DurationTarget` (hours + minutes fields) for add and edit, "7h 30m" display on cards, history and weekly progress, and a per week / per day switch for active zone minutes (per day stores daily x 7, with the other unit shown live and a daily equivalent on the card). Not yet checked in a browser at 375px or in dark mode.
+
+## Goals: reorder goals (user request, 2026-12-07)
+
+Let the user move goals up and down on the Goals page (e.g. small up/down buttons on each card, keyboard-accessible; drag-and-drop optional). The order is saved (a `position` column on goals) and used wherever goals are listed (Goals page, Today, the coach's `get_goals`). Small; not scheduled yet.
