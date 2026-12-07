@@ -7,7 +7,7 @@ const read = (p: string) => readFileSync(join(process.cwd(), 'src', p), 'utf8')
 
 describe('pages reflow by the width they have (container queries)', () => {
   it('the shell makes the page area a size container', () => {
-    expect(read('components/Shell.tsx')).toMatch(/className="@container [^"]*max-w-\[1180px\]/)
+    expect(read('components/Shell.tsx')).toMatch(/'@container [^']*max-w-\[1180px\]/)
   })
 
   it.each(['pages/Today.tsx', 'pages/Journal.tsx', 'pages/Sleep.tsx', 'pages/Activity.tsx', 'pages/Vitals.tsx', 'pages/Insights.tsx', 'pages/Goals.tsx', 'pages/Settings.tsx'])(

@@ -20,12 +20,19 @@ export function AskAboutThis({ pin }: { pin: AskPin }) {
         add(pin)
         openPanel()
       }}
-      className={`inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3.5 text-sm font-semibold ${
-        attached ? 'border-main bg-main-tint text-main-text' : 'border-border bg-surface text-fg-muted hover:border-main hover:bg-main-tint hover:text-main-text'
-      }`}
+      // 44px hit area (tap-target rule), compact pill inside it.
+      className="group -my-2 inline-flex min-h-11 items-center"
     >
-      <Icon name="pin" size={16} />
-      {attached ? 'Attached' : 'Ask about this'}
+      <span
+        className={`inline-flex h-7 items-center gap-1 rounded-full border px-2.5 text-[0.8125rem] font-semibold ${
+          attached
+            ? 'border-main bg-main-tint text-main-text'
+            : 'border-border bg-surface text-fg-muted group-hover:border-main group-hover:bg-main-tint group-hover:text-main-text'
+        }`}
+      >
+        <Icon name="pin" size={13} />
+        {attached ? 'Attached' : 'Ask'}
+      </span>
     </button>
   )
 }

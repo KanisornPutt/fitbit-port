@@ -188,6 +188,7 @@ function ShellFrame() {
   const location = useLocation()
   const page = PAGES.find((p) => location.pathname.startsWith(p.path))
   const dock = useDock()
+  const fullBleed = useLocation().pathname.startsWith('/coach')
 
   useEffect(() => {
     document.title = page ? `${page.label} · FitBit Port` : 'FitBit Port'
@@ -200,9 +201,15 @@ function ShellFrame() {
       style={dock.docked ? { gridTemplateColumns: `232px minmax(0,1fr) ${dock.width}px` } : undefined}
     >
       <Sidebar />
-      <main className="min-w-0 px-4 pt-5 pb-28 md:px-7 md:pt-8 md:pb-[72px] lg:px-12 lg:pt-10">
+      <main
+        className={
+          fullBleed
+            ? 'min-w-0 pb-16 md:pb-0' // the Coach page fills the area itself (only the phone tab bar is reserved)
+            : 'min-w-0 px-4 pt-5 pb-28 md:px-7 md:pt-8 md:pb-[72px] lg:px-12 lg:pt-10'
+        }
+      >
         {/* The page's own width, not the window's, decides its columns (container queries). */}
-        <div className="@container mx-auto max-w-[1180px] min-[2400px]:max-w-[1320px]">
+        <div className={fullBleed ? '@container h-full' : '@container mx-auto max-w-[1180px] min-[2400px]:max-w-[1320px]'}>
           <Outlet />
         </div>
       </main>

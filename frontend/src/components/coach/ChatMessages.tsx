@@ -160,7 +160,7 @@ export function ChatMessages() {
           <div className="grid gap-1.5 py-6 text-fg-muted">
             <p className="m-0 font-heading text-lg font-bold text-fg">Ask about your own data</p>
             <p className="m-0">
-              Try “How did I sleep this past week?” or press “Ask about this” on a card to bring its numbers into the chat.
+              Try “How did I sleep this past week?” or press “Ask” on a card to bring its numbers into the chat.
             </p>
           </div>
         )}

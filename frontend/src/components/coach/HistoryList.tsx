@@ -97,22 +97,16 @@ export function HistoryList({
           {items.map((c) => (
             <li key={c.id} className={`border-b border-border ${c.id === conversationId ? 'bg-main-tint' : ''}`}>
               {confirming === c.id ? (
-                <div className="grid gap-2 px-3.5 py-2.5">
-                  <p className="m-0 font-semibold">Delete this chat? It can't be brought back.</p>
-                  <div className="flex gap-2">
-                    <button
-                      type="button"
-                      onClick={() => remove(c)}
-                      className="min-h-11 rounded-xl bg-attention-text px-4 font-semibold text-bg"
-                    >
-                      Delete
+                <div className="grid gap-1 px-3.5 py-2">
+                  <p className="m-0 text-sm text-fg-muted">Delete this chat? It can't be brought back.</p>
+                  <div className="flex gap-1.5">
+                    <button type="button" onClick={() => remove(c)} className="group inline-flex min-h-11 items-center">
+                      <span className="rounded-lg bg-attention-text px-3 py-1 text-sm font-semibold text-bg">Delete</span>
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => setConfirming(null)}
-                      className="min-h-11 rounded-xl border border-rule-strong bg-surface px-4 font-semibold hover:bg-surface-2"
-                    >
-                      Keep
+                    <button type="button" onClick={() => setConfirming(null)} className="group inline-flex min-h-11 items-center">
+                      <span className="rounded-lg border border-rule-strong bg-surface px-3 py-1 text-sm font-semibold group-hover:bg-surface-2">
+                        Keep
+                      </span>
                     </button>
                   </div>
                 </div>
