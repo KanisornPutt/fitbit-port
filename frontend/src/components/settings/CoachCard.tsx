@@ -1,9 +1,13 @@
-/* Settings -> Coach: the morning digest switch (R4-11) and when it last ran. The digest
+/* Settings -> Coach: the morning digest switch (R4-11) and when it last ran, "Delete all chats"
+   (R4-15) and the usage meter (R4-16). The digest
    is on by default; the server writes it, this card only turns it on or off. */
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useState } from 'react'
 import { type CoachSettings, fetchCoachSettings, updateCoachSettings } from '../../lib/api'
+import { useChat } from '../coach/ChatProvider'
 import { Card } from '../ui'
+import { CoachUsage } from './CoachUsage'
 
 export function digestLine(data: CoachSettings, now: Date = new Date()): string {
   if (!data.coach_enabled) return 'Coach is disabled on this server'
@@ -18,6 +22,68 @@ export function digestLine(data: CoachSettings, now: Date = new Date()): string 
   if (last_status === 'failed' && last_run_at && new Date(last_run_at).toDateString() === now.toDateString())
     return "Today's try didn't work. It tries again after the next sync."
   return "Waiting for last night's sleep to sync"
+}
+
+/** "Delete all chats": asks first, then clears the stored history. */
+function DeleteChats() {
+  const { removeAll } = useChat()
+  const [step, setStep] = useState<'idle' | 'confirm' | 'busy' | 'done' | 'failed'>('idle')
+  const run = async () => {
+    setStep('busy')
+    try {
+      await removeAll()
+      setStep('done')
+    } catch {
+      setStep('failed')
+    }
+  }
+  return (
+    <div className="mt-5 border-t border-border pt-4">
+      <div className="font-semibold">Chat history</div>
+      <p className="m-0 mt-1 text-sm text-fg-muted">Your chats with the coach are kept on this computer, so you can find them again.</p>
+      {step === 'confirm' || step === 'busy' ? (
+        <div role="group" aria-label="Confirm deleting all chats" className="mt-3 grid gap-2">
+          <p className="m-0 font-semibold">Delete every chat? This can't be undone.</p>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              disabled={step === 'busy'}
+              onClick={run}
+              className="min-h-11 rounded-xl bg-attention-text px-4 font-semibold text-bg disabled:opacity-60"
+            >
+              {step === 'busy' ? 'Deleting…' : 'Yes, delete all'}
+            </button>
+            <button
+              type="button"
+              disabled={step === 'busy'}
+              onClick={() => setStep('idle')}
+              className="min-h-11 rounded-xl border border-rule-strong bg-surface px-4 font-semibold hover:bg-surface-2"
+            >
+              Keep them
+            </button>
+          </div>
+        </div>
+      ) : (
+        <button
+          type="button"
+          onClick={() => setStep('confirm')}
+          className="mt-3 min-h-11 rounded-xl border border-rule-strong bg-surface px-4 font-semibold hover:bg-surface-2"
+        >
+          Delete all chats
+        </button>
+      )}
+      {step === 'done' && (
+        <p role="status" className="m-0 mt-2 text-sm font-semibold">
+          All chats deleted.
+        </p>
+      )}
+      {step === 'failed' && (
+        <p role="alert" className="m-0 mt-2 text-sm font-semibold text-warn-text">
+          Couldn't delete the chats. Try again.
+        </p>
+      )}
+    </div>
+  )
 }
 
 export function CoachCard() {
@@ -76,6 +142,8 @@ export function CoachCard() {
           {save.error.message}
         </p>
       )}
+      <DeleteChats />
+      <CoachUsage />
     </Card>
   )
 }
