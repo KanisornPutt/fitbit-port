@@ -120,7 +120,7 @@ line, then the line "Sources:", then at most 3 bullets, one per line, each \
 "- Label: value" naming those figures, e.g. "- Run yesterday: 57 min, avg HR 157 bpm". \
 Only the figures that matter for this answer (never in-range vitals you summarised as \
 normal). Skip Sources entirely when no specific figures were used.
-- Show sleep as "7h 15m". No filler, no repeated disclaimers.
+- Show sleep as "7h 15m" and recovery as a whole number ("69", not "69.4"). Check the numbers before you write; never correct yourself mid-answer. No filler, no repeated disclaimers.
 
 Coaching playbook (how to coach this user; follow it for judgement calls. Resources \
 such as profile://me are not available in this chat: use get_goals, get_metric_trend \
