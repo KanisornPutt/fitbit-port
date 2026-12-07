@@ -135,6 +135,10 @@ class HealthApiClient:
         self._token = token or load_token()
         if not self._token:
             raise RuntimeError("Not authenticated — call /auth/login first.")
+        # Several sync jobs share one client (R8-02): refresh the token once, not once each,
+        # and when Google says 429 hold every request back, not just the one that got it.
+        self._refresh_lock = asyncio.Lock()
+        self._paused_until = 0.0
 
     async def _ensure_fresh_access_token(self) -> None:
         # The access token is short-lived (~1h) and a full sync (16 data
@@ -145,22 +149,30 @@ class HealthApiClient:
         # expiring after ~7 days in Testing mode, tracked by `obtained_at`).
         if not self._token.is_expired:
             return
-        data = await refresh_access_token(self._token.refresh_token)
-        now = time.time()
-        self._token = StoredToken(
-            access_token=data["access_token"],
-            refresh_token=data.get("refresh_token", self._token.refresh_token),
-            expires_at=now + data.get("expires_in", 3600),
-            obtained_at=self._token.obtained_at,
-        )
-        save_token(self._token)
+        async with self._refresh_lock:
+            if not self._token.is_expired:  # another job refreshed while we waited
+                return
+            data = await refresh_access_token(self._token.refresh_token)
+            now = time.time()
+            self._token = StoredToken(
+                access_token=data["access_token"],
+                refresh_token=data.get("refresh_token", self._token.refresh_token),
+                expires_at=now + data.get("expires_in", 3600),
+                obtained_at=self._token.obtained_at,
+            )
+            save_token(self._token)
 
     async def _request(
         self, method: str, path: str, *, params: dict | None = None, json_body: dict | None = None
     ) -> dict:
         await self._ensure_fresh_access_token()
         async with httpx.AsyncClient(base_url=BASE_URL, timeout=30) as client:
+            backed_off = False
             for attempt in range(MAX_RETRY_ATTEMPTS):
+                wait = self._paused_until - time.monotonic()
+                if wait > 0 and not backed_off:  # another request was told to back off
+                    await asyncio.sleep(wait)
+                backed_off = False
                 response = await client.request(
                     method,
                     path,
@@ -170,7 +182,9 @@ class HealthApiClient:
                 )
                 if response.status_code == 429:
                     retry_after = int(response.headers.get("Retry-After", 2**attempt))
+                    self._paused_until = max(self._paused_until, time.monotonic() + retry_after)
                     await asyncio.sleep(retry_after)
+                    backed_off = True
                     continue
                 if response.status_code == 401 and attempt == 0:
                     # Defensive fallback for clock skew: is_expired said fresh,

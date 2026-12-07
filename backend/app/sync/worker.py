@@ -36,6 +36,11 @@ UTC = ZoneInfo("UTC")
 
 Store = Callable[..., int]
 
+# One writer at a time across threads (the event loop runs the stores inline, so jobs
+# never overlap there; this also covers stores called from worker threads). SQLite's
+# WAL mode and busy timeout (app/db/session.py) cover writers outside this process-wide lock.
+_WRITE_LOCK = threading.Lock()
+
 
 @dataclass(frozen=True)
 class SyncJob:
@@ -232,7 +237,7 @@ async def _sync_one(job: SyncJob, client: HealthApiClient) -> dict:
             return {"data_type": job.data_type, "status": "error", "error": str(exc)}
 
         try:
-            with get_connection() as conn:
+            with _WRITE_LOCK, get_connection() as conn:
                 total_count += job.store(conn, records)
                 _set_cursor(conn, job.data_type, chunk_end)
                 conn.commit()
@@ -278,4 +283,12 @@ async def sync_all() -> list[dict]:
         raise RuntimeError(SYNC_DISABLED_MESSAGE)
     repair_interval_cursors()
     client = HealthApiClient()
-    return [await _sync_one(job, client) for job in JOBS]
+    # `gather` returns results in job order whatever order the jobs finish in; the
+    # semaphore keeps `sync_concurrency` jobs in flight (each already backs off on 429).
+    gate = asyncio.Semaphore(max(1, settings.sync_concurrency))
+
+    async def run(job: SyncJob) -> dict:
+        async with gate:
+            return await _sync_one(job, client)
+
+    return list(await asyncio.gather(*(run(job) for job in JOBS)))

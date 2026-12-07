@@ -293,9 +293,18 @@ def init_db() -> None:
         conn.commit()
 
 
+BUSY_TIMEOUT_MS = 30_000
+
+
 @contextmanager
 def get_connection():
-    conn = sqlite3.connect(DB_PATH)
+    """A connection tuned for several writers (R8-02): WAL so readers never block the
+    writer and the other way round, and a busy timeout so a second writer waits for the
+    first (transactions here are short) instead of failing with "database is locked"."""
+    conn = sqlite3.connect(DB_PATH, timeout=BUSY_TIMEOUT_MS / 1000)
+    conn.execute(f"PRAGMA busy_timeout = {BUSY_TIMEOUT_MS}")
+    conn.execute("PRAGMA journal_mode = WAL")  # persistent in the file; a no-op once set
+    conn.execute("PRAGMA synchronous = NORMAL")  # safe with WAL; far fewer fsyncs
     try:
         yield conn
     finally:
