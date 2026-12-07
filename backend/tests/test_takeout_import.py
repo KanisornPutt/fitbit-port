@@ -281,3 +281,15 @@ def test_api_refuses_second_start_while_running(tmp_db, folder, monkeypatch):
     monkeypatch.setattr(importer, "_running", True)
     r = TestClient(app).post("/api/takeout/import", json={"path": str(folder)})
     assert r.status_code == 409
+
+
+def test_takeout_endpoints_are_off_in_demo_mode(monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from app.config import settings
+    from app.main import app
+
+    monkeypatch.setattr(settings, "sync_enabled", False)
+    client = TestClient(app)
+    assert client.get("/api/takeout/import").status_code == 404
+    assert client.post("/api/takeout/import", json={"path": "/tmp/x"}).status_code == 404

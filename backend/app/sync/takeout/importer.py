@@ -346,14 +346,23 @@ def run_import(path: Path | str, restart: bool = False) -> None:
         _running = False
 
 
-def start(raw_path: str, restart: bool = False) -> None:
-    """Validate (raises TakeoutError) and start the import as a background task."""
-    global _running, _task
-    if _running:
-        raise AlreadyRunning("An import is already running.")
+def check_source(raw_path: str):
+    """Validate the path and scan it (raises TakeoutError). Blocking file I/O:
+    callers on the event loop run it in a worker thread."""
     path = validate_path(raw_path)
     source, _, _ = _open_and_scan(path)  # fail fast on "not a Fitbit export"
     source.close()
+    return path
+
+
+def start(raw_path: str, restart: bool = False, *, checked_path=None) -> None:
+    """Validate (raises TakeoutError) and start the import as a background task.
+    Must be called on the event loop; pass `checked_path` from `check_source` to
+    skip the blocking check here."""
+    global _running, _task
+    if _running:
+        raise AlreadyRunning("An import is already running.")
+    path = checked_path if checked_path is not None else check_source(raw_path)
     _running = True
 
     async def _go() -> None:

@@ -10,8 +10,9 @@ from app.sync.takeout.importer import (
     is_running,
     progress,
     run_import,
+    check_source,
     start,
     validate_path,
 )
 
-__all__ = ["AlreadyRunning", "TakeoutError", "is_running", "progress", "run_import", "start", "validate_path"]
+__all__ = ["AlreadyRunning", "TakeoutError", "check_source", "is_running", "progress", "run_import", "start", "validate_path"]

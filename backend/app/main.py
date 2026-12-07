@@ -78,6 +78,29 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="FitBit Port API", version="0.1.0", lifespan=lifespan)
 
+
+# CSRF guard for this local, cookie-less API: a web page in the same browser could
+# otherwise POST to localhost:8000. Requests that change data must come from this
+# app's own pages (or from tools with no Origin at all, like curl, tests and MCP).
+_LOCAL_ORIGINS = {
+    settings.frontend_url.rstrip("/"),
+    "http://localhost:5173", "http://127.0.0.1:5173",
+    "http://localhost:5174", "http://127.0.0.1:5174",
+    "http://localhost:8000", "http://127.0.0.1:8000",
+}
+
+
+@app.middleware("http")
+async def reject_cross_site_writes(request, call_next):
+    if request.method in ("POST", "PUT", "PATCH", "DELETE"):
+        origin = request.headers.get("origin")
+        site = request.headers.get("sec-fetch-site")
+        if (origin and origin.rstrip("/") not in _LOCAL_ORIGINS) or site == "cross-site":
+            from fastapi.responses import JSONResponse
+
+            return JSONResponse({"detail": "Cross-site request refused."}, status_code=403)
+    return await call_next(request)
+
 app.include_router(auth_router.router)
 app.include_router(backup_router.router)
 app.include_router(sync_router.router)
