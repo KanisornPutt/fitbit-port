@@ -123,6 +123,7 @@ _Added 2026-12-06 at the user's request; approved the same day._
 - [ ] **Docked on the right of every page** on wide screens (1100 px and up); collapsible to a thin rail; open/collapsed state remembered. On narrower screens and phones it's a full-screen sheet opened from a "Coach" entry.
 - [ ] **Resizable:** a drag handle on the panel's left edge (also keyboard-adjustable). Width from 320 px up to **half the window**, but always leaving the page at least **480 px**. The width is remembered.
 - [ ] **Pages reflow to the space they actually have**, not the window width: page grids switch on container width (container queries), so with the panel open a page drops to one column instead of squeezing two. Every page passes `ui-check.js` with the panel open at 1280 and 1920 and at the panel's widest.
+- [ ] **Navigation below 768 px** (the existing bottom tab bar): Coach takes a tab, giving Today, Journal, **Coach**, Sleep, More; Activity moves into More. Between 768 and 1100 px the sidebar stays and the coach opens as a sheet.
 - [ ] **A dedicated Coach page** (`/coach`, in the sidebar): the same conversation at full width, with the chat list (search, new chat, delete) on the left. An "Open full page" button in the panel goes there; going back to another page keeps the same conversation in the panel. On the Coach page itself the docked panel is hidden.
 - [ ] Answers stream in, with a Stop button.
 - [ ] A per-chat model switch (**Opus by default**, Sonnet on request; Q1).
