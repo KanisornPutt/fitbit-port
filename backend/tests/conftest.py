@@ -41,6 +41,14 @@ def expired_client() -> HealthApiClient:
     return HealthApiClient(token=expired_token)
 
 
+@pytest.fixture(autouse=True)
+def _never_the_real_database(tmp_path, monkeypatch):
+    """Safety net: every test starts pointed at a throwaway database file, so a test
+    that forgets `tmp_db` can never read or write the real backend/data/fitbit.db.
+    (It is empty and schema-less; tests that need tables use `tmp_db`.)"""
+    monkeypatch.setattr(db_session, "DB_PATH", tmp_path / "unconfigured-test.db")
+
+
 @pytest.fixture
 def tmp_db(tmp_path, monkeypatch) -> sqlite3.Connection:
     db_path = tmp_path / "fitbit-test.db"
