@@ -18,6 +18,7 @@ A local-only, single-user health dashboard for Fitbit Air data. It syncs from th
 - [Backup and restore](docs/guides/backup-restore.md): the local SQLite backups and how to restore one
 - [Background service](docs/guides/background-service.md): run the backend as a user service so sync continues when the dashboard is closed
 - [Demo mode](docs/guides/demo-mode.md): `make demo` runs the app on synthetic data with sync off, for screenshots and demos
+- [Sync performance](docs/guides/sync-performance.md): per-job look-back, parallel jobs, per-minute heart rate and its one-time migration
 - [Coach chat engine](docs/guides/coach-chat-engine.md): how the dashboard coach runs on your local Claude Code, the digest, page notes, what's logged and `make eval`
 - [MCP server setup](docs/guides/mcp-server-setup.md): use the coach's tools, routines and playbook from Claude Code or Claude Desktop
 - [History import](docs/guides/history-import.md) and [Takeout import](docs/guides/takeout-import.md): fill older history from the API or a Fitbit export

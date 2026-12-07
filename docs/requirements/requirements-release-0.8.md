@@ -46,4 +46,13 @@ The last release before 1.0: a faster sync, a quicker coach, and a light motion 
 - `make check` passes; demo data and the coach still work.
 
 ## Build log
-_(filled in as the work lands)_
+Sync speed (R8-01 to R8-04), built 2026-12-08. Guide: [sync-performance.md](../guides/sync-performance.md).
+
+| Item | Commit |
+|---|---|
+| R8-03 batched `executemany` upserts | 558d99d |
+| R8-01 per-job look-back (`SYNC_INTRADAY_OVERLAP_HOURS`=3) | e0a506d |
+| R8-02 concurrent jobs (`SYNC_CONCURRENCY`=4), WAL + busy timeout | 4ee7fed |
+| R8-04 `heart_rate_minutes` + `python -m app.sync.migrate_hr` | 43ed5b9 |
+
+Synthetic store benchmark (`backend/scripts/bench_store.py`, 76,859 readings, temporary database): row by row 0.163 s, `executemany` 0.124 s, per-minute rows 0.094 s; 6,405 rows instead of 76,859 and a 5.8 MB to 0.3 MB file. Live before/after timings and database sizes: _(to be recorded after the migration on the real database)_.
