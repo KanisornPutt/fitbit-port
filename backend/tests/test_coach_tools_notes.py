@@ -201,3 +201,10 @@ def test_migration_adds_try_columns_once(tmp_path, monkeypatch):
         cols = [r[1] for r in c.execute("PRAGMA table_info(coach_notes)")]
     assert [cols.count(x) for x in ("kind", "status", "status_at")] == [1, 1, 1]
     assert list_coach_notes()["notes"][0]["kind"] == "note"
+
+
+def test_insight_kind_has_no_status(tmp_db):
+    saved = save_coach_note("HRV runs higher in weeks with 3+ workouts.", _days_ago(30), kind="insight")
+    assert (saved["kind"], saved["status"], saved["status_at"], saved["expired"]) == ("insight", None, None, False)
+    with pytest.raises(InvalidNoteError, match="not a try"):
+        update_coach_note(saved["id"], "done")

@@ -247,6 +247,8 @@ def test_settings_api_shape():
     assert body == {
         "digest_enabled": True,
         "coach_enabled": True,
+        "digest_model": "sonnet",
+        "page_notes_enabled": True,
         "digest": {"last_run_at": None, "last_status": None, "today_note_id": None},
     }
     assert client.put("/api/coach/settings", json={"digest_enabled": "nope"}).status_code == 422
@@ -283,3 +285,25 @@ async def test_sync_hook_starts_the_digest(monkeypatch):
     sync_status.reset()
     await main_module._scheduled_sync()
     assert calls == [1]
+
+
+# --- R4-21: the digest model setting ------------------------------------------------
+
+
+async def test_digest_model_setting_defaults_to_sonnet_and_can_be_opus():
+    client = TestClient(app)
+    assert client.get("/api/coach/settings").json()["digest_model"] == "sonnet"
+    body = client.put("/api/coach/settings", json={"digest_model": "opus"}).json()
+    assert body["digest_model"] == "opus" and body["digest_enabled"] is True  # only what was sent changes
+    engine = FakeEngine()
+    await run_once(engine)
+    assert engine.requests[0].model == "opus" and usage_rows()[0]["model"] == "opus"
+
+
+def test_digest_model_rejects_unknown_and_bad_stored_value_falls_back():
+    client = TestClient(app)
+    assert client.put("/api/coach/settings", json={"digest_model": "haiku"}).status_code == 422
+    from app import app_settings
+
+    app_settings.set_settings({digest.MODEL_KEY: "garbage"})
+    assert digest.get_model() == "sonnet"

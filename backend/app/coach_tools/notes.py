@@ -6,6 +6,9 @@ on the dashboard's Today page (R4-08).
 MCP), `chat` (the in-dashboard chat) or `digest` (the opt-in morning note).
 `for_date` is the local day the note is about (default today).
 
+R4-22: a third kind, `insight`, is a pattern-level observation (e.g. "HRV runs higher in
+weeks with 3+ workouts") written by the weekly review; like `note` it has no status.
+
 R4-17: a note has a `kind`: `note` (an observation, no status) or `try` (a
 suggestion). A try carries a light `status` (`open`, `done`, `skipped`) and
 `status_at`. It is not a to-do list: no due dates or reminders. An `open` try
@@ -24,7 +27,7 @@ NOTE_MAX_CHARS = 600
 # Morning digest notes are a short recap plus up to six data bullets, so they get more room.
 DIGEST_NOTE_MAX_CHARS = 1000
 SOURCES = ("desktop", "chat", "digest")
-KINDS = ("note", "try")
+KINDS = ("note", "try", "insight")
 STATUSES = ("open", "done", "skipped")
 TRY_EXPIRY_DAYS = 7
 DEFAULT_LIST_LIMIT = 30
@@ -81,7 +84,8 @@ def _date(day: str):
 
 def save_coach_note(note: str, date: str | None = None, source: str = "desktop", kind: str = "note") -> dict:
     """Save one note. `date` is YYYY-MM-DD, "today" or "yesterday" (default today).
-    `kind` is "note" (observation) or "try" (a suggestion; starts `open`)."""
+    `kind` is "note" (observation), "try" (a suggestion; starts `open`) or
+    "insight" (a longer-term pattern; no status)."""
     text = (note or "").strip()
     if not text:
         raise InvalidNoteError("The note is empty: give one short sentence to save.")

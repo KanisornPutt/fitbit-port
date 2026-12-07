@@ -1,7 +1,7 @@
 """The morning digest (R4-11, Q5): once a day, after last night's sleep has synced, the
 coach writes one short note into `coach_notes` (`source = digest`).
 
-It reuses the chat engine (`run_logged`) with Sonnet, the same read-only tools and turn
+It reuses the chat engine (`run_logged`) with Sonnet by default (R4-21: Settings -> Coach can pick Opus), the same read-only tools and turn
 cap, and logs the run in `chat_usage` as `run_kind = digest`. It only ever starts from
 `maybe_run_digest()`, which the sync hook calls after a sync; page loads never do.
 On by default; Settings -> Coach turns it off (`coach_digest_enabled`).
@@ -14,6 +14,7 @@ from datetime import UTC, datetime
 
 from app import app_settings
 from app.api._queries import today_str
+from app.chat import page_notes
 from app.chat.engine import ChatEngine, ChatRequest, DoneEvent, ErrorEvent, TokenEvent
 from app.chat.service import run_logged
 from app.coach_tools.notes import save_coach_note
@@ -28,7 +29,9 @@ ATTEMPT_DATE_KEY = "digest_attempt_date"
 ATTEMPTS_KEY = "digest_attempts"
 LAST_RUN_KEY = "digest_last_run_at"
 LAST_STATUS_KEY = "digest_last_status"
-MODEL = "sonnet"
+MODEL_KEY = "coach_digest_model"
+MODELS = ("sonnet", "opus")
+MODEL = "sonnet"  # the default
 MAX_ATTEMPTS_PER_DAY = 3
 MAX_WORDS = 60  # the recap only; the bullets are not word-counted
 RECAP_MAX_CHARS = 420
@@ -72,6 +75,18 @@ def set_enabled(value: bool) -> None:
     app_settings.set_bool(ENABLED_KEY, value)
 
 
+def get_model() -> str:
+    """The digest's model (R4-21): Sonnet unless Settings -> Coach says Opus."""
+    value = app_settings.get_setting(MODEL_KEY, MODEL)
+    return value if value in MODELS else MODEL
+
+
+def set_model(value: str) -> None:
+    if value not in MODELS:
+        raise ValueError(f"model must be one of {', '.join(MODELS)}")
+    app_settings.set_settings({MODEL_KEY: value})
+
+
 def today_note_id() -> int | None:
     with get_connection() as conn:
         row = conn.execute(
@@ -110,6 +125,8 @@ def settings_payload() -> dict:
     return {
         "digest_enabled": is_enabled(),
         "coach_enabled": settings.coach_enabled,
+        "digest_model": get_model(),
+        "page_notes_enabled": page_notes.is_enabled(),
         "digest": {
             "last_run_at": app_settings.get_setting(LAST_RUN_KEY),
             "last_status": app_settings.get_setting(LAST_STATUS_KEY),
@@ -191,7 +208,7 @@ async def _run(engine: ChatEngine) -> None:
         text = ""
         ok = False
         async for ev, _ in run_logged(
-            engine, ChatRequest(message=DIGEST_PROMPT, model=MODEL), run_kind="digest"
+            engine, ChatRequest(message=DIGEST_PROMPT, model=get_model()), run_kind="digest"
         ):
             if isinstance(ev, TokenEvent):
                 text += ev.text

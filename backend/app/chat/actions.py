@@ -84,13 +84,13 @@ def _prepare_save_note(args: dict) -> Prepared:
             f"The note is {len(text)} characters; the limit is {note_tools.NOTE_MAX_CHARS}."
         )
     if kind not in note_tools.KINDS:
-        raise ActionInvalidError(f"Unknown kind {kind!r}; use note or try.")
+        raise ActionInvalidError(f"Unknown kind {kind!r}; use note, try or insight.")
     day = args.get("date")
     for_date = _parse_day(day).isoformat() if day else coach_day()
     details: dict[str, Any] = {"note": text, "kind": kind}
     if day:
         details["date"] = day
-    label = "a try" if kind == "try" else "a note"
+    label = {"try": "a try", "insight": "an insight"}.get(kind, "a note")
     return Prepared(
         "save_coach_note", details,
         f"Save to Coach notes as {label}: {_quote(text)}",

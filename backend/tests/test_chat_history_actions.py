@@ -392,3 +392,13 @@ def test_history_endpoints_work_while_the_coach_is_off(monkeypatch):
     assert client.get("/api/chat/conversations").json() == {"conversations": []}
     assert client.post("/api/chat", json={"message": "hi"}).status_code == 503
     assert rows("SELECT * FROM chat_messages") == []
+
+
+def test_confirm_saves_an_insight_note():
+    client = use(propose("save_coach_note", {"note": "HRV runs higher in weeks with 3+ workouts", "kind": "insight"}))
+    ev = chat(client)[1][1]
+    assert "insight" in ev["summary"]
+    resp = client.post(f"/api/chat/actions/{ev['action_id']}/confirm")
+    result = resp.json()["result"]
+    assert (result["kind"], result["status"], result["source"]) == ("insight", None, "chat")
+    assert rows("SELECT kind FROM coach_notes") == [("insight",)]

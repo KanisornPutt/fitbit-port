@@ -133,6 +133,19 @@ CREATE TABLE IF NOT EXISTS coach_notes (
     note TEXT NOT NULL
 );
 
+-- R4-23: the short coach note at the top of each page. One row per page and coach day
+-- (the day starts at 06:00 local time); `forced_count` is how many "New note" presses the
+-- day has used. Separate from coach_notes so these never fill the Coach notes card.
+CREATE TABLE IF NOT EXISTS page_notes (
+    page TEXT NOT NULL,
+    coach_day TEXT NOT NULL,
+    text TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    model TEXT NOT NULL,
+    forced_count INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (page, coach_day)
+);
+
 -- R4-10: which Claude Code session continues which dashboard conversation.
 CREATE TABLE IF NOT EXISTS chat_conversations (
     conversation_id TEXT PRIMARY KEY,

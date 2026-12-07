@@ -2,10 +2,12 @@
 `coach_notes` table. Notes are written by the coach (MCP / chat), never here,
 and no model is called."""
 
-from pydantic import BaseModel
-from fastapi import APIRouter, HTTPException, Query
+from typing import Literal
 
-from app.chat import digest
+from fastapi import APIRouter, HTTPException, Query
+from pydantic import BaseModel
+
+from app.chat import digest, page_notes
 from app.coach_tools.notes import (
     InvalidNoteError,
     NoteNotFoundError,
@@ -51,10 +53,19 @@ def get_coach_settings() -> dict:
 
 
 class CoachSettingsBody(BaseModel):
-    digest_enabled: bool
+    """Every field is optional: only the ones sent change."""
+
+    digest_enabled: bool | None = None
+    digest_model: Literal["sonnet", "opus"] | None = None
+    page_notes_enabled: bool | None = None
 
 
 @router.put("/settings")
 def put_coach_settings(body: CoachSettingsBody) -> dict:
-    digest.set_enabled(body.digest_enabled)
+    if body.digest_enabled is not None:
+        digest.set_enabled(body.digest_enabled)
+    if body.digest_model is not None:
+        digest.set_model(body.digest_model)
+    if body.page_notes_enabled is not None:
+        page_notes.set_enabled(body.page_notes_enabled)
     return digest.settings_payload()
