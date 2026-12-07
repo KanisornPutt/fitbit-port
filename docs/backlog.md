@@ -234,3 +234,7 @@ Not scheduled yet; small (one Sonnet session). Candidate to slot in alongside ph
 ## Goals: reorder goals (user request, 2026-12-07)
 
 Let the user move goals up and down on the Goals page (e.g. small up/down buttons on each card, keyboard-accessible; drag-and-drop optional). The order is saved (a `position` column on goals) and used wherever goals are listed (Goals page, Today, the coach's `get_goals`). Small; not scheduled yet.
+
+## CI failure after the security fix (2026-12-07) — to investigate
+
+The push of `218edc0` (cross-site write guard, Takeout demo gate, scan off the event loop) failed the **backend pytest** job on GitHub CI, although `make check` passed locally (503 tests). Not yet investigated (out of time). Start by reading the failing test in the Actions log; likely suspects are an environment difference in CI (e.g. `SYNC_ENABLED`/settings defaults, a test relying on local state, or test order with the new `test_cross_site_guard.py` / Takeout demo-mode test patching `settings`).
