@@ -40,6 +40,13 @@ The last release before 1.0: a faster sync, a quicker coach, and a light motion 
 - [ ] Subtle motion where it helps you follow what changed: the coach panel and sheet opening and closing; streamed answers appearing smoothly; cards and page notes fading in as data arrives; key numbers counting up on first view; toasts and confirmation cards.
 - [ ] `prefers-reduced-motion` respected (everything instant). Calm timing (about 150–300 ms), no bounces, no layout shift.
 
+### R8-07 (M) — Optional data shrinking (user request, 2026-12-08)
+The database grows by roughly 125 MB a year, almost all of it minute-level data (steps, distance, active energy, per-minute heart rate). Daily data grows by only ~1–2 MB a year. **By default nothing is deleted: the database keeps growing.**
+- [ ] Settings → Backups (or Data) gets an option: **"Keep minute-level detail for the last [1 / 2 / 3 / 4 / 5] years"**, default **Keep everything**. It shows the current database size and how much each choice would free up.
+- [ ] When a limit is set, minute-level rows older than it are removed. **Before removing, each affected day's derived numbers are saved** (sitting minutes and any total not already in `daily_summary`), so every chart and the coach keep showing the same values for old days.
+- [ ] Daily data is never removed: daily summaries, sleep with stages, vitals, workouts, journal, goals, coach notes.
+- [ ] It runs right after a successful backup (never without one), then `VACUUM`. Choosing a limit asks for confirmation and says it can't be undone (except by restoring a backup).
+
 ## Acceptance
 
 - Sync: an incremental sync after 30 minutes finishes in **under ~20 s** (target; actual recorded). A full 90-day backfill isn't slower than today.
