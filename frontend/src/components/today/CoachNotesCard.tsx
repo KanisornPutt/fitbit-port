@@ -26,6 +26,7 @@ const UNDO_MS = 8000
 
 /** What a note is, and for a try how it went: plain words, never a verdict. */
 function kindLabel(note: CoachNote): string {
+  if (note.kind === 'insight') return 'Insight'
   if (note.kind !== 'try') return 'Observation'
   if (note.expired) return 'Try · No answer'
   if (note.status === 'done') return 'Try · Done'

@@ -12,7 +12,7 @@ const MODELS: { id: ChatModel; label: string }[] = [
 ]
 
 export function Composer({ autoFocus = false }: { autoFocus?: boolean }) {
-  const { pins, pinNotice, unpin, send, stop, status, model, setModel, coachOff } = useChat()
+  const { pins, pinNotice, unpin, send, stop, status, model, setModel, coachOff, draft, clearDraft } = useChat()
   const [text, setText] = useState('')
   const area = useRef<HTMLTextAreaElement>(null)
   const streaming = status === 'streaming'
@@ -21,6 +21,14 @@ export function Composer({ autoFocus = false }: { autoFocus?: boolean }) {
   useEffect(() => {
     if (autoFocus) area.current?.focus()
   }, [autoFocus])
+
+  // Text handed over by "Ask the coach" is placed in the box, never sent.
+  useEffect(() => {
+    if (draft === null) return
+    setText(draft)
+    clearDraft()
+    area.current?.focus()
+  }, [draft, clearDraft])
 
   // Grow with the text, up to about five lines.
   useEffect(() => {

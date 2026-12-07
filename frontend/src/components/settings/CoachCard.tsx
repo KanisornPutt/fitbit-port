@@ -86,16 +86,59 @@ function DeleteChats() {
   )
 }
 
+function Switch({
+  labelId,
+  helpId,
+  on,
+  disabled,
+  onToggle,
+}: {
+  labelId: string
+  helpId: string
+  on: boolean
+  disabled: boolean
+  onToggle: () => void
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={on}
+      aria-labelledby={labelId}
+      aria-describedby={helpId}
+      disabled={disabled}
+      onClick={onToggle}
+      className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-full disabled:opacity-50"
+    >
+      <span
+        aria-hidden="true"
+        className={`flex h-7 w-12 items-center rounded-full border border-border p-0.5 transition-colors ${on ? 'bg-main' : 'bg-track'}`}
+      >
+        <span className={`size-5 rounded-full bg-surface shadow transition-transform ${on ? 'translate-x-5' : ''}`} />
+      </span>
+    </button>
+  )
+}
+
+const MODEL_CHOICES: { id: CoachSettings['digest_model']; label: string }[] = [
+  { id: 'sonnet', label: 'Sonnet' },
+  { id: 'opus', label: 'Opus' },
+]
+
 export function CoachCard() {
   const client = useQueryClient()
   const settings = useQuery({ queryKey: ['coach', 'settings'], queryFn: fetchCoachSettings })
   const save = useMutation({
     mutationFn: updateCoachSettings,
-    onSuccess: (data) => client.setQueryData(['coach', 'settings'], data),
+    onSuccess: (data) => {
+      client.setQueryData(['coach', 'settings'], data)
+      client.invalidateQueries({ queryKey: ['page-note'] })
+    },
   })
   const data = settings.data
   const disabled = !data || !data.coach_enabled || save.isPending
   const on = !!data && data.coach_enabled && data.digest_enabled
+  const pageNotesOn = !!data && data.coach_enabled && data.page_notes_enabled
 
   return (
     <Card as="section" aria-labelledby="settings-coach">
@@ -105,36 +148,78 @@ export function CoachCard() {
       {settings.isError && <p className="m-0 font-semibold text-warn-text">Couldn't read the coach settings.</p>}
       {settings.isLoading && <p className="m-0 text-fg-muted">Checking the coach…</p>}
       {data && (
-        <div className="flex items-start justify-between gap-4">
-          <div className="min-w-0">
-            <div id="coach-digest-label" className="font-semibold">
-              Morning digest
+        <div className="grid gap-5">
+          <div className="flex items-start justify-between gap-4">
+            <div className="min-w-0">
+              <div id="coach-digest-label" className="font-semibold">
+                Morning digest
+              </div>
+              <p id="coach-digest-help" className="m-0 mt-1 text-sm text-fg-muted">
+                Once a day, after last night's sleep syncs, the coach writes a short note on Today. About one call a day.
+              </p>
+              <p className="m-0 mt-2 text-sm font-semibold" aria-live="polite">
+                {digestLine(data)}
+              </p>
             </div>
-            <p id="coach-digest-help" className="m-0 mt-1 text-sm text-fg-muted">
-              Once a day, after last night's sleep syncs, the coach writes a short note on Today. Uses Sonnet; about one call a
-              day.
-            </p>
-            <p className="m-0 mt-2 text-sm font-semibold" aria-live="polite">
-              {digestLine(data)}
-            </p>
+            <Switch
+              labelId="coach-digest-label"
+              helpId="coach-digest-help"
+              on={on}
+              disabled={disabled}
+              onToggle={() => save.mutate({ digest_enabled: !data.digest_enabled })}
+            />
           </div>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={on}
-            aria-labelledby="coach-digest-label"
-            aria-describedby="coach-digest-help"
-            disabled={disabled}
-            onClick={() => save.mutate({ digest_enabled: !data.digest_enabled })}
-            className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-full disabled:opacity-50"
-          >
-            <span
-              aria-hidden="true"
-              className={`flex h-7 w-12 items-center rounded-full border border-border p-0.5 transition-colors ${on ? 'bg-main' : 'bg-track'}`}
-            >
-              <span className={`size-5 rounded-full bg-surface shadow transition-transform ${on ? 'translate-x-5' : ''}`} />
-            </span>
-          </button>
+
+          <div>
+            <div id="coach-model-label" className="font-semibold">
+              Morning digest model
+            </div>
+            <p id="coach-model-help" className="m-0 mt-1 text-sm text-fg-muted">
+              Sonnet is quicker and lighter on your plan. Opus thinks longer and uses more of it.
+            </p>
+            <div role="radiogroup" aria-labelledby="coach-model-label" aria-describedby="coach-model-help" className="mt-2 flex gap-2">
+              {MODEL_CHOICES.map((m) => {
+                const selected = data.digest_model === m.id
+                return (
+                  <button
+                    key={m.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={selected}
+                    disabled={disabled}
+                    onClick={() => !selected && save.mutate({ digest_model: m.id })}
+                    className={`min-h-11 rounded-xl border px-4 font-semibold disabled:opacity-50 ${
+                      selected ? 'border-main bg-main-tint text-main-text' : 'border-rule-strong bg-surface hover:bg-surface-2'
+                    }`}
+                  >
+                    {m.label}
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+
+          <div className="flex items-start justify-between gap-4">
+            <div className="min-w-0">
+              <div id="coach-pagenotes-label" className="font-semibold">
+                Page notes
+              </div>
+              <p id="coach-pagenotes-help" className="m-0 mt-1 text-sm text-fg-muted">
+                A few sentences from the coach under the headline on Journal, Sleep, Vitals, Activity, Insights and Goals. Made
+                when you open a page, once per day (it starts at 6 am), or when you press New note. Uses Sonnet.
+              </p>
+              <p className="m-0 mt-2 text-sm font-semibold" aria-live="polite">
+                {!data.coach_enabled ? 'Coach is disabled on this server' : pageNotesOn ? 'On' : 'Off'}
+              </p>
+            </div>
+            <Switch
+              labelId="coach-pagenotes-label"
+              helpId="coach-pagenotes-help"
+              on={pageNotesOn}
+              disabled={disabled}
+              onToggle={() => save.mutate({ page_notes_enabled: !data.page_notes_enabled })}
+            />
+          </div>
         </div>
       )}
       {save.isError && (

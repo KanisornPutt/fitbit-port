@@ -67,6 +67,11 @@ export type ChatApi = {
   pin: (item: PinnedItem) => void
   unpin: (index: number) => void
   openPanel: () => void
+  /** Put text in the message box and open the coach, without sending it. */
+  prefill: (text: string) => void
+  /** The text waiting for the message box (read once by the Composer). */
+  draft: string | null
+  clearDraft: () => void
   closeSheet: () => void
   setCollapsed: (c: boolean) => void
   decide: (messageId: string, actionId: string, decision: 'confirm' | 'reject') => Promise<void>
@@ -99,6 +104,9 @@ const NO_CHAT: ChatApi = {
   pin: noop,
   unpin: noop,
   openPanel: noop,
+  prefill: noop,
+  draft: null,
+  clearDraft: noop,
   closeSheet: noop,
   setCollapsed: noop,
   decide: async () => {},
@@ -321,6 +329,15 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     setCollapsedState(false)
     writePanelPrefs({ collapsed: false })
   }, [])
+  const [draft, setDraft] = useState<string | null>(null)
+  const prefill = useCallback(
+    (text: string) => {
+      setDraft(text)
+      openPanel()
+    },
+    [openPanel],
+  )
+  const clearDraft = useCallback(() => setDraft(null), [])
   const setPanelWidth = useCallback((w: number) => {
     setPanelWidthState(w)
     writePanelPrefs({ width: w })
@@ -376,11 +393,14 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       pin,
       unpin,
       openPanel,
+      prefill,
+      draft,
+      clearDraft,
       closeSheet,
       setCollapsed,
       decide,
     }),
-    [conversationId, messages, pins, pinNotice, model, status, coachOff, loadError, collapsed, sheetOpen, panelWidth, setPanelWidth, send, stop, retryWith, newChat, openConversation, removeConversation, removeAll, pin, unpin, openPanel, closeSheet, setCollapsed, decide],
+    [conversationId, messages, pins, pinNotice, model, status, coachOff, loadError, collapsed, sheetOpen, panelWidth, setPanelWidth, send, stop, retryWith, newChat, openConversation, removeConversation, removeAll, pin, unpin, openPanel, prefill, draft, clearDraft, closeSheet, setCollapsed, decide],
   )
 
   return <ChatContext.Provider value={value}>{children}</ChatContext.Provider>

@@ -16,11 +16,13 @@ const series = (metric: string, values: number[], endOffset: number) => ({
   avg_28d: null,
 })
 
-function stubApi(insights: unknown) {
+function stubApi(insights: unknown, extra: Record<string, unknown> = {}) {
   vi.stubGlobal(
     'fetch',
     vi.fn(async (url: string) => {
       let body: unknown = insights
+      const key = Object.keys(extra).find((k) => url.startsWith(k))
+      if (key) return { ok: true, json: async () => extra[key] }
       if (url.startsWith('/api/trends')) {
         const metric = new URL(url, 'http://x').searchParams.get('metric') ?? ''
         if (metric === 'steps') body = series(metric, [...Array(7).fill(8000), ...Array(7).fill(9000)], -1)
@@ -140,5 +142,28 @@ describe('Insights', () => {
     // A flagged vital is pointed out, with a link to Vitals.
     expect(screen.getByText('resting heart rate')).toBeInTheDocument() // in the Vitals note
     expect(screen.getByRole('link', { name: /see vitals/i })).toHaveAttribute('href', '/vitals')
+  })
+
+  it('puts the coach note under the headline and the coach card below it', async () => {
+    stubApi(
+      {
+        anomaly_flags: {},
+        training_load: { load_trend: 'falling', recovery_trend: 'falling', overreaching: false, valid: true, status: 'ok' },
+        sedentary: { current_streak_days: 0, flagged: false, threshold_minutes: 800 },
+        thresholds: { correlation_min_entries: 14, sedentary_min_streak_days: 3, training_lookback_days: 14 },
+        journal_correlations: pendingAll(3),
+      },
+      {
+        '/api/page-notes/insights': { status: 'ok', page: 'insights', coach_day: today, text: 'A calm stretch.', created_at: '', model: 'sonnet', forces_left: 5 },
+        '/api/coach/notes': { notes: [] },
+      },
+    )
+    renderInsights()
+    const note = await screen.findByText('A calm stretch.')
+    const card = await screen.findByRole('region', { name: "Coach's view" })
+    const headline = await screen.findByText(/no sign of overreaching/i)
+    expect(headline.compareDocumentPosition(note) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(note.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Ask the coach' })).toBeInTheDocument()
   })
 })

@@ -321,3 +321,27 @@ describe('confirmation cards', () => {
     expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled()
   })
 })
+
+describe('prefill ("Ask the coach")', () => {
+  it('puts the text in the message box and sends nothing', async () => {
+    const fetchMock = mockFetch({})
+    const { useChat } = await import('./ChatProvider')
+    function Opener() {
+      const { prefill } = useChat()
+      return (
+        <button type="button" onClick={() => prefill('Do my weekly review')}>
+          open
+        </button>
+      )
+    }
+    renderWithChat(
+      <>
+        <Opener />
+        <Composer />
+      </>,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'open' }))
+    await waitFor(() => expect(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('Do my weekly review'))
+    expect(fetchMock.mock.calls.filter(([, i]) => i?.method === 'POST')).toHaveLength(0)
+  })
+})

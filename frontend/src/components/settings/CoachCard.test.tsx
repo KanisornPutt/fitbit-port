@@ -7,6 +7,8 @@ import { CoachCard, digestLine } from './CoachCard'
 const base: CoachSettings = {
   digest_enabled: true,
   coach_enabled: true,
+  digest_model: 'sonnet',
+  page_notes_enabled: true,
   digest: { last_run_at: null, last_status: null, today_note_id: null },
 }
 
@@ -35,7 +37,7 @@ describe('CoachCard', () => {
     const sw = await screen.findByRole('switch', { name: 'Morning digest' })
     expect(sw).toHaveAttribute('aria-checked', 'true')
     expect(screen.getByText("Waiting for last night's sleep to sync")).toBeInTheDocument()
-    expect(screen.getByText(/Uses Sonnet; about one call a day/)).toBeInTheDocument()
+    expect(screen.getByText(/About one call a day/)).toBeInTheDocument()
   })
 
   it('shows when it was written today', async () => {
@@ -47,24 +49,53 @@ describe('CoachCard', () => {
   it('shows the off state', async () => {
     setup({ ...base, digest_enabled: false })
     expect(await screen.findByText('Off')).toBeInTheDocument()
-    expect(screen.getByRole('switch')).toHaveAttribute('aria-checked', 'false')
+    expect(screen.getByRole('switch', { name: 'Morning digest' })).toHaveAttribute('aria-checked', 'false')
   })
 
   it('disables the switch when the coach is disabled on the server', async () => {
     setup({ ...base, coach_enabled: false })
-    expect(await screen.findByText('Coach is disabled on this server')).toBeInTheDocument()
-    expect(screen.getByRole('switch')).toBeDisabled()
+    expect(await screen.findAllByText('Coach is disabled on this server')).toHaveLength(2)
+    expect(screen.getByRole('switch', { name: 'Morning digest' })).toBeDisabled()
+    expect(screen.getByRole('switch', { name: 'Page notes' })).toBeDisabled()
+    expect(screen.getByRole('radio', { name: 'Opus' })).toBeDisabled()
   })
 
   it('toggling calls PUT and updates', async () => {
     const fetchMock = setup(base)
-    fireEvent.click(await screen.findByRole('switch'))
-    await waitFor(() => expect(screen.getByRole('switch')).toHaveAttribute('aria-checked', 'false'))
+    fireEvent.click(await screen.findByRole('switch', { name: 'Morning digest' }))
+    await waitFor(() => expect(screen.getByRole('switch', { name: 'Morning digest' })).toHaveAttribute('aria-checked', 'false'))
     expect(fetchMock).toHaveBeenCalledWith(
       '/api/coach/settings',
       expect.objectContaining({ method: 'PUT', body: JSON.stringify({ digest_enabled: false }) }),
     )
     expect(screen.getByText('Off')).toBeInTheDocument()
+  })
+
+  it('picks the digest model (Sonnet by default, Opus allowed)', async () => {
+    const fetchMock = setup(base)
+    expect(await screen.findByRole('radio', { name: 'Sonnet' })).toHaveAttribute('aria-checked', 'true')
+    expect(screen.getByRole('radio', { name: 'Opus' })).toHaveAttribute('aria-checked', 'false')
+    fireEvent.click(screen.getByRole('radio', { name: 'Opus' }))
+    await waitFor(() => expect(screen.getByRole('radio', { name: 'Opus' })).toHaveAttribute('aria-checked', 'true'))
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/coach/settings',
+      expect.objectContaining({ method: 'PUT', body: JSON.stringify({ digest_model: 'opus' }) }),
+    )
+    expect(screen.getByRole('radio', { name: 'Sonnet' })).toHaveAttribute('aria-checked', 'false')
+  })
+
+  it('page notes switch is on by default and turns off with a PUT', async () => {
+    const fetchMock = setup(base)
+    const sw = await screen.findByRole('switch', { name: 'Page notes' })
+    expect(sw).toHaveAttribute('aria-checked', 'true')
+    fireEvent.click(sw)
+    await waitFor(() => expect(screen.getByRole('switch', { name: 'Page notes' })).toHaveAttribute('aria-checked', 'false'))
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/coach/settings',
+      expect.objectContaining({ method: 'PUT', body: JSON.stringify({ page_notes_enabled: false }) }),
+    )
+    // the digest switch is untouched
+    expect(screen.getByRole('switch', { name: 'Morning digest' })).toHaveAttribute('aria-checked', 'true')
   })
 
   it('says when today\'s try failed', () => {
