@@ -64,10 +64,12 @@ def get_session_id(conversation_id: str) -> str | None:
             "SELECT session_id FROM chat_conversations WHERE conversation_id = ?",
             (conversation_id,),
         ).fetchone()
-    return row[0] if row else None
+    return (row[0] or None) if row else None
 
 
 def set_session_id(conversation_id: str, session_id: str) -> None:
+    """Remember which engine session continues this conversation (the row usually
+    already exists: history creates it with an empty session)."""
     now = datetime.now(UTC).isoformat()
     with get_connection() as conn:
         conn.execute(

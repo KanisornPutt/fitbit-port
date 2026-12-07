@@ -12,11 +12,12 @@ import uuid
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime
 
-from app.chat import usage
+from app.chat import actions, history, usage
 from app.chat.engine import (
     ChatEngine,
     ChatEvent,
     ChatRequest,
+    ConfirmEvent,
     DoneEvent,
     ErrorEvent,
     RunStats,
@@ -39,14 +40,41 @@ def active_runs() -> int:
 async def stream_chat(
     engine: ChatEngine, request: ChatRequest, conversation_id: str | None
 ) -> AsyncIterator[str]:
-    """Yield SSE frames. Always logs one usage row, also when the client leaves."""
-    inner = run_logged(engine, request, conversation_id)
+    """Yield SSE frames. Always logs one usage row, also when the client leaves, and
+    keeps the exchange in the local history (R4-15), partial answer included."""
+    conv_id = conversation_id or uuid.uuid4().hex
+    user_msg_id, reply_id = uuid.uuid4().hex, uuid.uuid4().hex
+    request.validate_write = actions.validation_message
+    stored = _safely(
+        history.start_turn, conv_id, user_msg_id, request.message, request.model, request.context
+    )
+    turn = history.Turn()
+    inner = run_logged(engine, request, conv_id)
     try:
         async for ev, extra in inner:
+            if isinstance(ev, ConfirmEvent):
+                try:
+                    extra = actions.create_pending(conv_id, reply_id, ev.kind, ev.details)
+                except Exception:  # noqa: BLE001 - a bad proposal must not end the chat
+                    logger.warning("dropped an invalid chat write proposal (%s)", ev.kind)
+                    continue
+            turn.add(ev)
             yield sse_frame(ev, extra)
     finally:
         # Stop (the client leaving) must reach the run so it logs and cleans up.
         await inner.aclose()
+        if stored:
+            _safely(history.finish_turn, conv_id, reply_id, turn)
+
+
+def _safely(fn, *args) -> bool:
+    """History must never break the chat itself."""
+    try:
+        fn(*args)
+    except Exception:
+        logger.exception("could not write the chat history")
+        return False
+    return True
 
 
 async def run_logged(
@@ -86,6 +114,8 @@ async def run_logged(
                 async for ev in events:
                     if isinstance(ev, ToolEvent):
                         rec.tools.append(ev.tool)
+                    elif isinstance(ev, ConfirmEvent):
+                        rec.tools.append(ev.kind)
                     extra = None
                     if isinstance(ev, DoneEvent):
                         stats = ev.stats

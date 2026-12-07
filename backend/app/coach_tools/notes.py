@@ -121,6 +121,14 @@ def list_coach_notes(limit: int = DEFAULT_LIST_LIMIT) -> dict:
     return {"notes": [_row(r) for r in rows]}
 
 
+def get_coach_note(note_id: int) -> dict:
+    with get_connection() as conn:
+        row = conn.execute(f"SELECT {_COLUMNS} FROM coach_notes WHERE id = ?", (note_id,)).fetchone()
+    if row is None:
+        raise NoteNotFoundError(f"No coach note with id {note_id}")
+    return _row(row)
+
+
 def delete_coach_note(note_id: int) -> dict:
     with get_connection() as conn:
         row = conn.execute(f"SELECT {_COLUMNS} FROM coach_notes WHERE id = ?", (note_id,)).fetchone()
@@ -160,6 +168,7 @@ __all__ = [
     "InvalidNoteError",
     "NoteNotFoundError",
     "delete_coach_note",
+    "get_coach_note",
     "list_coach_notes",
     "save_coach_note",
     "update_coach_note",

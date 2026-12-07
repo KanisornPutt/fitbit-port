@@ -32,7 +32,8 @@ def test_options_for_a_normal_run():
     assert opts.model == "opus" and opts.max_turns == settings.coach_max_turns == 6
     assert opts.resume == "sess-9"
     assert opts.tools == []  # no built-in tools
-    assert opts.permission_mode == "dontAsk"
+    # "default" so write tools reach can_use_tool (dontAsk would deny them unasked).
+    assert opts.permission_mode == "default" and opts.can_use_tool is None
     assert opts.setting_sources == [] and opts.strict_mcp_config is True
     assert opts.include_partial_messages is True
     assert "disable-slash-commands" in opts.extra_args
@@ -43,10 +44,12 @@ def test_options_for_a_normal_run():
         "mcp__fitbit-port__get_goals",
         "mcp__fitbit-port__get_coach_notes",
     ]
-    for tool in ("save_coach_note", "update_coach_note", "delete_coach_note", "set_goal",
-                 "log_journal"):
+    for tool in ("delete_coach_note", "ping"):
         assert f"mcp__fitbit-port__{tool}" in opts.disallowed_tools
+    for tool in ("save_coach_note", "update_coach_note", "set_goal", "log_journal"):
+        # Not auto-approved and not blocked outright: they reach the permission callback.
         assert f"mcp__fitbit-port__{tool}" not in opts.allowed_tools
+        assert f"mcp__fitbit-port__{tool}" not in opts.disallowed_tools
     assert opts.system_prompt["preset"] == "claude_code"
     assert "FitBit Port" in opts.system_prompt["append"]
 
@@ -79,6 +82,8 @@ def test_forced_answer_run_has_no_tools():
     assert opts.max_turns == 1 and opts.resume == "s"
     assert opts.allowed_tools == [] and opts.mcp_servers == {}
     assert "mcp__fitbit-port__get_day" in opts.disallowed_tools
+    assert "mcp__fitbit-port__set_goal" in opts.disallowed_tools
+    assert opts.can_use_tool is None
 
 
 def test_system_prompt_has_date_timezone_and_boundary():
@@ -240,3 +245,80 @@ async def test_result_text_used_when_nothing_streamed(monkeypatch):
     script(monkeypatch, [result(result="Final text")])
     events = await collect()
     assert events[0] == TokenEvent("Final text") and isinstance(events[-1], DoneEvent)
+
+
+# --- confirm-first writes (R4-14): the permission callback -----------------------------
+
+
+def test_options_carry_the_permission_callback():
+    run = cc._Run()
+    cb = cc.make_permission_callback(run, None)
+    opts = cc.build_options(ChatRequest(message="hi"), can_use_tool=cb)
+    assert opts.can_use_tool is cb and opts.permission_mode == "default"
+    # The forced-answer run never gets one: every tool is disallowed there.
+    assert cc.build_options(ChatRequest(message="hi"), force_answer=True,
+                            can_use_tool=cb).can_use_tool is None
+
+
+def test_system_prompt_tells_the_coach_to_propose_not_claim():
+    text = cc.build_system_prompt()
+    assert "confirmation card" in text and "never claim" in text.lower()
+    assert "propose" in text and "isn't available here yet" not in text
+
+
+async def test_callback_denies_every_write_and_records_a_proposal():
+    from claude_agent_sdk import PermissionResultDeny, ToolPermissionContext
+
+    from app.chat.engine import WAITING_MESSAGE, ConfirmEvent
+
+    run = cc._Run()
+    cb = cc.make_permission_callback(run, lambda kind, args: None)
+    ctx = ToolPermissionContext(tool_use_id="tu1")
+    res = await cb("mcp__fitbit-port__set_goal", {"metric": "steps", "target": 9000}, ctx)
+    assert isinstance(res, PermissionResultDeny) and res.message == WAITING_MESSAGE
+    assert res.interrupt is False
+    # The same tool_use_id twice is one proposal.
+    await cb("mcp__fitbit-port__set_goal", {"metric": "steps", "target": 9000}, ctx)
+    assert run.take_proposals() == [ConfirmEvent("set_goal", {"metric": "steps", "target": 9000})]
+    assert run.take_proposals() == []
+
+
+async def test_callback_refuses_other_tools_and_invalid_writes():
+    from claude_agent_sdk import PermissionResultDeny, ToolPermissionContext
+
+    run = cc._Run()
+    cb = cc.make_permission_callback(run, lambda k, a: "target must be greater than 0.")
+    ctx = ToolPermissionContext(tool_use_id="tu2")
+    for name in ("mcp__fitbit-port__delete_coach_note", "Bash", "mcp__other__x"):
+        res = await cb(name, {}, ctx)
+        assert isinstance(res, PermissionResultDeny) and "isn't available" in res.message
+    res = await cb("mcp__fitbit-port__set_goal", {"metric": "steps", "target": 0}, ctx)
+    assert isinstance(res, PermissionResultDeny) and "greater than 0" in res.message
+    assert run.take_proposals() == []
+
+
+async def test_engine_turns_proposals_into_confirm_events_and_hides_the_tool(monkeypatch):
+    from app.chat.engine import ConfirmEvent
+
+    holder = {}
+
+    async def fake_query(*, prompt, options):
+        # What the CLI does: asks the callback while the model's tool call is in flight.
+        from claude_agent_sdk import ToolPermissionContext
+
+        holder["options"] = options
+        yield msg_start()
+        yield tool_msg("w1", "mcp__fitbit-port__save_coach_note")
+        res = await options.can_use_tool(
+            "mcp__fitbit-port__save_coach_note", {"note": "Walk after dinner", "kind": "try"},
+            ToolPermissionContext(tool_use_id="w1"),
+        )
+        assert res.behavior == "deny"
+        yield delta("I proposed it.")
+        yield result()
+
+    monkeypatch.setattr(cc, "query", fake_query)
+    events = await collect()
+    assert [type(e) for e in events] == [ConfirmEvent, TokenEvent, DoneEvent]
+    assert events[0].kind == "save_coach_note" and events[0].details["kind"] == "try"
+    assert holder["options"].permission_mode == "default"

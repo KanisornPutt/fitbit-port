@@ -1,16 +1,18 @@
 """Dashboard chat (R4-10, FR-033): `POST /api/chat` streams the coach's answer as
-server-sent events; `GET /api/chat/usage` lists the usage log. No message or answer
-text is ever stored. Like the rest of the API it is only meant for localhost."""
+server-sent events; `GET /api/chat/usage` lists the usage log (counts and timings,
+never text). The conversations themselves are kept locally so they can be reopened,
+searched and deleted (R4-15), and the coach's proposed writes wait for the user's
+confirmation here (R4-14). Like the rest of the API it is only meant for localhost."""
 
 import json
 import re
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field, field_validator
 
-from app.chat import usage
+from app.chat import actions, history, usage
 from app.chat.claude_code import ClaudeCodeEngine
 from app.chat.engine import ChatEngine, ChatRequest
 from app.chat.service import stream_chat
@@ -99,3 +101,53 @@ async def post_chat(
 @router.get("/usage")
 def get_usage(days: int = Query(14, ge=1, le=90)) -> dict:
     return usage.usage_report(days)
+
+
+@router.get("/conversations")
+def list_conversations(
+    q: str | None = Query(None, max_length=200), limit: int = Query(50, ge=1, le=200)
+) -> dict:
+    return {"conversations": history.list_conversations(q, limit)}
+
+
+@router.get("/conversations/{conversation_id}")
+def get_conversation(conversation_id: str) -> dict:
+    conv = history.get_conversation(conversation_id)
+    if conv is None:
+        raise HTTPException(status_code=404, detail="No such conversation.")
+    return conv
+
+
+@router.delete("/conversations/{conversation_id}", status_code=204)
+def delete_conversation(conversation_id: str) -> Response:
+    history.delete_conversation(conversation_id)
+    return Response(status_code=204)
+
+
+@router.delete("/conversations", status_code=204)
+def delete_all_conversations() -> Response:
+    history.delete_all()
+    return Response(status_code=204)
+
+
+@router.post("/actions/{action_id}/confirm")
+def confirm_action(action_id: str) -> dict:
+    try:
+        return {"status": "done", "result": actions.confirm(action_id)}
+    except actions.ActionNotFoundError as exc:
+        raise HTTPException(status_code=404, detail="No such action.") from exc
+    except actions.ActionConflictError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except actions.ActionInvalidError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@router.post("/actions/{action_id}/reject")
+def reject_action(action_id: str) -> dict:
+    try:
+        actions.reject(action_id)
+    except actions.ActionNotFoundError as exc:
+        raise HTTPException(status_code=404, detail="No such action.") from exc
+    except actions.ActionConflictError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return {"status": "rejected"}

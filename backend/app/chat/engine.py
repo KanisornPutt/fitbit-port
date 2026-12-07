@@ -5,9 +5,13 @@ scripted fake in tests) only has to implement `ChatEngine.run`.
 """
 
 import json
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from dataclasses import asdict, dataclass, field
 from typing import Any, Literal, Protocol
+
+# Writes the coach may only propose in chat; the user confirms each in the app (R4-14).
+CONFIRM_TOOLS = ("save_coach_note", "update_coach_note", "set_goal", "log_journal")
+WAITING_MESSAGE = "Waiting for the user to confirm in the app; don't retry."
 
 ERROR_CODES = ("rate_limited", "timeout", "engine_unavailable", "engine_error", "busy")
 ErrorCode = Literal["rate_limited", "timeout", "engine_unavailable", "engine_error", "busy"]
@@ -21,6 +25,11 @@ class ChatRequest:
     """Pinned dashboard items (FR-028): [{label, metric?, range?, values}]."""
     resume_session_id: str | None = None
     """Engine session of the earlier messages of this conversation, if any."""
+    validate_write: Callable[[str, dict[str, Any]], str | None] | None = field(
+        default=None, repr=False
+    )
+    """Checks a proposed write (a `CONFIRM_TOOLS` call) without doing it: returns None
+    if it is valid, else a short reason the engine passes back to the model."""
 
 
 @dataclass
@@ -69,7 +78,17 @@ class ErrorEvent:
     name = "error"
 
 
-ChatEvent = TokenEvent | ToolEvent | DoneEvent | ErrorEvent
+@dataclass
+class ConfirmEvent:
+    """The model asked for a write (`kind` in `CONFIRM_TOOLS`). The engine did NOT run
+    it: the chat service stores it as a pending action for the user to confirm."""
+
+    kind: str
+    details: dict[str, Any]
+    name = "confirm"
+
+
+ChatEvent = TokenEvent | ToolEvent | ConfirmEvent | DoneEvent | ErrorEvent
 
 
 class ChatEngine(Protocol):

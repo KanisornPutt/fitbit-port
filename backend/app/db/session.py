@@ -165,6 +165,40 @@ CREATE TABLE IF NOT EXISTS chat_usage (
 );
 CREATE INDEX IF NOT EXISTS idx_chat_usage_started ON chat_usage (started_at);
 
+-- R4-15: the chat history, kept locally (Q3). Unlike chat_usage this DOES hold text: the
+-- user's messages and the coach's answers. Deleted from the Coach page; included in backups.
+CREATE TABLE IF NOT EXISTS chat_messages (
+    id TEXT PRIMARY KEY,
+    conversation_id TEXT NOT NULL,
+    role TEXT NOT NULL,
+    text TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    context_json TEXT,
+    tools_json TEXT,
+    cap_reached INTEGER NOT NULL DEFAULT 0,
+    aborted INTEGER NOT NULL DEFAULT 0,
+    error_json TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_chat_messages_conv ON chat_messages (conversation_id, created_at);
+
+-- R4-14: writes the coach proposed in chat, waiting for (or past) the user's decision.
+-- status: pending | done | rejected | expired.
+CREATE TABLE IF NOT EXISTS chat_actions (
+    id TEXT PRIMARY KEY,
+    conversation_id TEXT NOT NULL,
+    message_id TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    details_json TEXT NOT NULL,
+    before_json TEXT,
+    after_json TEXT,
+    summary TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending',
+    created_at TEXT NOT NULL,
+    decided_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_chat_actions_conv ON chat_actions (conversation_id);
+CREATE INDEX IF NOT EXISTS idx_chat_actions_message ON chat_actions (message_id);
+
 -- R4-11: small server-side key-value settings (the coach's morning digest switch and
 -- its per-day attempt bookkeeping).
 CREATE TABLE IF NOT EXISTS app_settings (
@@ -189,6 +223,9 @@ _ADDED_COLUMNS = (
     ("coach_notes", "status_at", "TEXT"),
     # R4-11: what kind of run a chat_usage row is (chat | digest).
     ("chat_usage", "run_kind", "TEXT NOT NULL DEFAULT 'chat'"),
+    # R4-15: the model of a conversation's latest message. Text-free on purpose: the
+    # title is derived from chat_messages.
+    ("chat_conversations", "model", "TEXT"),
 )
 
 
