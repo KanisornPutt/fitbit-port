@@ -146,11 +146,25 @@ def validate_goal(metric: str, target: float) -> None:
         raise InvalidGoalError("target must be greater than 0")
 
 
+GOAL_ORDER = "ORDER BY position IS NULL, position, id"
+
+
+def reorder_goals(conn, ids: list[int]) -> None:
+    """Save the goal order. `ids` must be exactly the current set of goal ids."""
+    current = {row[0] for row in conn.execute("SELECT id FROM goals")}
+    if len(ids) != len(set(ids)) or set(ids) != current:
+        raise InvalidGoalError("ids must list every current goal exactly once")
+    conn.executemany("UPDATE goals SET position = ? WHERE id = ?", [(i, goal_id) for i, goal_id in enumerate(ids)])
+    conn.commit()
+
+
 def insert_goal(conn, metric: str, target: float) -> dict:
-    """Create a goal and return it with its progress. The metric must already be validated."""
+    """Create a goal (at the end of the order) and return it with its progress.
+    The metric must already be validated."""
     created_at = datetime.now(UTC).isoformat()
     cursor = conn.execute(
-        "INSERT INTO goals (metric, target, created_at) VALUES (?, ?, ?)",
+        "INSERT INTO goals (metric, target, created_at, position) "
+        "VALUES (?, ?, ?, (SELECT COALESCE(MAX(position), -1) + 1 FROM goals))",
         (metric, target, created_at),
     )
     conn.commit()

@@ -3,7 +3,7 @@
 
 const STROKE = { fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round' } as const
 
-export type GoalIconName = 'steps' | 'zone' | 'flame' | 'heart' | 'wave' | 'target' | 'plus' | 'moon'
+export type GoalIconName = 'steps' | 'zone' | 'flame' | 'heart' | 'wave' | 'target' | 'plus' | 'moon' | 'chevron-up' | 'chevron-down'
 
 const BODY: Record<GoalIconName, React.ReactElement> = {
   steps: (
@@ -46,6 +46,8 @@ const BODY: Record<GoalIconName, React.ReactElement> = {
       <circle cx="12" cy="12" r="1.5" fill="currentColor" />
     </g>
   ),
+  'chevron-up': <path {...STROKE} d="M6 15l6-6 6 6" />,
+  'chevron-down': <path {...STROKE} d="M6 9l6 6 6-6" />,
   plus: <path {...STROKE} d="M12 5v14M5 12h14" />,
 }
 

@@ -18,16 +18,37 @@ import { GoalIcon } from './GoalIcon'
 import { formatGoalValue, historyStats, maxTarget, metaFor, targetProblem } from './goalMeta'
 import { WeeklyProgress } from './WeeklyProgress'
 
+/** Compact icon button with a 44 px hit area (the visible chip is 28 px). */
+function MoveButton({ id, dir, label, onClick }: { id: string; dir: 'up' | 'down'; label: string; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      id={id}
+      onClick={onClick}
+      aria-label={`Move ${label} ${dir}`}
+      title={`Move ${dir}`}
+      className="group grid h-11 w-11 place-items-center rounded-full text-fg-muted hover:text-fg"
+    >
+      <span className="grid h-7 w-7 place-items-center rounded-full border border-border group-hover:border-rule-strong">
+        <GoalIcon name={dir === 'up' ? 'chevron-up' : 'chevron-down'} size={16} />
+      </span>
+    </button>
+  )
+}
+
 export function GoalCard({
   goal,
   history,
   historyLoading,
   todayKey,
+  onMove,
 }: {
   goal: GoalFull
   history?: MetricSummary
   historyLoading?: boolean
   todayKey: string
+  /** Reorder controls: omitted when there is nothing to move past (a single goal). */
+  onMove?: { up: (() => void) | null; down: (() => void) | null }
 }) {
   const meta = metaFor(goal.metric)
   const queryClient = useQueryClient()
@@ -93,6 +114,12 @@ export function GoalCard({
           {meta.label}
         </h2>
         <div className="flex items-center gap-2">
+          {onMove && (
+            <div role="group" aria-label={`Reorder ${meta.label} goal`} className="flex items-center">
+              {onMove.up && <MoveButton id={`goal-${goal.id}-up`} dir="up" label={meta.label} onClick={onMove.up} />}
+              {onMove.down && <MoveButton id={`goal-${goal.id}-down`} dir="down" label={meta.label} onClick={onMove.down} />}
+            </div>
+          )}
           {pill}
           {mode === 'view' && (
             <>

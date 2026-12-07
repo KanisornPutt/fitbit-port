@@ -1,9 +1,10 @@
-import { useQueries, useQuery } from '@tanstack/react-query'
+import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useLayoutEffect, useRef } from 'react'
 import { AddGoal } from '../components/goals/AddGoal'
 import { GoalCard } from '../components/goals/GoalCard'
 import { GoalIcon } from '../components/goals/GoalIcon'
 import { historyStats, metaFor, type HistoryStats } from '../components/goals/goalMeta'
-import { type GoalFull, fetchGoalSeries, fetchGoalsFull } from '../components/goals/goalApi'
+import { type GoalFull, fetchGoalSeries, fetchGoalsFull, saveGoalOrder } from '../components/goals/goalApi'
 import { Card, EmptyState, Masthead, StoryHeadline } from '../components/ui'
 import { localDateKey } from '../lib/dates'
 import { plural } from '../lib/format'
@@ -97,6 +98,44 @@ function HowItWorks() {
 export function Goals() {
   const { data, isLoading, isError } = useQuery({ queryKey: ['goals'], queryFn: fetchGoalsFull })
   const goals = data?.goals ?? []
+  const queryClient = useQueryClient()
+  // The control to keep focused after a move: the card re-renders in its new place.
+  const focusAfterMove = useRef<{ id: number; dir: 'up' | 'down' } | null>(null)
+  const reorder = useMutation({
+    mutationFn: saveGoalOrder,
+    onMutate: async (ids: number[]) => {
+      await queryClient.cancelQueries({ queryKey: ['goals'] })
+      const previous = queryClient.getQueryData<{ goals: GoalFull[] }>(['goals'])
+      if (previous) {
+        const byId = new Map(previous.goals.map((g) => [g.id, g]))
+        queryClient.setQueryData(['goals'], {
+          ...previous,
+          goals: ids.map((id) => byId.get(id)).filter((g): g is GoalFull => !!g),
+        })
+      }
+      return { previous }
+    },
+    onError: (_err, _ids, ctx) => {
+      if (ctx?.previous) queryClient.setQueryData(['goals'], ctx.previous)
+    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ['goals'] }),
+  })
+  function move(index: number, dir: 'up' | 'down') {
+    const to = dir === 'up' ? index - 1 : index + 1
+    if (to < 0 || to >= goals.length) return
+    const ids = goals.map((g) => g.id)
+    ;[ids[index], ids[to]] = [ids[to], ids[index]]
+    focusAfterMove.current = { id: goals[index].id, dir }
+    reorder.mutate(ids)
+  }
+  useLayoutEffect(() => {
+    const target = focusAfterMove.current
+    if (!target) return
+    focusAfterMove.current = null
+    const other = target.dir === 'up' ? 'down' : 'up'
+    const el = document.getElementById(`goal-${target.id}-${target.dir}`) ?? document.getElementById(`goal-${target.id}-${other}`)
+    el?.focus()
+  }, [goals])
   const todayKey = localDateKey()
   const metrics = Array.from(new Set(goals.filter((g) => g.period !== 'week').map((g) => g.metric)))
 
@@ -141,13 +180,24 @@ export function Goals() {
               <HowItWorks />
             ) : (
               <>
-                {goals.map((goal) => (
+                <p aria-live="polite" className="m-0 text-sm font-semibold text-attention-text empty:hidden">
+                  {reorder.isError && "Couldn't save the new order. It's back as it was."}
+                </p>
+                {goals.map((goal, index) => (
                   <GoalCard
                     key={goal.id}
                     goal={goal}
                     history={trendFor(goal.metric)?.data}
                     historyLoading={trendFor(goal.metric)?.isLoading}
                     todayKey={todayKey}
+                    onMove={
+                      goals.length > 1
+                        ? {
+                            up: index > 0 ? () => move(index, 'up') : null,
+                            down: index < goals.length - 1 ? () => move(index, 'down') : null,
+                          }
+                        : undefined
+                    }
                   />
                 ))}
               </>

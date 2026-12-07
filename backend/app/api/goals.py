@@ -10,9 +10,11 @@ from app.api._queries import cutoff_str, rolling_average
 from app.db.session import get_connection
 from app.metrics.goals import (  # noqa: F401  (week_start re-exported)
     GOAL_METRICS,
+    GOAL_ORDER,
     InvalidGoalError,
     goal_series,
     insert_goal,
+    reorder_goals,
     update_goal_target,
     validate_goal,
     week_start,
@@ -25,6 +27,10 @@ router = APIRouter(prefix="/api/goals", tags=["goals"])
 class GoalCreate(BaseModel):
     metric: str
     target: float = Field(gt=0)
+
+
+class GoalOrder(BaseModel):
+    ids: list[int]
 
 
 class GoalUpdate(BaseModel):
@@ -54,10 +60,21 @@ def goal_metric_series(metric: str, days: int = Query(28, ge=1, le=365)) -> dict
 def list_goals() -> dict:
     with get_connection() as conn:
         rows = conn.execute(
-            "SELECT id, metric, target, created_at FROM goals ORDER BY created_at DESC"
+            f"SELECT id, metric, target, created_at FROM goals {GOAL_ORDER}"
         ).fetchall()
         goals = [_with_progress(conn, goal_id, metric, target, created_at) for goal_id, metric, target, created_at in rows]
     return {"goals": goals}
+
+
+@router.put("/order")
+def set_goal_order(order: GoalOrder) -> dict:
+    """Save the order of all goals (the full list of ids, first to last)."""
+    with get_connection() as conn:
+        try:
+            reorder_goals(conn, order.ids)
+        except InvalidGoalError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return list_goals()
 
 
 @router.post("")

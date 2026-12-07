@@ -239,6 +239,8 @@ _ADDED_COLUMNS = (
     # R4-15: the model of a conversation's latest message. Text-free on purpose: the
     # title is derived from chat_messages.
     ("chat_conversations", "model", "TEXT"),
+    # R7-01: user-chosen goal order (0 = first). Backfilled by creation order.
+    ("goals", "position", "INTEGER"),
 )
 
 
@@ -248,6 +250,11 @@ def _migrate(conn: sqlite3.Connection) -> None:
         existing = {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}
         if column not in existing:
             conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {decl}")
+    # R7-01: goals that predate `position` get it by creation order (idempotent: NULLs only).
+    conn.execute(
+        "UPDATE goals SET position = (SELECT COUNT(*) FROM goals g2 WHERE g2.created_at < goals.created_at "
+        "OR (g2.created_at = goals.created_at AND g2.id < goals.id)) WHERE position IS NULL"
+    )
     # Rows re-saved while logged_at was never filled on update: their first
     # re-save is the earliest known logging time.
     conn.execute("UPDATE journal SET logged_at = updated_at WHERE logged_at IS NULL AND updated_at IS NOT NULL")

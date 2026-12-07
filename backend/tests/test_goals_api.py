@@ -187,3 +187,55 @@ def test_weekly_active_zone_minutes_goal_sums_the_week(tmp_db):
     series = client.get("/api/goals/series", params={"metric": "active_zone_minutes", "days": 14}).json()
     assert series["metric"] == "active_zone_minutes"
     assert client.get("/api/goals/series", params={"metric": "nope"}).status_code == 400
+
+
+def _create(client, metric, target=1000):
+    return client.post("/api/goals", json={"metric": metric, "target": target}).json()["id"]
+
+
+def _order(client):
+    return [g["id"] for g in client.get("/api/goals").json()["goals"]]
+
+
+def test_goal_order_new_goals_go_last_and_reorder_persists(tmp_db):
+    client = TestClient(app)
+    a, b, c = (_create(client, m) for m in ("steps", "active_energy_kcal", "heart_rate_variability_ms"))
+    assert _order(client) == [a, b, c]
+
+    response = client.put("/api/goals/order", json={"ids": [c, a, b]})
+    assert response.status_code == 200
+    assert [g["id"] for g in response.json()["goals"]] == [c, a, b]
+    assert _order(client) == [c, a, b]
+
+    d = _create(client, "resting_heart_rate_bpm")
+    assert _order(client) == [c, a, b, d]
+
+
+def test_goal_order_rejects_wrong_id_sets(tmp_db):
+    client = TestClient(app)
+    a, b = _create(client, "steps"), _create(client, "heart_rate_variability_ms")
+    for ids in ([a], [a, b, 999], [a, a], [a, 999]):
+        assert client.put("/api/goals/order", json={"ids": ids}).status_code == 400
+    assert _order(client) == [a, b]
+
+
+def test_position_backfill_follows_creation_order_and_is_idempotent(tmp_db):
+    from app.db import session
+
+    tmp_db.execute("INSERT INTO goals (id, metric, target, created_at) VALUES (1, 'steps', 1, '2026-01-02')")
+    tmp_db.execute("INSERT INTO goals (id, metric, target, created_at) VALUES (2, 'hrv_ms', 1, '2026-01-01')")
+    tmp_db.execute("UPDATE goals SET position = NULL")
+    tmp_db.commit()
+    session._migrate(tmp_db)
+    session._migrate(tmp_db)
+    rows = dict(tmp_db.execute("SELECT id, position FROM goals").fetchall())
+    assert rows == {2: 0, 1: 1}
+
+
+def test_coach_get_goals_uses_saved_order(tmp_db):
+    from app.coach_tools import reads
+
+    client = TestClient(app)
+    a, b = _create(client, "steps"), _create(client, "heart_rate_variability_ms")
+    client.put("/api/goals/order", json={"ids": [b, a]})
+    assert [g["id"] for g in reads.get_goals()["goals"]] == [b, a]

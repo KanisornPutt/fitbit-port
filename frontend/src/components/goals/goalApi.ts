@@ -31,6 +31,16 @@ export async function updateGoal({ id, target }: { id: number; target: number })
   return res.json()
 }
 
+/** Save the full goal order (every goal id, first to last). */
+export async function saveGoalOrder(ids: number[]): Promise<void> {
+  const res = await fetch('/api/goals/order', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ids }),
+  })
+  if (!res.ok) throw new Error('failed to save goal order')
+}
+
 export async function deleteGoal(id: number): Promise<void> {
   const res = await fetch(`/api/goals/${id}`, { method: 'DELETE' })
   if (!res.ok) throw new Error('failed to delete goal')

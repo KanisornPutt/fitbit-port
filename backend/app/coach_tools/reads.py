@@ -458,7 +458,7 @@ def get_goals() -> dict:
     week_days = [(start + timedelta(days=i)).isoformat() for i in range((today - start).days + 1)]
     out = []
     with get_connection() as conn:
-        rows = conn.execute("SELECT id, metric, target, created_at FROM goals ORDER BY created_at DESC").fetchall()
+        rows = conn.execute(f"SELECT id, metric, target, created_at FROM goals {goal_metrics.GOAL_ORDER}").fetchall()
         for goal_id, metric, target, created_at in rows:
             info = goal_metrics.with_progress(conn, goal_id, metric, target, created_at)
             direction = info["direction"]
