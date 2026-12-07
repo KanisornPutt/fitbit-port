@@ -1,4 +1,4 @@
-.PHONY: dev sync mcp test install check demo demo-stop service-install service-uninstall service-render
+.PHONY: dev sync mcp test eval install check demo demo-stop service-install service-uninstall service-render
 
 install:
 	cd backend && uv sync --all-extras
@@ -19,6 +19,12 @@ mcp:
 test:
 	cd backend && uv run pytest
 	cd frontend && pnpm test
+
+# Coach evaluation set (R4-20): ~10 questions through the real chat engine on the DEMO
+# database. Spends a little plan usage, so it is never part of `check` or CI.
+# EVAL_MODEL=opus make eval  /  make eval ARGS="--only sleep_last_night"
+eval:
+	cd backend && DATABASE_URL=sqlite:///$(CURDIR)/backend/data/demo.db COACH_ENABLED=true uv run python -m evals.run $(ARGS)
 
 # Exactly what CI runs. Before publishing the repo or changing its visibility,
 # also work through the README's "Before publishing" checklist.

@@ -16,3 +16,6 @@ frontend/dist/
 design/mockups/
 # Raw original notes, in the user's own words.
 docs/archive/raw/
+
+# Coach evaluation results (R4-20): answers about the demo data, local only
+backend/evals/results/
