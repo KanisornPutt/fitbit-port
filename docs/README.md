@@ -17,6 +17,8 @@
 | | [guides/backup-restore.md](guides/backup-restore.md) | Local SQLite backups, the schedule, and how to restore one |
 | | [guides/background-service.md](guides/background-service.md) | Run the backend as a background user service so sync continues |
 | | [guides/demo-mode.md](guides/demo-mode.md) | `make demo`: the app on synthetic data with sync off, for screenshots and demos |
+| Releases | [releases/v0.7.0.md](releases/v0.7.0.md) | Release notes for 0.7.0, with a screenshot |
+| | [releases/v0.4.0-v0.6.0.md](releases/v0.4.0-v0.6.0.md) | Release notes for the AI Coach releases, 0.4.0–0.6.0 |
 | Planning | [backlog.md](backlog.md) | Feedback, findings and follow-ups, with their status |
 
 **Local only, git-ignored:**

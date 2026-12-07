@@ -4,9 +4,15 @@ All notable changes to FitBit Port. The format follows [Keep a Changelog](https:
 
 ## [Unreleased]
 
+### Security
+- The API refuses data-changing requests that come from other websites (a page open in your browser can no longer post to `localhost:8000`). The Takeout import is off in demo mode and scans exports without blocking the server.
+
+### Fixed
+- Tests could reach the real database when a test forgot its test database; every test now starts pointed at a throwaway one, and CI is green again.
+
 ## [0.7.0] — 2026-12-07
 
-Three backlog items: reorder goals, a switch for the background service, and an import of older history from a Google Takeout export (untested on a real export). Requirements: [docs/requirements/requirements-release-0.7.md](docs/requirements/requirements-release-0.7.md).
+Three backlog items: reorder goals, a switch for the background service, and an import of older history from a Google Takeout export (untested on a real export). Release notes: [docs/releases/v0.7.0.md](docs/releases/v0.7.0.md). Requirements: [docs/requirements/requirements-release-0.7.md](docs/requirements/requirements-release-0.7.md).
 
 ### Added
 - **Reorder goals:** Move up / Move down on each goal card. The order is used on Goals, Today and by the coach. Existing goals now start in the order they were created.
@@ -15,7 +21,7 @@ Three backlog items: reorder goals, a switch for the background service, and an 
 
 ## [0.6.0] — 2026-12-07
 
-Coach quality: a playbook the coach follows everywhere, evidence from your own patterns, a short coach note at the top of each page, and a way to test the coach's answers. Phase 7 of [docs/requirements/requirements-release-0.4.md](docs/requirements/requirements-release-0.4.md).
+Coach quality: a playbook the coach follows everywhere, evidence from your own patterns, a short coach note at the top of each page, and a way to test the coach's answers. Phase 7 of [docs/requirements/requirements-release-0.4.md](docs/requirements/requirements-release-0.4.md). Release notes (0.4.0–0.6.0): [docs/releases/v0.4.0-v0.6.0.md](docs/releases/v0.4.0-v0.6.0.md).
 
 ### Added
 - **A short coach note at the top of each page** (Journal, Sleep, Vitals, Activity, Insights, Goals): a few casual sentences on what the page's headline means for you today. It's written only when you open the page, kept until 6 AM, and can be refreshed with "New note" (5 times a page a day). Runs on Sonnet; a Settings switch turns it off.
@@ -27,7 +33,7 @@ Coach quality: a playbook the coach follows everywhere, evidence from your own p
 
 ## [0.5.0] — 2026-12-07
 
-The AI Coach in the dashboard: a chat panel on every page and a full Coach page, a morning digest, and coach answers grounded in your own data on your Pro/Max plan, with nothing written until you press Save. Phases 4–6 of [docs/requirements/requirements-release-0.4.md](docs/requirements/requirements-release-0.4.md), plus recovery, goals and sync fixes found in real use.
+The AI Coach in the dashboard: a chat panel on every page and a full Coach page, a morning digest, and coach answers grounded in your own data on your Pro/Max plan, with nothing written until you press Save. Phases 4–6 of [docs/requirements/requirements-release-0.4.md](docs/requirements/requirements-release-0.4.md), plus recovery, goals and sync fixes found in real use. Release notes (0.4.0–0.6.0): [docs/releases/v0.4.0-v0.6.0.md](docs/releases/v0.4.0-v0.6.0.md).
 
 ### Added
 - **Coach chat in the dashboard (Release 0.4, phase 6):** a coach panel docked on the right of every page on wide screens (resizable up to half the window, collapsible), a sheet on smaller screens, and a full **Coach** page with your chat history (search, delete). "Ask about this" on cards pins their numbers to your question. The coach can propose saving a note or try, setting a goal or logging your journal; nothing is written until you press Save on its card. Chats are kept locally and can be deleted from Settings, which also shows a small usage meter. Answers default to Opus, with Sonnet one tap away.
@@ -53,7 +59,7 @@ Coach notes learn what worked: a note can be a suggestion to try, with quick Don
 
 ## [0.4.0] — 2026-12-06
 
-The first part of the AI Coach: Claude can read your data, run short coaching routines, and keep notes or set goals, all through the local MCP server and with your confirmation before anything is written. Phases 1–3 of [docs/requirements/requirements-release-0.4.md](docs/requirements/requirements-release-0.4.md); the dashboard chat (phases 4–6) comes in 0.5.0. The coach tools work in Claude Code; on this Linux build of Claude Desktop the Chat tab doesn't start local MCP servers (see the build log).
+The first part of the AI Coach: Claude can read your data, run short coaching routines, and keep notes or set goals, all through the local MCP server and with your confirmation before anything is written. Phases 1–3 of [docs/requirements/requirements-release-0.4.md](docs/requirements/requirements-release-0.4.md); the dashboard chat (phases 4–6) comes in 0.5.0. The coach tools work in Claude Code; on this Linux build of Claude Desktop the Chat tab doesn't start local MCP servers (see the build log). Release notes (0.4.0–0.6.0): [docs/releases/v0.4.0-v0.6.0.md](docs/releases/v0.4.0-v0.6.0.md).
 
 ### Added
 - **Coach memory and write tools (Release 0.4, phase 3):** Claude Desktop can save a short coach note (`save_coach_note`) or set a goal (`set_goal`), but only after showing you the exact change and getting your yes. A new Coach notes card on Today shows the latest note, with "See all" for the last 30 and a delete button on each. See docs/guides/mcp-server-setup.md.
