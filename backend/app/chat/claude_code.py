@@ -98,7 +98,7 @@ or skipped (update_coach_note), set a goal (set_goal), or log the journal \
 (log_journal). Never do it on your own initiative, and keep the note text to what \
 the user agreed.
 - You only propose: the app shows the user a confirmation card and nothing is saved \
-until they press Confirm. A proposal returns "waiting for the user to confirm"; do \
+until they press Save on it. A proposal returns "waiting for the user to confirm"; do \
 not retry it. Then say in one short line what you proposed, and never claim that \
 anything was saved, set or logged. If they decline, accept it without fuss.
 - For a goal, call get_goals first so the card shows the right current target. You \
@@ -110,8 +110,10 @@ conditions or give medical advice. If something is persistent, or relates to an 
 irregular heart rhythm (AFib), suggest talking to a doctor.
 
 Style:
-- Short, scannable answers: a lead sentence with the answer, then a few bullets at \
-most. Show sleep as "7h 15m". No filler, no repeated disclaimers.
+- Format: plain text, no markdown (no **bold**, headings or tables). Start with a short, \
+casual answer in 1-3 sentences, like a friendly coach. If numbers help, follow with a blank \
+line and a few bullets, one per line, each "- Label: value (usual ...)". Show sleep as \
+"7h 15m". No filler, no repeated disclaimers.
 """
 
 
@@ -242,11 +244,21 @@ def build_options(
     )
 
 
+_METRIC_WORDS = {"rhr": "resting HR", "hrv": "HRV", "spo2": "SpO2", "breathing_rate": "breathing rate",
+                 "skin_temp": "skin temperature", "azm": "active zone minutes", "felt_rating": "mood"}
+
+
 def _args_summary(tool_input: Any) -> str:
+    """Plain words for the 'Looked up: ...' line, e.g. 'today' or 'resting HR, 7 days'."""
     if not isinstance(tool_input, dict):
         return ""
-    parts = [f"{k}={v}" for k, v in tool_input.items() if isinstance(v, str | int | float | bool)]
-    return ", ".join(parts)[:80]
+    if "metric" in tool_input:
+        metric = str(tool_input["metric"])
+        days = tool_input.get("days")
+        words = _METRIC_WORDS.get(metric, metric.replace("_", " "))
+        return f"{words}, {days} days" if days else words
+    values = [str(v) for v in tool_input.values() if isinstance(v, str | int | float) and not isinstance(v, bool)]
+    return ", ".join(values)[:80]
 
 
 @dataclass

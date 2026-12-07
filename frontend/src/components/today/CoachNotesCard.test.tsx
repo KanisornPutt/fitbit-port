@@ -2,7 +2,7 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { CoachNote } from '../../lib/api'
 import { renderWithProviders } from '../checkin/testUtils'
-import { CoachNotesCard } from './CoachNotesCard'
+import { CoachNotesCard, parseNote } from './CoachNotesCard'
 
 const note = (over: Partial<CoachNote> & { id: number }): CoachNote => ({
   created_at: '2026-12-06T08:00:00+00:00',
@@ -206,5 +206,15 @@ describe('Coach notes card (R4-08)', () => {
       expect(screen.getByRole('region', { name: 'Sat, Dec 5' })).toHaveTextContent('Try · Done')
       expect(screen.getByRole('region', { name: 'Fri, Dec 4' })).toHaveTextContent('Observation')
     })
+  })
+})
+
+
+describe('parseNote: light markdown from the model', () => {
+  it('drops **bold** and headings, and treats "* " as a bullet', () => {
+    expect(parseNote('# Title\nIt is **mostly** sleep.\n\n* **Sleep:** 5h 48m')).toEqual([
+      { type: 'p', text: 'Title It is mostly sleep.' },
+      { type: 'ul', items: ['Sleep: 5h 48m'] },
+    ])
   })
 })

@@ -72,7 +72,7 @@ export function Composer({ autoFocus = false }: { autoFocus?: boolean }) {
           onKeyDown={onKey}
           placeholder="Ask about your data…"
           aria-label="Message"
-          className="max-h-[120px] min-h-6 flex-1 resize-none self-center border-0 bg-transparent py-1.5 text-[1rem] outline-none disabled:opacity-60"
+          className="max-h-[120px] min-h-11 flex-1 resize-none self-center border-0 bg-transparent py-2.5 text-[1rem] leading-6 outline-none disabled:opacity-60"
         />
         {streaming ? (
           <button

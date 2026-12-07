@@ -47,7 +47,12 @@ export function parseNote(text: string): NoteBlock[] {
     para = []
   }
   for (const raw of text.split('\n')) {
-    const line = raw.trim()
+    // Plain-text notes; tolerate light markdown from the model: "**bold**", "# heading", "* item".
+    const line = raw
+      .trim()
+      .replace(/\*\*(.+?)\*\*/g, '$1')
+      .replace(/^#{1,6}\s+/, '')
+      .replace(/^[*•]\s+/, '- ')
     if (line.startsWith('- ') && line.slice(2).trim()) {
       flush()
       const last = blocks[blocks.length - 1]

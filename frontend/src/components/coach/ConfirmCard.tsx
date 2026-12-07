@@ -60,7 +60,8 @@ export function ConfirmCard({ messageId, action }: { messageId: string; action: 
 
   const before = describeValue(action.before)
   const after = describeValue(action.after)
-  const showAfter = after && !action.summary.includes(after)
+  // A new note is fully described by the summary line; repeating its fields reads as noise.
+  const showAfter = after && action.kind !== 'save_coach_note' && !action.summary.includes(after)
   return (
     <div
       ref={card}

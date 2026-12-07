@@ -159,7 +159,7 @@ async def test_streams_tokens_tools_and_done(monkeypatch):
     events = await collect()
     assert [type(e) for e in events] == [TokenEvent, ToolEvent, TokenEvent, TokenEvent,
                                          DoneEvent]
-    assert events[1] == ToolEvent("get_metric_trend", "metric=resting_hr, days=7")
+    assert events[1] == ToolEvent("get_metric_trend", "resting hr, 7 days")
     assert events[2].text == "\n\nResting HR is "  # paragraph break between turns
     done = events[-1]
     assert done.session_id == "sess-1" and done.num_turns == 2 and not done.cap_reached
