@@ -1,0 +1,49 @@
+# FitBit Port — Release 0.8 Requirements Specification (performance and polish, before 1.0)
+
+_Status: **R8-01 to R8-04 (sync speed) APPROVED 2026-12-08** and being built now. R8-05 (warm coach) and R8-06 (motion) are planned for later in 0.8; motion needs clickable mockups first. · Follows [requirements-release-0.7.md](requirements-release-0.7.md)._
+
+The last release before 1.0: a faster sync, a quicker coach, and a light motion pass. No new data or coach features.
+
+## Baseline (measured 2026-12-08)
+
+- **Incremental sync: 2 min 42 s** (2026-12-07 17:03:01 → 17:05:43 UTC). Heart rate alone re-fetched **76,859** readings, because every run re-fetches a 2-day overlap, at about one reading every 5 s. The 16 data types run one after another.
+- **Database:** `heart_rate` holds **2.79 million** rows (2026-09-19 → today), most of the ~282 MB file. The app only ever reads it per minute (`MAX(bpm)` grouped by minute in `api/_queries.py`).
+- **Coach:** a typical answer takes about 5 s, of which about 3 s is the model. The rest is starting a new Claude Code process and the MCP tool server for every message.
+
+## Sync speed (now)
+
+### R8-01 (M) — Shorter look-back for intraday types
+- [ ] Each sync job gets its own overlap. **Intraday** types (heart rate, steps, distance, active energy, active zone minutes, time in heart-rate zone) re-fetch from **the last stored reading minus a few hours** (configurable, e.g. 3 h). **Daily** types (sleep, daily vitals, workouts, calories, heart-rate zones, irregular rhythm) keep `sync_overlap_days` (2), because they finalise late.
+- [ ] Correctness is unchanged. The interval tables recompute day totals from all stored intervals, so a shorter window can't undercount. Tests cover late-arriving data inside the new window.
+
+### R8-02 (M) — Fetch data types in parallel
+- [ ] Run sync jobs concurrently with a small limit (3–4 at once, configurable), with the existing 429 backoff respected so the Google API isn't flooded.
+- [ ] DB writes stay safe: SQLite WAL mode and short transactions, or a single writer. No "database is locked" errors under load.
+- [ ] Sync status and per-type results are unchanged for the UI.
+
+### R8-03 (S) — Batched database writes
+- [ ] Upserts use `executemany` inside one transaction per chunk, instead of row-by-row statements. Applies to heart rate, steps and the other interval tables.
+
+### R8-04 (M) — Heart rate stored per minute
+- [ ] Store heart rate as **one row per minute**: `minute`, `min_bpm`, `avg_bpm`, `max_bpm`, `samples`, plus the dominant motion context if it's used anywhere. Every reader moves to it; queries that used `MAX(bpm)` per minute use `max_bpm`.
+- [ ] **One-time migration** of the existing rows into per-minute rows: idempotent, done in batches, the old table dropped only after a verified count, then `VACUUM`. The orchestrator takes a fresh backup and runs it on the real database.
+- [ ] Expected: about 12× fewer heart-rate rows and a much smaller database and backups. Before/after sizes are recorded below.
+
+## Later in 0.8
+
+### R8-05 (M) — A warm coach process per conversation
+- [ ] Keep one Claude Code session alive per active conversation (the Agent SDK's persistent client), so follow-ups skip process and MCP start-up. Idle sessions close after a few minutes; at most N warm at once.
+- [ ] Same guarantees as before: read-only tools plus confirm-first writes, the turn cap, the usage log, and the API key blanked.
+
+### R8-06 (M) — Motion pass (mockups first)
+- [ ] **Mockups first:** 2–3 clickable motion options on real data for the user to pick from.
+- [ ] Subtle motion where it helps you follow what changed: the coach panel and sheet opening and closing; streamed answers appearing smoothly; cards and page notes fading in as data arrives; key numbers counting up on first view; toasts and confirmation cards.
+- [ ] `prefers-reduced-motion` respected (everything instant). Calm timing (about 150–300 ms), no bounces, no layout shift.
+
+## Acceptance
+
+- Sync: an incremental sync after 30 minutes finishes in **under ~20 s** (target; actual recorded). A full 90-day backfill isn't slower than today.
+- `make check` passes; demo data and the coach still work.
+
+## Build log
+_(filled in as the work lands)_
