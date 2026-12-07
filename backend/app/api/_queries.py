@@ -80,11 +80,10 @@ def _sedentary_by_date(
     )
     dates_with_steps = {s.astimezone(TZ).date().isoformat() for s, _, _, _ in intervals}
 
-    # heart_rate timestamps are stored as local ISO strings, so the first 16
-    # chars are already the local minute key.
+    # heart_rate_minutes is keyed by the local minute ("YYYY-MM-DDTHH:MM").
     max_bpm = dict(
         conn.execute(
-            "SELECT substr(timestamp, 1, 16), MAX(bpm) FROM heart_rate WHERE timestamp >= ? GROUP BY 1",
+            "SELECT minute, max_bpm FROM heart_rate_minutes WHERE minute >= ?",
             (lo,),
         ).fetchall()
     )

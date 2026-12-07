@@ -107,7 +107,7 @@ JOBS: list[SyncJob] = [
         "get_heart_rate",
         store.upsert_heart_rate,
         intraday=True,
-        last_stored_sql="SELECT MAX(timestamp) FROM heart_rate",
+        last_stored_sql="SELECT MAX(minute) FROM heart_rate_minutes",
     ),
     SyncJob(
         "daily-resting-heart-rate",

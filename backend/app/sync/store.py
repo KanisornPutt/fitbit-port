@@ -18,16 +18,124 @@ def _date_key(dt: datetime) -> str:
     return dt.date().isoformat()
 
 
-def upsert_heart_rate(conn: sqlite3.Connection, records: list[dict]) -> int:
+# -- Heart rate, one row per local minute (R8-04) -----------------------------------
+#
+# `heart_rate_minutes.minute` is the first 16 characters of the local ISO timestamp
+# ("2026-12-08T10:15"): readings are stored in `settings.timezone` with their offset, so
+# the key is the wall-clock minute, exactly what the old `substr(timestamp, 1, 16)` readers
+# used. (A DST fall-back hour would put two real minutes under one key; this account's
+# timezone has no DST.)
+#
+# Row layout: (minute, min_bpm, avg_bpm, max_bpm, samples, sum_bpm, first_s, last_s,
+# motion_context). `sum_bpm` keeps the average exact when a minute is completed by a later
+# fetch; `first_s`/`last_s` are the seconds (within the minute) of the first and last reading
+# seen, which tell a re-delivery of the same readings from a genuine continuation.
+
+MinuteRow = tuple[str, int, float, int, int, int, float, float, str | None]
+
+
+def _second_of(ts: str) -> float:
+    """Seconds within the minute of an ISO timestamp ("...T10:15:30.25+07:00" -> 30.25)."""
+    sec = float(ts[17:19]) if len(ts) >= 19 else 0.0
+    if len(ts) > 19 and ts[19] == ".":
+        i = 20
+        while i < len(ts) and ts[i].isdigit():
+            i += 1
+        sec += float("0." + ts[20:i]) if i > 20 else 0.0
+    return sec
+
+
+def aggregate_minutes(readings) -> dict[str, MinuteRow]:
+    """Group `(iso_timestamp, bpm, motion_context)` readings into per-minute rows."""
+    acc: dict[str, list] = {}
+    for ts, bpm, motion in readings:
+        key = ts[:16]
+        sec = _second_of(ts)
+        a = acc.get(key)
+        if a is None:
+            acc[key] = [bpm, bpm, bpm, 1, sec, sec, {motion: 1} if motion else {}]
+            continue
+        if bpm < a[0]:
+            a[0] = bpm
+        if bpm > a[1]:
+            a[1] = bpm
+        a[2] += bpm
+        a[3] += 1
+        if sec < a[4]:
+            a[4] = sec
+        if sec > a[5]:
+            a[5] = sec
+        if motion:
+            a[6][motion] = a[6].get(motion, 0) + 1
+    return {
+        key: (
+            key, a[0], a[2] / a[3], a[1], a[3], a[2], a[4], a[5],
+            max(a[6], key=a[6].get) if a[6] else None,
+        )
+        for key, a in acc.items()
+    }
+
+
+def merge_minute(existing: MinuteRow | None, new: MinuteRow) -> MinuteRow:
+    """Combine a stored minute with a freshly aggregated one.
+
+    Syncs re-fetch overlapping windows, so the new readings may be the stored ones again:
+    - strictly after / before everything stored: a continuation (a minute split across two
+      fetches or chunks) -> add them (sum, count, min, max stay exact);
+    - covering the stored span: the same readings re-delivered (maybe revised) -> replace;
+    - inside the stored span: a shorter re-delivery -> keep what is stored;
+    - anything else (partial overlap, which whole-minute windows avoid): keep the side
+      with more readings.
+    """
+    if existing is None:
+        return new
+    e_first, e_last, n_first, n_last = existing[6], existing[7], new[6], new[7]
+    if n_first > e_last or n_last < e_first:
+        samples, total = existing[4] + new[4], existing[5] + new[5]
+        motion = existing[8] if existing[4] >= new[4] else new[8]
+        return (
+            new[0], min(existing[1], new[1]), total / samples, max(existing[3], new[3]),
+            samples, total, min(e_first, n_first), max(e_last, n_last), motion or existing[8] or new[8],
+        )
+    if n_first <= e_first and n_last >= e_last:
+        return new
+    if n_first >= e_first and n_last <= e_last:
+        return existing
+    return new if new[4] >= existing[4] else existing
+
+
+def write_minutes(conn: sqlite3.Connection, groups: dict[str, MinuteRow]) -> None:
+    """Merge aggregated minutes into `heart_rate_minutes` (one executemany)."""
+    if not groups:
+        return
+    lo, hi = min(groups), max(groups)
+    existing = {
+        row[0]: row
+        for row in conn.execute(
+            "SELECT minute, min_bpm, avg_bpm, max_bpm, samples, sum_bpm, first_s, last_s, motion_context"
+            " FROM heart_rate_minutes WHERE minute >= ? AND minute <= ?",
+            (lo, hi),
+        )
+    }
+    rows = [merge_minute(existing.get(key), row) for key, row in groups.items()]
     conn.executemany(
         """
-        INSERT INTO heart_rate (timestamp, bpm, motion_context)
-        VALUES (?, ?, ?)
-        ON CONFLICT(timestamp) DO UPDATE SET
-            bpm = excluded.bpm, motion_context = excluded.motion_context
+        INSERT INTO heart_rate_minutes
+            (minute, min_bpm, avg_bpm, max_bpm, samples, sum_bpm, first_s, last_s, motion_context)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(minute) DO UPDATE SET
+            min_bpm = excluded.min_bpm, avg_bpm = excluded.avg_bpm, max_bpm = excluded.max_bpm,
+            samples = excluded.samples, sum_bpm = excluded.sum_bpm, first_s = excluded.first_s,
+            last_s = excluded.last_s, motion_context = excluded.motion_context
         """,
-        [(r["timestamp"].isoformat(), r["bpm"], r["motion_context"]) for r in records],
+        rows,
     )
+
+
+def upsert_heart_rate(conn: sqlite3.Connection, records: list[dict]) -> int:
+    """Store readings as per-minute aggregates; returns the number of readings."""
+    groups = aggregate_minutes((r["timestamp"].isoformat(), r["bpm"], r["motion_context"]) for r in records)
+    write_minutes(conn, groups)
     return len(records)
 
 

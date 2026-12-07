@@ -391,7 +391,7 @@ def main(argv: list[str] | None = None) -> None:
     with get_connection() as conn:
         counts = {
             t: conn.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]
-            for t in ("daily_summary", "sleep_sessions", "steps_intervals", "heart_rate", "vitals_daily", "workouts", "journal", "goals")
+            for t in ("daily_summary", "sleep_sessions", "steps_intervals", "heart_rate_minutes", "vitals_daily", "workouts", "journal", "goals")
         }
     print(f"demo database written to {out}")
     print(", ".join(f"{k}={v}" for k, v in counts.items()))

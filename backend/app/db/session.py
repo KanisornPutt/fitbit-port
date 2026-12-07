@@ -41,12 +41,22 @@ CREATE TABLE IF NOT EXISTS sleep_sessions (
     payload_json TEXT NOT NULL
 );
 
-CREATE TABLE IF NOT EXISTS heart_rate (
-    timestamp TEXT NOT NULL,
-    bpm INTEGER NOT NULL,
-    motion_context TEXT,
-    PRIMARY KEY (timestamp)
-);
+-- R8-04: heart rate, one row per local minute (key = first 16 chars of the local ISO
+-- timestamp). `sum_bpm` keeps avg_bpm exact when a minute arrives in two fetches;
+-- `first_s`/`last_s` are the seconds within the minute of the first and last reading seen
+-- (they tell a re-delivery from a continuation). It replaces the per-reading `heart_rate`
+-- table, which is migrated and dropped by app.sync.migrate_hr and never recreated here.
+CREATE TABLE IF NOT EXISTS heart_rate_minutes (
+    minute TEXT NOT NULL PRIMARY KEY,
+    min_bpm INTEGER NOT NULL,
+    avg_bpm REAL NOT NULL,
+    max_bpm INTEGER NOT NULL,
+    samples INTEGER NOT NULL,
+    sum_bpm INTEGER NOT NULL,
+    first_s REAL NOT NULL,
+    last_s REAL NOT NULL,
+    motion_context TEXT
+) WITHOUT ROWID;
 
 -- Raw intraday step intervals (FR-017): the Fitbit's 1-minute buckets plus
 -- any overlapping phone intervals, keyed by (start_time, source) so

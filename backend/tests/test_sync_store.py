@@ -13,9 +13,8 @@ def test_heart_rate_upsert_is_idempotent(tmp_db):
     store.upsert_heart_rate(tmp_db, records)
     tmp_db.commit()
 
-    rows = tmp_db.execute("SELECT bpm FROM heart_rate").fetchall()
-    assert len(rows) == 1
-    assert rows[0][0] == 70
+    rows = tmp_db.execute("SELECT max_bpm, samples FROM heart_rate_minutes").fetchall()
+    assert rows == [(70, 1)]
 
 
 def test_heart_rate_upsert_updates_existing_row(tmp_db):
@@ -24,8 +23,8 @@ def test_heart_rate_upsert_updates_existing_row(tmp_db):
     store.upsert_heart_rate(tmp_db, [{"timestamp": ts, "bpm": 75, "motion_context": "ACTIVE"}])
     tmp_db.commit()
 
-    row = tmp_db.execute("SELECT bpm, motion_context FROM heart_rate").fetchone()
-    assert row == (75, "ACTIVE")
+    row = tmp_db.execute("SELECT max_bpm, samples, motion_context FROM heart_rate_minutes").fetchone()
+    assert row == (75, 1, "ACTIVE")
 
 
 def test_steps_aggregates_per_day_into_daily_summary(tmp_db):

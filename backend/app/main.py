@@ -25,6 +25,7 @@ from app.config import SYNC_DISABLED_MESSAGE, settings
 from app.chat import digest
 from app.db.session import init_db
 from app.sync import status as sync_status
+from app.sync import migrate_hr
 from app.sync.worker import sync_all
 
 logger = logging.getLogger(__name__)
@@ -55,6 +56,7 @@ async def _scheduled_backup() -> None:
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_db()
+    migrate_hr.start_in_background()  # R8-04: only if the old heart_rate table still exists
     if not settings.sync_enabled:
         # Demo mode: no scheduler at all. The nightly backup is skipped too, so
         # a demo database can never write into (or prune) the real backups.

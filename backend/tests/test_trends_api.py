@@ -5,6 +5,7 @@ from fastapi.testclient import TestClient
 
 from app.api._queries import TZ
 from app.main import app
+from app.sync import store
 
 
 def test_trends_rejects_unknown_metric():
@@ -44,7 +45,7 @@ def _insert_steps(conn, start: datetime, count: int, source: str = "FITBIT", min
 
 
 def _insert_hr(conn, ts: datetime, bpm: int) -> None:
-    conn.execute("INSERT INTO heart_rate (timestamp, bpm) VALUES (?, ?)", (ts.isoformat(), bpm))
+    store.upsert_heart_rate(conn, [{"timestamp": ts, "bpm": bpm, "motion_context": None}])
 
 
 def test_trends_sedentary_minutes_count_only_worn_still_awake_minutes(tmp_db):

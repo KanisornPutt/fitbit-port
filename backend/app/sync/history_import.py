@@ -46,7 +46,7 @@ EARLIEST_AVAILABLE: dict[str, date | None] = {
 # data_type -> (sql, params) returning the earliest stored value (date or timestamp)
 _EARLIEST_SQL: dict[str, tuple[str, tuple]] = {
     "steps": ("SELECT MIN(start_time) FROM steps_intervals", ()),
-    "heart-rate": ("SELECT MIN(timestamp) FROM heart_rate", ()),
+    "heart-rate": ("SELECT MIN(minute) FROM heart_rate_minutes", ()),
     "sleep": ("SELECT MIN(start_time) FROM sleep_sessions", ()),
     "workouts": ("SELECT MIN(start_time) FROM workouts", ()),
     "daily-resting-heart-rate": ("SELECT MIN(date) FROM vitals_daily WHERE metric = ?", ("resting_heart_rate_bpm",)),
