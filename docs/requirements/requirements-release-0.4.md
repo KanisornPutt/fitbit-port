@@ -119,9 +119,13 @@ _Added 2026-12-06 at the user's request; approved the same day._
 
 ### Phase 6 — Chat panel and attach-to-chat (M)
 
-**R4-12 (M) — Chat panel** (FR-028): a persistent panel on every page. It's a side panel at 1280 px and wider, and a full-screen sheet on phones.
+**R4-12 (M) — Chat panel** (FR-028). _Design chosen 2026-12-07 from clickable mockups: option A, a docked side panel, with the changes below._
+- [ ] **Docked on the right of every page** on wide screens (1100 px and up); collapsible to a thin rail; open/collapsed state remembered. On narrower screens and phones it's a full-screen sheet opened from a "Coach" entry.
+- [ ] **Resizable:** a drag handle on the panel's left edge (also keyboard-adjustable). Width from 320 px up to **half the window**, but always leaving the page at least **480 px**. The width is remembered.
+- [ ] **Pages reflow to the space they actually have**, not the window width: page grids switch on container width (container queries), so with the panel open a page drops to one column instead of squeezing two. Every page passes `ui-check.js` with the panel open at 1280 and 1920 and at the panel's widest.
+- [ ] **A dedicated Coach page** (`/coach`, in the sidebar): the same conversation at full width, with the chat list (search, new chat, delete) on the left. An "Open full page" button in the panel goes there; going back to another page keeps the same conversation in the panel. On the Coach page itself the docked panel is hidden.
 - [ ] Answers stream in, with a Stop button.
-- [ ] A per-chat model switch (Sonnet by default, a larger model on request).
+- [ ] A per-chat model switch (**Opus by default**, Sonnet on request; Q1).
 - [ ] When the coach calls a tool, a short line such as "Looked up resting HR, 7 days" shows under the answer.
 
 **R4-13 (M) — Attach to chat** (FR-028).
