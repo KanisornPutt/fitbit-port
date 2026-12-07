@@ -1,6 +1,6 @@
 # FitBit Port — Release 0.4 Requirements Specification (AI Coach)
 
-_Status: **Phases 1–6 BUILT** (0.4.0 after phase 3, 0.4.1 after phase 3.1, **0.5.0 after phase 6, 2026-12-07**); phase 7 drafted, awaiting approval; Q7 (phase order) decided by the user 2026-12-05; Q8 (release cadence) approved 2026-12-06, 0.4.0 tagged after phase 3 and 0.4.1 after phase 3.1; Q1 (Opus), Q2 (6 turns) and Q6 (local Claude Code) decided 2026-12-06; Q5 (digest on by default, Sonnet) decided 2026-12-07; phase 5 approved 2026-12-07; Q3 and Q4 (chat history kept; chat writes with confirmation) decided 2026-12-07; all decisions made, phase 6 starts with panel mockups · Drafted 2026-12-05 by the orchestrator session · Follows [requirements-release-0.3.md](requirements-release-0.3.md) · Visual plan: the "AI Coach Plan" page (private artifact)._
+_Status: **Phases 1–6 BUILT** (0.4.0 after phase 3, 0.4.1 after phase 3.1, **0.5.0 after phase 6, 2026-12-07**); phase 7 approved 2026-12-07; Q7 (phase order) decided by the user 2026-12-05; Q8 (release cadence) approved 2026-12-06, 0.4.0 tagged after phase 3 and 0.4.1 after phase 3.1; Q1 (Opus), Q2 (6 turns) and Q6 (local Claude Code) decided 2026-12-06; Q5 (digest on by default, Sonnet) decided 2026-12-07; phase 5 approved 2026-12-07; Q3 and Q4 (chat history kept; chat writes with confirmation) decided 2026-12-07; all decisions made, phase 6 starts with panel mockups · Drafted 2026-12-05 by the orchestrator session · Follows [requirements-release-0.3.md](requirements-release-0.3.md) · Visual plan: the "AI Coach Plan" page (private artifact)._
 
 Release 0.4 builds the AI Coach (Phase 6 in the original roadmap, FR-028 … FR-037). It's split into six small phases. Each one ends in something usable, so building can stop after any of them.
 
@@ -141,7 +141,7 @@ _Added 2026-12-06 at the user's request; approved the same day._
 
 ### Phase 7 — Coach quality (M) · after phase 6
 
-_Drafted 2026-12-07 at the user's request; to be approved before it starts._ Better answers come mainly from what the coach knows about this app and the user's data, and from the tools it can call, more than from a bigger model.
+_Drafted 2026-12-07 at the user's request; **approved 2026-12-07** ("start phase 7"). R4-23 page notes run on Sonnet (the recommendation; the user can change it). The playbook text is drafted in the main session and kept generic: no personal ranges or habits in git; the coach reads the user's baselines from the tools._ Better answers come mainly from what the coach knows about this app and the user's data, and from the tools it can call, more than from a bigger model.
 
 **R4-18 (M) — Coaching playbook.** A versioned guide in the repo, served by our own MCP server as a resource (e.g. `guide://coaching`) and referenced from the chat and digest system prompts, so it works the same in Claude Code, Claude Desktop, the dashboard chat and any future provider (not a Claude-only Skill: the dashboard engine runs with skills off).
 - [ ] How to read each metric for this user (HRV, resting HR, SpO2, breathing rate, skin temperature, sleep stages, sleep debt, recovery's ~70 centre and bands), and the app's conventions (sleep filed under the wake-up day, daily summaries only, flags ≠ diagnosis).
