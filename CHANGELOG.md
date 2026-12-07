@@ -4,6 +4,10 @@ All notable changes to FitBit Port. The format follows [Keep a Changelog](https:
 
 ## [Unreleased]
 
+## [0.6.0] — 2026-12-07
+
+Coach quality: a playbook the coach follows everywhere, evidence from your own patterns, a short coach note at the top of each page, and a way to test the coach's answers. Phase 7 of [docs/requirements/requirements-release-0.4.md](docs/requirements/requirements-release-0.4.md).
+
 ### Added
 - **A short coach note at the top of each page** (Journal, Sleep, Vitals, Activity, Insights, Goals): a few casual sentences on what the page's headline means for you today. It's written only when you open the page, kept until 6 AM, and can be refreshed with "New note" (5 times a page a day). Runs on Sonnet; a Settings switch turns it off.
 - **Coach's view on Insights:** your latest pattern-level insight from a weekly review, and a 30-day summary of your tries (done, skipped, no answer).
@@ -155,6 +159,7 @@ The first complete version: sync, dashboard, metrics and the "Field Notes" redes
   - The sidebar warns when the sign-in has expired.
 - **Google sign-in** now returns to the app instead of showing raw JSON.
 
+[0.6.0]: #060--2026-12-07
 [0.5.0]: #050--2026-12-07
 [0.4.1]: #041--2026-12-06
 [0.4.0]: #040--2026-12-06
