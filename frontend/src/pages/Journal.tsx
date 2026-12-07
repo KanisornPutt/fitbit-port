@@ -134,7 +134,7 @@ export function Journal() {
           Could not load the journal. Check that the backend is running, then reload.
         </p>
       ) : story ? (
-        <StoryHeadline id="journal-story" headline={render(story.headline)} lede={render(story.lede)} />
+        <StoryHeadline id="journal-story" coachPage="journal" headline={render(story.headline)} lede={render(story.lede)} />
       ) : (
         <p className="py-8 text-fg-muted" role="status">
           Loading your notes…

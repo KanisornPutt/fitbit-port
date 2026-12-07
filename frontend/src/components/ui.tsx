@@ -6,6 +6,8 @@
 
 import type { ReactNode } from 'react'
 import { type AskPin, AskAboutThis } from './coach/AskAboutThis'
+import type { PageKey } from '../lib/api'
+import { PageCoachNote } from './coach/PageCoachNote'
 import { Icon, type IconName } from './icons'
 
 const cx = (...parts: (string | false | null | undefined)[]) => parts.filter(Boolean).join(' ')
@@ -175,8 +177,22 @@ export function Masthead({ kicker, title, meta }: { kicker: ReactNode; title: Re
 
 /** One-sentence, data-generated headline + lede. Wrap the key phrase in <em>
     to get the highlighter style: <StoryHeadline headline={<>You slept <em>6h 49m</em></>} />. */
-export function StoryHeadline({ headline, lede, id }: { headline: ReactNode; lede?: ReactNode; id?: string }) {
+export function StoryHeadline({
+  headline,
+  lede,
+  id,
+  coachPage,
+  coachNumbers,
+}: {
+  headline: ReactNode
+  lede?: ReactNode
+  id?: string
+  /** R4-23: show the coach's short note for this page right under the headline. */
+  coachPage?: PageKey
+  coachNumbers?: Record<string, string | number>
+}) {
   return (
+    <>
     <div className="fp-story grid gap-3.5 pt-5 pb-6 md:pt-7 md:pb-8">
       <h1
         id={id}
@@ -190,6 +206,8 @@ export function StoryHeadline({ headline, lede, id }: { headline: ReactNode; led
         </p>
       )}
     </div>
+    {coachPage && <PageCoachNote page={coachPage} headline={headline} lede={lede} numbers={coachNumbers} />}
+    </>
   )
 }
 

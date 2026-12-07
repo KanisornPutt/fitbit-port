@@ -122,6 +122,7 @@ export function Activity() {
         <>
           <StoryHeadline
             id="activity-story"
+            coachPage="activity"
             headline={
               <>
                 {headline.lead}

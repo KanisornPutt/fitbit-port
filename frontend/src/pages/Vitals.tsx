@@ -313,7 +313,7 @@ export function Vitals() {
           </span>
         }
       />
-      {story && <StoryHeadline headline={story.headline} lede={story.lede} />}
+      {story && <StoryHeadline coachPage="vitals" headline={story.headline} lede={story.lede} />}
 
       {isLoading && <p className="pt-6 text-fg-muted">Loading vitals…</p>}
       {isError && (

@@ -331,8 +331,8 @@ export type CoachNote = {
   source: string | null
   /** The local day the note is about, YYYY-MM-DD. */
   for_date: string
-  /** observation (`note`) or suggestion (`try`). */
-  kind: 'note' | 'try'
+  /** observation (`note`), suggestion (`try`) or a longer-term pattern (`insight`, R4-22). */
+  kind: 'note' | 'try' | 'insight'
   /** Tries only: open | done | skipped; null for observations. */
   status: 'open' | 'done' | 'skipped' | null
   status_at: string | null
@@ -369,6 +369,10 @@ export type CoachSettings = {
   digest_enabled: boolean
   /** False when the server runs with COACH_ENABLED=false (e.g. demo mode). */
   coach_enabled: boolean
+  /** Which model writes the morning digest (R4-21). */
+  digest_model: 'sonnet' | 'opus'
+  /** The short coach note at the top of each page (R4-23). */
+  page_notes_enabled: boolean
   digest: {
     last_run_at: string | null
     last_status: 'ok' | 'failed' | null
@@ -382,12 +386,47 @@ export async function fetchCoachSettings(): Promise<CoachSettings> {
   return res.json()
 }
 
-export async function updateCoachSettings(body: { digest_enabled: boolean }): Promise<CoachSettings> {
+export async function updateCoachSettings(body: Partial<Pick<CoachSettings, 'digest_enabled' | 'digest_model' | 'page_notes_enabled'>>): Promise<CoachSettings> {
   const res = await fetch('/api/coach/settings', {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   })
   if (!res.ok) throw new Error(`Saving the coach setting failed (${res.status})`)
+  return res.json()
+}
+
+/** R4-23: the coach's short note for one page. `off` = page notes are off (the switch, or
+    the coach is disabled on the server): show nothing. */
+export type PageKey = 'journal' | 'sleep' | 'vitals' | 'activity' | 'insights' | 'goals'
+
+export type PageNote =
+  | { status: 'none' }
+  | { status: 'off' }
+  | { status: 'ok'; page: PageKey; coach_day: string; text: string; created_at: string; model: string; forces_left: number }
+
+export async function fetchPageNote(page: PageKey): Promise<PageNote> {
+  const res = await fetch(`/api/page-notes/${page}`)
+  if (!res.ok) throw new Error(`Page note failed (${res.status})`)
+  return res.json()
+}
+
+/** Thrown for the "New note" cap (HTTP 429); `message` is a friendly sentence. */
+export class PageNoteCapError extends Error {}
+
+export async function requestPageNote(
+  page: PageKey,
+  body: { headline: string; lede: string; numbers?: Record<string, string | number>; force?: boolean },
+): Promise<PageNote> {
+  const res = await fetch(`/api/page-notes/${page}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+  if (res.status === 429) {
+    const data = await res.json().catch(() => null)
+    throw new PageNoteCapError(typeof data?.detail === 'string' ? data.detail : "That's enough new notes for today.")
+  }
+  if (!res.ok) throw new Error(`Page note failed (${res.status})`)
   return res.json()
 }

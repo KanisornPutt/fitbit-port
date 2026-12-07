@@ -124,7 +124,7 @@ export function Goals() {
         title="Goals"
         meta={data && goals.length > 0 ? <span>{plural(goals.length, 'goal')} · {metCount} met</span> : undefined}
       />
-      {data && <StoryHeadline headline={headline} lede={lede} />}
+      {data && <StoryHeadline coachPage="goals" headline={headline} lede={lede} />}
       {!data && <div className="pt-6" />}
 
       {isLoading && <p className="text-fg-muted">Loading goals…</p>}

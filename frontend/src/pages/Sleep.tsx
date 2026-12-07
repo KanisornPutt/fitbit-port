@@ -164,6 +164,7 @@ function Story({
   return (
     <StoryHeadline
       id="sleep-story"
+      coachPage="sleep"
       headline={
         <>
           {h.lead}
