@@ -62,7 +62,7 @@ describe('HistoryImportCard', () => {
     setup({ running: false, status: 'done', types: [type('workouts', 'done')] as HistoryImportProgress['types'] })
     expect(await screen.findByText('Import done')).toBeInTheDocument()
     expect(screen.getByText('Done')).toBeInTheDocument()
-    expect(screen.queryByRole('button')).toBeNull()
+    expect(screen.queryByRole('button', { name: /Import full history|Resume import/ })).toBeNull()
   })
 
   it('shows failures and offers to resume', async () => {

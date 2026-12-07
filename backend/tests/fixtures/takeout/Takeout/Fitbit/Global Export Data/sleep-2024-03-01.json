@@ -1,0 +1,93 @@
+[
+ {
+  "logId": 1001,
+  "dateOfSleep": "2024-03-02",
+  "startTime": "2024-03-01T23:10:00.000",
+  "endTime": "2024-03-02T06:40:00.000",
+  "duration": 0,
+  "minutesAsleep": 420,
+  "minutesAwake": 30,
+  "timeInBed": 450,
+  "type": "stages",
+  "mainSleep": true,
+  "levels": {
+   "summary": {},
+   "data": [
+    {
+     "dateTime": "2024-03-01T23:10:00.000",
+     "level": "wake",
+     "seconds": 300
+    },
+    {
+     "dateTime": "2024-03-01T23:15:00.000",
+     "level": "light",
+     "seconds": 3600
+    },
+    {
+     "dateTime": "2024-03-02T00:15:00.000",
+     "level": "deep",
+     "seconds": 5400
+    },
+    {
+     "dateTime": "2024-03-02T01:45:00.000",
+     "level": "rem",
+     "seconds": 1800
+    }
+   ]
+  }
+ },
+ {
+  "logId": 1002,
+  "dateOfSleep": "2024-03-05",
+  "startTime": "2024-03-04T23:00:00.000",
+  "endTime": "2024-03-05T06:00:00.000",
+  "duration": 0,
+  "minutesAsleep": 420,
+  "minutesAwake": 30,
+  "timeInBed": 450,
+  "type": "stages",
+  "mainSleep": true,
+  "levels": {
+   "summary": {},
+   "data": [
+    {
+     "dateTime": "2024-03-04T23:00:00.000",
+     "level": "light",
+     "seconds": 3600
+    },
+    {
+     "dateTime": "2024-03-05T00:00:00.000",
+     "level": "deep",
+     "seconds": 3600
+    }
+   ]
+  }
+ },
+ {
+  "logId": 1003,
+  "dateOfSleep": "2024-03-07",
+  "startTime": "2024-03-06T23:00:00.000",
+  "endTime": "2024-03-07T06:00:00.000",
+  "duration": 0,
+  "minutesAsleep": 420,
+  "minutesAwake": 30,
+  "timeInBed": 450,
+  "type": "classic",
+  "mainSleep": true,
+  "levels": {
+   "summary": {},
+   "data": [
+    {
+     "dateTime": "2024-03-06T23:00:00.000",
+     "level": "asleep",
+     "seconds": 3600
+    },
+    {
+     "dateTime": "2024-03-07T00:00:00.000",
+     "level": "restless",
+     "seconds": 600
+    }
+   ]
+  }
+ }
+]

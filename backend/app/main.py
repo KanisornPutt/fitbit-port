@@ -16,6 +16,7 @@ from app.api import journal as journal_router
 from app.api import sleep as sleep_router
 from app.api import summary as summary_router
 from app.api import sync as sync_router
+from app.api import takeout as takeout_router
 from app.api import service as service_router
 from app.api import trends as trends_router
 from app.api import vitals as vitals_router
@@ -80,6 +81,7 @@ app = FastAPI(title="FitBit Port API", version="0.1.0", lifespan=lifespan)
 app.include_router(auth_router.router)
 app.include_router(backup_router.router)
 app.include_router(sync_router.router)
+app.include_router(takeout_router.router)
 app.include_router(service_router.router)
 app.include_router(summary_router.router)
 app.include_router(sleep_router.router)

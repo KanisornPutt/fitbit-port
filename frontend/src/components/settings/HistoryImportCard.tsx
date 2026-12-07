@@ -6,6 +6,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { plural } from '../../lib/format'
 import { Button, Card, StatusPill } from '../ui'
+import { TakeoutImportSection } from './TakeoutImportSection'
 import { dataTypeLabel, errorSummary } from './settingsLogic'
 
 export type HistoryImportType = {
@@ -154,6 +155,8 @@ export function HistoryImportCard() {
           )}
         </div>
       )}
+
+      <TakeoutImportSection />
     </Card>
   )
 }
