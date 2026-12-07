@@ -192,7 +192,7 @@ export async function decideAction(id: string, decision: 'confirm' | 'reject'): 
 
 /* ---------- Usage meter (R4-16) ---------- */
 
-export type UsageDay = { date: string; chats: number; digests: number; turns: number; tool_calls?: number }
+export type UsageDay = { date: string; chats: number; digests: number; page_notes?: number; turns: number; tool_calls?: number }
 
 export async function fetchChatUsage(days = 14): Promise<{ days: number; daily: UsageDay[] }> {
   const res = await fetch(`/api/chat/usage?days=${days}`)

@@ -37,7 +37,7 @@ class UsageRecord:
     rate_limit_7d: float | None = None
     conversation_id: str | None = None
     run_kind: str = "chat"
-    """`chat` (a dashboard message) or `digest` (the morning digest, R4-11)."""
+    """`chat` (a dashboard message), `digest` (the morning digest, R4-11) or `page_note` (R4-23)."""
 
 
 def log_usage(rec: UsageRecord) -> None:
@@ -96,7 +96,7 @@ def usage_report(days: int, limit: int = 1000) -> dict:
     totals = {
         (first + timedelta(days=i)).isoformat(): {
             "date": (first + timedelta(days=i)).isoformat(),
-            "chats": 0, "digests": 0, "turns": 0, "tool_calls": 0, "cost_usd": 0.0,
+            "chats": 0, "digests": 0, "page_notes": 0, "turns": 0, "tool_calls": 0, "cost_usd": 0.0,
             "capped": 0, "aborted": 0, "errors": 0,
         }
         for i in range(days)
@@ -115,7 +115,7 @@ def usage_report(days: int, limit: int = 1000) -> dict:
         t = totals.get(day)
         if t is None or entry["error_code"] == "busy":
             continue
-        t["digests" if entry["run_kind"] == "digest" else "chats"] += 1
+        t[{"digest": "digests", "page_note": "page_notes"}.get(entry["run_kind"], "chats")] += 1
         t["turns"] += r[3] or 0
         t["tool_calls"] += r[5] or 0
         t["cost_usd"] = round(t["cost_usd"] + (r[8] or 0.0), 4)

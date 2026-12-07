@@ -267,7 +267,7 @@ def test_usage_report_separates_digests():
         e["run_kind"] for e in report["entries"]
     } == {"chat", "digest"}
     day = report["daily"][0]
-    assert day["chats"] == 1 and day["digests"] == 1 and day["turns"] == 5
+    assert day["chats"] == 1 and day["digests"] == 1 and day["page_notes"] == 0 and day["turns"] == 5
 
 
 async def test_sync_hook_starts_the_digest(monkeypatch):

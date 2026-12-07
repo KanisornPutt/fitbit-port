@@ -9,7 +9,7 @@ const SETTINGS = { digest_enabled: true, coach_enabled: true, digest: { last_run
 const DAILY = [
   { date: '2026-12-05', chats: 1, digests: 1, turns: 7, tool_calls: 5 },
   { date: '2026-12-06', chats: 0, digests: 0, turns: 0, tool_calls: 0 },
-  { date: '2026-12-07', chats: 2, digests: 1, turns: 9, tool_calls: 8 },
+  { date: '2026-12-07', chats: 2, digests: 1, page_notes: 3, turns: 9, tool_calls: 8 },
 ]
 
 function setup(extra: Record<string, () => unknown> = {}) {
@@ -31,9 +31,9 @@ afterEach(() => vi.unstubAllGlobals())
 describe('usage meter', () => {
   it('shows chats, digests and model turns per day in plain words, newest first', async () => {
     const fetchMock = setup()
-    const table = await screen.findByRole('table', { name: /Chats, digests and model turns per day/ })
+    const table = await screen.findByRole('table', { name: /Chats, digests, page notes and model turns per day/ })
     expect(fetchMock).toHaveBeenCalledWith('/api/chat/usage?days=14')
-    expect(screen.getByText(/3 chats, 2 digests and 16 model turns/)).toBeInTheDocument()
+    expect(screen.getByText(/3 chats, 2 digests, 3 page notes and 16 model turns/)).toBeInTheDocument()
     const rows = within(table).getAllByRole('row').slice(1)
     expect(rows).toHaveLength(3)
     expect(rows[0]).toHaveTextContent('Mon, Dec 7')
@@ -49,7 +49,7 @@ describe('usage meter', () => {
   })
 
   it('totals', () => {
-    expect(usageTotals(DAILY)).toEqual({ chats: 3, digests: 2, turns: 16 })
+    expect(usageTotals(DAILY)).toEqual({ chats: 3, digests: 2, notes: 3, turns: 16 })
   })
 
   it('does not break the card when the usage call fails', async () => {
