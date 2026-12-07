@@ -1,7 +1,7 @@
 /* App shell (reference mockup, "Shell"):
    - >=768px: sticky full-height sidebar with all pages and the connection
      status; a bounded main column (max 1180px, 1320px >=2400).
-   - <768px: bottom tab bar (Today, Journal, Sleep, Activity, More) with
+   - <768px: bottom tab bar (Today, Journal, Coach, Sleep, More) with
      >=44px targets; More opens a sheet with the other pages.
    The theme is changed only in Settings → Appearance. */
 
@@ -11,6 +11,8 @@ import { NavLink, Outlet, useLocation } from 'react-router'
 import { fetchSyncStatus } from '../lib/api'
 import { NAV as PAGES } from '../nav'
 import { type AuthStatus, connectionState, expiryCountdown, notifyExpiryIfDue } from './settings/settingsLogic'
+import { ChatProvider } from './coach/ChatProvider'
+import { CoachFab, CoachSheet, DockedPanel, useDock } from './coach/CoachPanel'
 import { Icon } from './icons'
 
 async function fetchAuthStatus() {
@@ -182,9 +184,10 @@ function TabBar() {
   )
 }
 
-export function Shell() {
+function ShellFrame() {
   const location = useLocation()
   const page = PAGES.find((p) => location.pathname.startsWith(p.path))
+  const dock = useDock()
 
   useEffect(() => {
     document.title = page ? `${page.label} · FitBit Port` : 'FitBit Port'
@@ -192,14 +195,29 @@ export function Shell() {
   }, [page])
 
   return (
-    <div className="min-h-screen md:grid md:grid-cols-[200px_minmax(0,1fr)] lg:grid-cols-[232px_minmax(0,1fr)]">
+    <div
+      className="min-h-screen md:grid md:grid-cols-[200px_minmax(0,1fr)] lg:grid-cols-[232px_minmax(0,1fr)]"
+      style={dock.docked ? { gridTemplateColumns: `232px minmax(0,1fr) ${dock.width}px` } : undefined}
+    >
       <Sidebar />
       <main className="min-w-0 px-4 pt-5 pb-28 md:px-7 md:pt-8 md:pb-[72px] lg:px-12 lg:pt-10">
-        <div className="mx-auto max-w-[1180px] min-[2400px]:max-w-[1320px]">
+        {/* The page's own width, not the window's, decides its columns (container queries). */}
+        <div className="@container mx-auto max-w-[1180px] min-[2400px]:max-w-[1320px]">
           <Outlet />
         </div>
       </main>
+      {dock.docked && <DockedPanel />}
       <TabBar />
+      <CoachSheet />
+      <CoachFab />
     </div>
+  )
+}
+
+export function Shell() {
+  return (
+    <ChatProvider>
+      <ShellFrame />
+    </ChatProvider>
   )
 }

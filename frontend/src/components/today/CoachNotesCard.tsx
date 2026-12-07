@@ -61,7 +61,7 @@ export function parseNote(text: string): NoteBlock[] {
 }
 
 /** "Label: value" -> muted semibold label, then the value. */
-function BulletItem({ text }: { text: string }) {
+export function BulletItem({ text }: { text: string }) {
   const i = text.indexOf(':')
   if (i < 1 || i > 24) return <li>{text}</li>
   return (

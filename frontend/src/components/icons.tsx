@@ -25,6 +25,16 @@ export type IconName =
   | 'moon'
   | 'auto'
   | 'close'
+  | 'chat'
+  | 'history'
+  | 'plus'
+  | 'send'
+  | 'stop'
+  | 'pin'
+  | 'expand'
+  | 'sidepanel'
+  | 'trash'
+  | 'search'
 
 const STROKE = { fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round' } as const
 
@@ -48,6 +58,16 @@ const PATHS: Record<IconName, { viewBox: string; body: ReactElement }> = {
   moon: { viewBox: '0 0 24 24', body: <path fill="none" stroke="currentColor" strokeWidth={2} strokeLinejoin="round" d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z" /> },
   auto: { viewBox: '0 0 16 16', body: <g><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" strokeWidth={1.8} /><path d="M8 2a6 6 0 0 1 0 12z" fill="currentColor" /></g> },
   close: { viewBox: '0 0 24 24', body: <path {...STROKE} d="M6 6l12 12M18 6L6 18" /> },
+  chat: { viewBox: '0 0 24 24', body: <path {...STROKE} d="M4 5h16v11H8l-4 4z" /> },
+  history: { viewBox: '0 0 24 24', body: <g {...STROKE}><path d="M3 12a9 9 0 1 0 3-6.7L3 8" /><path d="M3 3v5h5M12 7v5l3 2" /></g> },
+  plus: { viewBox: '0 0 24 24', body: <path {...STROKE} d="M12 5v14M5 12h14" /> },
+  send: { viewBox: '0 0 24 24', body: <path {...STROKE} d="M5 12h13M13 6l6 6-6 6" /> },
+  stop: { viewBox: '0 0 24 24', body: <rect {...STROKE} x="7" y="7" width="10" height="10" rx="2" /> },
+  pin: { viewBox: '0 0 24 24', body: <g {...STROKE}><path d="M9 4h6l-1 6 3 3H7l3-3z" /><path d="M12 13v7" /></g> },
+  expand: { viewBox: '0 0 24 24', body: <path {...STROKE} d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7" /> },
+  sidepanel: { viewBox: '0 0 24 24', body: <g {...STROKE}><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M15 4v16" /></g> },
+  trash: { viewBox: '0 0 24 24', body: <path {...STROKE} d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" /> },
+  search: { viewBox: '0 0 24 24', body: <g {...STROKE}><circle cx="11" cy="11" r="6" /><path d="M20 20l-4.5-4.5" /></g> },
 }
 
 export function Icon({ name, size = 20, ...rest }: { name: IconName; size?: number } & SVGProps<SVGSVGElement>) {

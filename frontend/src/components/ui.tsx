@@ -5,6 +5,7 @@
    Status is never colour alone: every pill carries an icon and a word. */
 
 import type { ReactNode } from 'react'
+import { type AskPin, AskAboutThis } from './coach/AskAboutThis'
 import { Icon, type IconName } from './icons'
 
 const cx = (...parts: (string | false | null | undefined)[]) => parts.filter(Boolean).join(' ')
@@ -117,14 +118,30 @@ export function Card({
   )
 }
 
-/** Card header: a title (h2) on the left, optional aside (pill, sub-text) on the right. */
-export function CardHead({ title, aside, id }: { title: ReactNode; aside?: ReactNode; id?: string }) {
+/** Card header: a title (h2) on the left, optional aside (pill, sub-text) on the right and,
+    for a widget the coach can look at, an "Ask about this" control (R4-13). */
+export function CardHead({
+  title,
+  aside,
+  id,
+  ask,
+}: {
+  title: ReactNode
+  aside?: ReactNode
+  id?: string
+  ask?: AskPin
+}) {
   return (
-    <div className="mb-3.5 flex flex-wrap items-baseline justify-between gap-3">
+    <div className="mb-3.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
       <h2 id={id} className="font-heading text-[1.375rem] leading-tight font-bold">
         {title}
       </h2>
-      {aside && <div className="text-sm text-fg-muted">{aside}</div>}
+      {(aside || ask) && (
+        <div className="flex flex-wrap items-center gap-x-3 text-sm text-fg-muted">
+          {aside && <div>{aside}</div>}
+          {ask && <AskAboutThis pin={ask} />}
+        </div>
+      )}
     </div>
   )
 }

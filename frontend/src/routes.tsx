@@ -7,6 +7,7 @@ import { Navigate, Route, Routes } from 'react-router'
 import { Shell } from './components/Shell'
 import { DEFAULT_PATH, NAV } from './nav'
 import { Activity } from './pages/Activity'
+import { Coach } from './pages/Coach'
 import { Goals } from './pages/Goals'
 import { Insights } from './pages/Insights'
 import { Journal } from './pages/Journal'
@@ -18,6 +19,7 @@ import { Vitals } from './pages/Vitals'
 const COMPONENTS: Record<string, ComponentType> = {
   '/today': Today,
   '/journal': Journal,
+  '/coach': Coach,
   '/sleep': Sleep,
   '/vitals': Vitals,
   '/activity': Activity,

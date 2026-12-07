@@ -56,6 +56,15 @@ describe('routing', () => {
     expect(screen.getByTestId('path')).toHaveTextContent(path)
   })
 
+  it('opens the Coach page at /coach, with a sidebar item', () => {
+    renderAt('/coach')
+    expect(screen.getByRole('heading', { level: 1, name: 'Coach' })).toBeInTheDocument()
+    expect(screen.getByTestId('path')).toHaveTextContent('/coach')
+    const sidebar = screen.getByRole('complementary', { name: 'Main' })
+    expect(sidebar.querySelector('[aria-current="page"]')).toHaveTextContent('Coach')
+    expect(document.title).toBe('Coach · FitBit Port')
+  })
+
   it('redirects unknown paths to /today', () => {
     renderAt('/nope')
     expect(screen.getByTestId('path')).toHaveTextContent('/today')
@@ -78,14 +87,14 @@ describe('routing', () => {
     expect(screen.getByText('Field notes · Goals')).toBeInTheDocument()
   })
 
-  it('phone tab bar shows 4 tabs plus More, which lists the other pages', () => {
+  it('phone tab bar shows Today, Journal, Coach, Sleep plus More, which lists the other pages', () => {
     renderAt('/vitals')
     const tabbar = screen.getAllByRole('navigation', { name: 'Main' }).find((n) => n.tagName === 'NAV' && n.classList.contains('fixed'))!
-    expect(Array.from(tabbar.querySelectorAll('a')).map((a) => a.textContent)).toEqual(['Today', 'Journal', 'Sleep', 'Activity'])
+    expect(Array.from(tabbar.querySelectorAll('a')).map((a) => a.textContent)).toEqual(['Today', 'Journal', 'Coach', 'Sleep'])
     const more = screen.getByRole('button', { name: /more/i })
     expect(more).toHaveAttribute('aria-current', 'page')
     act(() => more.click())
     const sheet = screen.getByRole('dialog', { name: 'More pages' })
-    expect(Array.from(sheet.querySelectorAll('a')).map((a) => a.textContent)).toEqual(['Vitals', 'Insights', 'Goals', 'Settings'])
+    expect(Array.from(sheet.querySelectorAll('a')).map((a) => a.textContent)).toEqual(['Vitals', 'Activity', 'Insights', 'Goals', 'Settings'])
   })
 })
