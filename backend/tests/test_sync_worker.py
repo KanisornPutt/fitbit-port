@@ -59,9 +59,10 @@ async def test_incremental_sync_uses_cursor_with_overlap(tmp_db, monkeypatch):
 
     await worker.sync_all()
 
+    # Steps is an intraday type (R8-01): the look-back is hours, not days.
     start, _end = seen_ranges[0]
-    expected_start = cursor_time - timedelta(days=settings.sync_overlap_days)
-    assert abs((start - expected_start).total_seconds()) < 5
+    expected_start = cursor_time - timedelta(hours=settings.sync_intraday_overlap_hours)
+    assert abs((start - expected_start).total_seconds()) < 65
 
 
 async def test_steps_rebackfills_when_intraday_table_is_empty(tmp_db, monkeypatch):

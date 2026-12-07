@@ -3,13 +3,23 @@ idempotent upserts (FR-007) and per-data-type fault isolation (FR-009).
 
 Each data type gets its own `sync_state` cursor. On first run (no cursor
 row) it backfills from `settings.sync_backfill_days` ago. On every run it
-re-fetches from `cursor - settings.sync_overlap_days` so today's
-still-accumulating daily aggregates get refreshed rather than frozen the
-first time they're touched (interval-backed totals are recomputed from all stored
-intervals, see app/sync/store.py's `_daily_summary_patch`).
+re-fetches a look-back window (R8-01), set per job:
+
+- daily types (sleep, daily vitals, workouts, calories, ...) finalise late, so
+  they re-fetch from `cursor - settings.sync_overlap_days`;
+- intraday types (heart rate, steps, distance, active energy, active zone
+  minutes, time in heart-rate zone) re-fetch from the job's last stored reading
+  (or the cursor, whichever is older) minus `settings.sync_intraday_overlap_hours`,
+  never further back than the daily overlap. Interval-backed totals are
+  recomputed from all stored intervals (app/sync/store.py's
+  `_daily_summary_patch`), so a short window cannot undercount.
+
+Jobs run concurrently, `settings.sync_concurrency` at a time (R8-02).
 """
 
+import asyncio
 import logging
+import threading
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -17,7 +27,7 @@ from zoneinfo import ZoneInfo
 
 from app.config import SYNC_DISABLED_MESSAGE, settings
 from app.db.session import get_connection
-from app.health_api.client import HealthApiClient
+from app.health_api.client import LOCAL_TZ, HealthApiClient
 from app.sync import store
 
 logger = logging.getLogger(__name__)
@@ -37,25 +47,63 @@ class SyncJob:
     and re-runs the full backfill window — so adding a new per-record table
     to an existing data type (e.g. steps_intervals for FR-017) repopulates
     past days on the next sync without manual cursor surgery."""
+    intraday: bool = False
+    """Re-fetch only `sync_intraday_overlap_hours` back instead of `sync_overlap_days`."""
+    last_stored_sql: str | None = None
+    """`SELECT MAX(<time column>) FROM <table>`: the job's newest stored reading. The
+    window starts there (if older than the cursor) so data a device uploads late is
+    still picked up."""
+    day_aligned: bool = False
+    """The store replaces whole local days from the fetched records (time in zone has no
+    interval table), so window and chunk edges must fall on local midnights."""
 
 
 JOBS: list[SyncJob] = [
-    SyncJob("steps", "get_steps", store.upsert_steps, backfill_if_empty="steps_intervals"),
     SyncJob(
-        "active-zone-minutes", "get_active_zone_minutes", store.upsert_active_zone_minutes
+        "steps",
+        "get_steps",
+        store.upsert_steps,
+        backfill_if_empty="steps_intervals",
+        intraday=True,
+        last_stored_sql="SELECT MAX(start_time) FROM steps_intervals",
+    ),
+    SyncJob(
+        "active-zone-minutes",
+        "get_active_zone_minutes",
+        store.upsert_active_zone_minutes,
+        intraday=True,
+        last_stored_sql="SELECT MAX(start_time) FROM azm_intervals",
     ),
     SyncJob(
         "time-in-heart-rate-zone",
         "get_time_in_heart_rate_zone",
         store.upsert_time_in_heart_rate_zone,
+        intraday=True,
+        day_aligned=True,
     ),
-    SyncJob("distance", "get_distance", store.upsert_distance),
     SyncJob(
-        "active-energy-burned", "get_active_energy_burned", store.upsert_active_energy_burned
+        "distance",
+        "get_distance",
+        store.upsert_distance,
+        intraday=True,
+        last_stored_sql="SELECT MAX(start_time) FROM distance_intervals",
+    ),
+    SyncJob(
+        "active-energy-burned",
+        "get_active_energy_burned",
+        store.upsert_active_energy_burned,
+        intraday=True,
+        last_stored_sql="SELECT MAX(start_time) FROM active_energy_intervals",
     ),
     SyncJob("total-calories", "get_total_calories", store.upsert_total_calories),
     SyncJob("workouts", "get_workouts", store.upsert_workouts),
-    SyncJob("heart-rate", "get_heart_rate", store.upsert_heart_rate),
+    SyncJob(
+        "heart-rate",
+        "get_heart_rate",
+        store.upsert_heart_rate,
+        intraday=True,
+        last_stored_sql="SELECT MAX(timestamp) FROM heart_rate",
+    ),
     SyncJob(
         "daily-resting-heart-rate",
         "get_daily_resting_heart_rate",
@@ -119,16 +167,49 @@ def _set_cursor(conn, data_type: str, value: datetime) -> None:
     )
 
 
+def _parse_stored_time(value: str | None) -> datetime | None:
+    """A stored time column as an aware datetime (minute keys carry no offset: local)."""
+    if not value:
+        return None
+    try:
+        parsed = datetime.fromisoformat(value)
+    except ValueError:
+        return None
+    return parsed if parsed.tzinfo else parsed.replace(tzinfo=LOCAL_TZ)
+
+
+def _local_midnight(dt: datetime) -> datetime:
+    return dt.astimezone(LOCAL_TZ).replace(hour=0, minute=0, second=0, microsecond=0)
+
+
+def window_start_for(conn, job: SyncJob, cursor: datetime | None, now: datetime) -> datetime:
+    """Where this job's fetch window starts (R8-01)."""
+    if cursor is None:
+        return now - timedelta(days=settings.sync_backfill_days)
+    daily_floor = cursor - timedelta(days=settings.sync_overlap_days)
+    if not job.intraday:
+        return min(daily_floor, now)
+    base = cursor
+    if job.last_stored_sql:
+        last = _parse_stored_time(conn.execute(job.last_stored_sql).fetchone()[0])
+        if last is not None:
+            base = min(cursor, last)
+    start = max(base - timedelta(hours=settings.sync_intraday_overlap_hours), daily_floor)
+    start = min(start, now)
+    if job.day_aligned:
+        return _local_midnight(start)
+    # Whole minutes: a minute is then always re-fetched from its first second, which the
+    # per-minute heart-rate merge relies on (app/sync/store.py).
+    return start.replace(second=0, microsecond=0)
+
+
 async def _sync_one(job: SyncJob, client: HealthApiClient) -> dict:
     now = datetime.now(UTC)
     with get_connection() as conn:
         cursor = _get_cursor(conn, job.data_type)
         if job.backfill_if_empty and _table_is_empty(conn, job.backfill_if_empty):
             cursor = None
-    if cursor is None:
-        window_start = now - timedelta(days=settings.sync_backfill_days)
-    else:
-        window_start = min(cursor - timedelta(days=settings.sync_overlap_days), now)
+        window_start = window_start_for(conn, job, cursor, now)
 
     # Fetch+store in bounded chunks rather than the whole window at once:
     # a 90-day backfill at 1-minute resolution otherwise holds the entire
@@ -141,6 +222,9 @@ async def _sync_one(job: SyncJob, client: HealthApiClient) -> dict:
     chunk_start = window_start
     while chunk_start < now:
         chunk_end = min(chunk_start + chunk_size, now)
+        if job.day_aligned and chunk_end < now:
+            chunk_end = max(_local_midnight(chunk_end), chunk_start + timedelta(days=1))
+            chunk_end = min(chunk_end, now)
         try:
             records = await fetch(chunk_start, chunk_end)
         except Exception as exc:  # noqa: BLE001 - fault isolation per data type (FR-009)

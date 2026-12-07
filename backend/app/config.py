@@ -40,6 +40,13 @@ class Settings(BaseSettings):
     """Re-fetch this many days before the last cursor on every sync, so today's
     still-accumulating daily aggregates (and any late-arriving device data) get
     refreshed instead of frozen after the first sync that touches that day."""
+    sync_intraday_overlap_hours: int = 3
+    """Intraday data types (heart rate, steps, distance, active energy, active zone
+    minutes, time in zone) re-fetch from their last stored reading (or cursor) minus
+    this many hours, never further back than `sync_overlap_days`. Daily types keep
+    `sync_overlap_days`."""
+    sync_concurrency: int = 4
+    """Sync jobs (data types) running at once. 1 = one after another."""
     sync_chunk_days: int = 7
     """Fetch and commit this many days at a time within a sync window, instead
     of the whole window in one shot — bounds memory for a long backfill at
