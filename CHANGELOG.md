@@ -4,6 +4,10 @@ All notable changes to FitBit Port. The format follows [Keep a Changelog](https:
 
 ## [Unreleased]
 
+## [0.7.0] — 2026-12-07
+
+Three backlog items: reorder goals, a switch for the background service, and an import of older history from a Google Takeout export (untested on a real export). Requirements: [docs/requirements/requirements-release-0.7.md](docs/requirements/requirements-release-0.7.md).
+
 ### Added
 - **Reorder goals:** Move up / Move down on each goal card. The order is used on Goals, Today and by the coach. Existing goals now start in the order they were created.
 - **Background service switch** in Settings → Sync ("Keep syncing when the dashboard is closed"), plus `make service-on` / `make service-off`. Turning it off from a dashboard served by the service stops it right after replying.
@@ -164,6 +168,7 @@ The first complete version: sync, dashboard, metrics and the "Field Notes" redes
   - The sidebar warns when the sign-in has expired.
 - **Google sign-in** now returns to the app instead of showing raw JSON.
 
+[0.7.0]: #070--2026-12-07
 [0.6.0]: #060--2026-12-07
 [0.5.0]: #050--2026-12-07
 [0.4.1]: #041--2026-12-06

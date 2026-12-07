@@ -1,6 +1,6 @@
 # FitBit Port — Release 0.7 Requirements Specification
 
-_Status: **APPROVED 2026-12-07** (the user asked for these three backlog items: "do 1, 2 and 4") · Drafted by the orchestrator session · Follows [requirements-release-0.4.md](requirements-release-0.4.md) (releases 0.4.0–0.6.0)._
+_Status: **APPROVED and BUILT 2026-12-07**, released as **0.7.0** (the user asked for these three backlog items: "do 1, 2 and 4"). R7-03 ships **untested on a real export**, with an in-app note (the user's call); check it against the real export when it arrives · Drafted by the orchestrator session · Follows [requirements-release-0.4.md](requirements-release-0.4.md) (releases 0.4.0–0.6.0)._
 
 Three backlog items: reorder goals, an on/off switch for the background service, and an import of older Fitbit history from a Google Takeout export.
 
