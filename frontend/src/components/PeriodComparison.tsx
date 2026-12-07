@@ -7,11 +7,12 @@
    scale; better = green, worse = neutral grey, both with words, since a
    slower week isn't an anomaly (red stays for genuine attention). */
 
-import { useQuery } from '@tanstack/react-query'
+import { useQueries, useQuery } from '@tanstack/react-query'
 import { fetchTrend } from '../lib/api'
 import { localDateKey } from '../lib/dates'
 import { formatDuration } from '../lib/duration'
 import { formatNumber } from '../lib/format'
+import { makePin } from '../lib/pins'
 import { Icon } from './icons'
 import { Card, CardHead } from './ui'
 import { addDays } from './vitals/chartMath'
@@ -128,9 +129,25 @@ function ComparisonRow({ metric, label, higherIsBetter, cumulative, swatch, form
 }
 
 export function PeriodComparison() {
+  // Same queries as the rows (shared cache): the pin carries exactly the numbers shown.
+  const trends = useQueries({
+    queries: COMPARISON_METRICS.map((m) => ({ queryKey: ['trend-comparison', m.metric], queryFn: () => fetchTrend(m.metric, 15) })),
+  })
+  const today = localDateKey()
+  const values: Record<string, string | null> = {}
+  COMPARISON_METRICS.forEach((m, i) => {
+    const pts = trends[i].data?.points
+    const { thisWeek, lastWeek } = weekVsWeek(Array.isArray(pts) ? pts : [], m.cumulative ? addDays(today, -1) : today)
+    if (thisWeek !== null && lastWeek !== null) values[m.label] = `${m.format(thisWeek)} this week, ${m.format(lastWeek)} last week (${m.unit})`
+  })
   return (
     <Card as="section" aria-labelledby="week-vs-week-h">
-      <CardHead id="week-vs-week-h" title="This week vs. last week" aside="7-day averages" />
+      <CardHead
+        id="week-vs-week-h"
+        title="This week vs. last week"
+        aside="7-day averages"
+        ask={Object.keys(values).length ? makePin('This week vs. last week', values, { metric: 'week_comparison', range: '7-day averages' }) : undefined}
+      />
       <ul className="m-0 max-w-[44rem] list-none p-0">
         {COMPARISON_METRICS.map((m) => (
           <ComparisonRow key={m.metric} {...m} />

@@ -8,6 +8,7 @@ import { TrendChart } from '../Chart'
 import type { AnomalyFlag, MetricSummary } from '../../lib/api'
 import type { MetricKey } from '../../lib/chart'
 import { formatNumber, plural } from '../../lib/format'
+import { makePin, vitalValues } from '../../lib/pins'
 import { VITAL_STATUS_WORDS, outsideWord, usualRange, vitalStatus, worseDirection } from '../../lib/vitalStatus'
 import { Card, CardHead, EmptyState, StatusPill } from '../ui'
 
@@ -95,7 +96,28 @@ export function HealthMonitor({
   const any = HEALTH_VITALS.some((m) => vitals?.[m.key]?.latest != null)
   return (
     <Card as="article" aria-labelledby="hm-h">
-      <CardHead id="hm-h" title="Health monitor" aside="vs. your usual range" />
+      <CardHead
+        id="hm-h"
+        title="Health monitor"
+        aside="vs. your usual range"
+        ask={
+          any
+            ? makePin(
+                'Health monitor · RHR and HRV',
+                Object.fromEntries(
+                  HEALTH_VITALS.map((m) => [
+                    m.label,
+                    Object.entries(vitalValues(vitals?.[m.key], m.unit, usualRange(flags?.[m.key])))
+                      .filter(([, v]) => v)
+                      .map(([k, v]) => `${k.replace('_', ' ')} ${v}`)
+                      .join(', ') + (flags?.[m.key]?.flagged ? ', outside the usual range' : ''),
+                  ]),
+                ),
+                { metric: 'heart_rate,hrv', range: 'latest synced night' },
+              )
+            : undefined
+        }
+      />
       {!any ? (
         <EmptyState title="No heart readings yet">Resting heart rate and HRV appear here after a synced night.</EmptyState>
       ) : (

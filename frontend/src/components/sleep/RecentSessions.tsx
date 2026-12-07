@@ -10,7 +10,7 @@ import { Card, CardHead } from '../ui'
 import { type Night, isNap } from './sleepModel'
 import { StageBar, StageLegend } from './StageBar'
 
-const COLS = 'md:grid-cols-[8rem_4.25rem_10.5rem_minmax(0,1fr)_4.5rem]'
+const COLS = '@[704px]:grid-cols-[8rem_4.25rem_10.5rem_minmax(0,1fr)_4.5rem]'
 const PAGE = 8
 
 export function RecentSessions({ sessions, nights, goal }: { sessions: SleepSummary[]; nights: Record<string, Night>; goal: number }) {
@@ -26,7 +26,7 @@ export function RecentSessions({ sessions, nights, goal }: { sessions: SleepSumm
         <p className="m-0 text-fg-muted">No sleep sessions synced yet.</p>
       ) : (
         <>
-          <div aria-hidden="true" className={`hidden gap-4 text-[0.8125rem] text-fg-muted md:grid ${COLS}`}>
+          <div aria-hidden="true" className={`hidden gap-4 text-[0.8125rem] text-fg-muted @[704px]:grid ${COLS}`}>
             <span />
             <span />
             <span />
@@ -45,7 +45,7 @@ export function RecentSessions({ sessions, nights, goal }: { sessions: SleepSumm
               return (
                 <li
                   key={s.id}
-                  className={`grid grid-cols-[auto_1fr_auto] items-center gap-x-2.5 gap-y-1.5 border-t border-border py-3 first:border-t-0 md:gap-4 ${COLS}`}
+                  className={`grid grid-cols-[auto_1fr_auto] items-center gap-x-2.5 gap-y-1.5 border-t border-border py-3 first:border-t-0 @[704px]:gap-4 ${COLS}`}
                 >
                   <div className="font-semibold tabular-nums">{formatDay(s.night_date)}</div>
                   <div>
@@ -57,10 +57,10 @@ export function RecentSessions({ sessions, nights, goal }: { sessions: SleepSumm
                       {nap ? 'Nap' : 'Night'}
                     </span>
                   </div>
-                  <div className="order-3 col-span-full text-[0.9375rem] text-fg-muted tabular-nums md:order-none md:col-span-1">
+                  <div className="order-3 col-span-full text-[0.9375rem] text-fg-muted tabular-nums @[704px]:order-none @[704px]:col-span-1">
                     {formatClock(s.start_time)} – {formatClock(s.end_time)}
                   </div>
-                  <div className="relative order-4 col-span-full h-4 max-w-[520px] md:order-none md:col-span-1">
+                  <div className="relative order-4 col-span-full h-4 max-w-[520px] @[704px]:order-none @[704px]:col-span-1">
                     <div style={{ width: `${(s.duration_minutes / maxMin) * 100}%` }}>
                       <StageBar session={s} height={16} />
                     </div>

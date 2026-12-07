@@ -4,6 +4,7 @@
 
 import type { JournalCorrelation } from '../../lib/api'
 import { formatNumber } from '../../lib/format'
+import { makePin } from '../../lib/pins'
 import { Card, CardHead, ProgressBar } from '../ui'
 
 
@@ -72,8 +73,21 @@ export function CorrelationsCard({ correlations, minEntries }: { correlations: J
   const remaining = Math.max(0, minEntries - entries)
 
   return (
-    <Card as="section" aria-labelledby="correlations-h" className="lg:col-span-2">
-      <CardHead id="correlations-h" title="Journal correlations" aside="the day before → the next night" />
+    <Card as="section" aria-labelledby="correlations-h" className="@[704px]:col-span-2">
+      <CardHead
+        id="correlations-h"
+        title="Journal correlations"
+        aside="the day before → the next night"
+        ask={makePin(
+          'Journal correlations',
+          ready.length
+            ? Object.fromEntries(
+                ready.map((c) => [`${FACTOR_LABELS[c.factor] ?? c.factor} → ${CORRELATION_METRIC_LABELS[c.metric] ?? c.metric}`, `r ${c.r.toFixed(2)} (${c.n} days)`]),
+              )
+            : { journal_entries: entries, needed: minEntries, status: 'not enough entries yet' },
+          { metric: 'journal_correlations', range: 'the day before → the next night' },
+        )}
+      />
       {ready.length > 0 && (
         <ul className="m-0 mb-4 max-w-[52rem] list-none p-0" aria-label="Computed correlations">
           {ready.map((c) => (

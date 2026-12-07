@@ -77,7 +77,7 @@ function HowItWorks() {
       <EmptyState title={<span id="goals-empty">No goals yet</span>} icon="info">
         Add your first goal and it appears here with a progress ring and the last two weeks against the target.
       </EmptyState>
-      <ol className="m-0 grid list-none gap-4 p-0 sm:grid-cols-3">
+      <ol className="m-0 grid list-none gap-4 p-0 @[576px]:grid-cols-3">
         {steps.map((s, i) => (
           <li key={s.title} className="grid content-start gap-1.5">
             <span className="grid h-10 w-10 place-items-center rounded-full bg-main-tint text-main-text">
@@ -135,7 +135,7 @@ export function Goals() {
       )}
 
       {data && (
-        <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(320px,380px)] 2xl:grid-cols-1">
+        <div className="grid grid-cols-1 items-start gap-6 @[704px]:grid-cols-[minmax(0,1fr)_minmax(320px,380px)] @[1180px]:grid-cols-1">
           <div className="grid min-w-0 grid-cols-1 gap-5">
             {goals.length === 0 ? (
               <HowItWorks />
@@ -153,7 +153,7 @@ export function Goals() {
               </>
             )}
           </div>
-          <div className="lg:sticky lg:top-6 2xl:static">
+          <div className="@[704px]:sticky @[704px]:top-6 @[1180px]:static">
             <AddGoal existing={goals} emphasised={goals.length === 0} />
           </div>
         </div>

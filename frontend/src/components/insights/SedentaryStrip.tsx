@@ -8,6 +8,7 @@ import { type SedentaryResult, fetchTrend } from '../../lib/api'
 import { localDateKey, parseDateKey } from '../../lib/dates'
 import { formatDuration } from '../../lib/duration'
 import { plural } from '../../lib/format'
+import { makePin } from '../../lib/pins'
 import { Card, CardHead, StatusPill } from '../ui'
 import { SvgText } from '../vitals/SvgText'
 import { addDays, clamp, daysBetween, useMeasuredWidth } from '../vitals/chartMath'
@@ -105,6 +106,16 @@ export function SedentaryCard({ sedentary, minStreak }: { sedentary: SedentaryRe
       <CardHead
         id="sedentary-h"
         title="Sitting streak"
+        ask={makePin(
+          'Sitting streak',
+          {
+            current_streak_days: streak,
+            streak_flagged_at_days: minStreak,
+            line_minutes: sedentary.threshold_minutes,
+            days_at_or_above_line: known.length ? `${over} of ${known.length}` : null,
+          },
+          { metric: 'sedentary_minutes', range: `${start} to ${end}` },
+        )}
         aside={sedentary.flagged ? <StatusPill status="warn">{plural(streak, 'day')} in a row</StatusPill> : undefined}
       />
       <p className="mt-0 mb-4 text-[0.9375rem] text-fg-muted">

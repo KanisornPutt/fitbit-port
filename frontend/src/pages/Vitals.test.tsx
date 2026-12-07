@@ -73,7 +73,7 @@ describe('Vitals', () => {
     expect(cards).toHaveLength(5)
     // Odd count: the lead (flagged) card spans both columns, so there's no orphan.
     expect(cards[0]).toHaveAttribute('data-vital', 'resting_heart_rate_bpm')
-    expect(cards[0].className).toMatch(/lg:col-span-2/)
+    expect(cards[0].className).toMatch(/@\[704px\]:col-span-2/)
     expect(cards.slice(1).every((c) => !/col-span-2/.test(c.className))).toBe(true)
 
     const rhr = within(cards[0])

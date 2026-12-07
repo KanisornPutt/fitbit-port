@@ -6,6 +6,7 @@
 import type { RecoveryScale, RecoveryScore } from '../../lib/api'
 import { Card, CardHead, EmptyState, SectionLabel } from '../ui'
 import { Icon } from '../icons'
+import { makePin } from '../../lib/pins'
 import { type RecoveryContext, recoveryWord, subscoreWhy } from './recovery'
 import { SUBSCORE_NAMES, type SubscoreKey, weakestSubscore } from './story'
 
@@ -73,7 +74,27 @@ export function RecoveryCard({
 
   return (
     <Card as="article" aria-labelledby="rec-h">
-      <CardHead id="rec-h" title="Recovery" aside="from last synced night" />
+      <CardHead
+        id="rec-h"
+        title="Recovery"
+        aside="from last synced night"
+        ask={
+          ready
+            ? makePin(
+                `Recovery · ${Math.round(recovery.score as number)}`,
+                {
+                  recovery_score: Math.round(recovery.score as number),
+                  usual_centre: Math.round(recovery.scale.centre),
+                  word: recoveryWord(recovery.score as number, recovery.scale),
+                  sleep_score: recovery.subscores.sleep === null ? null : Math.round(recovery.subscores.sleep),
+                  hrv_score: recovery.subscores.hrv === null ? null : Math.round(recovery.subscores.hrv),
+                  resting_hr_score: recovery.subscores.resting_heart_rate === null ? null : Math.round(recovery.subscores.resting_heart_rate),
+                },
+                { metric: 'recovery', range: 'latest synced night' },
+              )
+            : undefined
+        }
+      />
       {loading ? (
         <p className="m-0 text-fg-muted" role="status">
           Loading your recovery score…

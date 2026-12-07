@@ -17,6 +17,7 @@ import { fetchSleep } from '../lib/api'
 import { sleepCell } from '../lib/calendarColors'
 import { formatDay, localDateKey } from '../lib/dates'
 import { formatDuration } from '../lib/duration'
+import { makePin, rangeOf } from '../lib/pins'
 
 export function Sleep() {
   const [month, setMonth] = useState(() => startOfMonth(new Date()))
@@ -68,11 +69,25 @@ export function Sleep() {
           <NightByNight dates={dates} nights={nights} selected={selected} onSelect={setPicked} />
 
           <Card as="article" aria-labelledby="week-h" className="mt-6">
-            <CardHead id="week-h" title="The past seven nights" aside="hours of sleep per night, naps stacked on top" />
+            <CardHead
+              id="week-h"
+              title="The past seven nights"
+              aside="hours of sleep per night, naps stacked on top"
+              ask={makePin(
+                'Sleep · past seven nights',
+                {
+                  ...Object.fromEntries(dates.map((d) => [d, nights[d] ? formatDuration(nights[d].main.duration_minutes) : null])),
+                  avg_7d: data.avg_duration_minutes_7d != null ? formatDuration(data.avg_duration_minutes_7d) : null,
+                  goal: formatDuration(goal),
+                  sleep_debt_7d: data.sleep_debt_minutes_7d != null ? formatDuration(data.sleep_debt_minutes_7d) : null,
+                },
+                { metric: 'sleep', range: rangeOf(dates) },
+              )}
+            />
             <WeekChart dates={dates} nights={nights} goal={goal} average={data.avg_duration_minutes_7d} />
           </Card>
 
-          <div className="my-6 grid items-start gap-6 min-[1100px]:grid-cols-[minmax(0,640px)_minmax(300px,1fr)]">
+          <div className="my-6 grid items-start gap-6 @[770px]:grid-cols-[minmax(0,640px)_minmax(300px,1fr)]">
             <Card as="article" className="px-1.5 md:px-6">
               <MonthCalendar
                 month={month}
@@ -122,7 +137,7 @@ export function Sleep() {
                 }
               />
             </Card>
-            <div className="min-[1100px]:max-w-none max-w-[616px]">
+            <div className="@[770px]:max-w-none max-w-[616px]">
               <NightDetail date={selected} night={selected ? nights[selected] : undefined} goal={goal} todayKey={todayKey} latestSynced={latest} />
             </div>
           </div>

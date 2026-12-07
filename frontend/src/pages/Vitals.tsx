@@ -1,11 +1,13 @@
 import { useQuery } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
+import { AskAboutThis } from '../components/coach/AskAboutThis'
 import { Card, EmptyState, Masthead, Note, StatusPill, StoryHeadline } from '../components/ui'
 import { VitalChart } from '../components/vitals/VitalChart'
 import { addDays } from '../components/vitals/chartMath'
 import { type AnomalyFlag, type MetricSummary, fetchVitals } from '../lib/api'
 import { formatShortDate, localDateKey } from '../lib/dates'
 import { formatNumber, plural } from '../lib/format'
+import { makePin, vitalValues } from '../lib/pins'
 import {
   VITAL_STATUS_WORDS,
   nightsOutside,
@@ -228,15 +230,28 @@ function VitalCard({
     )
 
   return (
-    <Card as="article" aria-labelledby={headingId} className={wide ? 'lg:col-span-2' : undefined} data-vital={metricKey}>
+    <Card as="article" aria-labelledby={headingId} className={wide ? '@[704px]:col-span-2' : undefined} data-vital={metricKey}>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
         <h2 id={headingId} className="flex items-center gap-2 font-heading text-[1.25rem] leading-tight font-bold">
           <span aria-hidden="true" className="inline-block h-3 w-3 rounded-[3px]" style={{ background: meta.swatch }} />
           {meta.label}
         </h2>
-        {pill}
+        <div className="flex flex-wrap items-center gap-2">
+          {pill}
+          <AskAboutThis
+            pin={makePin(
+              `${meta.label} · ${fmt(latest?.value)} ${meta.unit}`,
+              {
+                latest: latest ? `${fmt(latest.value)} ${meta.unit} on ${latest.date}` : null,
+                ...vitalValues(data, meta.unit, range, meta.digits),
+                status: streak > 0 ? `${plural(streak, 'night')} ${direction} the usual range` : status === 'green' ? 'within the usual range' : null,
+              },
+              { metric: metricKey, range: `${start} to ${end}` },
+            )}
+          />
+        </div>
       </div>
-      <dl className={`mb-3 grid grid-cols-2 gap-x-5 gap-y-2 ${wide ? 'sm:grid-cols-4 sm:max-w-[40rem]' : ''}`}>
+      <dl className={`mb-3 grid grid-cols-2 gap-x-5 gap-y-2 ${wide ? '@[512px]:grid-cols-4 @[512px]:max-w-[40rem]' : ''}`}>
         <Figure label={latest ? `Latest · ${formatShortDate(latest.date)}` : 'Latest'} value={fmt(latest?.value)} unit={meta.unit} />
         <Figure label="7-day avg" value={fmt(data.avg_7d)} unit={meta.unit} />
         <Figure label="28-day avg" value={fmt(data.avg_28d)} unit={meta.unit} />
@@ -310,7 +325,7 @@ export function Vitals() {
       )}
 
       {data && (
-        <div className="grid gap-5 lg:grid-cols-2 lg:gap-6">
+        <div className="grid gap-5 @[704px]:grid-cols-2 @[704px]:gap-6">
           {sorted.map((k, i) => (
             <VitalCard
               key={k}

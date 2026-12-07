@@ -6,6 +6,7 @@ import type { Workout } from '../../lib/api'
 import { formatClock, formatDay } from '../../lib/dates'
 import { formatDuration } from '../../lib/duration'
 import { formatNumber } from '../../lib/format'
+import { makePin } from '../../lib/pins'
 import { Card, CardHead } from '../ui'
 import { type ActivityKind, groupWorkoutsByDay, workoutKind, workoutMinutes, workoutName, workoutStats } from './activityModel'
 
@@ -97,12 +98,27 @@ export function WorkoutList({ workouts }: { workouts: Workout[] }) {
   const maxMinutes = Math.max(30, ...workouts.map(workoutMinutes))
   return (
     <Card as="article" aria-labelledby="wo-h">
-      <CardHead id="wo-h" title="Workouts" aside={workouts.length ? `${workouts.length} in ${days.length} days · bar = duration` : undefined} />
+      <CardHead
+        id="wo-h"
+        title="Workouts"
+        aside={workouts.length ? `${workouts.length} in ${days.length} days · bar = duration` : undefined}
+        ask={
+          days.length
+            ? makePin(
+                `Workouts · last ${Math.min(days.length, 5)} days`,
+                Object.fromEntries(
+                  days.slice(0, 5).map((d) => [d.date, `${d.workouts.map(workoutName).join(', ')} · ${formatDuration(d.minutes)}`]),
+                ),
+                { metric: 'workouts', range: `${days[Math.min(days.length, 5) - 1].date} to ${days[0].date}` },
+              )
+            : undefined
+        }
+      />
       {days.length === 0 ? (
         <p className="m-0 text-fg-muted">No workouts synced yet.</p>
       ) : (
         <>
-          <div className="gap-x-8 lg:columns-2">
+          <div className="gap-x-8 @[704px]:columns-2">
             {days.slice(0, shown).map((day) => (
               <section key={day.date} aria-label={formatDay(day.date)} className="break-inside-avoid border-t border-border pt-2.5 pb-1">
                 <h3 className="flex items-baseline justify-between gap-3 text-[0.9375rem] font-semibold">

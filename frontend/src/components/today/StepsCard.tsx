@@ -8,6 +8,7 @@ import type { MetricSummary } from '../../lib/api'
 import { AXIS_TICK, GRID, niceTicks, tooltipProps, useChartAnimation } from '../../lib/chart'
 import { formatDay, formatWeekday, localDateKey, parseDateKey } from '../../lib/dates'
 import { formatNumber } from '../../lib/format'
+import { makePin } from '../../lib/pins'
 import { Card, CardHead, EmptyState, LegendItem, Note, ProgressRing, SectionLabel, StatusPill } from '../ui'
 
 /** The 7 days ending `today`, missing days as null (gaps, never zeros). */
@@ -100,7 +101,25 @@ export function StepsCard({
   const latest = trend?.points.at(-1)
   return (
     <Card as="article" aria-labelledby="steps-h">
-      <CardHead id="steps-h" title="Steps today" aside={<StatusPill status="info">In progress</StatusPill>} />
+      <CardHead
+        id="steps-h"
+        title="Steps today"
+        aside={<StatusPill status="info">In progress</StatusPill>}
+        ask={
+          stepsToday === null
+            ? undefined
+            : makePin(
+                `Steps today · ${formatNumber(stepsToday)}`,
+                {
+                  steps_so_far: stepsToday,
+                  goal: goal,
+                  week_avg: trend?.avg_7d != null ? Math.round(trend.avg_7d) : null,
+                  day_in_progress: 'yes',
+                },
+                { metric: 'steps', range: today },
+              )
+        }
+      />
       {stepsToday === null ? (
         <EmptyState title="Today's steps haven't synced yet" icon="clock">
           {latest && latest.date !== today

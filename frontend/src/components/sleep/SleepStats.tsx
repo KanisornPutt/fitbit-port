@@ -57,7 +57,7 @@ export function SleepStats({ data, windowNights }: { data: SleepResponse; window
   const bedtimes = windowNights.map((n) => n.main.time_to_bed).filter((b): b is string => !!b)
 
   return (
-    <div className="grid gap-3.5 min-[640px]:grid-cols-2 md:gap-4 min-[1100px]:grid-cols-4">
+    <div className="grid gap-3.5 @[576px]:grid-cols-2 md:gap-4 @[770px]:grid-cols-4">
       <StatCard label="7-day average" value={orDash(data.avg_duration_minutes_7d)} hint={a7.text} hintStatus={a7.status} accent="var(--c-sleep)">
         <GoalBar minutes={data.avg_duration_minutes_7d} goal={goal} />
         <Synced note={note7} />

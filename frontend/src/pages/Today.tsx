@@ -98,8 +98,8 @@ export function Today() {
           "story" column (Last night, Journal). Cards keep their natural height,
           so a column may end with some space. Health monitor spans the bottom. */}
       <div className="grid grid-cols-1 gap-6">
-        <div className="grid grid-cols-1 gap-6 min-[1100px]:grid-cols-12">
-          <div className="flex min-w-0 flex-col gap-6 min-[1100px]:col-span-5">
+        <div className="grid grid-cols-1 gap-6 @[770px]:grid-cols-12">
+          <div className="flex min-w-0 flex-col gap-6 @[770px]:col-span-5">
             <RecoveryCard
               loading={summary.isLoading}
               recovery={data?.recovery}
@@ -113,7 +113,7 @@ export function Today() {
             />
             <StepsCard stepsToday={stepsToday} goal={stepsGoal} trend={steps.data} today={today} />
           </div>
-          <div className="flex min-w-0 flex-col gap-6 min-[1100px]:col-span-7">
+          <div className="flex min-w-0 flex-col gap-6 @[770px]:col-span-7">
             <LastNightCard
               lastNight={data?.last_night_sleep ?? null}
               latest={data?.latest_sleep ?? null}

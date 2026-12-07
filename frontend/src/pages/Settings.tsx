@@ -139,7 +139,7 @@ export function Settings() {
         <p className="mb-4 font-semibold text-warn-text">Couldn't reach the backend to check the connection.</p>
       )}
 
-      <div className="grid items-start gap-6 lg:grid-cols-2">
+      <div className="grid items-start gap-6 @[704px]:grid-cols-2">
         <div className="grid min-w-0 gap-6">
           <ConnectionCard state={state} loading={auth.isLoading} />
           <Card as="section" aria-label="Appearance">

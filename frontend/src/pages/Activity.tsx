@@ -17,6 +17,8 @@ import { activityCell } from '../lib/calendarColors'
 import { localDateKey } from '../lib/dates'
 import { formatDuration } from '../lib/duration'
 import { formatNumber } from '../lib/format'
+import { makePin, rangeOf } from '../lib/pins'
+import { AskAboutThis } from '../components/coach/AskAboutThis'
 
 const SHADE_PCT = [8, 15, 24, 34, 44]
 
@@ -147,16 +149,40 @@ export function Activity() {
                   <Metric className="text-base text-fg">{formatNumber(steps.data.avg_28d)}</Metric>
                 </div>
               </div>
-              <Segmented value={range} onChange={setRange} />
+              <div className="flex flex-wrap items-center gap-2">
+                <AskAboutThis
+                  pin={makePin(
+                    `Steps · ${range === 7 ? 'past week' : 'past four weeks'}`,
+                    {
+                      ...Object.fromEntries(chartPoints.map((p) => [p.date, p.value])),
+                      avg_7d: steps.data.avg_7d != null ? Math.round(steps.data.avg_7d) : null,
+                      avg_28d: steps.data.avg_28d != null ? Math.round(steps.data.avg_28d) : null,
+                      goal,
+                    },
+                    { metric: 'steps', range: rangeOf(chartPoints.map((p) => p.date)) },
+                  )}
+                />
+                <Segmented value={range} onChange={setRange} />
+              </div>
             </div>
             <StepsChart points={chartPoints} goal={goal} todayKey={todayKey} />
           </Card>
 
-          <div className="mt-6 grid gap-6 md:grid-cols-2">
+          <div className="mt-6 grid gap-6 @[512px]:grid-cols-2">
             <Card as="article" aria-labelledby="azm-h">
               <CardHead
                 id="azm-h"
                 title="Active zone minutes"
+                ask={makePin(
+                  'Active zone minutes · past four weeks',
+                  {
+                    avg_7d: azm.data?.avg_7d != null ? Math.round(azm.data.avg_7d) : null,
+                    avg_28d: azm.data?.avg_28d != null ? Math.round(azm.data.avg_28d) : null,
+                    this_week: azmWeek ? azmWeek.total : null,
+                    weekly_goal: azmWeek ? azmWeek.target : null,
+                  },
+                  { metric: 'active_zone_minutes', range: rangeOf(azm28.map((p) => p.date)) },
+                )}
                 aside={
                   <>
                     7-day avg <b className="font-heading text-fg tabular-nums">{formatNumber(azm.data?.avg_7d)}</b>
@@ -202,6 +228,14 @@ export function Activity() {
               <CardHead
                 id="sed-h"
                 title="Sitting time"
+                ask={makePin(
+                  'Sitting time · past four weeks',
+                  {
+                    avg_7d: sedentary.data?.avg_7d != null ? formatDuration(sedentary.data.avg_7d) : null,
+                    avg_28d: sedentary.data?.avg_28d != null ? formatDuration(sedentary.data.avg_28d) : null,
+                  },
+                  { metric: 'sedentary_minutes', range: rangeOf(sed28.map((p) => p.date)) },
+                )}
                 aside={
                   <>
                     7-day avg <b className="font-heading text-fg tabular-nums">{sedentary.data?.avg_7d != null ? formatDuration(sedentary.data.avg_7d) : '—'}</b>
@@ -227,7 +261,7 @@ export function Activity() {
             </Card>
           </div>
 
-          <div className="my-6 grid items-start gap-6 min-[1100px]:grid-cols-[minmax(0,640px)_minmax(300px,1fr)]">
+          <div className="my-6 grid items-start gap-6 @[770px]:grid-cols-[minmax(0,640px)_minmax(300px,1fr)]">
             <Card as="article" className="px-1.5 md:px-6">
               <MonthCalendar
                 month={month}
@@ -272,7 +306,7 @@ export function Activity() {
                 }
               />
             </Card>
-            <div className="max-w-[616px] min-[1100px]:max-w-none">
+            <div className="max-w-[616px] @[770px]:max-w-none">
               <DayDetail
                 date={selected}
                 todayKey={todayKey}

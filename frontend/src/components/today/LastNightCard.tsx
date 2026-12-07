@@ -8,6 +8,7 @@ import { STAGES, minutesFrom } from './sleepAxis'
 import { formatDuration } from '../../lib/duration'
 import { Card, CardHead, EmptyState, LegendItem, Note, StatusPill } from '../ui'
 import { Icon } from '../icons'
+import { makePin } from '../../lib/pins'
 import { SleepTimeline } from '../sleep/SleepTimeline'
 
 function clockLabel(minutes: number): string {
@@ -135,6 +136,26 @@ export function LastNightCard({
       <CardHead
         id="night-h"
         title="Last night, at a glance"
+        ask={
+          night
+            ? makePin(
+                `Last night · ${formatDuration(night.time_in_bed_minutes ?? night.duration_minutes)} in bed`,
+                {
+                  night: night.night_date,
+                  time_in_bed: formatDuration(night.time_in_bed_minutes ?? night.duration_minutes),
+                  asleep: night.asleep_minutes != null ? formatDuration(night.asleep_minutes) : null,
+                  to_bed: formatClock(night.time_to_bed ?? night.start_time),
+                  woke: formatClock(night.end_time),
+                  goal: goalMinutes ? formatDuration(goalMinutes) : null,
+                  deep: night.stage_minutes.DEEP ? formatDuration(night.stage_minutes.DEEP) : null,
+                  rem: night.stage_minutes.REM ? formatDuration(night.stage_minutes.REM) : null,
+                  light: night.stage_minutes.LIGHT ? formatDuration(night.stage_minutes.LIGHT) : null,
+                  awake: night.stage_minutes.AWAKE ? formatDuration(night.stage_minutes.AWAKE) : null,
+                },
+                { metric: 'sleep', range: night.night_date },
+              )
+            : undefined
+        }
         aside={
           night && (
             <StatusPill status="neutral">

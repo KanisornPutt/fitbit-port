@@ -88,9 +88,9 @@ export function Insights() {
       )}
 
       {data && (
-        <div className="grid gap-5 lg:grid-cols-2 lg:items-start lg:gap-6">
+        <div className="grid gap-5 @[704px]:grid-cols-2 @[704px]:items-start @[704px]:gap-6">
           {flaggedVitals.length > 0 && (
-            <div className="lg:col-span-2">
+            <div className="@[704px]:col-span-2">
               <Note icon="alert">
                 <span>
                   Vitals: <b className="text-fg">{flaggedVitals.join(', ')}</b> {flaggedVitals.length === 1 ? 'is' : 'are'} outside the usual range.{' '}

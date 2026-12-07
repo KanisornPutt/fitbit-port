@@ -6,6 +6,7 @@ import { useQuery } from '@tanstack/react-query'
 import { type TrainingLoad, fetchTrend } from '../../lib/api'
 import { localDateKey } from '../../lib/dates'
 import { Icon } from '../icons'
+import { makePin } from '../../lib/pins'
 import { Card, CardHead, EmptyState, LegendItem, StatusPill } from '../ui'
 import { addDays } from '../vitals/chartMath'
 import { MiniTrend } from './MiniTrend'
@@ -75,8 +76,21 @@ export function TrainingLoadCard({ load, windowDays }: { load: TrainingLoad; win
   const start = addDays(end, -(windowDays - 1))
 
   return (
-    <Card as="section" aria-labelledby="training-load-h" className="lg:col-span-2">
-      <CardHead id="training-load-h" title="Training load vs. recovery" aside={`last ${windowDays} days`} />
+    <Card as="section" aria-labelledby="training-load-h" className="@[704px]:col-span-2">
+      <CardHead
+        id="training-load-h"
+        title="Training load vs. recovery"
+        aside={`last ${windowDays} days`}
+        ask={
+          load.status === 'insufficient_data'
+            ? undefined
+            : makePin(
+                'Training load vs. recovery',
+                { training_load: load.load_trend, recovery: load.recovery_trend, overreaching: load.overreaching ? 'yes' : 'no' },
+                { metric: 'training_load', range: `${start} to ${end}` },
+              )
+        }
+      />
       {load.status === 'insufficient_data' ? (
         <EmptyState title="Not enough data yet" icon="clock">
           This compares your active zone minutes with your HRV once a week of both has synced.
@@ -97,7 +111,7 @@ export function TrainingLoadCard({ load, windowDays }: { load: TrainingLoad; win
                 : 'Overreaching is load rising while recovery falls.'}
             </p>
           </div>
-          <div className="grid gap-6 lg:grid-cols-2">
+          <div className="grid gap-6 @[704px]:grid-cols-2">
             <Panel
               title="Load · active zone minutes"
               trend={load.load_trend}
