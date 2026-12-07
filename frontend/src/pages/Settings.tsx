@@ -7,6 +7,7 @@ import { HistoryImportCard } from '../components/settings/HistoryImportCard'
 import { SyncCard } from '../components/settings/SyncCard'
 import { type AuthStatus, type ConnectionState, connectionState } from '../components/settings/settingsLogic'
 import { ThemeSwitch } from '../components/ThemeSwitch'
+import { useElementWidth } from '../components/sleep/useElementWidth'
 import { Card, Masthead, StoryHeadline } from '../components/ui'
 import { fetchSyncStatus, triggerSync } from '../lib/api'
 
@@ -80,6 +81,9 @@ function story(state: ConnectionState | undefined) {
 }
 
 export function Settings() {
+  const [gridRef, gridWidth] = useElementWidth<HTMLDivElement>()
+  // Matches the grid's @[704px] two-column breakpoint (the page area is the container).
+  const twoColumns = gridWidth >= 704
   const queryClient = useQueryClient()
   const auth = useQuery({ queryKey: ['auth-status'], queryFn: fetchAuthStatus })
   const [triggering, setTriggering] = useState(false)
@@ -140,13 +144,16 @@ export function Settings() {
         <p className="mb-4 font-semibold text-warn-text">Couldn't reach the backend to check the connection.</p>
       )}
 
-      <div className="grid items-start gap-6 @[704px]:grid-cols-2">
+      {/* Two columns from 704 px of page width. History import sits under Backups there,
+          so the columns stay even; on phones the order is unchanged (it follows Sync). */}
+      <div ref={gridRef} className="grid items-start gap-6 @[704px]:grid-cols-2">
         <div className="grid min-w-0 gap-6">
           <ConnectionCard state={state} loading={auth.isLoading} />
           <Card as="section" aria-label="Appearance">
             <ThemeSwitch />
           </Card>
           <BackupCard />
+          {twoColumns && <HistoryImportCard />}
         </div>
         <div className="grid min-w-0 gap-6">
           <SyncCard
@@ -157,7 +164,7 @@ export function Settings() {
             backendStopping={backendStopping}
             onBackendStopping={() => setBackendStopping(true)}
           />
-          <HistoryImportCard />
+          {!twoColumns && <HistoryImportCard />}
           <CoachCard />
         </div>
       </div>

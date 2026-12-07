@@ -116,6 +116,10 @@ export function TakeoutImportSection() {
         For data from before the Google Health API holds it. Enter where the downloaded .zip (or its unzipped folder) is
         on this computer. It is read in place, never uploaded or copied, and only fills days the app has no data for.
       </p>
+      <p className="m-0 mt-2 max-w-[60ch] rounded-lg bg-surface-2 px-3 py-2 text-sm text-fg-muted">
+        <span className="font-semibold text-fg">Untested:</span> built from the export's documented format and not yet
+        tried on a real export. Times or units may be off for some data types, so check a few imported days afterwards.
+      </p>
 
       <form
         className="mt-4 flex flex-wrap items-end gap-3"
