@@ -4,10 +4,11 @@ code inside it.
 
 Today: `log_journal`, `set_goal` and `save_coach_note` (writes; the coach asks
 the user first) and the read tools `get_day`, `get_metric_trend` and
-`get_goals` (R4-01..R4-03), plus coach-note listing/deleting (R4-07).
+`get_goals` (R4-01..R4-03), `get_insights` (R4-19), plus coach-note listing/deleting (R4-07).
 """
 
 from app.coach_tools.goal_writes import InvalidGoalError, set_goal
+from app.coach_tools.insights import get_insights
 from app.coach_tools.journal import JournalEntry, log_journal
 from app.coach_tools.notes import (
     InvalidNoteError,
@@ -41,6 +42,7 @@ __all__ = [
     "JournalEntry",
     "get_day",
     "get_goals",
+    "get_insights",
     "get_metric_trend",
     "log_journal",
 ]

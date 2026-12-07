@@ -5,7 +5,7 @@ The backend of the dashboard chat (Release 0.4: R4-10 engine, R4-14 confirm-firs
 ## How it works
 
 1. `POST /api/chat` validates the message and starts one run of the **local Claude Code** through the Claude Agent SDK (`claude-agent-sdk`, pinned). It uses your own Claude Code sign-in (Pro/Max): there is no API key, and `ANTHROPIC_API_KEY` / `ANTHROPIC_AUTH_TOKEN` are blanked in the child process so it can never switch to API billing.
-2. Claude Code runs with only this app's **read tools** (`get_day`, `get_metric_trend`, `get_goals`, `get_coach_notes`) from our MCP server, started with the backend's own Python on the same database file the app uses. No built-in tools (no files, shell or web), no user settings or hooks, no slash commands, and an empty scratch working directory (`~/.cache/fitbit-port/coach-scratch`). The coach can only *propose* writes, never run them (see Confirm-first writes below); `delete_coach_note` and `ping` are not available in chat at all.
+2. Claude Code runs with only this app's **read tools** (`get_day`, `get_metric_trend`, `get_goals`, `get_coach_notes`, `get_insights`) from our MCP server, started with the backend's own Python on the same database file the app uses. No built-in tools (no files, shell or web), no user settings or hooks, no slash commands, and an empty scratch working directory (`~/.cache/fitbit-port/coach-scratch`). The coach can only *propose* writes, never run them (see Confirm-first writes below); `delete_coach_note` and `ping` are not available in chat at all.
 3. The model gets at most **6 turns** (a turn is one model call). If it runs out, the engine resumes the session once with no tools and asks it to answer with what it has; the answer says what it couldn't check, and `done.cap_reached` is `true`.
 4. Follow-ups: send the `conversation_id` from the first `done` event. The server maps it to the Claude Code session (table `chat_conversations`) and resumes it.
 5. Behind it all is a small interface (`app/chat/engine.py`), so another engine could be added later. Tests use a scripted fake engine; CI never calls Claude.
@@ -118,6 +118,14 @@ Once a day the coach writes one short note (a recap of at most 60 words plus up 
 - **Card:** Coach notes shows the recap as a paragraph and `- ` lines as a compact list (label before the colon muted and semibold). Any note can use `- ` lines.
 - **Turn it off:** Settings -> Coach -> Morning digest, or `PUT /api/coach/settings {"digest_enabled": false}`. `GET /api/coach/settings` returns `{digest_enabled, coach_enabled, digest: {last_run_at, last_status, today_note_id}}`. The switch lives in the `app_settings` table (key `coach_digest_enabled`, default on). With `COACH_ENABLED=false` (demo mode) no digest ever runs.
 - **What is logged:** a `chat_usage` row with `run_kind = 'digest'` (chat rows are `'chat'`); `GET /api/chat/usage` reports `run_kind` per entry and a `digests` count per day next to `chats`. Attempt bookkeeping (`digest_attempt_date`, `digest_attempts`, `digest_last_run_at`, `digest_last_status`) is in `app_settings`. The note text is the note itself, in `coach_notes`.
+
+## Coaching playbook (R4-18)
+
+The dashboard engine runs without skills or MCP resources, so it can't read `guide://coaching`. Instead `build_system_prompt` appends the text of `backend/app/coach_tools/playbook.md` (the same file the MCP resource serves) to the system prompt, under the engine's own rules (data, tools, confirm-first writes, health boundary, plain-text format and the "Sources:" format). Tone, "only the numbers that answer the question" and the in-range vitals rule come from the playbook, so they are written once. The digest uses the same prompt. Edit the playbook, restart the backend, and both Claude Desktop and the dashboard chat follow it.
+
+## Evaluating the coach (R4-20)
+
+`make eval` sends about 10 typical questions through this engine against the **demo** database (`backend/data/demo.db`, `COACH_ENABLED=true`) and checks each answer: last night's asleep time appears as "6h 58m"-style text, recovery and steps match the data, no invented figure for a metric with no data, no diagnosis words, at most 3 Sources bullets, in-range vitals not listed, a write proposed but never claimed as saved. The expected values are computed from the demo data at run time. It runs on Sonnet; `EVAL_MODEL=opus make eval` or `make eval ARGS="--only sleep_last_night"` change that. It spends a little plan usage, so it is never part of `make check` or CI: run it after changing the playbook, the prompts or the model. Results (answers and per-check outcomes) are saved to `backend/evals/results/` (git-ignored) so runs can be compared. The runner refuses any database that isn't a demo one.
 
 ## Rate limits and failures
 

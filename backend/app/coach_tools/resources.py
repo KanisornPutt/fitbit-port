@@ -1,5 +1,5 @@
-"""Builders for the coach's MCP resources (R4-05, FR-031): `profile_me` and
-`summary_week`. Plain functions over `get_day` / `get_goals` / `journal_options`
+"""Builders for the coach's MCP resources (R4-05, FR-031): `profile_me`,
+`summary_week` and `coaching_guide` (R4-18). Plain functions over `get_day` / `get_goals` / `journal_options`
 (no MCP code); mcp_server/server.py just serves their output.
 
 Both are compact on purpose (the model reads them on every use) and, like
@@ -9,12 +9,20 @@ every coach tool, daily summaries only (FR-037). Missing data is spelled out
 
 import json
 from datetime import timedelta
+from pathlib import Path
 
 from app.coach_tools.journal import journal_options
 from app.coach_tools.reads import VITAL_KEYS, _today, get_day, get_goals
 from app.metrics.goals import SLEEP_GOAL_METRIC
 
 SUMMARY_DAYS = 7
+PLAYBOOK_PATH = Path(__file__).with_name("playbook.md")
+
+
+def coaching_guide() -> str:
+    """The coaching playbook (R4-18), read from playbook.md. Served as the MCP
+    resource `guide://coaching` and appended to the dashboard chat's system prompt."""
+    return PLAYBOOK_PATH.read_text(encoding="utf-8").strip()
 
 
 def hm(minutes: float | None) -> str | None:

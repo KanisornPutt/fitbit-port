@@ -14,6 +14,8 @@ Rules (always):
 FORMAT = """\
 Format: short and scannable (a few bullets or one small table, no long paragraphs). Write sleep durations like "7h 15m". End with exactly one concrete suggestion."""
 
+GUIDE = "First read the guide://coaching resource (how to read this user's metrics and how to word suggestions) if you haven't already."
+
 BUDGET = "Use at most 4 tool calls in total: batch independent calls together in one turn and do not over-fetch."
 
 
@@ -28,6 +30,7 @@ Do a short morning check-in for me using my FitBit Port data.
 
 If last night's sleep or recovery is "not synced yet", say so plainly, give the "last_synced" time, and do NOT substitute an earlier night's data. Then answer with what is available (goals so far this week).
 
+{GUIDE}
 {BUDGET}
 {BOUNDARY}
 {FORMAT}"""
@@ -43,6 +46,7 @@ Help me reflect on today and log my journal, using my FitBit Port data.
 4. WAIT for my answers. Then read back what you will log and get my explicit confirmation BEFORE calling log_journal. Never write to my journal without that confirmation, and never guess a value I did not give you. Logging again for the same date updates the entry.
 5. After logging, end with one concrete suggestion for tonight (e.g. a wind-down or bedtime).
 
+{GUIDE}
 {BUDGET} (Normally get_day, then log_journal once confirmed.)
 {BOUNDARY}
 {FORMAT}"""
@@ -71,8 +75,10 @@ Write my weekly review for {window} from my FitBit Port data.
 2. Summarise as a small table or a few bullets: average sleep (and best/worst night), recovery trend, resting HR and HRV against my usual range, goals met this week and any flagged days. Compare with the week before.
 3. Things to try: get_coach_notes (include it in the same batched turn as the first data calls) lists the notes; look at those with kind "try" for this window. For the tries marked done, compare the days I did it with the other days (e.g. bedtime and time asleep) using get_day or the trend data you already have; if you need more, fetch the few days you need with get_day in ONE further batched turn (still within the budget below). If there are too few days or the data is missing, say plainly that there isn't enough to tell. Do not claim a try caused a change. Skipped or no-answer tries are neutral: mention them without judgement, and never scold.
 4. Finish with one concrete suggestion for the coming week. If it is something to try, you may offer to save it with kind "try".
-5. You may OFFER to save the main takeaway as a one-line coach note. Show me the exact text (no diagnoses) and call save_coach_note only after I say yes. If I don't want one, don't mention it again.
+5. Where it helps (e.g. "what is working for me?" or if the week shows a pattern), call get_insights once, in the same batched turn as the first data calls: it summarises journal habits vs next-day HRV and resting HR, sedentary streaks, training load vs recovery and this week vs last week. Use only what it says has enough data; say plainly when it doesn't.
+6. After the review, you may OFFER to save ONE pattern-level takeaway (something that holds across weeks, e.g. "HRV runs higher in weeks with 3+ workouts", not a single day's observation) as a coach note with kind "insight". Show me the exact text (no diagnoses, no causal claims) and call save_coach_note with kind "insight" only after I say yes. If I don't want one, don't mention it again. A one-off observation or something to try belongs in a note or a try instead.
 
+{GUIDE}
 {BUDGET}
 {BOUNDARY}
 {FORMAT}"""

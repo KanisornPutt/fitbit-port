@@ -43,6 +43,7 @@ def test_options_for_a_normal_run():
         "mcp__fitbit-port__get_metric_trend",
         "mcp__fitbit-port__get_goals",
         "mcp__fitbit-port__get_coach_notes",
+        "mcp__fitbit-port__get_insights",
     ]
     for tool in ("delete_coach_note", "ping"):
         assert f"mcp__fitbit-port__{tool}" in opts.disallowed_tools
@@ -325,8 +326,26 @@ async def test_engine_turns_proposals_into_confirm_events_and_hides_the_tool(mon
 
 
 def test_system_prompt_keeps_chat_conversational():
-    from app.chat.claude_code import SYSTEM_PROMPT as text
-    assert "Normal is a summary" in text
+    # The tone and "only the numbers that answer" rules now come from the playbook,
+    # which build_system_prompt appends; the Sources format stays in the prompt itself.
+    text = cc.build_system_prompt()
+    assert "your vitals look normal" in text
     assert "at most 3" in text
     assert '"Sources:"' in text
     assert "Don't repeat numbers" in text
+
+
+def test_system_prompt_carries_the_coaching_playbook():
+    from app.coach_tools.resources import coaching_guide
+
+    text = cc.build_system_prompt()
+    assert coaching_guide() in text
+    assert "Medical boundary" in text and "get_insights" in text
+    # The old duplicated style rules are gone; the format rules stay.
+    assert "Normal is a summary, not a list" not in text
+    assert "Sources:" in text and "7h 15m" in text
+
+
+def test_get_insights_is_a_named_read_tool():
+    assert "get_insights" in cc.READ_TOOLS
+    assert cc._args_summary({}, "get_insights") == "your insights"

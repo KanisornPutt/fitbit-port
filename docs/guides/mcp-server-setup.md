@@ -6,7 +6,7 @@ store — never the live Google Health API. It exposes `log_journal`
 (FR-011, a write), three read-only tools — `get_day`, `get_metric_trend` and
 `get_goals` (Release 0.4, phase 1) — and the `ping` smoke test. Phase 2 adds
 two resources (`profile://me`, `summary://week`) and three prompts
-(`morning_checkin`, `evening_reflection`, `weekly_review`); see
+(`morning_checkin`, `evening_reflection`, `weekly_review`) (phase 7 adds the `get_insights` tool and the `guide://coaching` resource); see
 "Resources and prompts" below. Phase 3 adds the coach's memory and goal
 writes (`save_coach_note`, `get_coach_notes`, `update_coach_note`, `delete_coach_note`, `set_goal`);
 see "Writing: coach notes and goals" below.
@@ -160,6 +160,23 @@ minutes goal reports the week-to-date `total`, `progress` (0-1) and `met`
 instead. An empty `goals` list means none are set. Sleep goals are in minutes
 per night (the trend tool reports sleep in hours).
 
+### `get_insights()`
+
+What the Insights page computes, as one compact plain-words summary (about
+0.7-2 KB): which journal habits (caffeine, alcohol, late meal, stress, gym) go
+with higher or lower next-day HRV and resting HR (only those with enough
+journal days, with the numbers and the sample size), sedentary streaks,
+training load vs recovery, and this week vs last week for sleep, resting HR,
+HRV and steps. It says so when there isn't enough data.
+
+> *"What seems to improve my sleep?"*
+
+```json
+{"summary": "Habits and next-day metrics (from the journal):\n- After alcohol, next-day HRV tends to be clearly lower (r=-0.62, 24 journal days). A pattern, not proof of cause.\nSedentary: no streak of long sedentary days (current run: 0; the limit is 800 min a day).\nTraining load vs recovery: Training load is rising and recovery is flat.\nThis week vs last week (daily averages):\n- sleep: 6h 30m avg this week (7 days) vs 8h 00m the week before (7 days).\n- resting HR: 56.0 bpm avg this week (6 days) vs 56.0 bpm the week before (7 days).\n..."}
+```
+
+Correlations are patterns, not proof of cause, and are worded as such.
+
 ## Resources and prompts (Release 0.4, phase 2)
 
 ### Prompts: one-click coaching routines
@@ -177,16 +194,23 @@ missing or not synced yet instead of guessing.
 |---|---|
 | `morning_checkin` | `get_day("yesterday")` + `get_goals`: last night's sleep, recovery, flags, goal progress, one suggestion for today. |
 | `evening_reflection` | `get_day("today")` recap, then asks for your mood (1-5), feelings, factors and habits, reads them back and only calls `log_journal` after you confirm. |
-| `weekly_review` | The `summary://week` resource plus a 14-day `get_metric_trend` of sleep, recovery, RHR and HRV and `get_goals`, compared with the week before. Optional `weeks_ago` (default 0) reviews an earlier week. |
+| `weekly_review` | The `summary://week` resource plus a 14-day `get_metric_trend` of sleep, recovery, RHR and HRV, `get_goals` and `get_insights`, compared with the week before. Optional `weeks_ago` (default 0) reviews an earlier week. After the review it may offer to save one pattern-level takeaway as a coach note of kind `insight` (only after you say yes); it is shown on the Insights page. |
+
+All three prompts start by telling Claude to read the `guide://coaching` resource.
 
 ### Resources: context Claude can read
 
 Attach them from the same "+" menu (or Claude reads them when a prompt says
-to). Both are small (under 1.5 KB) and daily-summary only.
+to). The first two are small (under 1.5 KB) and daily-summary only.
 
 - `profile://me` (JSON): active goals with targets, the sleep target, your
   usual range for each vital (`null` until there is enough history) and the
   journal vocabulary (mood scale, feelings, factors, habits).
+- `guide://coaching` (Markdown): the coaching playbook
+  (`backend/app/coach_tools/playbook.md`, read from the file on each request):
+  how to read each metric, the app's conventions, what a good suggestion and
+  answer look like, the medical boundary and a few example answers. The
+  dashboard chat gets the same text in its system prompt.
 - `summary://week` (plain text): the last 7 days, one line per day, e.g.
   `2026-12-05: sleep 6h 56m; recovery 61; steps 7,087; mood Mildly pleasant`,
   with `flags: ...` when a vital is outside its usual range. Missing values are

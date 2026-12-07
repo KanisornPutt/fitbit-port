@@ -25,6 +25,7 @@ async def test_lists_expected_tools(tmp_db):
                 "get_day",
                 "get_metric_trend",
                 "get_goals",
+                "get_insights",
                 "save_coach_note",
                 "get_coach_notes",
                 "update_coach_note",
@@ -153,7 +154,7 @@ async def test_lists_and_reads_resources(tmp_db):
         async with ClientSession(read, write) as session:
             await session.initialize()
             listed = {str(r.uri): r for r in (await session.list_resources()).resources}
-            assert set(listed) == {"profile://me", "summary://week"}
+            assert set(listed) == {"profile://me", "summary://week", "guide://coaching"}
 
             profile = await session.read_resource("profile://me")
             week = await session.read_resource("summary://week")
@@ -164,6 +165,17 @@ async def test_lists_and_reads_resources(tmp_db):
     lines = week.contents[0].text.splitlines()
     assert len(lines) == 8 and "not synced yet" in lines[-1]
     assert len(week.contents[0].text.encode()) < 1500
+
+
+async def test_coaching_guide_resource_serves_playbook_file(tmp_db):
+    from app.coach_tools.resources import PLAYBOOK_PATH
+
+    async with InMemoryTransport(mcp) as (read, write):
+        async with ClientSession(read, write) as session:
+            await session.initialize()
+            guide = await session.read_resource("guide://coaching")
+    assert guide.contents[0].text == PLAYBOOK_PATH.read_text(encoding="utf-8").strip()
+    assert "Medical boundary" in guide.contents[0].text
 
 
 async def test_lists_and_gets_prompts(tmp_db):
@@ -190,6 +202,9 @@ async def test_lists_and_gets_prompts(tmp_db):
         body = text(result)
         assert "worth paying attention to" in body and "doctor" in body
         assert "Never invent a figure" in body and "at most 4 tool calls" in body
+        assert "guide://coaching" in body
+    assert "get_insights" in text(weekly) and 'kind "insight"' in text(weekly)
+    assert "only after I say yes" in text(weekly)
 
 
 async def _call(name, args):
@@ -209,6 +224,21 @@ async def test_write_tools_listed_and_require_confirmation(tmp_db):
         text = tools[name].description
         assert "explicit yes" in text and "Never call it on your own initiative" in text
     assert "no diagnoses" in tools["save_coach_note"].description
+    kinds = tools["save_coach_note"].description
+    assert "'note'" in kinds and "'try'" in kinds and "'insight'" in kinds
+
+
+async def test_get_insights_is_a_read_only_tool_with_a_when_to_use(tmp_db):
+    async with InMemoryTransport(mcp) as (read, write):
+        async with ClientSession(read, write) as session:
+            await session.initialize()
+            tools = {t.name: t for t in (await session.list_tools()).tools}
+            result = await session.call_tool("get_insights", {})
+    desc = tools["get_insights"].description
+    assert "what improves my sleep" in desc and "not proof of cause" in desc
+    assert "explicit yes" not in desc
+    assert result.is_error is False
+    assert "Not enough journal days" in result.content[0].text
 
 
 async def test_save_and_get_coach_notes_round_trip(tmp_db):

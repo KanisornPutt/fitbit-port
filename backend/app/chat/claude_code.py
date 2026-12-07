@@ -36,6 +36,7 @@ from claude_agent_sdk import (
 )
 
 from app.api._queries import TZ
+from app.coach_tools.resources import coaching_guide
 from app.chat.engine import (
     CONFIRM_TOOLS,
     WAITING_MESSAGE,
@@ -59,7 +60,7 @@ warnings.filterwarnings("ignore", category=CanUseToolShadowedWarning)
 
 MCP_SERVER_NAME = "fitbit-port"
 _PREFIX = f"mcp__{MCP_SERVER_NAME}__"
-READ_TOOLS = ("get_day", "get_metric_trend", "get_goals", "get_coach_notes")
+READ_TOOLS = ("get_day", "get_metric_trend", "get_goals", "get_coach_notes", "get_insights")
 # Writes: CONFIRM_TOOLS reach `can_use_tool`, which never lets them run (R4-14); the
 # user confirms them in the app. These two are not available in chat at all.
 NEVER_TOOLS = ("delete_coach_note", "ping")
@@ -112,19 +113,20 @@ irregular heart rhythm (AFib), suggest talking to a doctor.
 Style:
 - Talk like a friendly coach in a conversation, not a report. Plain text, no markdown \
 (no **bold**, headings or tables). Usually 2-5 sentences; longer only if asked.
-- Only bring up the numbers that answer the question. If the user asks about a run, give \
-the run's numbers; don't add unrelated stats.
-- Normal is a summary, not a list: if resting HR, HRV and the other vitals are within the \
-usual range, say so in a few words ("your vitals look normal") without the figures. Give \
-a vital's numbers only if it's flagged, clearly off, or the user asks.
-- Don't repeat numbers you already gave earlier in this conversation.
-- Keep the answer itself in sentences; suggestions stay in the sentences too.
+- Keep the answer itself in sentences; suggestions stay in the sentences too. The \
+playbook below sets the tone and which numbers to include.
 - Sources: when the answer relies on specific figures from the tools, end with a blank \
 line, then the line "Sources:", then at most 3 bullets, one per line, each \
 "- Label: value" naming those figures, e.g. "- Run yesterday: 57 min, avg HR 157 bpm". \
 Only the figures that matter for this answer (never in-range vitals you summarised as \
 normal). Skip Sources entirely when no specific figures were used.
 - Show sleep as "7h 15m". No filler, no repeated disclaimers.
+
+Coaching playbook (how to coach this user; follow it for judgement calls. Resources \
+such as profile://me are not available in this chat: use get_goals, get_metric_trend \
+and get_day instead. For patterns over many days, call get_insights):
+
+{playbook}
 """
 
 
@@ -146,10 +148,19 @@ def scratch_dir() -> Path:
     return path
 
 
+def _playbook_text() -> str:
+    """The coaching playbook (R4-18). The dashboard engine runs without skills or
+    resources, so the guide reaches it through the system prompt."""
+    return coaching_guide()
+
+
 def build_system_prompt(now: datetime | None = None) -> str:
     now = now or datetime.now(TZ)
     return SYSTEM_PROMPT.format(
-        today=now.date().isoformat(), weekday=now.strftime("%A"), timezone=settings.timezone
+        today=now.date().isoformat(),
+        weekday=now.strftime("%A"),
+        timezone=settings.timezone,
+        playbook=_playbook_text(),
     )
 
 
@@ -259,7 +270,7 @@ _METRIC_WORDS = {"rhr": "resting HR", "hrv": "HRV", "spo2": "SpO2", "breathing_r
                  "skin_temp": "skin temperature", "azm": "active zone minutes", "felt_rating": "mood"}
 
 
-_TOOL_WORDS = {"get_goals": "your goals", "get_coach_notes": "coach notes"}
+_TOOL_WORDS = {"get_goals": "your goals", "get_coach_notes": "coach notes", "get_insights": "your insights"}
 
 
 def _args_summary(tool_input: Any, tool: str = "") -> str:

@@ -3,7 +3,7 @@
 Reads/writes the local SQLite DB only — never the live Google Health API —
 so it's fast, works offline, and adds no rate-limit pressure. Tools are thin
 wrappers over app.coach_tools (FR-029): `log_journal` (write) and the
-read-only `get_day`, `get_metric_trend`, `get_goals` (Release 0.4 phase 1),
+read-only `get_day`, `get_metric_trend`, `get_goals` (Release 0.4 phase 1), `get_insights` (phase 7),
 the confirm-first writes `set_goal` / `save_coach_note` plus `get_coach_notes`
 and `delete_coach_note` (phase 3),
 plus the `profile://me` / `summary://week` resources and the `morning_checkin`
@@ -24,6 +24,7 @@ from app.coach_tools import (
 from app.coach_tools import delete_coach_note as _delete_coach_note
 from app.coach_tools import get_day as _get_day
 from app.coach_tools import get_goals as _get_goals
+from app.coach_tools import get_insights as _get_insights
 from app.coach_tools import get_metric_trend as _get_metric_trend
 from app.coach_tools import list_coach_notes as _list_coach_notes
 from app.coach_tools import save_coach_note as _save_coach_note
@@ -115,6 +116,25 @@ def get_goals() -> dict:
     return _get_goals()
 
 
+@mcp.tool(
+    description=(
+        "Get a compact plain-words summary of PATTERNS over many days, computed from the user's "
+        "own data: which journal habits (caffeine, alcohol, late meal, stress, gym) go with higher "
+        "or lower next-day HRV and resting HR (with the numbers and how many journal days they "
+        "rest on), sedentary streaks, training load vs recovery, and this week vs last week for "
+        "sleep, resting HR, HRV and steps. Use it for questions like 'what improves my sleep?', "
+        "'what affects my HRV?', 'am I overtraining?' or 'how does this week compare?', and for "
+        "weekly reviews. For one specific day use get_day; for one metric's daily values use "
+        "get_metric_trend. It says so when there isn't enough data: relay that rather than "
+        "guessing. Correlations are patterns, not proof of cause; say 'tends to', never 'causes'. "
+        "Daily summaries only; takes no arguments. " + _MISSING_RULE
+    )
+)
+def get_insights() -> dict:
+    """Takes no arguments."""
+    return _get_insights()
+
+
 _CONFIRM_FIRST = (
     "BEFORE calling this, show the user exactly what will be written ({what}) and get an "
     "explicit yes. Never call it on your own initiative, and never without that yes. "
@@ -129,8 +149,10 @@ _CONFIRM_FIRST = (
         + _CONFIRM_FIRST.format(what="the note text, and which day it is for")
         + "Max 600 characters, plain wording. Keep to what the data shows: no diagnoses, no "
         "medical claims. date is the day the note is about (YYYY-MM-DD, 'today' or 'yesterday'; "
-        "default today). kind is 'note' (an observation; the default) or 'try' (a suggestion for "
-        "the user to try, e.g. 'Aim for lights out by 12:30 this week.'). A try starts open; the user "
+        "default today). kind is 'note' (an observation; the default), 'try' (a suggestion for "
+        "the user to try, e.g. 'Aim for lights out by 12:30 this week.') or 'insight' (a longer-term, "
+        "pattern-level takeaway, e.g. 'HRV runs higher in weeks with 3+ workouts'; shown on the "
+        "Insights page; save one only after a weekly review and the user's yes). A try starts open; the user "
         "marks it Done or Skip on the dashboard, and an unanswered try quietly expires after 7 days. "
         "Tries are not a to-do list: no due dates, no reminders, nothing nags."
     )
@@ -139,7 +161,7 @@ def save_coach_note(note: str, date: str | None = None, kind: str = "note") -> d
     """Args:
     note: The note text, 1-600 characters, exactly as the user approved it.
     date: The day the note is about: YYYY-MM-DD, "today" or "yesterday". Default today.
-    kind: "note" (observation, default) or "try" (a suggestion to try).
+    kind: "note" (observation, default), "try" (a suggestion to try) or "insight" (a pattern-level takeaway).
     """
     try:
         return _save_coach_note(note, date, source="desktop", kind=kind)
@@ -306,6 +328,16 @@ def profile_me() -> str:
 )
 def summary_week() -> str:
     return _resources.summary_week()
+
+
+@mcp.resource(
+    "guide://coaching",
+    name="coaching_guide",
+    description="The coaching playbook: how to read this user's metrics, the app's conventions, what a good suggestion and answer look like, the medical boundary, and example answers. Read it before answering questions that need judgement.",
+    mime_type="text/markdown",
+)
+def coaching_guide() -> str:
+    return _resources.coaching_guide()
 
 
 @mcp.prompt(description="Short morning check-in: last night's sleep, recovery, flags and goals, with one suggestion for today.")
