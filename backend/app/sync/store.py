@@ -19,20 +19,20 @@ def _date_key(dt: datetime) -> str:
 
 
 def upsert_heart_rate(conn: sqlite3.Connection, records: list[dict]) -> int:
-    for r in records:
-        conn.execute(
-            """
-            INSERT INTO heart_rate (timestamp, bpm, motion_context)
-            VALUES (?, ?, ?)
-            ON CONFLICT(timestamp) DO UPDATE SET
-                bpm = excluded.bpm, motion_context = excluded.motion_context
-            """,
-            (r["timestamp"].isoformat(), r["bpm"], r["motion_context"]),
-        )
+    conn.executemany(
+        """
+        INSERT INTO heart_rate (timestamp, bpm, motion_context)
+        VALUES (?, ?, ?)
+        ON CONFLICT(timestamp) DO UPDATE SET
+            bpm = excluded.bpm, motion_context = excluded.motion_context
+        """,
+        [(r["timestamp"].isoformat(), r["bpm"], r["motion_context"]) for r in records],
+    )
     return len(records)
 
 
 def upsert_sleep_sessions(conn: sqlite3.Connection, records: list[dict]) -> int:
+    rows = []
     for r in records:
         payload = {
             "type": r["type"],
@@ -42,93 +42,111 @@ def upsert_sleep_sessions(conn: sqlite3.Connection, records: list[dict]) -> int:
             ],
             "summary": r["summary"],
         }
-        conn.execute(
-            """
-            INSERT INTO sleep_sessions (id, start_time, end_time, payload_json)
-            VALUES (?, ?, ?, ?)
-            ON CONFLICT(id) DO UPDATE SET
-                start_time = excluded.start_time,
-                end_time = excluded.end_time,
-                payload_json = excluded.payload_json
-            """,
-            (r["id"], r["start"].isoformat(), r["end"].isoformat(), json.dumps(payload)),
-        )
+        rows.append((r["id"], r["start"].isoformat(), r["end"].isoformat(), json.dumps(payload)))
+    conn.executemany(
+        """
+        INSERT INTO sleep_sessions (id, start_time, end_time, payload_json)
+        VALUES (?, ?, ?, ?)
+        ON CONFLICT(id) DO UPDATE SET
+            start_time = excluded.start_time,
+            end_time = excluded.end_time,
+            payload_json = excluded.payload_json
+        """,
+        rows,
+    )
     return len(records)
 
 
 def upsert_workouts(conn: sqlite3.Connection, records: list[dict]) -> int:
+    rows = []
     for r in records:
         payload = {
             "exercise_type": r["exercise_type"],
             "display_name": r["display_name"],
             "metrics_summary": r["metrics_summary"],
         }
-        conn.execute(
-            """
-            INSERT INTO workouts (id, start_time, end_time, payload_json)
-            VALUES (?, ?, ?, ?)
-            ON CONFLICT(id) DO UPDATE SET
-                start_time = excluded.start_time,
-                end_time = excluded.end_time,
-                payload_json = excluded.payload_json
-            """,
-            (r["id"], r["start"].isoformat(), r["end"].isoformat(), json.dumps(payload)),
-        )
+        rows.append((r["id"], r["start"].isoformat(), r["end"].isoformat(), json.dumps(payload)))
+    conn.executemany(
+        """
+        INSERT INTO workouts (id, start_time, end_time, payload_json)
+        VALUES (?, ?, ?, ?)
+        ON CONFLICT(id) DO UPDATE SET
+            start_time = excluded.start_time,
+            end_time = excluded.end_time,
+            payload_json = excluded.payload_json
+        """,
+        rows,
+    )
     return len(records)
 
 
-def _upsert_vitals(conn: sqlite3.Connection, date_str: str, metric: str, value: float) -> None:
-    conn.execute(
+def _upsert_vitals_many(conn: sqlite3.Connection, rows: list[tuple[str, str, float]]) -> None:
+    """Batch upsert of (date, metric, value) rows into vitals_daily."""
+    conn.executemany(
         """
         INSERT INTO vitals_daily (date, metric, value)
         VALUES (?, ?, ?)
         ON CONFLICT(date, metric) DO UPDATE SET value = excluded.value
         """,
-        (date_str, metric, value),
+        rows,
     )
 
 
+def _upsert_vitals(conn: sqlite3.Connection, date_str: str, metric: str, value: float) -> None:
+    _upsert_vitals_many(conn, [(date_str, metric, value)])
+
+
 def upsert_daily_resting_heart_rate(conn: sqlite3.Connection, records: list[dict]) -> int:
-    for r in records:
-        _upsert_vitals(conn, r["date"].isoformat(), "resting_heart_rate_bpm", r["bpm"])
+    _upsert_vitals_many(
+        conn, [(r["date"].isoformat(), "resting_heart_rate_bpm", r["bpm"]) for r in records]
+    )
     return len(records)
 
 
 def upsert_daily_heart_rate_variability(conn: sqlite3.Connection, records: list[dict]) -> int:
-    for r in records:
-        _upsert_vitals(conn, r["date"].isoformat(), "heart_rate_variability_ms", r["milliseconds"])
+    _upsert_vitals_many(
+        conn, [(r["date"].isoformat(), "heart_rate_variability_ms", r["milliseconds"]) for r in records]
+    )
     return len(records)
 
 
 def upsert_daily_heart_rate_zones(conn: sqlite3.Connection, records: list[dict]) -> int:
+    rows: list[tuple[str, str, float]] = []
     count = 0
     for r in records:
         date_str = r["date"].isoformat()
         for zone in r["zones"]:
             prefix = f"heart_rate_zone_{zone['zone'].lower()}"
-            _upsert_vitals(conn, date_str, f"{prefix}_min_bpm", zone["min_bpm"])
-            _upsert_vitals(conn, date_str, f"{prefix}_max_bpm", zone["max_bpm"])
+            rows.append((date_str, f"{prefix}_min_bpm", zone["min_bpm"]))
+            rows.append((date_str, f"{prefix}_max_bpm", zone["max_bpm"]))
             count += 1
+    _upsert_vitals_many(conn, rows)
     return count
 
 
 def upsert_daily_oxygen_saturation(conn: sqlite3.Connection, records: list[dict]) -> int:
-    for r in records:
-        _upsert_vitals(conn, r["date"].isoformat(), "oxygen_saturation_avg_pct", r["average_percentage"])
+    _upsert_vitals_many(
+        conn,
+        [(r["date"].isoformat(), "oxygen_saturation_avg_pct", r["average_percentage"]) for r in records],
+    )
     return len(records)
 
 
 def upsert_daily_respiratory_rate(conn: sqlite3.Connection, records: list[dict]) -> int:
-    for r in records:
-        _upsert_vitals(conn, r["date"].isoformat(), "respiratory_rate_breaths_per_min", r["breaths_per_minute"])
+    _upsert_vitals_many(
+        conn,
+        [(r["date"].isoformat(), "respiratory_rate_breaths_per_min", r["breaths_per_minute"]) for r in records],
+    )
     return len(records)
 
 
 def upsert_daily_sleep_temperature_derivations(conn: sqlite3.Connection, records: list[dict]) -> int:
+    rows: list[tuple[str, str, float]] = []
     for r in records:
         date_str = r["date"].isoformat()
-        _upsert_vitals(conn, date_str, "skin_temp_nightly_celsius", r["nightly_celsius"])
-        _upsert_vitals(conn, date_str, "skin_temp_baseline_celsius", r["baseline_celsius"])
+        rows.append((date_str, "skin_temp_nightly_celsius", r["nightly_celsius"]))
+        rows.append((date_str, "skin_temp_baseline_celsius", r["baseline_celsius"]))
+    _upsert_vitals_many(conn, rows)
     return len(records)
 
 
@@ -224,15 +242,18 @@ def upsert_steps(conn: sqlite3.Connection, records: list[dict]) -> int:
     for r in records:
         touched.add(_date_key(r["start"]))
         touched.add(_date_key(r["end"]))
-        conn.execute(
-            """
-            INSERT INTO steps_intervals (start_time, end_time, source, count)
-            VALUES (?, ?, ?, ?)
-            ON CONFLICT(start_time, source) DO UPDATE SET
-                end_time = excluded.end_time, count = excluded.count
-            """,
-            (r["start"].isoformat(), r["end"].isoformat(), r.get("source", "UNKNOWN"), r["count"]),
-        )
+    conn.executemany(
+        """
+        INSERT INTO steps_intervals (start_time, end_time, source, count)
+        VALUES (?, ?, ?, ?)
+        ON CONFLICT(start_time, source) DO UPDATE SET
+            end_time = excluded.end_time, count = excluded.count
+        """,
+        [
+            (r["start"].isoformat(), r["end"].isoformat(), r.get("source", "UNKNOWN"), r["count"])
+            for r in records
+        ],
+    )
     recompute_daily_steps(conn, touched)
     return len(records)
 
@@ -280,35 +301,31 @@ def recompute_daily_azm(conn: sqlite3.Connection, dates: set[str]) -> None:
 
 
 def upsert_distance(conn: sqlite3.Connection, records: list[dict]) -> int:
-    touched: set[str] = set()
-    for r in records:
-        touched.add(_date_key(r["start"]))
-        conn.execute(
-            """
-            INSERT INTO distance_intervals (start_time, end_time, millimeters)
-            VALUES (?, ?, ?)
-            ON CONFLICT(start_time) DO UPDATE SET
-                end_time = excluded.end_time, millimeters = excluded.millimeters
-            """,
-            (r["start"].isoformat(), r["end"].isoformat(), r["millimeters"]),
-        )
+    touched = {_date_key(r["start"]) for r in records}
+    conn.executemany(
+        """
+        INSERT INTO distance_intervals (start_time, end_time, millimeters)
+        VALUES (?, ?, ?)
+        ON CONFLICT(start_time) DO UPDATE SET
+            end_time = excluded.end_time, millimeters = excluded.millimeters
+        """,
+        [(r["start"].isoformat(), r["end"].isoformat(), r["millimeters"]) for r in records],
+    )
     recompute_daily_distance(conn, touched)
     return len(records)
 
 
 def upsert_active_energy_burned(conn: sqlite3.Connection, records: list[dict]) -> int:
-    touched: set[str] = set()
-    for r in records:
-        touched.add(_date_key(r["start"]))
-        conn.execute(
-            """
-            INSERT INTO active_energy_intervals (start_time, end_time, kcal)
-            VALUES (?, ?, ?)
-            ON CONFLICT(start_time) DO UPDATE SET
-                end_time = excluded.end_time, kcal = excluded.kcal
-            """,
-            (r["start"].isoformat(), r["end"].isoformat(), r["kcal"]),
-        )
+    touched = {_date_key(r["start"]) for r in records}
+    conn.executemany(
+        """
+        INSERT INTO active_energy_intervals (start_time, end_time, kcal)
+        VALUES (?, ?, ?)
+        ON CONFLICT(start_time) DO UPDATE SET
+            end_time = excluded.end_time, kcal = excluded.kcal
+        """,
+        [(r["start"].isoformat(), r["end"].isoformat(), r["kcal"]) for r in records],
+    )
     recompute_daily_active_energy(conn, touched)
     return len(records)
 
@@ -320,18 +337,16 @@ def upsert_total_calories(conn: sqlite3.Connection, records: list[dict]) -> int:
 
 
 def upsert_active_zone_minutes(conn: sqlite3.Connection, records: list[dict]) -> int:
-    touched: set[str] = set()
-    for r in records:
-        touched.add(_date_key(r["start"]))
-        conn.execute(
-            """
-            INSERT INTO azm_intervals (start_time, end_time, zone, minutes)
-            VALUES (?, ?, ?, ?)
-            ON CONFLICT(start_time, zone) DO UPDATE SET
-                end_time = excluded.end_time, minutes = excluded.minutes
-            """,
-            (r["start"].isoformat(), r["end"].isoformat(), r["zone"], r["minutes"]),
-        )
+    touched = {_date_key(r["start"]) for r in records}
+    conn.executemany(
+        """
+        INSERT INTO azm_intervals (start_time, end_time, zone, minutes)
+        VALUES (?, ?, ?, ?)
+        ON CONFLICT(start_time, zone) DO UPDATE SET
+            end_time = excluded.end_time, minutes = excluded.minutes
+        """,
+        [(r["start"].isoformat(), r["end"].isoformat(), r["zone"], r["minutes"]) for r in records],
+    )
     recompute_daily_azm(conn, touched)
     return len(records)
 
