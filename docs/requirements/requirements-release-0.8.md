@@ -1,6 +1,6 @@
 # FitBit Port — Release 0.8 Requirements Specification (performance and polish, before 1.0)
 
-_Status: **R8-01 to R8-04 (sync speed) APPROVED 2026-12-08** and being built now. R8-05 (warm coach) and R8-06 (motion) are planned for later in 0.8; motion needs clickable mockups first. · Follows [requirements-release-0.7.md](requirements-release-0.7.md)._
+_Status: **R8-01 to R8-04 (sync speed) APPROVED and BUILT 2026-12-08**: sync 2 min 42 s → 11.2 s, database 309 MB → 28 MB. R8-05 (warm coach) and R8-06 (motion) are planned for later in 0.8; motion needs clickable mockups first. · Follows [requirements-release-0.7.md](requirements-release-0.7.md)._
 
 The last release before 1.0: a faster sync, a quicker coach, and a light motion pass. No new data or coach features.
 
@@ -55,4 +55,14 @@ Sync speed (R8-01 to R8-04), built 2026-12-08. Guide: [sync-performance.md](../g
 | R8-02 concurrent jobs (`SYNC_CONCURRENCY`=4), WAL + busy timeout | 4ee7fed |
 | R8-04 `heart_rate_minutes` + `python -m app.sync.migrate_hr` | 43ed5b9 |
 
-Synthetic store benchmark (`backend/scripts/bench_store.py`, 76,859 readings, temporary database): row by row 0.163 s, `executemany` 0.124 s, per-minute rows 0.094 s; 6,405 rows instead of 76,859 and a 5.8 MB to 0.3 MB file. Live before/after timings and database sizes: _(to be recorded after the migration on the real database)_.
+Synthetic store benchmark (`backend/scripts/bench_store.py`, 76,859 readings, temporary database): row by row 0.163 s, `executemany` 0.124 s, per-minute rows 0.094 s; 6,405 rows instead of 76,859 and a 5.8 MB to 0.3 MB file. **Live results (2026-12-08, real database):**
+
+| | Before | After |
+|---|---|---|
+| Incremental sync | 2 min 42 s | **11.2 s** (first sync after the migration, ~22 min after the previous one; no errors) |
+| Heart-rate readings re-fetched per sync | 76,859 | 4,891 |
+| Heart-rate rows stored | 2,786,124 | **107,224** minutes (verified 1:1 against the old distinct minutes) |
+| Database file | 309 MB | **28 MB** |
+| Migration run time | — | 4.4 s |
+
+Done after a verified backup (`~/.local/share/fitbit-port/backups/pre-0.8-*`, integrity check ok). Sitting time, the only reader of heart rate, computes as before.

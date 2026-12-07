@@ -4,6 +4,10 @@ All notable changes to FitBit Port. The format follows [Keep a Changelog](https:
 
 ## [Unreleased]
 
+### Changed
+- **Much faster sync:** about 11 s instead of nearly 3 minutes. Minute-by-minute data re-fetches only the last few hours, data types are fetched four at a time, and writes are batched.
+- **Heart rate is stored per minute** (min, average, max), not every 5 seconds. Existing data is converted automatically on first start. On the development database that took 2.8 million rows down to 107 thousand and the file from 309 MB to 28 MB.
+
 ### Security
 - The API refuses data-changing requests that come from other websites (a page open in your browser can no longer post to `localhost:8000`). The Takeout import is off in demo mode and scans exports without blocking the server.
 
