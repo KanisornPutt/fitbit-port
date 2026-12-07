@@ -206,7 +206,7 @@ export function CoachCard() {
               </div>
               <p id="coach-pagenotes-help" className="m-0 mt-1 text-sm text-fg-muted">
                 A few sentences from the coach under the headline on Journal, Sleep, Vitals, Activity, Insights and Goals. Made
-                when you open a page, once per day (it starts at 6 am), or when you press New note. Uses Sonnet.
+                when you open a page, once per day (it starts at 6 am), or when you press Write a new note. Uses Sonnet.
               </p>
               <p className="m-0 mt-2 text-sm font-semibold" aria-live="polite">
                 {!data.coach_enabled ? 'Coach is disabled on this server' : pageNotesOn ? 'On' : 'Off'}

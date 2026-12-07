@@ -40,7 +40,7 @@ describe('PageCoachNote', () => {
   it('shows today\'s note without calling the model again', async () => {
     const fetchMock = setup({ 'GET /api/page-notes/sleep': () => jsonResponse(ok()) })
     expect(await screen.findByText('You slept less than usual. Go easy today.')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'New note' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Write a new note' })).toBeEnabled()
     expect(posts(fetchMock)).toHaveLength(0)
   })
 
@@ -79,20 +79,20 @@ describe('PageCoachNote', () => {
     expect(await screen.findByText('Second try worked.')).toBeInTheDocument()
   })
 
-  it('New note forces a fresh one, disabled while it works', async () => {
+  it('Write a new note forces a fresh one, disabled while it works', async () => {
     let release!: (v: unknown) => void
     const fetchMock = setup({
       'GET /api/page-notes/sleep': () => jsonResponse(ok('Old note.')),
       'POST /api/page-notes/sleep': () => new Promise((r) => (release = r)),
     })
-    fireEvent.click(await screen.findByRole('button', { name: 'New note' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Write a new note' }))
     expect(await screen.findByText('Writing a new note…')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'New note' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Write a new note' })).toBeDisabled()
     await waitFor(() => expect(posts(fetchMock)).toHaveLength(1))
     expect(JSON.parse(posts(fetchMock)[0][1].body).force).toBe(true)
     release(jsonResponse(ok('Newer note.', 4)))
     expect(await screen.findByText('Newer note.')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'New note' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Write a new note' })).toBeEnabled()
   })
 
   it('shows the friendly cap message on 429 and keeps the note', async () => {
@@ -100,8 +100,19 @@ describe('PageCoachNote', () => {
       'GET /api/page-notes/sleep': () => jsonResponse(ok('Old note.', 0)),
       'POST /api/page-notes/sleep': () => jsonResponse({ detail: "That's enough new notes for this page today." }, 429),
     })
-    fireEvent.click(await screen.findByRole('button', { name: 'New note' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Write a new note' }))
     expect(await screen.findByText("That's enough new notes for this page today.")).toBeInTheDocument()
     expect(screen.getByText('Old note.')).toBeInTheDocument()
+  })
+})
+
+describe('writtenLabel', () => {
+  it('shows the time for a note written today, and the date too for an earlier one', async () => {
+    const { writtenLabel } = await import('./PageCoachNote')
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(2026, 11, 7, 18, 40))
+    expect(writtenLabel(new Date(2026, 11, 7, 18, 31).toISOString())).toBe('Written 6:31 PM')
+    expect(writtenLabel(new Date(2026, 11, 6, 23, 40).toISOString())).toBe('Written Sun, Dec 6 · 11:40 PM')
+    vi.useRealTimers()
   })
 })

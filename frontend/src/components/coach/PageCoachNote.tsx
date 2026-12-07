@@ -9,6 +9,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { type ReactNode, isValidElement, useEffect, useRef } from 'react'
 import { type PageKey, type PageNote, PageNoteCapError, fetchPageNote, requestPageNote } from '../../lib/api'
+import { formatDay, localDateKey } from '../../lib/dates'
 import { Icon } from '../icons'
 
 /** The plain text of a React node (the headline's <em> and the like flattened). */
@@ -63,10 +64,13 @@ export function PageCoachNote({
   const noNoteYet = !note
 
   return (
-    <section aria-label="Coach note" className="mb-6 max-w-[62ch] rounded-2xl border border-border bg-surface px-4 py-3.5">
-      <div className="mb-1 flex items-center gap-1.5 text-xs font-semibold tracking-[0.08em] text-main-text uppercase">
-        <Icon name="chat" size={14} />
-        Coach
+    <section aria-label="Coach note" className="mb-6 rounded-2xl border border-border bg-surface px-4 py-3.5">
+      <div className="mb-1 flex flex-wrap items-baseline justify-between gap-x-3">
+        <span className="flex items-center gap-1.5 text-xs font-semibold tracking-[0.08em] text-main-text uppercase">
+          <Icon name="chat" size={14} />
+          Coach
+        </span>
+        {note?.created_at && <span className="text-xs text-fg-muted tabular-nums">{writtenLabel(note.created_at)}</span>}
       </div>
       {note && <p className={`m-0 text-base leading-relaxed text-fg ${busy ? 'opacity-60' : ''}`}>{note.text}</p>}
       {busy && (
@@ -94,7 +98,7 @@ export function PageCoachNote({
             onClick={() => make.mutate(true)}
             className="inline-flex min-h-11 items-center text-sm font-semibold text-main-text hover:underline disabled:opacity-50"
           >
-            New note
+            Write a new note
           </button>
           {make.error instanceof PageNoteCapError && (
             <span role="status" className="text-sm text-fg-muted">
@@ -105,4 +109,16 @@ export function PageCoachNote({
       )}
     </section>
   )
+}
+
+/** "Written 6:31 PM", or "Written Sun, Dec 6 · 11:40 PM" when the note is from an earlier date
+ *  (a coach day runs until 6 am, so a note can carry over past midnight). */
+export function writtenLabel(iso: string): string {
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return ''
+  // created_at is UTC; show it in local time (formatClock reads the string's own wall time).
+  const h = d.getHours()
+  const clock = `${h % 12 || 12}:${String(d.getMinutes()).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`
+  const sameDay = localDateKey(d) === localDateKey()
+  return sameDay ? `Written ${clock}` : `Written ${formatDay(localDateKey(d))} · ${clock}`
 }
