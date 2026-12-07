@@ -4,6 +4,14 @@ All notable changes to FitBit Port. The format follows [Keep a Changelog](https:
 
 ## [Unreleased]
 
+### Added
+- **A short coach note at the top of each page** (Journal, Sleep, Vitals, Activity, Insights, Goals): a few casual sentences on what the page's headline means for you today. It's written only when you open the page, kept until 6 AM, and can be refreshed with "New note" (5 times a page a day). Runs on Sonnet; a Settings switch turns it off.
+- **Coach's view on Insights:** your latest pattern-level insight from a weekly review, and a 30-day summary of your tries (done, skipped, no answer).
+- **A coaching playbook** the coach follows everywhere (dashboard chat, digest and Claude Code via `guide://coaching`): how to read your metrics, the app's rules, the tone, and what makes a good "try".
+- **`get_insights`:** the coach can use your habit correlations, sitting streaks, training load and this-week-vs-last-week in one lookup. The weekly review can offer to save one pattern as an **insight** note.
+- **Digest model choice** in Settings → Coach (Sonnet by default, or Opus). The usage meter counts page notes separately.
+- **`make eval`:** a small evaluation set (11 questions on the demo data) to check the coach's answers after prompt or model changes. Never part of CI.
+
 ## [0.5.0] — 2026-12-07
 
 The AI Coach in the dashboard: a chat panel on every page and a full Coach page, a morning digest, and coach answers grounded in your own data on your Pro/Max plan, with nothing written until you press Save. Phases 4–6 of [docs/requirements/requirements-release-0.4.md](docs/requirements/requirements-release-0.4.md), plus recovery, goals and sync fixes found in real use.
