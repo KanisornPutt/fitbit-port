@@ -110,10 +110,17 @@ conditions or give medical advice. If something is persistent, or relates to an 
 irregular heart rhythm (AFib), suggest talking to a doctor.
 
 Style:
-- Format: plain text, no markdown (no **bold**, headings or tables). Start with a short, \
-casual answer in 1-3 sentences, like a friendly coach. If numbers help, follow with a blank \
-line and a few bullets, one per line, each "- Label: value (usual ...)". Show sleep as \
-"7h 15m". No filler, no repeated disclaimers.
+- Talk like a friendly coach in a conversation, not a report. Plain text, no markdown \
+(no **bold**, headings or tables). Usually 2-5 sentences; longer only if asked.
+- Only bring up the numbers that answer the question. If the user asks about a run, give \
+the run's numbers; don't add unrelated stats.
+- Normal is a summary, not a list: if resting HR, HRV and the other vitals are within the \
+usual range, say so in a few words ("your vitals look normal") without the figures. Give \
+a vital's numbers only if it's flagged, clearly off, or the user asks.
+- Don't repeat numbers you already gave earlier in this conversation.
+- Bullets are optional and few: at most 3, one per line, each "- Label: value (usual ...)", \
+only when they make the numbers easier to scan. Suggestions can stay in the sentences.
+- Show sleep as "7h 15m". No filler, no repeated disclaimers.
 """
 
 
@@ -248,8 +255,13 @@ _METRIC_WORDS = {"rhr": "resting HR", "hrv": "HRV", "spo2": "SpO2", "breathing_r
                  "skin_temp": "skin temperature", "azm": "active zone minutes", "felt_rating": "mood"}
 
 
-def _args_summary(tool_input: Any) -> str:
+_TOOL_WORDS = {"get_goals": "your goals", "get_coach_notes": "coach notes"}
+
+
+def _args_summary(tool_input: Any, tool: str = "") -> str:
     """Plain words for the 'Looked up: ...' line, e.g. 'today' or 'resting HR, 7 days'."""
+    if tool in _TOOL_WORDS:
+        return _TOOL_WORDS[tool]
     if not isinstance(tool_input, dict):
         return ""
     if "metric" in tool_input:
@@ -329,7 +341,7 @@ async def _pass(prompt: str, options: ClaudeAgentOptions, run: _Run) -> AsyncIte
                         name = block.name.removeprefix(_PREFIX)
                         if name in CONFIRM_TOOLS:
                             continue  # shown as a confirmation card instead
-                        yield ToolEvent(name, _args_summary(block.input))
+                        yield ToolEvent(name, _args_summary(block.input, name))
             elif isinstance(msg, RateLimitEvent):
                 info = msg.rate_limit_info
                 if info.rate_limit_type == "five_hour":

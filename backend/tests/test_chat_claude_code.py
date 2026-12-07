@@ -322,3 +322,10 @@ async def test_engine_turns_proposals_into_confirm_events_and_hides_the_tool(mon
     assert [type(e) for e in events] == [ConfirmEvent, TokenEvent, DoneEvent]
     assert events[0].kind == "save_coach_note" and events[0].details["kind"] == "try"
     assert holder["options"].permission_mode == "default"
+
+
+def test_system_prompt_keeps_chat_conversational():
+    from app.chat.claude_code import SYSTEM_PROMPT as text
+    assert "Normal is a summary" in text
+    assert "at most 3" in text
+    assert "Don't repeat numbers" in text
