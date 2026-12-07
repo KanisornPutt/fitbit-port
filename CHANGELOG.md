@@ -4,6 +4,11 @@ All notable changes to FitBit Port. The format follows [Keep a Changelog](https:
 
 ## [Unreleased]
 
+### Added
+- **Reorder goals:** Move up / Move down on each goal card. The order is used on Goals, Today and by the coach. Existing goals now start in the order they were created.
+- **Background service switch** in Settings → Sync ("Keep syncing when the dashboard is closed"), plus `make service-on` / `make service-off`. Turning it off from a dashboard served by the service stops it right after replying.
+- **Import a Fitbit export (Google Takeout)** in Settings → History import: point it at the downloaded zip or folder to fill older history (sleep with stages, steps, resting HR, HRV, SpO2, breathing rate, skin temperature, zone minutes, workouts, distance). It only fills gaps; data from Google's API always wins. See [Takeout import](docs/guides/takeout-import.md). _Built against the export's documented format; not yet tried on a real export._
+
 ## [0.6.0] — 2026-12-07
 
 Coach quality: a playbook the coach follows everywhere, evidence from your own patterns, a short coach note at the top of each page, and a way to test the coach's answers. Phase 7 of [docs/requirements/requirements-release-0.4.md](docs/requirements/requirements-release-0.4.md).

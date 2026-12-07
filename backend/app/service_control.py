@@ -60,14 +60,35 @@ def _checked(*args: str) -> None:
 
 def served_by_service() -> bool:
     """True when this process is the service itself: systemd sets INVOCATION_ID
-    for units it starts, and the unit's MainPID is then our own pid."""
+    for units it starts, and the unit's MainPID is our pid or one of our
+    ancestors (the unit runs `uv run uvicorn`, so MainPID is uv, our parent)."""
     if not os.environ.get("INVOCATION_ID"):
         return False
     try:
         result = _systemctl("show", "-p", "MainPID", "--value", SERVICE_NAME)
     except ServiceError:
         return False
-    return result.returncode == 0 and result.stdout.strip() == str(os.getpid())
+    if result.returncode != 0 or not result.stdout.strip().isdigit():
+        return False
+    return int(result.stdout.strip()) in _self_and_ancestors()
+
+
+def _self_and_ancestors(depth: int = 4) -> set[int]:
+    """Our pid and up to `depth` parent pids (via /proc on Linux; just ppid elsewhere)."""
+    pids = {os.getpid()}
+    pid = os.getpid()
+    for _ in range(depth):
+        try:
+            with open(f"/proc/{pid}/stat") as fh:
+                # Field 4 is the parent pid; the command name (field 2) may contain spaces.
+                pid = int(fh.read().rsplit(")", 1)[1].split()[1])
+        except (OSError, ValueError, IndexError):
+            pids.add(os.getppid())
+            break
+        if pid <= 1:
+            break
+        pids.add(pid)
+    return pids
 
 
 def status() -> dict:

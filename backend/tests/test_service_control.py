@@ -100,6 +100,9 @@ def test_served_by_service_needs_invocation_id_and_matching_pid(fake, monkeypatc
     assert service_control.served_by_service() is False
     fake.main_pid = str(os.getpid())
     assert service_control.served_by_service() is True
+    # The unit runs `uv run uvicorn`: MainPID is uv, our parent.
+    fake.main_pid = str(os.getppid())
+    assert service_control.served_by_service() is True
 
 
 def test_enable_installs_missing_unit_then_enables(fake):
