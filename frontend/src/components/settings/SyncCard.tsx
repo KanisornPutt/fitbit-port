@@ -6,6 +6,7 @@
 import type { SyncStatus } from '../../lib/api'
 import { formatNumber, plural } from '../../lib/format'
 import { Button, Card, StatusPill } from '../ui'
+import { ServiceSwitch } from './ServiceSwitch'
 import { dataTypeLabel, errorSummary, formatStamp, relativeTime, syncIsStale } from './settingsLogic'
 
 type Row = NonNullable<SyncStatus['last_result']>[number]
@@ -27,11 +28,15 @@ export function SyncCard({
   syncing,
   onSync,
   message,
+  backendStopping = false,
+  onBackendStopping = () => {},
 }: {
   status?: SyncStatus
   syncing: boolean
   onSync: () => void
   message: string | null
+  backendStopping?: boolean
+  onBackendStopping?: () => void
 }) {
   const results = status?.last_result ?? []
   const failed = results.filter((r) => r.status !== 'ok')
@@ -82,6 +87,8 @@ export function SyncCard({
         </Button>
       </div>
       <p className="m-0 mt-3 text-sm text-fg-muted">The backend also syncs on its own every 30 minutes.</p>
+
+      <ServiceSwitch stopping={backendStopping} onStopping={onBackendStopping} />
 
       <p aria-live="polite" className="m-0 mt-2 text-sm font-semibold text-warn-text empty:hidden">
         {message}

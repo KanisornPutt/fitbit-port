@@ -1,4 +1,4 @@
-.PHONY: dev sync mcp test eval install check demo demo-stop service-install service-uninstall service-render
+.PHONY: dev sync mcp test eval install check demo demo-stop service-install service-uninstall service-render service-on service-off
 
 install:
 	cd backend && uv sync --all-extras
@@ -73,6 +73,16 @@ service-install:
 	systemctl --user enable $(SERVICE_NAME)
 	systemctl --user start $(SERVICE_NAME)
 	@echo "Installed. Logs: journalctl --user -u fitbit-port -f"
+
+# On/off, the same as the Settings switch: on = install if needed, enable at login and start; off = disable and stop.
+service-on:
+	@test -f $(SERVICE_DIR)/$(SERVICE_NAME) || $(MAKE) --no-print-directory service-install
+	systemctl --user enable --now $(SERVICE_NAME)
+	@echo "Background service on. Port 8000 must be free (stop make dev)."
+
+service-off:
+	systemctl --user disable --now $(SERVICE_NAME)
+	@echo "Background service off. Start the app with make dev."
 
 service-uninstall:
 	-systemctl --user stop $(SERVICE_NAME)

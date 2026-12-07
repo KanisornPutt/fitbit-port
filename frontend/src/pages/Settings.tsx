@@ -84,6 +84,7 @@ export function Settings() {
   const auth = useQuery({ queryKey: ['auth-status'], queryFn: fetchAuthStatus })
   const [triggering, setTriggering] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
+  const [backendStopping, setBackendStopping] = useState(false)
   const [authNotice] = useState(readAuthNotice)
   const syncedAfterReconnect = useRef(false)
 
@@ -102,7 +103,7 @@ export function Settings() {
     queryFn: fetchSyncStatus,
     // Poll quickly while a sync is in flight (ours or the 30-min scheduled
     // one), otherwise there's no need to hammer the endpoint.
-    refetchInterval: (query) => (query.state.data?.syncing ? 2000 : 30000),
+    refetchInterval: (query) => (backendStopping ? false : query.state.data?.syncing ? 2000 : 30000),
   })
 
   async function handleSync() {
@@ -148,7 +149,14 @@ export function Settings() {
           <BackupCard />
         </div>
         <div className="grid min-w-0 gap-6">
-          <SyncCard status={syncStatus} syncing={triggering || !!syncStatus?.syncing} onSync={handleSync} message={message} />
+          <SyncCard
+            status={syncStatus}
+            syncing={triggering || !!syncStatus?.syncing}
+            onSync={handleSync}
+            message={message}
+            backendStopping={backendStopping}
+            onBackendStopping={() => setBackendStopping(true)}
+          />
           <HistoryImportCard />
           <CoachCard />
         </div>

@@ -8,7 +8,18 @@ The service is **optional**. In normal use you start the app before using the da
 
 The coach tools don't assume the data is fresh: `get_day` reports `last_synced`, and the coach says so when the data is old.
 
-**Planned:** an on/off switch in Settings (see the backlog, "Background service: on/off switch"). Until then, install and uninstall with the `make` targets below.
+## On/off switch
+
+Settings → Sync has a **Keep syncing when the dashboard is closed** switch. It reads "On: syncs every 30 minutes, starts at login", "Off", "Not installed" or "Not available on this system" (no systemd, or demo mode, where the switch is hidden). Turning it on installs the unit if needed, enables it at login and starts it. Turning it off disables it at login.
+
+If the dashboard is being served by the service itself, turning it off stops the backend about 2 seconds after the reply, and the page says so: start it again with `make dev`. It only runs fixed `systemctl --user` commands, never sudo.
+
+From the terminal:
+
+```bash
+make service-on     # install if needed, enable at login and start
+make service-off    # disable at login and stop
+```
 
 **Development note (2026-12-06):** the service is installed and on, on the development machine, during Release 0.4, so the coach always has fresh data.
 
