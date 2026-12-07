@@ -328,4 +328,5 @@ def test_system_prompt_keeps_chat_conversational():
     from app.chat.claude_code import SYSTEM_PROMPT as text
     assert "Normal is a summary" in text
     assert "at most 3" in text
+    assert '"Sources:"' in text
     assert "Don't repeat numbers" in text

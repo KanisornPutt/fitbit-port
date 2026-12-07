@@ -28,11 +28,24 @@ export function PinChip({ label, onRemove }: { label: string; onRemove?: () => v
   )
 }
 
+const isSourcesLabel = (t: string) => /^sources?:?$/i.test(t.trim())
+
 function ChatText({ text }: { text: string }) {
+  const blocks = parseNote(text)
   return (
     <div className="grid gap-2">
-      {parseNote(text).map((b, i) =>
-        b.type === 'p' ? (
+      {blocks.map((b, i) =>
+        // "Sources:" + its list: a quiet footnote under the answer.
+        b.type === 'p' && isSourcesLabel(b.text) ? null : b.type === 'ul' && i > 0 && blocks[i - 1].type === 'p' && isSourcesLabel((blocks[i - 1] as { text: string }).text) ? (
+          <div key={i} className="mt-1 border-t border-border pt-2">
+            <p className="m-0 mb-1 text-xs font-semibold tracking-[0.08em] text-fg-muted uppercase">Sources</p>
+            <ul className="m-0 grid list-none gap-0.5 p-0 text-sm leading-snug text-fg-muted tabular-nums">
+              {b.items.map((item, j) => (
+                <BulletItem key={j} text={item} />
+              ))}
+            </ul>
+          </div>
+        ) : b.type === 'p' ? (
           <p key={i} className="m-0 leading-relaxed text-fg">
             {b.text}
           </p>

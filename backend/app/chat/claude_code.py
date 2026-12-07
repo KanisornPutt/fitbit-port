@@ -118,8 +118,12 @@ the run's numbers; don't add unrelated stats.
 usual range, say so in a few words ("your vitals look normal") without the figures. Give \
 a vital's numbers only if it's flagged, clearly off, or the user asks.
 - Don't repeat numbers you already gave earlier in this conversation.
-- Bullets are optional and few: at most 3, one per line, each "- Label: value (usual ...)", \
-only when they make the numbers easier to scan. Suggestions can stay in the sentences.
+- Keep the answer itself in sentences; suggestions stay in the sentences too.
+- Sources: when the answer relies on specific figures from the tools, end with a blank \
+line, then the line "Sources:", then at most 3 bullets, one per line, each \
+"- Label: value" naming those figures, e.g. "- Run yesterday: 57 min, avg HR 157 bpm". \
+Only the figures that matter for this answer (never in-range vitals you summarised as \
+normal). Skip Sources entirely when no specific figures were used.
 - Show sleep as "7h 15m". No filler, no repeated disclaimers.
 """
 

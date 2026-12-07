@@ -36,6 +36,23 @@ const reply = (extra: [string, unknown][] = []) =>
   ])
 
 describe('streaming', () => {
+  it('shows a trailing "Sources:" list as a quiet footnote under the answer', async () => {
+    mockFetch({
+      'POST /api/chat': () =>
+        sseResponse([
+          ['token', { text: 'Yes, a small arm session is fine.\n\nSources:\n- Run yesterday: 57 min, avg HR 157 bpm' }],
+          ['done', { conversation_id: 'c1' }],
+        ]),
+      'GET /api/chat/conversations': () => jsonResponse({ conversations: [] }),
+    })
+    renderWithChat(<Chat />)
+    await ask('Is lifting fine today?')
+    expect(await screen.findByText('Yes, a small arm session is fine.')).toBeInTheDocument()
+    expect(screen.getByText('Sources')).toBeInTheDocument()
+    expect(screen.queryByText('Sources:')).not.toBeInTheDocument()
+    expect(within(screen.getByRole('list')).getByRole('listitem')).toHaveTextContent('Run yesterday: 57 min, avg HR 157 bpm')
+  })
+
   it('renders the answer, the "Looked up" line and bullets as a list, then follows up in the same conversation', async () => {
     const fetchMock = mockFetch({ 'POST /api/chat': () => reply(), 'GET /api/chat/conversations': () => jsonResponse({ conversations: [] }) })
     renderWithChat(<Chat />)
