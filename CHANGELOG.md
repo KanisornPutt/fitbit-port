@@ -4,6 +4,10 @@ All notable changes to FitBit Port. The format follows [Keep a Changelog](https:
 
 ## [Unreleased]
 
+## [0.5.0] — 2026-12-07
+
+The AI Coach in the dashboard: a chat panel on every page and a full Coach page, a morning digest, and coach answers grounded in your own data on your Pro/Max plan, with nothing written until you press Save. Phases 4–6 of [docs/requirements/requirements-release-0.4.md](docs/requirements/requirements-release-0.4.md), plus recovery, goals and sync fixes found in real use.
+
 ### Added
 - **Coach chat in the dashboard (Release 0.4, phase 6):** a coach panel docked on the right of every page on wide screens (resizable up to half the window, collapsible), a sheet on smaller screens, and a full **Coach** page with your chat history (search, delete). "Ask about this" on cards pins their numbers to your question. The coach can propose saving a note or try, setting a goal or logging your journal; nothing is written until you press Save on its card. Chats are kept locally and can be deleted from Settings, which also shows a small usage meter. Answers default to Opus, with Sonnet one tap away.
 - **Pages reflow to the space they have**, so they drop to one column next to the coach panel instead of squeezing. On phones, the tab bar is Today, Journal, Coach, Sleep and More (Activity moved into More).
@@ -11,6 +15,7 @@ All notable changes to FitBit Port. The format follows [Keep a Changelog](https:
 - **Coach chat engine (Release 0.4, phase 4, backend only):** `POST /api/chat` streams the coach's answer as server-sent events from your local Claude Code (your own sign-in, no API key), limited to the read tools, 6 model turns, 90 seconds and 2 chats at once. Follow-ups resume the conversation; pinned dashboard context is accepted. `GET /api/chat/usage` lists the usage log (counts and timings, never message text). New settings `COACH_ENABLED` (`make demo` turns it off), `COACH_MODEL_DEFAULT`, `COACH_MAX_TURNS`, `COACH_TIMEOUT_S`. See docs/guides/coach-chat-engine.md.
 
 ### Changed
+- **Coach answers read like a conversation:** a few sentences, only the numbers that answer your question, "your vitals look normal" instead of listing in-range vitals, and a short **Sources** list of the figures used.
 - **Goals take times in hours and minutes:** sleep and active zone minutes are set as e.g. **7 h 30 min** (not 450) and shown as "7h 30m" everywhere on the Goals page. Active zone minutes can be entered per day or per week (per day stores daily x 7), and its card shows "2h 30m a week · about 21 min a day". Stored values are still minutes.
 - **Recovery reads like other readiness scores:** a normal day for you is now about **70** (it was 50), with "Rest day" below 58, "Go easy today" 58–63, "Normal day" 64–81 and "Ready to push" from 82. Resting heart rate, HRV and sleep each count a minimum spread (±3 bpm, ±10 ms, ±45 min), so tiny normal wobbles no longer drag the score down. Past days are rescored the same way.
 - **The morning digest reads like a coach:** a short, casual recap ending with one suggestion for today, then the numbers as bullets (Recovery, Sleep, Resting HR, HRV, Flags). It no longer mentions today's steps or activity. Coach notes show "- " lines as a list.
@@ -142,6 +147,7 @@ The first complete version: sync, dashboard, metrics and the "Field Notes" redes
   - The sidebar warns when the sign-in has expired.
 - **Google sign-in** now returns to the app instead of showing raw JSON.
 
+[0.5.0]: #050--2026-12-07
 [0.4.1]: #041--2026-12-06
 [0.4.0]: #040--2026-12-06
 [0.3.0]: #030--2026-12-05
