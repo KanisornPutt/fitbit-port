@@ -36,6 +36,7 @@ MODEL = "sonnet"
 RUN_KIND = "page_note"
 DAY_STARTS_HOUR = 6
 MAX_FORCED_PER_DAY = 5
+MAX_SENTENCES = 4
 MAX_TEXT_CHARS = 700
 MAX_HEADLINE_CHARS = 300
 MAX_LEDE_CHARS = 600
@@ -141,11 +142,13 @@ Explain in your own words what they mean for me today and what stands out.
 {json.dumps(context, ensure_ascii=False, indent=1)}
 </page>
 
-Use the tools to check the numbers behind it ({PAGE_TOOLS[page]}) so the note matches \
-the screen; if the tools disagree with the page, trust the tools and keep it brief. Use \
+You may use the tools ({PAGE_TOOLS[page]}) for context the page doesn't show. The \
+page's own figures are correct for what they measure (for example, sleep on this page can \
+be time in bed while a tool reports time asleep), so never dispute, "correct" or \
+recompute them; when you quote a figure that's on the page, use the page's number. Use \
 the "usual" values and ranges the tools return and don't assume what a good number is.
 
-Format: plain text only, 2 to 4 short sentences in one paragraph, in plain, casual words, \
+Format: plain text only, at most 3 short sentences (4 at the very most) in one paragraph, in plain, casual words, \
 like a friendly coach talking to me. No headings, markdown, bullets, greeting or Sources \
 list. Don't repeat the headline word for word; add what it means. If vitals are within \
 the usual range, just say they look normal without listing them. No diagnosis and no \
@@ -165,6 +168,10 @@ def clean_text(text: str) -> str:
         if line:
             lines.append(line)
     text = " ".join(lines)
+    # Hold the model to its brief: at most 4 sentences.
+    sentences = re.findall(r"[^.!?]+[.!?]+(?=\s|$)|[^.!?]+$", text)
+    if len(sentences) > MAX_SENTENCES:
+        text = "".join(sentences[:MAX_SENTENCES]).strip()
     if len(text) <= MAX_TEXT_CHARS:
         return text
     cut = text[:MAX_TEXT_CHARS]

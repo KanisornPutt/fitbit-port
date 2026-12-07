@@ -171,3 +171,17 @@ def test_text_is_cleaned_to_plain_sentences():
     long = ("This is a sentence. " * 60).strip()
     out = page_notes.clean_text(long)
     assert len(out) <= page_notes.MAX_TEXT_CHARS and out.endswith(".")
+
+
+def test_clean_text_keeps_at_most_four_sentences():
+    from app.chat.page_notes import clean_text
+
+    out = clean_text("One. Two is here. Three! Four? Five. Six.")
+    assert out == "One. Two is here. Three! Four?"
+
+
+def test_prompt_tells_the_coach_not_to_dispute_the_page():
+    from app.chat.page_notes import build_prompt
+
+    prompt = build_prompt("sleep", "You've averaged 7h 10m a night", "2 of 7 nights")
+    assert "never dispute" in prompt and "at most 3 short sentences" in prompt
