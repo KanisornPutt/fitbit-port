@@ -93,3 +93,16 @@ Most of the wait is the model and its tool calls, not process start-up.
 - **Guards** against fetching or rewriting removed days again: the sync upserts and daily recomputes, the history-import floor, and the Takeout import. For Takeout days older than the cutoff, the daily totals are still imported, and those days' minute rows are dropped again.
 - **The applied cutoff never moves back**, even after choosing Keep everything later.
 - **A choice that would remove nothing** is saved without the confirmation step.
+
+### R8-07b — Freeing space only when you ask (user decision, 2026-12-09)
+This replaces the "keep N years" setting built earlier the same day. Mockup: `design/mockups/minute-detail/` (git-ignored).
+- [ ] **Nothing is ever removed automatically.** The nightly backup no longer re-applies a limit, and no limit is stored. Every removal is one run that you start.
+- [ ] Settings → Backups → "Minute-level detail" shows:
+  - the database size and the date the minute detail starts;
+  - a period picker, "Free up minute detail older than [1–5 years]", and how much that would free;
+  - a **"Free up X…"** button, greyed out when nothing is that old.
+- [ ] The button opens a **confirmation dialog**. It lists what is removed and what is kept. "Back up and remove" stays greyed out until you tick "I understand this can't be undone, except by restoring that backup". Cancel has focus first, and Esc or a click outside closes it.
+- [ ] **The backup before removing is kept forever.** It is a full copy of the whole database, named `fitbit-before-freeing-YYYYMMDD-HHMMSS.db.gz`, in the backups folder. The nightly clean-up never deletes it. The dialog and the "Done" message show its full path, with **Show in folder** and **Copy path**, and advise copying it to another drive (not cloud storage: it holds the encrypted Google sign-in).
+- [ ] If the backup fails, nothing is removed and the message says so. A failure after the removal (compacting) is reported honestly.
+- [ ] Guards from R8-07 stay: sync, history import and Takeout never re-fetch or rewrite removed days; old Takeout days keep their daily totals.
+- [ ] The restore guide covers the kept-forever backups and explains that a restore replaces the whole database.

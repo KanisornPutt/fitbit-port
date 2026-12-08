@@ -11,7 +11,19 @@ The backend writes a consistent copy of the SQLite database every night at about
 
 After each backup, older files are deleted automatically: the 14 newest backups are kept, plus the newest backup of each of the 6 most recent months. Change with `BACKUP_KEEP_DAILY` and `BACKUP_KEEP_MONTHLY`. Older uncompressed `.db` backups are pruned by the same rule. Other files are never touched.
 
+## Kept-forever backups (before freeing space)
+
+Nothing is removed automatically. If you choose **Settings → Backups → Minute-level detail → Free up…**, the app first makes a full copy of the whole database named `fitbit-before-freeing-YYYYMMDD-HHMMSS.db.gz` in the same backups folder, then removes the old per-minute rows.
+
+- The nightly clean-up never deletes these files and does not count them in "backups kept".
+- If the backup fails, nothing is removed.
+- The Done message and the section's footer show the full path; **Show in folder** opens the folder (not available in demo mode) and **Copy path** copies the path.
+- To be extra safe, copy the file to another drive such as a USB stick. Do not put it in cloud storage: it contains your encrypted Google sign-in.
+- Delete one yourself only when you no longer want the old minute detail to be recoverable.
+
 ## Restore
+
+**A restore replaces the whole database.** Anything you added after the backup was taken (journal entries, goals, coach notes, settings) is lost; the next sync re-fetches only recent Fitbit data. If you are unsure, restore into a scratch copy first (step 3 with a different output path, for example `/tmp/fitbit-scratch.db`) and inspect it, for example with `sqlite3 /tmp/fitbit-scratch.db`, before touching the live file.
 
 1. Stop the backend.
 2. Optionally keep the current DB: `cp backend/data/fitbit.db backend/data/fitbit.db.before-restore`.

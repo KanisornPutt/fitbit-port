@@ -15,10 +15,14 @@ from app.db import session as db_session
 logger = logging.getLogger(__name__)
 
 _NAME_RE = re.compile(r"^fitbit-(\d{8})-(\d{6})\.db(\.gz)?$")
+# Kept-forever backups taken before freeing minute detail (R8-07b). Never matched by _NAME_RE,
+# so prune/status/list_backups ignore them.
+BEFORE_FREEING_PREFIX = "fitbit-before-freeing"
+_KEPT_RE = re.compile(r"^fitbit-before-freeing-(\d{8})-(\d{6})\.db\.gz$")
 
 
-def backup_filename(now: datetime) -> str:
-    return f"fitbit-{now:%Y%m%d-%H%M%S}.db.gz"
+def backup_filename(now: datetime, prefix: str = "fitbit") -> str:
+    return f"{prefix}-{now:%Y%m%d-%H%M%S}.db.gz"
 
 
 def parse_backup_time(name: str) -> datetime | None:
@@ -55,20 +59,25 @@ def list_backups(backup_dir: Path | None = None) -> list[Path]:
     return sorted((p for p in d.iterdir() if parse_backup_time(p.name)), key=lambda p: p.name)
 
 
+def list_kept_backups(backup_dir: Path | None = None) -> list[Path]:
+    d = backup_dir or settings.backup_dir
+    if not d.is_dir():
+        return []
+    return sorted((p for p in d.iterdir() if _KEPT_RE.match(p.name)), key=lambda p: p.name)
+
+
 def run_backup(
     source: Path | None = None,
     backup_dir: Path | None = None,
     now: datetime | None = None,
-    shrink: bool | None = None,
+    prefix: str = "fitbit",
 ) -> Path:
-    """Write a consistent copy of the DB, then apply retention. Returns the new file.
-    For the live database (no `source`), a successful backup is followed by the minute-detail
-    limit (R8-07) unless `shrink` is False; a failure there never fails the backup."""
-    source_was_default = source is None
+    """Write a consistent copy of the DB. Returns the new file. A custom `prefix` (kept-forever
+    backups) skips the nightly prune, and prune never matches such names anyway."""
     source = source or db_session.DB_PATH
     d = backup_dir or settings.backup_dir
     d.mkdir(parents=True, exist_ok=True)
-    dest = d / backup_filename(now or datetime.now())
+    dest = d / backup_filename(now or datetime.now(), prefix)
     raw = dest.with_name(dest.name[: -len(".gz")] + ".raw.tmp")
     gz_tmp = dest.with_name(dest.name + ".tmp")
     try:
@@ -87,14 +96,8 @@ def run_backup(
     finally:
         raw.unlink(missing_ok=True)
         gz_tmp.unlink(missing_ok=True)
-    prune(d)
-    if shrink if shrink is not None else source_was_default:
-        try:
-            from app import retention
-
-            retention.apply_current()
-        except Exception:  # noqa: BLE001 - the backup itself succeeded
-            logger.exception("minute-detail shrink failed")
+    if prefix == "fitbit":
+        prune(d)
     return dest
 
 

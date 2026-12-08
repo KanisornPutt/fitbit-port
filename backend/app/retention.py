@@ -1,11 +1,10 @@
-"""Optional shrinking of minute-level data (R8-07).
+"""Freeing minute-level data on request (R8-07b). Nothing is ever removed automatically.
 
-Setting `minute_detail_keep_years` (absent / "0" = keep everything, the default). With a limit
-of N years, rows of the five minute-level tables older than the first day of the month N years
-back are removed, but only right after a successful backup, and only after each affected day's
-derived numbers (sitting minutes, and any daily total `daily_summary` lacks) were saved.
-The cutoff applied is stored in `minute_detail_cutoff`; the sync, history import and Takeout
-import never write minute rows (or rewrite daily totals) at or before it.
+`free(years)` removes rows of the five minute-level tables older than the first day of the
+month `years` years back, after a kept-forever full backup and after each affected day's
+derived numbers (sitting minutes, any daily total `daily_summary` lacks) were saved.
+The cutoff applied is stored in `minute_detail_cutoff` (never moves back); the sync, history
+import and Takeout import never write minute rows (or rewrite daily totals) at or before it.
 
 Readers of the five tables (all guarded): store.py upserts + recompute_* (skip days <= cutoff),
 history_import (floor clamped to the cutoff), takeout importer (_apply skips days <= cutoff),
@@ -16,14 +15,14 @@ unaffected), takeout _api_has (only consulted for days it then skips).
 import logging
 import sqlite3
 import threading
-from collections.abc import Callable, Iterable
+from collections.abc import Iterable
 from datetime import date, datetime, timedelta
+from pathlib import Path
 
 from app.db import session as db_session
 
 logger = logging.getLogger(__name__)
 
-KEEP_KEY = "minute_detail_keep_years"
 CUTOFF_KEY = "minute_detail_cutoff"
 CHOICES = (1, 2, 3, 4, 5)
 
@@ -68,14 +67,6 @@ def _set(conn: sqlite3.Connection, key: str, value: str) -> None:
         "INSERT INTO app_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
         (key, value),
     )
-
-
-def keep_years(conn: sqlite3.Connection) -> int:
-    try:
-        n = int(_get(conn, KEEP_KEY) or 0)
-    except ValueError:
-        return 0
-    return n if n in CHOICES else 0
 
 
 def stored_cutoff(conn: sqlite3.Connection) -> str | None:
@@ -125,6 +116,14 @@ def _table_bytes(conn: sqlite3.Connection) -> dict[str, int] | None:
         return None
 
 
+def minute_detail_since(conn: sqlite3.Connection) -> str | None:
+    firsts = [
+        conn.execute(f"SELECT MIN(substr({c}, 1, 10)) FROM {t}").fetchone()[0] for t, c in MINUTE_TABLES.items()
+    ]
+    firsts = [f for f in firsts if f]
+    return min(firsts) if firsts else None
+
+
 def estimate(conn: sqlite3.Connection, today: date | None = None) -> dict:
     """Current setting, file size and, per choice, rows and approximate bytes freed."""
     sizes = _table_bytes(conn)
@@ -141,7 +140,7 @@ def estimate(conn: sqlite3.Connection, today: date | None = None) -> dict:
             freed = file_size * sum(old.values()) / all_rows if all_rows else 0
         choices.append({"years": years, "cutoff": cutoff, "rows": sum(old.values()), "approx_bytes_freed": int(freed)})
     return {
-        "keep_years": keep_years(conn),
+        "minute_detail_since": minute_detail_since(conn),
         "cutoff_applied": stored_cutoff(conn),
         "db_bytes": file_size,
         "choices": choices,
@@ -226,61 +225,45 @@ def derive_and_drop_days(conn: sqlite3.Connection, tables: Iterable[str], days: 
         conn.executemany(f"DELETE FROM {table} WHERE substr({col}, 1, 10) = ?", [(d,) for d in days])
 
 
-def apply(years: int, backup_fn: Callable[[], object] | None = None, today: date | None = None) -> dict:
-    """Set the limit; when it removes anything: backup, derive, delete, record the cutoff, VACUUM.
-    A failed backup raises before anything is changed (the setting is not stored either)."""
-    if years not in (0, *CHOICES):
-        raise ValueError("keep_years must be 0 (keep everything) or 1-5")
+def free(years: int, today: date | None = None) -> dict:
+    """Free minute detail older than `years` (a user-started, one-off run; R8-07b).
+    Backs up the whole database first (a kept-forever `fitbit-before-freeing-*` file; a failed
+    backup raises before anything is changed), then derives, deletes, records the cutoff and
+    commits; VACUUM comes last and its failure is only reported."""
+    if years not in CHOICES:
+        raise ValueError("years must be 1-5")
     from app import backup
 
     with _LOCK:
         size_before = db_size_bytes()
-        removed: dict[str, int] = {}
-        backup_name = None
-        vacuumed = False
         with db_session.get_connection() as conn:
             prior = stored_cutoff(conn)
-            cutoff = cutoff_for(years, today).isoformat() if years else None
-            if cutoff and (not prior or cutoff > prior) and _has_rows_before(conn, cutoff):
-                path = (backup_fn or (lambda: backup.run_backup(shrink=False)))()
-                backup_name = getattr(path, "name", None)
-                _set(conn, KEEP_KEY, str(years))
-                try:
-                    derive(conn, cutoff)
-                    removed = delete_old(conn, cutoff)
-                    _set(conn, CUTOFF_KEY, cutoff)
-                    conn.commit()
-                except BaseException:
-                    conn.rollback()
-                    raise
-                try:  # the delete is committed; a busy file only means it is not compacted yet
-                    conn.execute("VACUUM")
-                    conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
-                    vacuumed = True
-                except sqlite3.Error:
-                    logger.warning("VACUUM after minute-detail shrink failed; rows are removed", exc_info=True)
-            else:
-                _set(conn, KEEP_KEY, str(years))
+            cutoff = cutoff_for(years, today).isoformat()
+            if (prior and cutoff <= prior) or not _has_rows_before(conn, cutoff):
+                return {"removed": {}, "nothing_to_free": True}
+            path = backup.run_backup(prefix=backup.BEFORE_FREEING_PREFIX)
+            try:
+                derive(conn, cutoff)
+                removed = delete_old(conn, cutoff)
+                _set(conn, CUTOFF_KEY, cutoff)
                 conn.commit()
+            except BaseException:
+                conn.rollback()
+                raise
+            vacuumed = False
+            try:  # the delete is committed; a busy file only means it is not compacted yet
+                conn.execute("VACUUM")
+                conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+                vacuumed = True
+            except sqlite3.Error:
+                logger.warning("VACUUM after freeing minute detail failed; rows are removed", exc_info=True)
         return {
-            "keep_years": years,
-            "cutoff": cutoff,
             "removed": removed,
-            "vacuumed": vacuumed or not removed,
-            "backup": backup_name,
+            "nothing_to_free": False,
+            "cutoff": cutoff,
+            "backup": str(Path(path).resolve()),
             "bytes_before": size_before,
             "bytes_after": db_size_bytes(),
+            "vacuumed": vacuumed,
+            "committed": True,
         }
-
-
-def apply_current() -> dict | None:
-    """After a scheduled/manual backup: re-apply the saved limit (the cutoff moves forward as
-    time passes). The backup just taken counts, so no second one is made."""
-    with db_session.get_connection() as conn:
-        years = keep_years(conn)
-    if not years:
-        return None
-    from app import backup
-
-    latest = backup.list_backups()
-    return apply(years, backup_fn=lambda: latest[-1] if latest else backup.run_backup(shrink=False))

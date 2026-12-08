@@ -3,20 +3,39 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MinuteDetailSection } from './MinuteDetailSection'
 
+const choices = [1, 2, 3, 4, 5].map((y) => ({
+  years: y,
+  cutoff: `${2026 - y}-12-01`,
+  rows: y <= 2 ? 1000 * (6 - y) : 0,
+  approx_bytes_freed: y <= 2 ? (6 - y) * 2 * 1024 * 1024 : 0,
+}))
 const detail = {
-  keep_years: 0,
   cutoff_applied: null,
+  minute_detail_since: '2023-03-04',
   db_bytes: 30 * 1024 * 1024,
   approximate: true,
-  choices: [1, 2, 3, 4, 5].map((y) => ({ years: y, cutoff: `${2026 - y}-12-01`, rows: 1000 * (6 - y), approx_bytes_freed: (6 - y) * 2 * 1024 * 1024 })),
+  choices,
+  kept_backups: [],
+  backup_dir: '/home/me/.local/share/fitbit-port/backups',
 }
+const BACKUP = '/home/me/.local/share/fitbit-port/backups/fitbit-before-freeing-20261209-031502.db.gz'
 
-function setup(putOk = true) {
-  const fetchMock = vi.fn(async (url: string, init?: { method?: string; body?: string }) => {
-    if (url === '/api/backup/minute-detail' && init?.method === 'PUT')
-      return putOk
-        ? { ok: true, json: async () => ({ keep_years: 1, cutoff: '2025-12-01', removed: {}, backup: 'b.db.gz', bytes_before: 31457280, bytes_after: 20971520 }) }
-        : { ok: false, status: 500, json: async () => ({ detail: 'shrinking cancelled, nothing was removed: disk full' }) }
+type Opts = { freeOk?: boolean; nothing?: boolean; revealStatus?: number }
+
+function setup(opts: Opts = {}) {
+  const fetchMock = vi.fn(async (url: string) => {
+    if (url === '/api/backup/minute-detail/free') {
+      if (opts.freeOk === false) return { ok: false, status: 500, json: async () => ({ detail: 'nothing was removed: disk full' }) }
+      if (opts.nothing) return { ok: true, json: async () => ({ removed: {}, nothing_to_free: true }) }
+      return {
+        ok: true,
+        json: async () => ({ removed: {}, nothing_to_free: false, backup: BACKUP, bytes_before: 31457280, bytes_after: 20971520, vacuumed: true, committed: true }),
+      }
+    }
+    if (url === '/api/backup/reveal')
+      return opts.revealStatus
+        ? { ok: false, status: opts.revealStatus, json: async () => ({ detail: "Can't open a file manager here." }) }
+        : { ok: true, json: async () => ({}) }
     if (url === '/api/backup/minute-detail') return { ok: true, json: async () => detail }
     return { ok: false, status: 404, json: async () => ({}) }
   })
@@ -30,42 +49,83 @@ function setup(putOk = true) {
   return fetchMock
 }
 
+const freeCalls = (m: ReturnType<typeof setup>) => m.mock.calls.filter(([u]) => u === '/api/backup/minute-detail/free')
+
 afterEach(() => vi.unstubAllGlobals())
 
 describe('MinuteDetailSection', () => {
-  it('defaults to keep everything and shows size and per-choice savings', async () => {
+  it('shows size, start month, the period picker and the offer', async () => {
     setup()
-    const select = (await screen.findByRole('combobox')) as HTMLSelectElement
-    expect(select.value).toBe('0')
-    expect(screen.getByText(/30\.0 MB now/)).toBeInTheDocument()
-    expect(screen.getAllByRole('option')).toHaveLength(6)
-    expect(screen.getByRole('option', { name: /Last 1 year — frees about 10\.0 MB/ })).toBeInTheDocument()
+    expect(await screen.findByText('30.0 MB')).toBeInTheDocument()
+    expect(screen.getByText('Mar 2023')).toBeInTheDocument()
+    expect(screen.getAllByRole('option')).toHaveLength(5)
+    expect(screen.getByText(/10\.0 MB/, { selector: 'strong' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Free up 10\.0 MB/ })).toBeEnabled()
+    expect(screen.getByText(/Nothing is ever removed automatically/)).toBeInTheDocument()
   })
 
-  it('asks for confirmation before shrinking, then saves', async () => {
-    const fetchMock = setup()
-    fireEvent.change(await screen.findByRole('combobox'), { target: { value: '1' } })
-    const dialog = await screen.findByRole('alertdialog')
-    expect(dialog).toHaveTextContent("can't be undone, except by restoring a backup")
-    expect(dialog).toHaveTextContent('A backup is made first')
-    expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'PUT')).toBe(false)
+  it('disables the button when nothing is that old', async () => {
+    setup()
+    fireEvent.change(await screen.findByRole('combobox'), { target: { value: '4' } })
+    expect(screen.getByText(/there's nothing to free/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Free up space…' })).toBeDisabled()
+  })
+
+  it('gates "Back up and remove" behind the checkbox, then runs and shows the done banner', async () => {
+    const m = setup()
+    fireEvent.click(await screen.findByRole('button', { name: /Free up 10\.0 MB/ }))
+    const dialog = await screen.findByRole('dialog')
+    expect(dialog).toHaveAttribute('aria-modal', 'true')
+    expect(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus()
+    expect(dialog).toHaveTextContent('kept forever')
+    expect(dialog).toHaveTextContent('not cloud storage'.replace('not', 'Not'))
+    const go = screen.getByRole('button', { name: 'Back up and remove' })
+    expect(go).toBeDisabled()
+    fireEvent.click(go)
+    expect(freeCalls(m)).toHaveLength(0)
+    fireEvent.click(screen.getByRole('checkbox'))
+    expect(go).toBeEnabled()
+    fireEvent.click(go)
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(m).toHaveBeenCalledWith('/api/backup/minute-detail/free', expect.objectContaining({ method: 'POST', body: JSON.stringify({ years: 1 }) }))
+    const banner = await screen.findByText(/Done: 30\.0 MB → 20\.0 MB/)
+    expect(banner).toBeInTheDocument()
+    expect(screen.getByText(BACKUP)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Show in folder' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Copy path' })).toBeInTheDocument()
+  })
+
+  it('Esc closes the dialog without calling the API', async () => {
+    const m = setup()
+    fireEvent.click(await screen.findByRole('button', { name: /Free up 10\.0 MB/ }))
+    fireEvent.keyDown(await screen.findByRole('dialog'), { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(freeCalls(m)).toHaveLength(0)
+  })
+
+  it('shows the API error in the dialog when the backup fails', async () => {
+    setup({ freeOk: false })
+    fireEvent.click(await screen.findByRole('button', { name: /Free up 10\.0 MB/ }))
+    fireEvent.click(await screen.findByRole('checkbox'))
     fireEvent.click(screen.getByRole('button', { name: 'Back up and remove' }))
-    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('30.0 MB to 20.0 MB'))
-    expect(fetchMock).toHaveBeenCalledWith('/api/backup/minute-detail', expect.objectContaining({ method: 'PUT', body: JSON.stringify({ keep_years: 1 }) }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('nothing was removed: disk full')
   })
 
-  it('cancel leaves the setting untouched', async () => {
-    const fetchMock = setup()
-    fireEvent.change(await screen.findByRole('combobox'), { target: { value: '3' } })
-    fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }))
-    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
-    expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'PUT')).toBe(false)
+  it('reports a server "nothing to free" answer without a done banner', async () => {
+    setup({ nothing: true })
+    fireEvent.click(await screen.findByRole('button', { name: /Free up 10\.0 MB/ }))
+    fireEvent.click(await screen.findByRole('checkbox'))
+    fireEvent.click(screen.getByRole('button', { name: 'Back up and remove' }))
+    expect(await screen.findByText(/no backup was made/)).toBeInTheDocument()
+    expect(screen.queryByText(/Done:/)).not.toBeInTheDocument()
   })
 
-  it('shows the server error when the backup fails', async () => {
-    setup(false)
-    fireEvent.change(await screen.findByRole('combobox'), { target: { value: '2' } })
-    fireEvent.click(await screen.findByRole('button', { name: 'Back up and remove' }))
-    expect(await screen.findByRole('alert')).toHaveTextContent('nothing was removed')
+  it('shows the reveal error message (501)', async () => {
+    setup({ revealStatus: 501 })
+    fireEvent.click(await screen.findByRole('button', { name: /Free up 10\.0 MB/ }))
+    fireEvent.click(await screen.findByRole('checkbox'))
+    fireEvent.click(screen.getByRole('button', { name: 'Back up and remove' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Show in folder' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent("Can't open a file manager here.")
   })
 })
