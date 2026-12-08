@@ -5,6 +5,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { plural } from '../../lib/format'
 import { Button, Card, StatusPill } from '../ui'
+import { MinuteDetailSection } from './MinuteDetailSection'
 import { formatStamp, relativeTime } from './settingsLogic'
 
 export type BackupStatus = {
@@ -92,6 +93,7 @@ export function BackupCard() {
           {backup.error.message}
         </p>
       )}
+      <MinuteDetailSection />
     </Card>
   )
 }

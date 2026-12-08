@@ -1,6 +1,7 @@
 """Local database backups (gzip-compressed) via SQLite's online-backup API (safe while the app writes)."""
 
 import gzip
+import logging
 import re
 import shutil
 import sqlite3
@@ -10,6 +11,8 @@ from pathlib import Path
 
 from app.config import settings
 from app.db import session as db_session
+
+logger = logging.getLogger(__name__)
 
 _NAME_RE = re.compile(r"^fitbit-(\d{8})-(\d{6})\.db(\.gz)?$")
 
@@ -56,8 +59,12 @@ def run_backup(
     source: Path | None = None,
     backup_dir: Path | None = None,
     now: datetime | None = None,
+    shrink: bool | None = None,
 ) -> Path:
-    """Write a consistent copy of the DB, then apply retention. Returns the new file."""
+    """Write a consistent copy of the DB, then apply retention. Returns the new file.
+    For the live database (no `source`), a successful backup is followed by the minute-detail
+    limit (R8-07) unless `shrink` is False; a failure there never fails the backup."""
+    source_was_default = source is None
     source = source or db_session.DB_PATH
     d = backup_dir or settings.backup_dir
     d.mkdir(parents=True, exist_ok=True)
@@ -81,6 +88,13 @@ def run_backup(
         raw.unlink(missing_ok=True)
         gz_tmp.unlink(missing_ok=True)
     prune(d)
+    if shrink if shrink is not None else source_was_default:
+        try:
+            from app import retention
+
+            retention.apply_current()
+        except Exception:  # noqa: BLE001 - the backup itself succeeded
+            logger.exception("minute-detail shrink failed")
     return dest
 
 

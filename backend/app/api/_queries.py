@@ -53,8 +53,8 @@ def _azm_total(payload: dict) -> float | None:
     return sum(zones.values())
 
 
-def _sedentary_by_date(
-    conn: sqlite3.Connection, cutoff: str, now: datetime
+def compute_sedentary_by_date(
+    conn: sqlite3.Connection, cutoff: str, now: datetime, last_day: str | None = None
 ) -> dict[str, float | None]:
     """FR-017's daily sedentary figure for every date from `cutoff` to today
     (see app.metrics.sedentary for the per-minute rule). A date is unknown
@@ -67,12 +67,16 @@ def _sedentary_by_date(
     # Pad a day each side: a sleep session or phone step interval that starts
     # the evening before can still cover minutes of the first day.
     lo = (date.fromisoformat(cutoff) - timedelta(days=1)).isoformat()
+    # `last_day` bounds the range (R8-07 derives old days in month-sized windows).
+    end_day = min(date.fromisoformat(last_day), now.date()) if last_day else now.date()
+    hi = (end_day + timedelta(days=2)).isoformat()
 
     intervals = [
         (datetime.fromisoformat(s), datetime.fromisoformat(e), src, n)
         for s, e, src, n in conn.execute(
-            "SELECT start_time, end_time, source, count FROM steps_intervals WHERE start_time >= ?",
-            (lo,),
+            "SELECT start_time, end_time, source, count FROM steps_intervals"
+            " WHERE start_time >= ? AND start_time < ?",
+            (lo, hi),
         )
     ]
     steps = sedentary.steps_by_minute(
@@ -83,8 +87,8 @@ def _sedentary_by_date(
     # heart_rate_minutes is keyed by the local minute ("YYYY-MM-DDTHH:MM").
     max_bpm = dict(
         conn.execute(
-            "SELECT minute, max_bpm FROM heart_rate_minutes WHERE minute >= ?",
-            (lo,),
+            "SELECT minute, max_bpm FROM heart_rate_minutes WHERE minute >= ? AND minute < ?",
+            (lo, hi),
         ).fetchall()
     )
 
@@ -107,7 +111,7 @@ def _sedentary_by_date(
     out: dict[str, float | None] = {}
     day = date.fromisoformat(cutoff)
     today = now.date()
-    while day <= today:
+    while day <= end_day:
         key = day.isoformat()
         if key not in dates_with_steps or key not in dates_with_sleep:
             out[key] = None
@@ -128,6 +132,28 @@ def _sedentary_by_date(
                 )
             )
         day += timedelta(days=1)
+    return out
+
+
+def _sedentary_by_date(
+    conn: sqlite3.Connection, cutoff: str, now: datetime
+) -> dict[str, float | None]:
+    """`compute_sedentary_by_date`, with the values saved in `daily_derived` (R8-07)
+    standing in for days whose minute-level rows were removed: every day up to the
+    applied retention cutoff, and any day that cannot be computed but has a saved value."""
+    out = compute_sedentary_by_date(conn, cutoff, now)
+    derived = dict(
+        conn.execute(
+            "SELECT date, sedentary_minutes FROM daily_derived WHERE date >= ?", (cutoff,)
+        ).fetchall()
+    )
+    if not derived:
+        return out
+    row = conn.execute("SELECT value FROM app_settings WHERE key = 'minute_detail_cutoff'").fetchone()
+    stored_cutoff = row[0] if row and row[0] else None
+    for key, value in derived.items():
+        if key in out and value is not None and (out[key] is None or (stored_cutoff and key <= stored_cutoff)):
+            out[key] = float(value)
     return out
 
 

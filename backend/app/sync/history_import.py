@@ -25,6 +25,7 @@ import logging
 from collections.abc import Callable
 from datetime import UTC, date, datetime, time, timedelta
 
+from app import retention
 from app.config import SYNC_DISABLED_MESSAGE, settings
 from app.db.session import get_connection
 from app.health_api.client import LOCAL_TZ, HealthApiClient
@@ -91,7 +92,14 @@ def _earliest_stored_date(conn, data_type: str) -> date | None:
         row = conn.execute(sql, params).fetchone()
     else:
         return None
-    return date.fromisoformat(row[0][:10]) if row and row[0] else None
+    earliest = date.fromisoformat(row[0][:10]) if row and row[0] else None
+    if data_type in retention.MINUTE_DATA_TYPES and data_type in _EARLIEST_SQL:
+        # R8-07: minute-level rows older than the applied cutoff were removed on purpose.
+        earliest = retention.clamp_floor(conn, earliest) if earliest else None
+        cutoff = retention.stored_cutoff(conn)
+        if cutoff and earliest is None:
+            earliest = date.fromisoformat(cutoff)
+    return earliest
 
 
 def _get_state(conn, data_type: str) -> dict | None:
@@ -136,6 +144,8 @@ async def _import_one(job: SyncJob, client: HealthApiClient) -> dict:
         state = _get_state(conn, job.data_type)
         if state and state["status"] == "done":
             return {"data_type": job.data_type, "status": "done", "count": 0}
+        if job.data_type in retention.MINUTE_DATA_TYPES:
+            floor = retention.clamp_floor(conn, floor)  # never re-fetch removed minute detail
         if floor is None:
             _save_state(conn, job.data_type, "done", None, None)
             conn.commit()

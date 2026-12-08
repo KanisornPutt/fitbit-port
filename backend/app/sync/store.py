@@ -11,6 +11,7 @@ import sqlite3
 from collections import defaultdict
 from datetime import date, datetime, timedelta
 
+from app import retention
 from app.metrics import sedentary
 
 
@@ -134,7 +135,12 @@ def write_minutes(conn: sqlite3.Connection, groups: dict[str, MinuteRow]) -> Non
 
 def upsert_heart_rate(conn: sqlite3.Connection, records: list[dict]) -> int:
     """Store readings as per-minute aggregates; returns the number of readings."""
-    groups = aggregate_minutes((r["timestamp"].isoformat(), r["bpm"], r["motion_context"]) for r in records)
+    cutoff = retention.stored_cutoff(conn)
+    groups = aggregate_minutes(
+        (r["timestamp"].isoformat(), r["bpm"], r["motion_context"])
+        for r in records
+        if not cutoff or r["timestamp"].isoformat()[:10] > cutoff
+    )
     write_minutes(conn, groups)
     return len(records)
 
@@ -331,7 +337,9 @@ def daily_steps_from_intervals(conn: sqlite3.Connection, dates: set[str]) -> dic
     return {d: round(totals.get(d, 0.0)) for d in dates}
 
 
-def recompute_daily_steps(conn: sqlite3.Connection, dates: set[str] | None = None) -> dict[str, int]:
+def recompute_daily_steps(
+    conn: sqlite3.Connection, dates: set[str] | None = None, check_cutoff: bool = True
+) -> dict[str, int]:
     """Rewrite `daily_summary.steps` from `steps_intervals` for `dates` (default:
     every date the table covers). Idempotent; used after each steps sync and
     once to correct days stored before the per-minute rule."""
@@ -340,12 +348,23 @@ def recompute_daily_steps(conn: sqlite3.Connection, dates: set[str] | None = Non
             row[0][:10]
             for row in conn.execute("SELECT DISTINCT substr(start_time, 1, 10) FROM steps_intervals")
         }
+    if check_cutoff:  # R8-07: never rewrite a day whose minutes were removed
+        dates = retention.keep_dates(conn, dates)
     totals = daily_steps_from_intervals(conn, dates)
     _daily_summary_patch(conn, {d: {"steps": total} for d, total in totals.items()})
     return totals
 
 
-def upsert_steps(conn: sqlite3.Connection, records: list[dict]) -> int:
+def _live(conn: sqlite3.Connection, records: list[dict], respect_cutoff: bool = True) -> list[dict]:
+    """Drop interval records for days whose minute-level rows were removed (R8-07)."""
+    if not respect_cutoff:
+        return records
+    cutoff = retention.stored_cutoff(conn)
+    return [r for r in records if _date_key(r["start"]) > cutoff] if cutoff else records
+
+
+def upsert_steps(conn: sqlite3.Connection, records: list[dict], respect_cutoff: bool = True) -> int:
+    records = _live(conn, records, respect_cutoff)
     touched: set[str] = set()
     for r in records:
         touched.add(_date_key(r["start"]))
@@ -362,7 +381,7 @@ def upsert_steps(conn: sqlite3.Connection, records: list[dict]) -> int:
             for r in records
         ],
     )
-    recompute_daily_steps(conn, touched)
+    recompute_daily_steps(conn, touched, check_cutoff=False)  # records were filtered by _live
     return len(records)
 
 
@@ -372,8 +391,10 @@ def _day_bounds(date_str: str) -> tuple[str, str]:
     return date_str, (date.fromisoformat(date_str) + timedelta(days=1)).isoformat()
 
 
-def recompute_daily_distance(conn: sqlite3.Connection, dates: set[str]) -> None:
+def recompute_daily_distance(conn: sqlite3.Connection, dates: set[str], check_cutoff: bool = True) -> None:
     patches = {}
+    if check_cutoff:  # R8-07
+        dates = retention.keep_dates(conn, dates)
     for d in dates:
         lo, hi = _day_bounds(d)
         total = conn.execute(
@@ -384,8 +405,10 @@ def recompute_daily_distance(conn: sqlite3.Connection, dates: set[str]) -> None:
     _daily_summary_patch(conn, patches)
 
 
-def recompute_daily_active_energy(conn: sqlite3.Connection, dates: set[str]) -> None:
+def recompute_daily_active_energy(conn: sqlite3.Connection, dates: set[str], check_cutoff: bool = True) -> None:
     patches = {}
+    if check_cutoff:  # R8-07
+        dates = retention.keep_dates(conn, dates)
     for d in dates:
         lo, hi = _day_bounds(d)
         total = conn.execute(
@@ -396,8 +419,10 @@ def recompute_daily_active_energy(conn: sqlite3.Connection, dates: set[str]) -> 
     _daily_summary_patch(conn, patches)
 
 
-def recompute_daily_azm(conn: sqlite3.Connection, dates: set[str]) -> None:
+def recompute_daily_azm(conn: sqlite3.Connection, dates: set[str], check_cutoff: bool = True) -> None:
     patches = {}
+    if check_cutoff:  # R8-07
+        dates = retention.keep_dates(conn, dates)
     for d in dates:
         lo, hi = _day_bounds(d)
         rows = conn.execute(
@@ -408,7 +433,8 @@ def recompute_daily_azm(conn: sqlite3.Connection, dates: set[str]) -> None:
     _daily_summary_patch(conn, patches)
 
 
-def upsert_distance(conn: sqlite3.Connection, records: list[dict]) -> int:
+def upsert_distance(conn: sqlite3.Connection, records: list[dict], respect_cutoff: bool = True) -> int:
+    records = _live(conn, records, respect_cutoff)
     touched = {_date_key(r["start"]) for r in records}
     conn.executemany(
         """
@@ -419,11 +445,12 @@ def upsert_distance(conn: sqlite3.Connection, records: list[dict]) -> int:
         """,
         [(r["start"].isoformat(), r["end"].isoformat(), r["millimeters"]) for r in records],
     )
-    recompute_daily_distance(conn, touched)
+    recompute_daily_distance(conn, touched, check_cutoff=False)  # records were filtered by _live
     return len(records)
 
 
 def upsert_active_energy_burned(conn: sqlite3.Connection, records: list[dict]) -> int:
+    records = _live(conn, records)
     touched = {_date_key(r["start"]) for r in records}
     conn.executemany(
         """
@@ -434,7 +461,7 @@ def upsert_active_energy_burned(conn: sqlite3.Connection, records: list[dict]) -
         """,
         [(r["start"].isoformat(), r["end"].isoformat(), r["kcal"]) for r in records],
     )
-    recompute_daily_active_energy(conn, touched)
+    recompute_daily_active_energy(conn, touched, check_cutoff=False)  # records were filtered by _live
     return len(records)
 
 
@@ -444,7 +471,8 @@ def upsert_total_calories(conn: sqlite3.Connection, records: list[dict]) -> int:
     return len(records)
 
 
-def upsert_active_zone_minutes(conn: sqlite3.Connection, records: list[dict]) -> int:
+def upsert_active_zone_minutes(conn: sqlite3.Connection, records: list[dict], respect_cutoff: bool = True) -> int:
+    records = _live(conn, records, respect_cutoff)
     touched = {_date_key(r["start"]) for r in records}
     conn.executemany(
         """
@@ -455,7 +483,7 @@ def upsert_active_zone_minutes(conn: sqlite3.Connection, records: list[dict]) ->
         """,
         [(r["start"].isoformat(), r["end"].isoformat(), r["zone"], r["minutes"]) for r in records],
     )
-    recompute_daily_azm(conn, touched)
+    recompute_daily_azm(conn, touched, check_cutoff=False)  # records were filtered by _live
     return len(records)
 
 

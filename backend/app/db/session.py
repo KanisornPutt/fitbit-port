@@ -254,6 +254,14 @@ CREATE TABLE IF NOT EXISTS takeout_imported_dates (
     date TEXT NOT NULL,
     PRIMARY KEY (type, date)
 );
+
+-- R8-07: numbers derived from minute-level rows, saved before those rows are removed
+-- (optional data shrinking) so charts and the coach keep showing the same value.
+CREATE TABLE IF NOT EXISTS daily_derived (
+    date TEXT PRIMARY KEY,
+    sedentary_minutes REAL,
+    computed_at TEXT
+);
 """
 
 

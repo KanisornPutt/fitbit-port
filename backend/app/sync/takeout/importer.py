@@ -18,6 +18,7 @@ import zipfile
 from datetime import UTC, datetime
 from pathlib import Path
 
+from app import retention
 from app.db.session import get_connection
 from app.sync import store
 from app.sync.takeout.parsers import PARSERS, ParseError
@@ -195,17 +196,32 @@ def _api_has(conn, kind: str, day: str) -> bool:
     return any(conn.execute(sql, params).fetchone() for sql, params in queries)
 
 
-def _write(conn, kind: str, records: list[dict]) -> None:
+# kind -> (minute table, daily_summary key) for the kinds that have minute rows
+_OLD_TABLE = {
+    "steps": ("steps_intervals", "steps"),
+    "distance": ("distance_intervals", "distance_mm"),
+    "active-zone-minutes": ("azm_intervals", "active_zone_minutes_by_zone"),
+}
+
+
+def _summary_has(conn, kind: str, day: str) -> bool:
+    key = _OLD_TABLE[kind][1]
+    return conn.execute(
+        "SELECT 1 FROM daily_summary WHERE date = ? AND json_extract(payload_json, ?) IS NOT NULL", (day, f"$.{key}")
+    ).fetchone() is not None
+
+
+def _write(conn, kind: str, records: list[dict], respect_cutoff: bool = True) -> None:
     if kind == "sleep":
         store.upsert_sleep_sessions(conn, records)
     elif kind == "workouts":
         store.upsert_workouts(conn, records)
     elif kind == "steps":
-        store.upsert_steps(conn, records)
+        store.upsert_steps(conn, records, respect_cutoff)
     elif kind == "distance":
-        store.upsert_distance(conn, records)
+        store.upsert_distance(conn, records, respect_cutoff)
     elif kind == "active-zone-minutes":
-        store.upsert_active_zone_minutes(conn, records)
+        store.upsert_active_zone_minutes(conn, records, respect_cutoff)
     elif kind == "total-calories":
         store.upsert_total_calories(conn, records)
     elif kind == "resting-heart-rate":
@@ -227,12 +243,31 @@ def _apply(conn, kind: str, buckets: dict[str, list[dict]], st: dict) -> None:
     """Write the days the API doesn't have; count the rest as skipped."""
     take: list[dict] = []
     days: list[str] = []
+    old_take: list[dict] = []
+    old_days: list[str] = []
+    cutoff = retention.stored_cutoff(conn) if kind in _OLD_TABLE else None
     for day in sorted(buckets):
-        if _api_has(conn, kind, day):
+        if cutoff and day <= cutoff:
+            # R8-07: minute detail this old was removed on purpose, but daily totals the DB never
+            # had (older devices) are kept: write, derive, drop the minute rows again.
+            if day < cutoff and not _summary_has(conn, kind, day):
+                old_take.extend(buckets[day])
+                old_days.append(day)
+            else:
+                st["skipped_existing"] += len(buckets[day])
+        elif _api_has(conn, kind, day):
             st["skipped_existing"] += len(buckets[day])
         else:
             take.extend(buckets[day])
             days.append(day)
+    if old_take:
+        _write(conn, kind, old_take, respect_cutoff=False)
+        retention.derive_and_drop_days(conn, [_OLD_TABLE[kind][0]], old_days)
+        st["rows_imported"] += len(old_take)
+        st["first_date"] = min(filter(None, [st["first_date"], old_days[0]]))
+        st["last_date"] = max(filter(None, [st["last_date"], old_days[-1]]))
+        conn.executemany("INSERT OR IGNORE INTO takeout_imported_dates (type, date) VALUES (?, ?)",
+                         [(kind, d) for d in old_days])
     if not take:
         return
     _write(conn, kind, take)
