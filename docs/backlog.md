@@ -240,3 +240,16 @@ Let the user move goals up and down on the Goals page (e.g. small up/down button
 The push of `218edc0` (cross-site write guard, Takeout demo gate, scan off the event loop) failed the **backend pytest** job on GitHub CI, although `make check` passed locally (503 tests). Not yet investigated (out of time). Start by reading the failing test in the Actions log; likely suspects are an environment difference in CI (e.g. `SYNC_ENABLED`/settings defaults, a test relying on local state, or test order with the new `test_cross_site_guard.py` / Takeout demo-mode test patching `settings`).
 
 **Fixed:** `test_cross_site_guard.py::test_reads_are_not_affected` read the database without `tmp_db`. Locally it silently read the real `fitbit.db` (so it passed); on CI there is no database, so it failed. The tests now use `tmp_db`, and an autouse fixture in `conftest.py` points every test at a throwaway database so no test can reach the real one. Reproduced and verified in a clean clone with `TZ=UTC` and an empty environment.
+
+## Backups: choose where they are saved (user request, 2026-12-09)
+
+Let the user pick the backup folder in Settings → Backups. The default stays `~/.local/share/fitbit-port/backups/`. Today it can only be changed with `BACKUP_DIR` in `backend/.env`.
+- **Scope:** the setting covers nightly backups and the kept-forever `fitbit-before-freeing-*` backups. Ideally the kept-forever ones get their own choice (e.g. a USB drive), with nightly backups as the fallback.
+- **Checks before saving a folder:** the folder exists and can be written to (a test write). It isn't inside the repo or a synced cloud folder, because backups hold the encrypted Google sign-in.
+- **Drive not plugged in:** if the chosen folder is missing at backup time, fall back to the default and say so in Settings. Never skip a backup silently.
+- **Moving existing backups:** offer to move them to the new folder, or leave them where they are (the app should still list both).
+- **Open question:** a typed path vs a folder picker. The app runs in a browser, so a native picker needs a backend helper (e.g. `zenity`/`kdialog` on Linux).
+
+## Backups: bring minute detail back from a kept-forever backup (idea, 2026-12-09)
+
+Copy only the minute-level rows out of a `fitbit-before-freeing-*` backup into the current database (a merge, not a whole-database restore), then lower `minute_detail_cutoff`. Journal, goals and notes added since the backup are kept. Not scheduled.
