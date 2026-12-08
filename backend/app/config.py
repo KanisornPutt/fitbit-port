@@ -70,6 +70,13 @@ class Settings(BaseSettings):
     """Wall-clock limit for one chat message."""
     coach_max_concurrent: int = 2
     """Chat messages running at once; more get a `busy` error."""
+    coach_warm_enabled: bool = True
+    """Keep one Claude Code process alive per active conversation (R8-05) so follow-ups
+    skip start-up. Off = a fresh process per message, as before."""
+    coach_warm_idle_s: int = 300
+    """A warm coach process idle this long is closed."""
+    coach_warm_max: int = 2
+    """Warm coach processes at once; opening another closes the least recently used idle one."""
     coach_claude_path: str = ""
     """Path of the `claude` binary; empty = look it up on PATH, then ~/.local/bin."""
 

@@ -22,7 +22,7 @@ from app.api import trends as trends_router
 from app.api import vitals as vitals_router
 from app.backup import run_backup
 from app.config import SYNC_DISABLED_MESSAGE, settings
-from app.chat import digest
+from app.chat import digest, warm
 from app.db.session import init_db
 from app.sync import status as sync_status
 from app.sync import migrate_hr
@@ -56,6 +56,17 @@ async def _scheduled_backup() -> None:
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_db()
+    warm_sweeper = asyncio.create_task(warm.sweeper())  # R8-05: closes idle warm coaches
+    try:
+        async with _lifespan_inner():
+            yield
+    finally:
+        warm_sweeper.cancel()
+        await warm.pool.close_all()
+
+
+@asynccontextmanager
+async def _lifespan_inner():
     migrate_hr.start_in_background()  # R8-04: only if the old heart_rate table still exists
     if not settings.sync_enabled:
         # Demo mode: no scheduler at all. The nightly backup is skipped too, so

@@ -12,7 +12,7 @@ import uuid
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime
 
-from app.chat import actions, history, usage
+from app.chat import actions, history, usage, warm
 from app.chat.engine import (
     ChatEngine,
     ChatEvent,
@@ -107,6 +107,7 @@ async def run_logged(
     finished = False
     if conversation_id and is_chat:
         request.resume_session_id = usage.get_session_id(conversation_id)
+    warm.current_conversation.set(conv_id)  # R8-05: lets the engine find its warm client
     events = engine.run(request)
     try:
         try:

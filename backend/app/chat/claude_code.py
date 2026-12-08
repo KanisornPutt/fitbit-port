@@ -7,6 +7,7 @@ resume the Claude Code session. When the model runs out of turns, one more
 tool-less turn is requested so the user still gets an answer.
 """
 
+import hashlib
 import json
 import logging
 import os
@@ -49,6 +50,7 @@ from app.chat.engine import (
     TokenEvent,
     ToolEvent,
 )
+from app.chat import warm
 from app.config import BACKEND_DIR, settings
 from app.db import session as db_session
 
@@ -302,6 +304,9 @@ class _Run:
     stderr_tail: list[str] = field(default_factory=list)
     proposals: list[ConfirmEvent] = field(default_factory=list)
     proposal_ids: set[str] = field(default_factory=set)
+    cost_base: float | None = None
+    """Warm client: `total_cost_usd` already reported by its earlier messages (it is
+    cumulative per live session); this message's cost is the difference."""
 
     def take_proposals(self) -> list[ConfirmEvent]:
         out, self.proposals = self.proposals, []
@@ -316,7 +321,10 @@ class _Run:
         s.duration_ms = (s.duration_ms or 0) + res.duration_ms
         s.duration_api_ms = (s.duration_api_ms or 0) + res.duration_api_ms
         if res.total_cost_usd is not None:
-            s.cost_usd = (s.cost_usd or 0.0) + res.total_cost_usd
+            cost = res.total_cost_usd
+            if self.cost_base is not None and cost >= self.cost_base:
+                cost -= self.cost_base
+            s.cost_usd = (s.cost_usd or 0.0) + cost
         usage = res.usage or {}
         for attr, key in (("input_tokens", "input_tokens"), ("output_tokens", "output_tokens")):
             if isinstance(usage.get(key), int):
@@ -325,52 +333,59 @@ class _Run:
 
 
 async def _pass(prompt: str, options: ClaudeAgentOptions, run: _Run) -> AsyncIterator[ChatEvent]:
-    """One Claude Code run: yields token and tool events, leaves the result in `run`."""
-    run.result = None
+    """One one-shot Claude Code run: yields token and tool events, leaves the result in `run`."""
     stream = query(prompt=prompt, options=options)
     try:
-        async for msg in stream:
-            for proposal in run.take_proposals():
-                yield proposal
-            if isinstance(msg, StreamEvent):
-                if msg.parent_tool_use_id:
-                    continue
-                ev = msg.event
-                if ev.get("type") == "message_start":
-                    run.pending_break = run.emitted_text
-                elif ev.get("type") == "content_block_delta":
-                    delta = ev.get("delta") or {}
-                    text = delta.get("text") if delta.get("type") == "text_delta" else None
-                    if text:
-                        if run.pending_break:
-                            text = "\n\n" + text
-                            run.pending_break = False
-                        run.emitted_text = True
-                        yield TokenEvent(text)
-            elif isinstance(msg, AssistantMessage):
-                if msg.error:
-                    run.assistant_error = msg.error
-                for block in msg.content:
-                    if isinstance(block, ToolUseBlock) and block.id not in run.seen_tools:
-                        run.seen_tools.add(block.id)
-                        name = block.name.removeprefix(_PREFIX)
-                        if name in CONFIRM_TOOLS:
-                            continue  # shown as a confirmation card instead
-                        yield ToolEvent(name, _args_summary(block.input, name))
-            elif isinstance(msg, RateLimitEvent):
-                info = msg.rate_limit_info
-                if info.rate_limit_type == "five_hour":
-                    run.stats.rate_limit_5h = info.utilization
-                elif info.rate_limit_type == "seven_day":
-                    run.stats.rate_limit_7d = info.utilization
-                if info.status == "rejected":
-                    run.rate_rejected = True
-            elif isinstance(msg, ResultMessage):
-                run.add_result(msg)
-        for proposal in run.take_proposals():
-            yield proposal
+        async for ev in _consume(stream, run):
+            yield ev
     finally:
         await stream.aclose()
+
+
+async def _consume(messages: AsyncIterator[Any], run: _Run) -> AsyncIterator[ChatEvent]:
+    """Map SDK messages (from `query()` or a warm client) to chat events; leaves the
+    result in `run`."""
+    run.result = None
+    async for msg in messages:
+        for proposal in run.take_proposals():
+            yield proposal
+        if isinstance(msg, StreamEvent):
+            if msg.parent_tool_use_id:
+                continue
+            ev = msg.event
+            if ev.get("type") == "message_start":
+                run.pending_break = run.emitted_text
+            elif ev.get("type") == "content_block_delta":
+                delta = ev.get("delta") or {}
+                text = delta.get("text") if delta.get("type") == "text_delta" else None
+                if text:
+                    if run.pending_break:
+                        text = "\n\n" + text
+                        run.pending_break = False
+                    run.emitted_text = True
+                    yield TokenEvent(text)
+        elif isinstance(msg, AssistantMessage):
+            if msg.error:
+                run.assistant_error = msg.error
+            for block in msg.content:
+                if isinstance(block, ToolUseBlock) and block.id not in run.seen_tools:
+                    run.seen_tools.add(block.id)
+                    name = block.name.removeprefix(_PREFIX)
+                    if name in CONFIRM_TOOLS:
+                        continue  # shown as a confirmation card instead
+                    yield ToolEvent(name, _args_summary(block.input, name))
+        elif isinstance(msg, RateLimitEvent):
+            info = msg.rate_limit_info
+            if info.rate_limit_type == "five_hour":
+                run.stats.rate_limit_5h = info.utilization
+            elif info.rate_limit_type == "seven_day":
+                run.stats.rate_limit_7d = info.utilization
+            if info.status == "rejected":
+                run.rate_rejected = True
+        elif isinstance(msg, ResultMessage):
+            run.add_result(msg)
+    for proposal in run.take_proposals():
+        yield proposal
 
 
 def _rate_limited_error(stats: RunStats) -> ErrorEvent:
@@ -382,23 +397,104 @@ def _rate_limited_error(stats: RunStats) -> ErrorEvent:
     )
 
 
+def warm_fingerprint(request: ChatRequest, now: datetime | None = None) -> tuple:
+    """What a warm client was built with: a different model, local date (the system
+    prompt names today) or playbook text means the client must be rebuilt."""
+    now = now or datetime.now(TZ)
+    playbook = hashlib.sha1(_playbook_text().encode()).hexdigest()
+    return (request.model, now.date().isoformat(), playbook)
+
+
+async def _warm_pass(
+    entry: "warm.WarmEntry", prompt: str, request: ChatRequest, run: _Run
+) -> AsyncIterator[ChatEvent]:
+    """One message on a warm client; same events as `_pass`."""
+    entry.holder.run, entry.holder.validate = run, request.validate_write
+    run.cost_base = entry.cumulative_cost
+    await entry.client.query(prompt)
+    async for ev in _consume(entry.client.receive_response(), run):
+        yield ev
+    if run.result is not None:
+        entry.session_id = run.result.session_id
+        if run.result.total_cost_usd is not None:
+            entry.cumulative_cost = run.result.total_cost_usd
+
+
 class ClaudeCodeEngine:
+    async def _checkout_warm(self, request: ChatRequest, run: _Run) -> "warm.WarmEntry | None":
+        """A warm client for this conversation, or None for the one-shot path (warm
+        off, no conversation, client busy or no room)."""
+        conv = warm.current_conversation.get()
+        if not (settings.coach_warm_enabled and conv):
+            return None
+
+        def make_options(entry: "warm.WarmEntry") -> ClaudeAgentOptions:
+            holder = entry.holder
+
+            async def can_use_tool(tool_name, tool_input, context):
+                current = holder.run  # the message being answered right now
+                if current is None:
+                    return PermissionResultDeny(message="That isn't available in this chat.")
+                return await make_permission_callback(current, holder.validate)(
+                    tool_name, tool_input, context
+                )
+
+            def on_stderr(line: str) -> None:
+                if holder.run is not None:
+                    holder.run.on_stderr(line)
+
+            return build_options(
+                request,
+                resume=request.resume_session_id,
+                stderr=on_stderr,
+                can_use_tool=can_use_tool,
+            )
+
+        return await warm.pool.checkout(conv, warm_fingerprint(request), make_options, request.resume_session_id
+        )
+
     async def run(self, request: ChatRequest) -> AsyncIterator[ChatEvent]:
         run = _Run(stats=RunStats(model=request.model))
         try:
             if _find_claude() is None:
                 raise CLINotFoundError("claude not found")
-            async for ev in _pass(
-                build_prompt(request),
-                build_options(
-                    request,
-                    resume=request.resume_session_id,
-                    stderr=run.on_stderr,
-                    can_use_tool=make_permission_callback(run, request.validate_write),
-                ),
-                run,
-            ):
-                yield ev
+            entry = await self._checkout_warm(request, run)
+            if entry is None:
+                first = _pass(
+                    build_prompt(request),
+                    build_options(
+                        request,
+                        resume=request.resume_session_id,
+                        stderr=run.on_stderr,
+                        can_use_tool=make_permission_callback(run, request.validate_write),
+                    ),
+                    run,
+                )
+            else:
+                first = _warm_pass(entry, build_prompt(request), request, run)
+            keep = False
+            try:
+                async for ev in first:
+                    yield ev
+                res0 = run.result
+                # Keep the warm client only after a clean, complete answer: not after an
+                # error or the turn cap (the force-answer run moves the session on).
+                keep = (
+                    entry is not None
+                    and res0 is not None
+                    and not res0.is_error
+                    and res0.subtype != "error_max_turns"
+                    and res0.terminal_reason != "max_turns"
+                )
+            except BaseException:
+                keep = False
+                raise
+            finally:
+                if entry is not None:
+                    if keep:
+                        warm.pool.release(entry)
+                    else:
+                        await warm.pool.discard(entry)
             cap_reached = False
             res = run.result
             if res is not None and (
