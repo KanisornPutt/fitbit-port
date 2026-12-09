@@ -17,6 +17,9 @@ function setup(get: TakeoutProgress, post: { ok: boolean; status?: number; body?
     if (url === '/api/takeout/import' && init?.method === 'POST')
       return { ok: post.ok, status: post.status ?? 202, json: async () => post.body ?? { status: 'started' } }
     if (url === '/api/takeout/import') return { ok: true, json: async () => get }
+    if (url === '/api/takeout/pick/zip') return { ok: true, status: 200, json: async () => ({ path: '/home/me/takeout.zip' }) }
+    if (url === '/api/takeout/pick/folder')
+      return { ok: false, status: 501, json: async () => ({ detail: 'No file picker is available here. Type the path instead.' }) }
     return { ok: false, status: 404, json: async () => ({}) }
   })
   vi.stubGlobal('fetch', fetchMock)
@@ -38,6 +41,14 @@ describe('TakeoutImportSection', () => {
     expect(screen.getByRole('button', { name: 'Import' })).toBeDisabled()
     fireEvent.change(screen.getByLabelText('Path to the export'), { target: { value: '/tmp/export.zip' } })
     expect(screen.getByRole('button', { name: 'Import' })).toBeEnabled()
+  })
+
+  it('fills the path from the file picker, and explains when there is none', async () => {
+    setup(idle)
+    fireEvent.click(await screen.findByRole('button', { name: 'Choose .zip…' }))
+    await waitFor(() => expect(screen.getByLabelText('Path to the export')).toHaveValue('/home/me/takeout.zip'))
+    fireEvent.click(screen.getByRole('button', { name: 'Choose folder…' }))
+    expect(await screen.findByText(/Type the path instead/)).toBeInTheDocument()
   })
 
   it('posts the trimmed path', async () => {

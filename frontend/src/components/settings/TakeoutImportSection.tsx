@@ -6,6 +6,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { plural } from '../../lib/format'
 import { Button, StatusPill } from '../ui'
+import { pickPath } from './BackupFolderRow'
 
 export type TakeoutType = {
   type: string
@@ -100,9 +101,16 @@ export function TakeoutImportSection() {
   else if (status === 'failed') pill = <StatusPill status="warn" icon="alert">Import incomplete</StatusPill>
   else if (status === 'done') pill = <StatusPill status="good">Import done</StatusPill>
 
+  const pick = useMutation({
+    mutationFn: (kind: 'zip' | 'folder') => pickPath(`/api/takeout/pick/${kind}`),
+    onSuccess: (r) => {
+      if (r.path) setPath(r.path)
+    },
+  })
+
   const label = running ? 'Importing…' : status === 'failed' ? 'Resume import' : 'Import'
   const canStart = !running && path.trim().length > 0
-  const errorText = start.isError ? (start.error as Error).message : null
+  const errorText = start.isError ? (start.error as Error).message : pick.isError ? (pick.error as Error).message : null
 
   return (
     <div className="mt-6 border-t border-border pt-5" role="group" aria-labelledby="settings-takeout-import">
@@ -113,7 +121,7 @@ export function TakeoutImportSection() {
         {pill}
       </div>
       <p className="m-0 max-w-[60ch] text-[0.9375rem] text-fg">
-        For data from before the Google Health API holds it. Enter where the downloaded .zip (or its unzipped folder) is
+        For data from before the Google Health API holds it. Choose the downloaded .zip (or its unzipped folder), or type where it is
         on this computer. It is read in place, never uploaded or copied, and only fills days the app has no data for.
       </p>
       <p className="m-0 mt-2 max-w-[60ch] rounded-lg bg-surface-2 px-3 py-2 text-sm text-fg-muted">
@@ -140,9 +148,22 @@ export function TakeoutImportSection() {
             className="min-h-[46px] w-full rounded-xl border border-border bg-transparent px-3.5 py-2 font-body text-[0.9375rem] font-normal text-fg outline-none focus-visible:ring-2 focus-visible:ring-[var(--main-text)]"
           />
         </label>
-        <Button type="submit" disabled={!canStart}>
-          {label}
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          {(['zip', 'folder'] as const).map((kind) => (
+            <button
+              key={kind}
+              type="button"
+              disabled={running || pick.isPending}
+              onClick={() => pick.mutate(kind)}
+              className="min-h-11 rounded-full border-[1.5px] border-rule-strong px-[18px] text-sm font-semibold text-fg hover:bg-surface-2 disabled:opacity-45"
+            >
+              {kind === 'zip' ? 'Choose .zip…' : 'Choose folder…'}
+            </button>
+          ))}
+          <Button type="submit" disabled={!canStart}>
+            {label}
+          </Button>
+        </div>
       </form>
 
       <p aria-live="polite" className="m-0 mt-2 text-sm font-semibold text-warn-text empty:hidden">

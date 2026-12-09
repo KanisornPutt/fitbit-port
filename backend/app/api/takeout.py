@@ -6,6 +6,7 @@ import asyncio
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
+from app import backup_folder
 from app.config import settings
 from app.sync import takeout
 
@@ -42,3 +43,18 @@ async def start_import(body: ImportRequest) -> dict:
 def import_progress() -> dict:
     _require_real_mode()
     return takeout.progress()
+
+
+@router.post("/pick/{kind}")
+async def pick_export(kind: str) -> dict:
+    """Open the system file picker for the export: kind "zip" or "folder"."""
+    _require_real_mode()
+    if kind not in ("zip", "folder"):
+        raise HTTPException(status_code=404, detail="Unknown picker.")
+    try:
+        path = await asyncio.to_thread(backup_folder.pick_path, f"takeout-{kind}")
+    except backup_folder.PickerUnavailable as exc:
+        raise HTTPException(status_code=501, detail=f"{exc} Type the path instead.") from exc
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"The picker failed: {exc}") from exc
+    return {"cancelled": True} if not path else {"path": path}

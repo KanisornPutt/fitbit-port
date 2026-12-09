@@ -159,7 +159,7 @@ function BringBackDialog({
   )
 }
 
-function BringBackSection({ backups, onDone }: { backups: RestorableBackup[]; onDone: () => void }) {
+function BringBackSection({ backups, freed, onDone }: { backups: RestorableBackup[]; freed: boolean; onDone: () => void }) {
   const [target, setTarget] = useState<string | null>(null)
   const [manual, setManual] = useState(false)
   const [typed, setTyped] = useState('')
@@ -194,7 +194,12 @@ function BringBackSection({ backups, onDone }: { backups: RestorableBackup[]; on
         Put per-minute detail you freed earlier back from a backup. Only the old minute detail is copied: everything else stays as
         it is.
       </p>
-      {backups.length > 0 ? (
+      {!freed && (
+        <p className="m-0 mt-2 text-sm text-fg-muted">
+          You haven't freed any minute detail, so there's nothing to bring back yet. This becomes available after you free some.
+        </p>
+      )}
+      {!freed ? null : backups.length > 0 ? (
         <ul className="m-0 mt-2 list-none p-0">
           {backups.map((b) => (
             <li key={b.path} className="flex flex-wrap items-center justify-between gap-2 border-b border-rule py-2 text-sm last:border-b-0">
@@ -223,7 +228,7 @@ function BringBackSection({ backups, onDone }: { backups: RestorableBackup[]; on
       <div className="mt-2 flex flex-wrap items-center gap-2">
         <button
           type="button"
-          disabled={pick.isPending}
+          disabled={!freed || pick.isPending}
           onClick={() => pick.mutate()}
           className="min-h-11 rounded-full border-[1.5px] border-rule-strong px-[18px] font-semibold text-fg hover:bg-surface-2 disabled:opacity-45"
         >
@@ -463,9 +468,7 @@ export function MinuteDetailSection() {
     },
   })
   const reveal = useMutation({ mutationFn: revealBackupFolder })
-  const [broughtBack, setBroughtBack] = useState(false) // keeps the result banner after the cutoff is cleared
   const refreshAfterBringBack = () => {
-    setBroughtBack(true)
     client.invalidateQueries({ queryKey: ['minute-detail'] })
     client.invalidateQueries({ queryKey: ['backup-status'] })
   }
@@ -631,7 +634,7 @@ export function MinuteDetailSection() {
         <strong>Nothing is ever removed automatically.</strong> Minute detail only goes when you press the button above and confirm.
         As time passes, more becomes old enough to free: come back here whenever you want.
       </p>
-      {(data.cutoff_applied || broughtBack) && <BringBackSection backups={data.restorable_backups ?? []} onDone={refreshAfterBringBack} />}
+      <BringBackSection backups={data.restorable_backups ?? []} freed={!!data.cutoff_applied} onDone={refreshAfterBringBack} />
       {(data.cutoff_applied || kept.length > 0) && (
         <p className="m-0 mt-2 text-sm text-fg-muted">
           {data.cutoff_applied && <>Last freed: minute detail before {fmtDay(data.cutoff_applied)}. </>}

@@ -182,20 +182,29 @@ def _run(argv: list[str]) -> str | None:
     return proc.stdout.strip() or None
 
 
+# kind -> (is a folder?, title, zenity filter, kdialog filter)
+_PICKERS = {
+    "folder": (True, "Choose a backup folder", None, None),
+    "file": (False, "Choose a FitBit Port backup", "FitBit Port backup | *.db.gz *.db", "*.db.gz *.db|FitBit Port backup"),
+    "takeout-zip": (False, "Choose the Fitbit export (.zip)", "Takeout export | *.zip", "*.zip|Takeout export"),
+    "takeout-folder": (True, "Choose the unzipped Fitbit export folder", None, None),
+}
+
+
 def pick_path(kind: str) -> str | None:
-    """Show a native picker for a "folder" or a backup "file". Returns the path, or None when
-    cancelled. Raises PickerUnavailable when this machine has no picker."""
+    """Show a native picker (see _PICKERS). Returns the path, or None when cancelled.
+    Raises PickerUnavailable when this machine has no picker."""
+    is_dir, title, zfilter, kfilter = _PICKERS[kind]
     if sys.platform != "darwin":
         if shutil.which("zenity"):
-            if kind == "folder":
-                return _run(["zenity", "--file-selection", "--directory", "--title=Choose a backup folder"])
-            return _run(["zenity", "--file-selection", "--title=Choose a FitBit Port backup", "--file-filter=FitBit Port backup | *.db.gz *.db"])
+            argv = ["zenity", "--file-selection", f"--title={title}"]
+            argv += ["--directory"] if is_dir else [f"--file-filter={zfilter}"]
+            return _run(argv)
         if shutil.which("kdialog"):
-            if kind == "folder":
-                return _run(["kdialog", "--getexistingdirectory", str(Path.home())])
-            return _run(["kdialog", "--getopenfilename", str(Path.home()), "*.db.gz *.db|FitBit Port backup"])
+            if is_dir:
+                return _run(["kdialog", "--getexistingdirectory", str(Path.home()), "--title", title])
+            return _run(["kdialog", "--getopenfilename", str(Path.home()), kfilter, "--title", title])
     elif shutil.which("osascript"):
-        what = "folder" if kind == "folder" else "file"
-        script = f'POSIX path of (choose {what} with prompt "Choose a {"backup folder" if kind == "folder" else "FitBit Port backup"}")'
+        script = f'POSIX path of (choose {"folder" if is_dir else "file"} with prompt "{title}")'
         return _run(["osascript", "-e", script])
-    raise PickerUnavailable("No folder picker is available here.")
+    raise PickerUnavailable("No file picker is available here.")
