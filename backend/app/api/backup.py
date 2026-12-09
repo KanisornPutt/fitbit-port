@@ -6,9 +6,9 @@ from datetime import datetime
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, StrictBool
 
-from app import backup, backup_folder, retention
+from app import backup, backup_folder, backup_schedule, retention
 from app.config import settings
 from app.db.session import get_connection
 
@@ -18,6 +18,28 @@ router = APIRouter(prefix="/api/backup", tags=["backup"])
 @router.get("/status")
 def backup_status() -> dict:
     return backup.status()
+
+
+class ScheduleBody(BaseModel):
+    auto: StrictBool | None = None
+    time: str | None = None
+    catch_up: StrictBool | None = None
+    warn_stale: StrictBool | None = None
+
+
+@router.get("/schedule")
+def get_schedule() -> dict:
+    return backup_schedule.get_schedule()
+
+
+@router.put("/schedule")
+def put_schedule(body: ScheduleBody) -> dict:
+    if not settings.sync_enabled:
+        raise HTTPException(status_code=501, detail="Changing the backup schedule is turned off in demo mode.")
+    try:
+        return backup_schedule.set_schedule(body.model_dump(exclude_none=True))
+    except backup_schedule.ScheduleError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 @router.post("/now")

@@ -66,7 +66,11 @@ describe('streaming', () => {
     expect(screen.getByText('Why is my recovery low?')).toBeInTheDocument()
     expect(chatBody(fetchMock)).toEqual({ message: 'Why is my recovery low?', model: 'opus' })
 
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled()) // empty box again
+    await waitFor(() => {
+      const send = screen.getByRole('button', { name: 'Send' }) // empty box again
+      expect(send).toHaveAttribute('aria-disabled', 'true')
+      expect(send).toHaveAccessibleDescription('Type a message first.')
+    })
     await ask('And HRV?')
     await waitFor(() => expect(chatBody(fetchMock, 1)).toMatchObject({ message: 'And HRV?', conversation_id: 'c1' }))
   })

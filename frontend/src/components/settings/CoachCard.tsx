@@ -6,7 +6,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { type CoachSettings, fetchCoachSettings, updateCoachSettings } from '../../lib/api'
 import { useChat } from '../coach/ChatProvider'
-import { Card } from '../ui'
+import { Card, WhyDisabled } from '../ui'
 import { CoachUsage } from './CoachUsage'
 
 export function digestLine(data: CoachSettings, now: Date = new Date()): string {
@@ -91,32 +91,36 @@ function Switch({
   helpId,
   on,
   disabled,
+  why,
   onToggle,
 }: {
   labelId: string
   helpId: string
   on: boolean
   disabled: boolean
+  why: string | null
   onToggle: () => void
 }) {
   return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={on}
-      aria-labelledby={labelId}
-      aria-describedby={helpId}
-      disabled={disabled}
-      onClick={onToggle}
-      className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-full disabled:opacity-50"
-    >
-      <span
-        aria-hidden="true"
-        className={`flex h-7 w-12 items-center rounded-full border border-border p-0.5 transition-colors ${on ? 'bg-main' : 'bg-track'}`}
+    <WhyDisabled reason={why} align="end">
+      <button
+        type="button"
+        role="switch"
+        aria-checked={on}
+        aria-labelledby={labelId}
+        aria-describedby={helpId}
+        disabled={disabled}
+        onClick={onToggle}
+        className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-full disabled:opacity-50"
       >
-        <span className={`size-5 rounded-full bg-surface shadow transition-transform ${on ? 'translate-x-5' : ''}`} />
-      </span>
-    </button>
+        <span
+          aria-hidden="true"
+          className={`flex h-7 w-12 items-center rounded-full border border-border p-0.5 transition-colors ${on ? 'bg-main' : 'bg-track'}`}
+        >
+          <span className={`size-5 rounded-full bg-surface shadow transition-transform ${on ? 'translate-x-5' : ''}`} />
+        </span>
+      </button>
+    </WhyDisabled>
   )
 }
 
@@ -136,7 +140,9 @@ export function CoachCard() {
     },
   })
   const data = settings.data
-  const disabled = !data || !data.coach_enabled || save.isPending
+  // Off on the server is lasting (tooltip); a save in flight just greys the control for a moment.
+  const why = data && !data.coach_enabled ? 'The coach is turned off on this server.' : null
+  const disabled = !data || save.isPending
   const on = !!data && data.coach_enabled && data.digest_enabled
   const pageNotesOn = !!data && data.coach_enabled && data.page_notes_enabled
 
@@ -166,6 +172,7 @@ export function CoachCard() {
               helpId="coach-digest-help"
               on={on}
               disabled={disabled}
+              why={why}
               onToggle={() => save.mutate({ digest_enabled: !data.digest_enabled })}
             />
           </div>
@@ -177,23 +184,24 @@ export function CoachCard() {
             <p id="coach-model-help" className="m-0 mt-1 text-sm text-fg-muted">
               Sonnet is quicker and lighter on your plan. Opus thinks longer and uses more of it.
             </p>
-            <div role="radiogroup" aria-labelledby="coach-model-label" aria-describedby="coach-model-help" className="mt-2 flex gap-2">
+            <div role="radiogroup" aria-labelledby="coach-model-label" aria-describedby="coach-model-help" className="relative mt-2 flex gap-2">
               {MODEL_CHOICES.map((m) => {
                 const selected = data.digest_model === m.id
                 return (
-                  <button
-                    key={m.id}
-                    type="button"
-                    role="radio"
-                    aria-checked={selected}
-                    disabled={disabled}
-                    onClick={() => !selected && save.mutate({ digest_model: m.id })}
-                    className={`min-h-11 rounded-xl border px-4 font-semibold disabled:opacity-50 ${
-                      selected ? 'border-main bg-main-tint text-main-text' : 'border-rule-strong bg-surface hover:bg-surface-2'
-                    }`}
-                  >
-                    {m.label}
-                  </button>
+                  <WhyDisabled key={m.id} reason={why} wrapperClassName="inline-flex">
+                    <button
+                      type="button"
+                      role="radio"
+                      aria-checked={selected}
+                      disabled={disabled}
+                      onClick={() => !selected && save.mutate({ digest_model: m.id })}
+                      className={`min-h-11 rounded-xl border px-4 font-semibold disabled:opacity-50 ${
+                        selected ? 'border-main bg-main-tint text-main-text' : 'border-rule-strong bg-surface hover:bg-surface-2'
+                      }`}
+                    >
+                      {m.label}
+                    </button>
+                  </WhyDisabled>
                 )
               })}
             </div>
@@ -217,6 +225,7 @@ export function CoachCard() {
               helpId="coach-pagenotes-help"
               on={pageNotesOn}
               disabled={disabled}
+              why={why}
               onToggle={() => save.mutate({ page_notes_enabled: !data.page_notes_enabled })}
             />
           </div>

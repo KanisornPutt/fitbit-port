@@ -5,7 +5,7 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { plural } from '../../lib/format'
-import { Button, Card, StatusPill } from '../ui'
+import { Button, Card, StatusPill, WhyDisabled } from '../ui'
 import { TakeoutImportSection } from './TakeoutImportSection'
 import { dataTypeLabel, errorSummary } from './settingsLogic'
 
@@ -108,9 +108,11 @@ export function HistoryImportCard() {
           be resumed if it is interrupted.
         </p>
         {status !== 'done' && (
-          <Button type="button" onClick={() => start.mutate()} disabled={running}>
-            {label}
-          </Button>
+          <WhyDisabled reason={running && 'An import is already running.'} align="end" dim={false}>
+            <Button type="button" onClick={() => start.mutate()}>
+              {label}
+            </Button>
+          </WhyDisabled>
         )}
       </div>
 

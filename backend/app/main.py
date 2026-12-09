@@ -1,6 +1,7 @@
 import asyncio
 import logging
 from contextlib import asynccontextmanager
+from datetime import datetime, timedelta
 
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from fastapi import FastAPI
@@ -20,7 +21,7 @@ from app.api import takeout as takeout_router
 from app.api import service as service_router
 from app.api import trends as trends_router
 from app.api import vitals as vitals_router
-from app.backup import run_backup
+from app import backup_schedule
 from app.config import SYNC_DISABLED_MESSAGE, settings
 from app.chat import digest, warm
 from app.db.session import init_db
@@ -43,12 +44,18 @@ async def _scheduled_sync() -> None:
     except RuntimeError:
         # Not authenticated yet — nothing to sync until the user connects.
         logger.info("skipping scheduled sync: not authenticated")
+    finally:
+        # R8.1-01: every sync tick also checks whether an automatic backup is due, whatever
+        # the sync did (ran, skipped or failed).
+        await _scheduled_backup()
 
 
 async def _scheduled_backup() -> None:
+    """Back up if one is due (see backup_schedule). Never raises."""
     try:
-        path = await asyncio.to_thread(run_backup)
-        logger.info("database backup written: %s", path)
+        path = await asyncio.to_thread(backup_schedule.check_and_run)
+        if path:
+            logger.info("database backup written: %s", path)
     except Exception:
         logger.exception("scheduled database backup failed")
 
@@ -76,7 +83,11 @@ async def _lifespan_inner():
         return
     scheduler = AsyncIOScheduler(timezone=settings.timezone)
     scheduler.add_job(_scheduled_sync, "interval", minutes=settings.sync_interval_minutes)
-    scheduler.add_job(_scheduled_backup, "cron", hour=settings.backup_hour, minute=0)
+    # Backups (R8.1-01): the check runs at the end of every sync tick, plus once shortly after start.
+    scheduler.add_job(
+        _scheduled_backup, "date", run_date=datetime.now().astimezone() + timedelta(seconds=30),
+        max_instances=1, misfire_grace_time=None,
+    )
     scheduler.start()
     # Fire-and-forget: sync on app start per FR-008, but don't make the
     # server wait on it — a slow sync used to block every request (even

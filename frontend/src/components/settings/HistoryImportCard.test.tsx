@@ -55,7 +55,9 @@ describe('HistoryImportCard', () => {
     expect(await screen.findByText('Importing…', { selector: 'span' })).toBeInTheDocument()
     expect(screen.getByText(/In progress · back to/)).toBeInTheDocument()
     expect(screen.getByText('Waiting')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Importing…' })).toBeDisabled()
+    const btn = screen.getByRole('button', { name: 'Importing…' })
+    expect(btn).toHaveAttribute('aria-disabled', 'true')
+    expect(btn).toHaveAccessibleDescription('An import is already running.')
   })
 
   it('shows the done state without the button', async () => {

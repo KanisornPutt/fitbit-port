@@ -5,7 +5,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { plural } from '../../lib/format'
-import { Button, StatusPill } from '../ui'
+import { Button, StatusPill, WhyDisabled } from '../ui'
 import { pickPath } from './BackupFolderRow'
 
 export type TakeoutType = {
@@ -150,19 +150,23 @@ export function TakeoutImportSection() {
         </label>
         <div className="flex flex-wrap gap-2">
           {(['zip', 'folder'] as const).map((kind) => (
-            <button
-              key={kind}
-              type="button"
-              disabled={running || pick.isPending}
-              onClick={() => pick.mutate(kind)}
-              className="min-h-11 rounded-full border-[1.5px] border-rule-strong px-[18px] text-sm font-semibold text-fg hover:bg-surface-2 disabled:opacity-45"
-            >
-              {kind === 'zip' ? 'Choose .zip…' : 'Choose folder…'}
-            </button>
+            <WhyDisabled key={kind} reason={running && 'An import is running.'}>
+              <button
+                type="button"
+                disabled={pick.isPending}
+                onClick={() => pick.mutate(kind)}
+                className="min-h-11 rounded-full border-[1.5px] border-rule-strong px-[18px] text-sm font-semibold text-fg hover:bg-surface-2 disabled:opacity-45"
+              >
+                {kind === 'zip' ? 'Choose .zip…' : 'Choose folder…'}
+              </button>
+            </WhyDisabled>
           ))}
-          <Button type="submit" disabled={!canStart}>
-            {label}
-          </Button>
+          <WhyDisabled
+            reason={running ? 'An import is already running.' : !path.trim() && 'Choose the export or type its path first.'}
+            dim={false}
+          >
+            <Button type="submit">{label}</Button>
+          </WhyDisabled>
         </div>
       </form>
 

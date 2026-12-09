@@ -5,7 +5,7 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useId, useRef, useState } from 'react'
-import { Button } from '../ui'
+import { Button, WhyDisabled } from '../ui'
 import { formatBytes } from './BackupCard'
 import { Modal } from './Modal'
 import { PickerUnavailableError, pickPath } from './BackupFolderRow'
@@ -221,28 +221,19 @@ function BringBackSection({ backups, freed, onDone }: { backups: RestorableBacku
         <p className="m-0 mt-2 text-sm text-fg-muted">No kept-forever backups found in the backup folder.</p>
       )}
       <div className="mt-2 flex flex-wrap items-center gap-2">
-        {/* Not freed yet: aria-disabled (not disabled) so the button stays hoverable and focusable for its tooltip. */}
-        <span className="group relative inline-flex">
+        {/* Not freed yet: WhyDisabled keeps the button hoverable and focusable for its tooltip. */}
+        <WhyDisabled
+          reason={!freed && "Nothing to bring back yet: you haven't freed any minute detail. This works after you free some."}
+        >
           <button
             type="button"
             disabled={pick.isPending}
-            aria-disabled={!freed || undefined}
-            aria-describedby={!freed ? 'bring-back-why' : undefined}
-            onClick={() => freed && pick.mutate()}
-            className="min-h-11 rounded-full border-[1.5px] border-rule-strong px-[18px] font-semibold text-fg hover:bg-surface-2 disabled:opacity-45 aria-disabled:cursor-not-allowed aria-disabled:opacity-45 aria-disabled:hover:bg-transparent"
+            onClick={() => pick.mutate()}
+            className="min-h-11 rounded-full border-[1.5px] border-rule-strong px-[18px] font-semibold text-fg hover:bg-surface-2 disabled:opacity-45 aria-disabled:hover:bg-transparent"
           >
             Choose a backup file…
           </button>
-          {!freed && (
-            <span
-              id="bring-back-why"
-              role="tooltip"
-              className="pointer-events-none absolute bottom-full left-0 z-10 mb-2 w-max max-w-[min(18rem,calc(100vw-3rem))] rounded-[10px] border border-border bg-surface px-3 py-2 text-sm font-medium text-fg opacity-0 shadow-lg transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 motion-reduce:transition-none"
-            >
-              Nothing to bring back yet: you haven't freed any minute detail. This works after you free some.
-            </span>
-          )}
-        </span>
+        </WhyDisabled>
       </div>
       {manual && (
         <form
@@ -266,9 +257,11 @@ function BringBackSection({ backups, freed, onDone }: { backups: RestorableBacku
             placeholder="/mnt/usb/fitbit-before-freeing-….db.gz"
             className="min-h-11 min-w-0 flex-1 rounded-full border border-rule-strong bg-surface px-4 text-fg"
           />
-          <Button type="submit" disabled={!typed.trim()} className="min-h-11 py-0 text-sm">
-            Continue
-          </Button>
+          <WhyDisabled reason={!typed.trim() && 'Type the path of a backup file first.'} align="end" dim={false}>
+            <Button type="submit" className="min-h-11 py-0 text-sm">
+              Continue
+            </Button>
+          </WhyDisabled>
         </form>
       )}
       {pick.isError && !(pick.error instanceof PickerUnavailableError) && (
@@ -444,14 +437,15 @@ function ConfirmDialog({
               >
                 Cancel
               </button>
-              <button
-                type="button"
-                disabled={!ack}
-                onClick={onConfirm}
-                className="min-h-11 rounded-full bg-attention px-[18px] font-semibold text-surface disabled:cursor-not-allowed disabled:opacity-45"
-              >
-                Back up and remove
-              </button>
+              <WhyDisabled reason={!ack && 'Tick "I understand…" first.'} align="end">
+                <button
+                  type="button"
+                  onClick={onConfirm}
+                  className="min-h-11 rounded-full bg-attention px-[18px] font-semibold text-surface"
+                >
+                  Back up and remove
+                </button>
+              </WhyDisabled>
             </div>
           </>
         )}
@@ -557,17 +551,18 @@ export function MinuteDetailSection() {
         </select>
       </label>
 
-      <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-[14px] bg-surface-2 p-3.5">
+      <div className="relative mt-3 flex flex-wrap items-center justify-between gap-3 rounded-[14px] bg-surface-2 p-3.5">
         {nothing || !choice ? (
           <>
             <p className="m-0 text-fg-muted">Nothing older than {yearsLabel(years)} yet, so there's nothing to free.</p>
-            <button
-              type="button"
-              disabled
-              className="min-h-11 rounded-full border-[1.5px] border-attention px-[18px] font-semibold text-attention-text disabled:cursor-not-allowed disabled:opacity-45"
-            >
-              Free up space…
-            </button>
+            <WhyDisabled reason={`Nothing older than ${yearsLabel(years)} yet, so there's nothing to free.`} wrapperClassName="inline-flex">
+              <button
+                type="button"
+                className="min-h-11 rounded-full border-[1.5px] border-attention px-[18px] font-semibold text-attention-text"
+              >
+                Free up space…
+              </button>
+            </WhyDisabled>
           </>
         ) : (
           <>

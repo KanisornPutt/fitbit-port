@@ -49,7 +49,12 @@ describe('ServiceSwitch', () => {
     expect(await screen.findByText(text)).toBeTruthy()
     const sw = screen.getByRole('switch')
     expect(sw.getAttribute('aria-checked')).toBe('false')
-    expect((sw as HTMLButtonElement).disabled).toBe(state === 'unavailable')
+    if (state === 'unavailable') {
+      expect(sw.getAttribute('aria-disabled')).toBe('true')
+      expect(sw).toHaveAccessibleDescription(/isn't available on this system/)
+    } else {
+      expect(sw.getAttribute('aria-disabled')).toBeNull()
+    }
   })
 
   it('is hidden in demo mode', async () => {
@@ -79,7 +84,9 @@ describe('ServiceSwitch', () => {
     mock(st('off', true))
     renderSwitch(vi.fn(), true)
     expect(await screen.findByText('The backend is stopping. Start it again with make dev.')).toBeTruthy()
-    expect((screen.getByRole('switch') as HTMLButtonElement).disabled).toBe(true)
+    const sw = screen.getByRole('switch')
+    expect(sw.getAttribute('aria-disabled')).toBe('true')
+    expect(sw).toHaveAccessibleDescription(/The backend is stopping, so this can no longer be changed\./)
   })
 
   it('shows the failure in words', async () => {

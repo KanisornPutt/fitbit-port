@@ -54,8 +54,8 @@ class Settings(BaseSettings):
 
     backup_dir: Path = Path.home() / ".local" / "share" / "fitbit-port" / "backups"
     """Where nightly database backups are written (outside the repo)."""
-    backup_hour: int = 3
-    """Local hour (in `timezone`) of the nightly backup."""
+    backup_hour: int = 0
+    """Starting value for the backup time (hour, local `timezone`); the value in Settings wins."""
     backup_keep_daily: int = 14
     backup_keep_monthly: int = 6
 

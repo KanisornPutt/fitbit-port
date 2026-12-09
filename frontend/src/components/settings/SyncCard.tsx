@@ -5,7 +5,7 @@
 
 import type { SyncStatus } from '../../lib/api'
 import { formatNumber, plural } from '../../lib/format'
-import { Button, Card, StatusPill } from '../ui'
+import { Button, Card, StatusPill, WhyDisabled } from '../ui'
 import { ServiceSwitch } from './ServiceSwitch'
 import { dataTypeLabel, errorSummary, formatStamp, relativeTime, syncIsStale } from './settingsLogic'
 
@@ -82,9 +82,11 @@ export function SyncCard({
             <div className="text-fg">No sync since the backend started.</div>
           )}
         </div>
-        <Button type="button" onClick={onSync} disabled={syncing}>
-          {syncing ? 'Syncing…' : 'Sync now'}
-        </Button>
+        <WhyDisabled reason={syncing && 'A sync is already running.'} align="end" dim={false}>
+          <Button type="button" onClick={onSync}>
+            {syncing ? 'Syncing…' : 'Sync now'}
+          </Button>
+        </WhyDisabled>
       </div>
       <p className="m-0 mt-3 text-sm text-fg-muted">The backend also syncs on its own every 30 minutes.</p>
 

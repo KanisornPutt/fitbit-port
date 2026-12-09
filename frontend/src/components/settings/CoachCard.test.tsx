@@ -55,9 +55,14 @@ describe('CoachCard', () => {
   it('disables the switch when the coach is disabled on the server', async () => {
     setup({ ...base, coach_enabled: false })
     expect(await screen.findAllByText('Coach is disabled on this server')).toHaveLength(2)
-    expect(screen.getByRole('switch', { name: 'Morning digest' })).toBeDisabled()
-    expect(screen.getByRole('switch', { name: 'Page notes' })).toBeDisabled()
-    expect(screen.getByRole('radio', { name: 'Opus' })).toBeDisabled()
+    for (const el of [
+      screen.getByRole('switch', { name: 'Morning digest' }),
+      screen.getByRole('switch', { name: 'Page notes' }),
+      screen.getByRole('radio', { name: 'Opus' }),
+    ]) {
+      expect(el).toHaveAttribute('aria-disabled', 'true')
+      expect(el).toHaveAccessibleDescription(/The coach is turned off on this server\./)
+    }
   })
 
   it('toggling calls PUT and updates', async () => {

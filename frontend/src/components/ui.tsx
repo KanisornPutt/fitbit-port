@@ -4,7 +4,7 @@
    states, rings and bars. Colours come only from the role tokens in index.css.
    Status is never colour alone: every pill carries an icon and a word. */
 
-import type { ReactNode } from 'react'
+import { cloneElement, isValidElement, useId, type MouseEvent, type ReactElement, type ReactNode } from 'react'
 import { type AskPin, AskAboutThis } from './coach/AskAboutThis'
 import type { PageKey } from '../lib/api'
 import { PageCoachNote } from './coach/PageCoachNote'
@@ -359,13 +359,75 @@ export function Button({
   return (
     <button
       className={cx(
-        'min-h-[46px] rounded-full bg-main-text px-[22px] py-2.5 font-heading font-bold text-on-main disabled:cursor-not-allowed disabled:bg-track disabled:text-fg-muted',
+        'min-h-[46px] rounded-full bg-main-text px-[22px] py-2.5 font-heading font-bold text-on-main disabled:cursor-not-allowed disabled:bg-track disabled:text-fg-muted aria-disabled:cursor-not-allowed aria-disabled:bg-track aria-disabled:text-fg-muted',
         className,
       )}
       {...rest}
     >
       {children}
     </button>
+  )
+}
+
+/* ---------- Why a button is disabled ---------- */
+
+type ButtonEl = ReactElement<React.ButtonHTMLAttributes<HTMLButtonElement>>
+
+/** Wraps ONE button. While `reason` is set, the button looks disabled but stays hoverable and
+    focusable (aria-disabled, clicks ignored, a submit never fires), and a tooltip in the app's
+    card style says why: on hover and on keyboard focus, linked via aria-describedby.
+    With `reason` null the button is left as passed (inside the same wrapper). Use it for lasting reasons
+    ("type a path first"), not the split second a request is running. */
+export function WhyDisabled({
+  reason,
+  children,
+  align = 'start',
+  dim = true,
+  wrapperClassName = 'relative inline-flex',
+  keepClick = false,
+}: {
+  reason: string | null | undefined | false
+  children: ButtonEl
+  align?: 'start' | 'end'
+  /** Fade the button while disabled. Pass false for the shared `Button`, which already restyles itself. */
+  dim?: boolean
+  /** Classes for the wrapper around the button (default `relative inline-flex`). The tooltip is positioned
+      against the nearest `relative` ancestor-or-wrapper: drop `relative` here and put it on a wider
+      container when the button sits mid-row, so the tooltip cannot run off-screen. */
+  wrapperClassName?: string
+  /** Keep the button's own onClick (for buttons whose handler guards itself and shows a message). */
+  keepClick?: boolean
+}) {
+  const id = useId()
+  if (!isValidElement(children)) return children
+  // The wrapper is always rendered, so the button keeps its place in the tree (and keyboard
+  // focus) when the reason comes and goes.
+  const orig = children.props
+  const button = reason
+    ? cloneElement(children, {
+        disabled: false,
+        'aria-disabled': true,
+        'aria-describedby': cx(orig['aria-describedby'], id),
+        ...(keepClick ? {} : { onClick: (e: MouseEvent<HTMLButtonElement>) => e.preventDefault() }),
+        className: cx(orig.className, 'aria-disabled:cursor-not-allowed', dim && 'aria-disabled:opacity-60'),
+      })
+    : children
+  return (
+    <span className={cx('group', wrapperClassName)}>
+      {button}
+      {reason && (
+        <span
+          id={id}
+          role="tooltip"
+          className={cx(
+            'pointer-events-none absolute bottom-full z-20 mb-2 w-max max-w-[min(18rem,calc(100vw-3rem))] rounded-[10px] border border-border bg-surface px-3 py-2 text-left text-sm font-medium text-fg opacity-0 shadow-lg transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 motion-reduce:transition-none',
+            align === 'end' ? 'right-0' : 'left-0',
+          )}
+        >
+          {reason}
+        </span>
+      )}
+    </span>
   )
 }
 

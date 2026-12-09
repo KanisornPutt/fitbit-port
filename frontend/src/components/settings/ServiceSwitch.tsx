@@ -4,6 +4,7 @@
    backend itself, so the page says so and polling stops. Hidden in demo mode. */
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { WhyDisabled } from '../ui'
 import { type ServiceState, fetchService, setService } from './serviceApi'
 
 const STATE_TEXT: Record<ServiceState, string> = {
@@ -28,7 +29,12 @@ export function ServiceSwitch({ stopping, onStopping }: { stopping: boolean; onS
   if (!data) return query.isError ? <ServiceError /> : null
 
   const on = data.state === 'on'
-  const disabled = data.state === 'unavailable' || change.isPending || stopping
+  // Lasting reasons get a tooltip; "a request is running" just greys the switch for a moment.
+  const why = stopping
+    ? 'The backend is stopping, so this can no longer be changed.'
+    : data.state === 'unavailable'
+      ? "Background syncing isn't available on this system."
+      : null
   const text = stopping ? 'Off' : change.isPending ? (on ? 'Turning off…' : 'Turning on…') : STATE_TEXT[data.state]
 
   return (
@@ -42,26 +48,28 @@ export function ServiceSwitch({ stopping, onStopping }: { stopping: boolean; onS
             {text}
           </div>
         </div>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={on && !stopping}
-          aria-labelledby="service-label"
-          aria-describedby="service-help"
-          disabled={disabled}
-          onClick={() => {
-            change.reset()
-            change.mutate(!on)
-          }}
-          className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-full disabled:opacity-50"
-        >
-          <span
-            aria-hidden="true"
-            className={`flex h-7 w-12 items-center rounded-full border border-border p-0.5 transition-colors ${on && !stopping ? 'bg-main' : 'bg-track'}`}
+        <WhyDisabled reason={why} align="end">
+          <button
+            type="button"
+            role="switch"
+            aria-checked={on && !stopping}
+            aria-labelledby="service-label"
+            aria-describedby="service-help"
+            disabled={change.isPending}
+            onClick={() => {
+              change.reset()
+              change.mutate(!on)
+            }}
+            className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-full disabled:opacity-50"
           >
-            <span className={`size-5 rounded-full bg-surface shadow transition-transform ${on && !stopping ? 'translate-x-5' : ''}`} />
-          </span>
-        </button>
+            <span
+              aria-hidden="true"
+              className={`flex h-7 w-12 items-center rounded-full border border-border p-0.5 transition-colors ${on && !stopping ? 'bg-main' : 'bg-track'}`}
+            >
+              <span className={`size-5 rounded-full bg-surface shadow transition-transform ${on && !stopping ? 'translate-x-5' : ''}`} />
+            </span>
+          </button>
+        </WhyDisabled>
       </div>
       <p role="status" aria-live="polite" className="m-0 mt-2 text-sm font-semibold text-warn-text empty:hidden">
         {stopping && <span className="text-fg">The backend is stopping. Start it again with make dev.</span>}

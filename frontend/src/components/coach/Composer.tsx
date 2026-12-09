@@ -3,6 +3,7 @@
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react'
 import type { ChatModel } from '../../lib/chatApi'
 import { Icon } from '../icons'
+import { WhyDisabled } from '../ui'
 import { useChat } from './ChatProvider'
 import { PinChip } from './ChatMessages'
 
@@ -17,6 +18,12 @@ export function Composer({ autoFocus = false }: { autoFocus?: boolean }) {
   const area = useRef<HTMLTextAreaElement>(null)
   const streaming = status === 'streaming'
   const disabled = coachOff
+  // Why Send is off (lasting reasons only), first match wins.
+  const sendWhy = coachOff
+    ? 'The coach is turned off on this server.'
+    : status !== 'idle'
+      ? 'Wait for the coach to finish answering.'
+      : !text.trim() && 'Type a message first.'
 
   useEffect(() => {
     if (autoFocus) area.current?.focus()
@@ -92,15 +99,16 @@ export function Composer({ autoFocus = false }: { autoFocus?: boolean }) {
             <Icon name="stop" size={20} />
           </button>
         ) : (
-          <button
-            type="button"
-            onClick={submit}
-            aria-label="Send"
-            disabled={disabled || !text.trim() || status !== 'idle'}
-            className="grid size-11 shrink-0 place-items-center rounded-[10px] bg-main-text text-on-main disabled:bg-track disabled:text-fg-muted"
-          >
-            <Icon name="send" size={20} />
-          </button>
+          <WhyDisabled reason={sendWhy} align="end" dim={false}>
+            <button
+              type="button"
+              onClick={submit}
+              aria-label="Send"
+              className="grid size-11 shrink-0 place-items-center rounded-[10px] bg-main-text text-on-main aria-disabled:bg-track aria-disabled:text-fg-muted"
+            >
+              <Icon name="send" size={20} />
+            </button>
+          </WhyDisabled>
         )}
       </div>
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-sm text-fg-muted">

@@ -10,6 +10,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useReducer, useRef, use
 import { createPortal } from 'react-dom'
 import { type JournalEntry, type JournalOptions, postJournal } from '../../lib/api'
 import { formatDay, localDateKey } from '../../lib/dates'
+import { WhyDisabled } from '../ui'
 import { MoodPicker } from './MoodPicker'
 import { GlyphIcon } from './icons'
 import {
@@ -248,36 +249,44 @@ export function CheckIn({
               const locked = k > reached
               const isDone = !locked && done(k)
               return (
-                <button
+                <WhyDisabled
                   key={k}
-                  type="button"
-                  data-step={k}
-                  aria-current={k === cur ? 'step' : undefined}
-                  aria-disabled={locked || undefined}
-                  onClick={() => jump(k)}
-                  className={`flex min-h-11 cursor-pointer flex-col items-start justify-end gap-1.5 px-0.5 text-left text-sm ${
-                    locked ? 'cursor-not-allowed font-medium text-fg-muted' : k === cur ? 'font-extrabold' : 'font-semibold'
-                  }`}
+                  reason={locked && 'Finish the earlier steps first.'}
+                  align={k <= 2 ? 'start' : 'end'}
+                  dim={false}
+                  keepClick
+                  wrapperClassName="relative flex min-w-0"
                 >
-                  <span className={`relative block h-1.5 w-full overflow-hidden rounded-full bg-track ${k === cur ? 'shadow-[0_0_0_2px_var(--main-tint),0_0_0_4px_var(--main-text)]' : ''}`}>
-                    <i
-                      className="absolute inset-y-0 left-0 block rounded-full bg-main-text transition-[width] duration-300 motion-reduce:transition-none"
-                      style={{ width: isDone || k === cur ? '100%' : '0%' }}
-                    />
-                  </span>
-                  <span className="[overflow-wrap:anywhere]">
-                    {locked ? (
-                      <GlyphIcon name="lock" size={13} className="mr-1 inline align-[-1px]" />
-                    ) : isDone ? (
-                      <GlyphIcon name="tick" size={13} className="mr-1 inline align-[-1px] text-main-text" />
-                    ) : (
-                      `${k} `
-                    )}
-                    {STEP_NAMES[k - 1]}
-                    {isDone && <span className="sr-only"> (done)</span>}
-                    {locked && <span className="sr-only"> (locked)</span>}
-                  </span>
-                </button>
+                  <button
+                    type="button"
+                    data-step={k}
+                    aria-current={k === cur ? 'step' : undefined}
+                    aria-disabled={locked || undefined}
+                    onClick={() => jump(k)}
+                    className={`flex min-h-11 w-full cursor-pointer flex-col items-start justify-end gap-1.5 px-0.5 text-left text-sm ${
+                      locked ? 'cursor-not-allowed font-medium text-fg-muted' : k === cur ? 'font-extrabold' : 'font-semibold'
+                    }`}
+                  >
+                    <span className={`relative block h-1.5 w-full overflow-hidden rounded-full bg-track ${k === cur ? 'shadow-[0_0_0_2px_var(--main-tint),0_0_0_4px_var(--main-text)]' : ''}`}>
+                      <i
+                        className="absolute inset-y-0 left-0 block rounded-full bg-main-text transition-[width] duration-300 motion-reduce:transition-none"
+                        style={{ width: isDone || k === cur ? '100%' : '0%' }}
+                      />
+                    </span>
+                    <span className="[overflow-wrap:anywhere]">
+                      {locked ? (
+                        <GlyphIcon name="lock" size={13} className="mr-1 inline align-[-1px]" />
+                      ) : isDone ? (
+                        <GlyphIcon name="tick" size={13} className="mr-1 inline align-[-1px] text-main-text" />
+                      ) : (
+                        `${k} `
+                      )}
+                      {STEP_NAMES[k - 1]}
+                      {isDone && <span className="sr-only"> (done)</span>}
+                      {locked && <span className="sr-only"> (locked)</span>}
+                    </span>
+                  </button>
+                </WhyDisabled>
               )
             })}
           </div>
@@ -373,14 +382,16 @@ export function CheckIn({
             </p>
           )}
           <span className="flex-1" />
-          <button
-            type="button"
-            onClick={save}
-            aria-disabled={draft.rating === null || !options || mutation.isPending || undefined}
-            className={btnPrimary}
-          >
-            {mutation.isPending ? 'Saving…' : 'Save'}
-          </button>
+          <WhyDisabled reason={!options ? 'Still loading…' : draft.rating === null && 'Pick how you felt first.'} align="end" dim={false} keepClick>
+            <button
+              type="button"
+              onClick={save}
+              aria-disabled={draft.rating === null || !options || mutation.isPending || undefined}
+              className={btnPrimary}
+            >
+              {mutation.isPending ? 'Saving…' : 'Save'}
+            </button>
+          </WhyDisabled>
         </div>
       </div>
     </div>

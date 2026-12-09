@@ -5,7 +5,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { plural } from '../../lib/format'
-import { Button } from '../ui'
+import { Button, WhyDisabled } from '../ui'
 import { formatBytes, type BackupStatus } from './BackupCard'
 import { Modal } from './Modal'
 import { revealBackupFolder } from './MinuteDetailSection'
@@ -230,9 +230,11 @@ export function BackupFolderRow({ status }: { status: BackupStatus }) {
             placeholder="/mnt/usb/fitbit-backups"
             className="min-h-11 min-w-0 flex-1 rounded-full border border-rule-strong bg-surface px-4 text-fg"
           />
-          <Button type="submit" disabled={busy || !typed.trim()} className="min-h-11 py-0 text-sm">
-            Check
-          </Button>
+          <WhyDisabled reason={!typed.trim() && 'Type a folder path first.'} align="end" dim={false}>
+            <Button type="submit" disabled={busy} className="min-h-11 py-0 text-sm">
+              Check
+            </Button>
+          </WhyDisabled>
         </form>
       )}
       {warning && (

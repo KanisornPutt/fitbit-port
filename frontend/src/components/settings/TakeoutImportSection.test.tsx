@@ -38,9 +38,11 @@ describe('TakeoutImportSection', () => {
   it('needs a path before the button works', async () => {
     setup(idle)
     expect(await screen.findByText('Import a Fitbit export (Google Takeout)')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Import' })).toBeDisabled()
+    const btn = screen.getByRole('button', { name: 'Import' })
+    expect(btn).toHaveAttribute('aria-disabled', 'true')
+    expect(btn).toHaveAccessibleDescription('Choose the export or type its path first.')
     fireEvent.change(screen.getByLabelText('Path to the export'), { target: { value: '/tmp/export.zip' } })
-    expect(screen.getByRole('button', { name: 'Import' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Import' })).not.toHaveAttribute('aria-disabled')
   })
 
   it('fills the path from the file picker, and explains when there is none', async () => {
@@ -75,7 +77,9 @@ describe('TakeoutImportSection', () => {
     setup({ ...idle, running: true, status: 'running', types: [t('sleep', 'Sleep', 'running')] as TakeoutProgress['types'] })
     expect(await screen.findByText('In progress')).toBeInTheDocument()
     expect(screen.getByText('Importing…', { selector: 'span' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Importing…' })).toBeDisabled()
+    const btn = screen.getByRole('button', { name: 'Importing…' })
+    expect(btn).toHaveAttribute('aria-disabled', 'true')
+    expect(btn).toHaveAccessibleDescription('An import is already running.')
   })
 
   it('shows done rows with date range, skipped days, and unknown files', async () => {

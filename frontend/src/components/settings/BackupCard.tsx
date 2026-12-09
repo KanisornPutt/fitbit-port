@@ -5,6 +5,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { plural } from '../../lib/format'
 import { Button, Card, StatusPill } from '../ui'
+import { BackupScheduleSection, type BackupSchedule, describeSchedule } from './BackupScheduleSection'
 import { BackupFolderRow } from './BackupFolderRow'
 import { MinuteDetailSection } from './MinuteDetailSection'
 import { formatStamp, relativeTime } from './settingsLogic'
@@ -16,6 +17,9 @@ export type BackupStatus = {
   last_size_bytes: number | null
   folder_status?: 'default' | 'chosen' | 'chosen_missing'
   chosen_path?: string | null
+  schedule?: BackupSchedule
+  stale?: boolean
+  check_minutes?: number
 }
 
 export async function fetchBackupStatus(): Promise<BackupStatus> {
@@ -50,6 +54,8 @@ export function BackupCard() {
   else if (backup.isError) pill = <StatusPill status="warn" icon="alert">Backup failed</StatusPill>
   else if (backup.isSuccess) pill = <StatusPill status="good">Backup done</StatusPill>
   else if (data && data.count === 0) pill = <StatusPill status="warn" icon="alert">No backups yet</StatusPill>
+  else if (data?.stale) pill = <StatusPill status="warn" icon="alert">Backup overdue</StatusPill>
+  const daysAgo = data?.stale && data.last_backup_at ? Math.max(2, Math.floor((Date.now() - new Date(data.last_backup_at).getTime()) / 86_400_000)) : null
 
   return (
     <Card as="section" aria-labelledby="settings-backup">
@@ -83,9 +89,15 @@ export function BackupCard() {
         </Button>
       </div>
 
+      {daysAgo !== null && (
+        <p className="m-0 mt-2 text-sm font-semibold text-warn-text">Your last backup was {plural(daysAgo, 'day')} ago.</p>
+      )}
       <p className="m-0 mt-3 text-sm text-fg-muted">
-        A copy is saved automatically every night around 3 AM. The newest 14 are kept, plus one per month for 6 months.
+        {data?.schedule
+          ? describeSchedule(data.schedule)
+          : 'A copy is saved automatically every day. The newest 14 are kept, plus one per month for 6 months.'}
       </p>
+      {data?.schedule && <BackupScheduleSection schedule={data.schedule} checkMinutes={data.check_minutes} />}
       {data && <BackupFolderRow status={data} />}
       {backup.isError && (
         <p role="alert" className="m-0 mt-2 text-sm font-semibold text-warn-text">

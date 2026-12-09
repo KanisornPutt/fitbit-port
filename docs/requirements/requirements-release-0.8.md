@@ -130,3 +130,25 @@ This replaces the "keep N years" setting built earlier the same day. Mockup: `de
 - [ ] A normal backup runs first, as a safety net. The kept-forever backup is **kept**, and the user may delete it in their file manager.
 - [ ] The result shows the rows brought back per table and the new database size. Errors leave the database unchanged: one transaction, rolled back on any failure.
 - [ ] Tests use synthetic data only: free → bring back reproduces the original rows exactly; it is idempotent; a newer journal entry survives; a corrupt or foreign file is refused.
+
+## 0.8.1 (APPROVED 2026-12-10)
+
+Fixes collected after 0.8.0: Takeout file pickers, the bring-back section always shown, tooltips on disabled buttons, and the backup schedule below.
+
+### R8.1-01 (M) — Backup schedule settings (user decision, 2026-12-10)
+**Problem.** The nightly backup is a fixed 03:00 timer. If the computer is asleep or off at that moment, the backup is skipped and never made up. No automatic backup ran from Dec 5 to Dec 10.
+
+**Settings → Backups → Automatic backups:**
+- [ ] **Back up automatically:** a switch, **on** by default.
+- [ ] **Time:** an hours-and-minutes picker, default **00:00** (midnight), in the app's time zone.
+- [ ] **Catch up if missed:** **on** by default. If the computer was off or asleep at the set time, the backup is made as soon as the app is running again, at most once per day. When this is off, a missed backup waits for the next day's time.
+- [ ] **Warn when the last backup is over 2 days old:** **on** by default. The Backups card shows a warning pill and line.
+- [ ] **When automatic backups are off, the other three options are greyed out**, with a tooltip saying "Turn on automatic backups first". No warning is shown then.
+- [ ] "Back up now" always works, and its backup counts as that day's backup.
+
+**How it runs:**
+- [ ] The fixed cron job is replaced by a check that **runs with the existing sync tick** (every `SYNC_INTERVAL_MINUTES`, 30 by default, whether or not the sync itself ran), plus once at startup. There's no separate timer (user decision, 2026-12-10: a 5-minute timer was overkill). A backup can be up to one sync interval late.
+- [ ] A backup is due when the last backup is older than the most recent scheduled time, and either catch-up is on or that time was within the last sync interval.
+- [ ] Retention is unchanged.
+- [ ] Settings live in `app_settings`; `BACKUP_HOUR` in `.env` is only the starting value.
+- [ ] Demo mode stays without a scheduler.

@@ -145,8 +145,18 @@ def status(backup_dir: Path | None = None) -> dict:
         d, folder_status = effective_backup_dir()
     files = list_backups(d)
     last = files[-1] if files else None
+    from app import backup_schedule as sched_mod
+
+    now = datetime.now().astimezone()
+    sched = sched_mod.get_schedule()
+    last_dt = sched_mod.last_backup_time() if not backup_dir else None
+    nxt = sched_mod.next_due_at(now, last_dt, sched)
     return {
         "dir": str(d),
+        "schedule": sched,
+        "check_minutes": settings.sync_interval_minutes,
+        "stale": sched_mod.stale(now, last_dt, sched),
+        "next_due_at": nxt.isoformat() if nxt else None,
         "folder_status": folder_status,
         "chosen_path": _read_setting(BACKUP_DIR_KEY) if folder_status == "chosen_missing" else None,
         "count": len(files),

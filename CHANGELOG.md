@@ -4,6 +4,19 @@ All notable changes to FitBit Port. The format follows [Keep a Changelog](https:
 
 ## [Unreleased]
 
+### Added
+- **Backup schedule** (Settings → Backups → Automatic backups):
+  - **Back up automatically:** on by default.
+  - **Time:** midnight by default.
+  - **Catch up if a backup was missed:** on by default. If the computer was off or asleep at the set time, it backs up within about 30 minutes of the app running again, at most once a day.
+  - **Warn when the last backup is over 2 days old:** on by default.
+  - When automatic backups are off, the other options are greyed out and say why.
+- **Tooltips on disabled buttons** across Settings, the coach and the check-in, in the app's card style, explaining why each button can't be used yet.
+
+### Fixed
+- **Nightly backups never ran on a computer that sleeps:** the old fixed 3 AM timer was skipped when the machine was asleep. The check now runs with every sync (every 30 minutes) and at startup.
+- **Tests could write a backup into the real backups folder:** every test is now pointed at a throwaway folder too.
+
 ### Changed
 - **Takeout import:** **Choose .zip…** and **Choose folder…** open your file manager's picker. Typing the path still works.
 - **Bring minute detail back** is always shown. Until you've freed some minute detail, **Choose a backup file…** is greyed out, with a tooltip (on hover or keyboard focus) saying why.

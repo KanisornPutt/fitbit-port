@@ -47,6 +47,11 @@ def _never_the_real_database(tmp_path, monkeypatch):
     that forgets `tmp_db` can never read or write the real backend/data/fitbit.db.
     (It is empty and schema-less; tests that need tables use `tmp_db`.)"""
     monkeypatch.setattr(db_session, "DB_PATH", tmp_path / "unconfigured-test.db")
+    # Same for backups: a test that forgets to pick a folder must never write into the real
+    # ~/.local/share/fitbit-port/backups (one did on 2026-12-10).
+    from app.config import settings
+
+    monkeypatch.setattr(settings, "backup_dir", tmp_path / "unconfigured-backups")
 
 
 @pytest.fixture
