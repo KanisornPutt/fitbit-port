@@ -237,7 +237,7 @@ function BringBackSection({ backups, freed, onDone }: { backups: RestorableBacku
             <span
               id="bring-back-why"
               role="tooltip"
-              className="pointer-events-none absolute bottom-full left-0 z-10 mb-2 w-max max-w-[min(18rem,calc(100vw-3rem))] rounded-lg bg-fg px-3 py-2 text-[0.8125rem] font-medium text-bg opacity-0 shadow-lg transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 motion-reduce:transition-none"
+              className="pointer-events-none absolute bottom-full left-0 z-10 mb-2 w-max max-w-[min(18rem,calc(100vw-3rem))] rounded-[10px] border border-border bg-surface px-3 py-2 text-sm font-medium text-fg opacity-0 shadow-lg transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 motion-reduce:transition-none"
             >
               Nothing to bring back yet: you haven't freed any minute detail. This works after you free some.
             </span>
