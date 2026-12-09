@@ -50,7 +50,7 @@ def test_sync_now_reports_disabled(sync_off):
 
 
 def test_history_import_refuses(sync_off):
-    response = TestClient(app).post("/sync/history-import")
+    response = TestClient(app).post("/sync/history/fetch")
     assert response.status_code == 409
     assert response.json()["detail"] == SYNC_DISABLED_MESSAGE
     with pytest.raises(RuntimeError, match="demo mode"):

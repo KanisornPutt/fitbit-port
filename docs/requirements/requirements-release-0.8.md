@@ -217,3 +217,11 @@ Minute-level data is stored for as far back as it's fetched, with no automatic s
 - [ ] Frontend tests for the date preview, quick choices, greyed-out demo state and progress.
 - [ ] UI check at 375, 1512 and 1920, light and dark.
 - [ ] One read-only manual run against the real account for a 30-day window older than the stored data, before release.
+
+### 0.8.2 build log (2026-12-10)
+
+- **Steps stay raw for older days.** A read-only probe showed rollUp merges phone and Fitbit steps into one stream (`dataSourceFamily` can isolate Fitbit only, not the phone), and it zero-fills nearly every minute, which would count every minute as worn and inflate sitting time. Older steps and time in heart-rate zone use raw list fetches; heart rate, distance, active energy and active zone minutes use rollUp 60s (zero buckets dropped).
+- **Heart-rate summary rows:** `first_s = 0`, `last_s = 60` (a raw row never has 60), `samples = 1`, `sum_bpm = round(avg)`. Raw replaces a summary, a summary never replaces raw, summary replaces summary. Heart-rate rollUp matched raw min/avg/max on a one-day probe.
+- **"All"** uses `earliest_data_date`, found by a steps dailyRollUp scan in 90-day chunks, cached in `app_settings` and refreshed when a fetch starts. It is also the floor for every type.
+- API: `GET /sync/history`, `PUT /sync/history/lookback`, `POST /sync/history/fetch`, `POST /sync/history/stop`; the old `/sync/history-import` routes are gone. `history_import_state` gains `days_fetched`, `range_start`, `range_end`, `note`.
+- Still to do before release: the one read-only 30-day run against the real account (needs the service restarted on the new code, which runs the small migration: back up first).

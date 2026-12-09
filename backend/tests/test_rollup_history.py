@@ -1,0 +1,188 @@
+"""R8.2-03: per-minute rollUp fetches (chunking, paging), summary rows in heart_rate_minutes and
+their merge rule, and that summaries give the same sitting time and chart data as raw readings."""
+
+import json
+from datetime import UTC, date, datetime, timedelta
+
+import httpx
+import respx
+
+from app.api import _queries
+from app.health_api.client import BASE_URL, LOCAL_TZ, HealthApiClient
+from app.sync import store
+
+START = datetime(2026, 1, 1, tzinfo=UTC)
+
+
+def _bucket(i: int, **extra) -> dict:
+    t = START + timedelta(minutes=i)
+    return {"startTime": t.strftime("%Y-%m-%dT%H:%M:%SZ"), "endTime": (t + timedelta(minutes=1)).strftime("%Y-%m-%dT%H:%M:%SZ"), **extra}
+
+
+def _hr(i, lo=60, avg=65.5, hi=71) -> dict:
+    return _bucket(i, heartRate={"beatsPerMinuteMin": lo, "beatsPerMinuteAvg": avg, "beatsPerMinuteMax": hi})
+
+
+def _ranges(route):
+    return [json.loads(c.request.content)["range"] for c in route.calls]
+
+
+# -- client: chunking and paging ---------------------------------------------------------------
+
+
+@respx.mock
+async def test_heart_rate_rollup_is_chunked_to_14_days_and_paged(client: HealthApiClient):
+    route = respx.post(f"{BASE_URL}/users/me/dataTypes/heart-rate/dataPoints:rollUp")
+    route.side_effect = [
+        httpx.Response(200, json={"rollupDataPoints": [_hr(0)], "nextPageToken": "p2"}),
+        httpx.Response(200, json={"rollupDataPoints": [_hr(1)]}),
+        httpx.Response(200, json={"rollupDataPoints": [_hr(2)]}),
+    ]
+    records = await client.get_heart_rate_rollup(START, START + timedelta(days=20))
+
+    assert route.call_count == 3  # 14 days (2 pages) + 6 days
+    first, second = json.loads(route.calls[0].request.content), json.loads(route.calls[2].request.content)
+    assert first["windowSize"] == "60s" and first["pageSize"] == 10000
+    assert json.loads(route.calls[1].request.content)["pageToken"] == "p2"
+    assert "pageToken" not in second
+    r = _ranges(route)
+    assert r[0] == {"startTime": "2026-01-01T00:00:00Z", "endTime": "2026-01-15T00:00:00Z"}
+    assert r[2] == {"startTime": "2026-01-15T00:00:00Z", "endTime": "2026-01-21T00:00:00Z"}
+    assert [x["min"] for x in records] == [60, 60, 60]
+    assert records[0]["start"].isoformat() == "2026-01-01T07:00:00+07:00"
+
+
+@respx.mock
+async def test_other_minute_types_are_chunked_to_90_days(client: HealthApiClient):
+    route = respx.post(f"{BASE_URL}/users/me/dataTypes/distance/dataPoints:rollUp").mock(
+        return_value=httpx.Response(200, json={"rollupDataPoints": [
+            _bucket(0, distance={"millimetersSum": "1500"}), _bucket(1, distance={"millimetersSum": "0"})]})
+    )
+    out = await client.get_distance_rollup(START, START + timedelta(days=200))
+    assert route.call_count == 3  # 90 + 90 + 20
+    assert [(r["startTime"][:10], r["endTime"][:10]) for r in _ranges(route)][1] == ("2026-04-01", "2026-06-30")
+    assert {o["millimeters"] for o in out} == {1500}  # empty minutes dropped
+
+
+@respx.mock
+async def test_azm_and_energy_rollup_shapes(client: HealthApiClient):
+    respx.post(f"{BASE_URL}/users/me/dataTypes/active-zone-minutes/dataPoints:rollUp").mock(
+        return_value=httpx.Response(200, json={"rollupDataPoints": [_bucket(0, activeZoneMinutes={
+            "sumInCardioHeartZone": "2", "sumInPeakHeartZone": "0", "sumInFatBurnHeartZone": "1"})]}))
+    respx.post(f"{BASE_URL}/users/me/dataTypes/active-energy-burned/dataPoints:rollUp").mock(
+        return_value=httpx.Response(200, json={"rollupDataPoints": [_bucket(0, activeEnergyBurned={"kcalSum": 3})]}))
+    azm = await client.get_active_zone_minutes_rollup(START, START + timedelta(days=1))
+    assert {(a["zone"], a["minutes"]) for a in azm} == {("CARDIO", 2), ("FAT_BURN", 1)}
+    assert (await client.get_active_energy_burned_rollup(START, START + timedelta(days=1)))[0]["kcal"] == 3.0
+
+
+@respx.mock
+async def test_earliest_data_probe_scans_oldest_first_and_stops(client: HealthApiClient):
+    def day(d: date, n: int) -> dict:
+        return {"civilStartTime": {"date": {"year": d.year, "month": d.month, "day": d.day}}, "steps": {"countSum": str(n)}}
+
+    today = date(2026, 12, 10)
+    target = today - timedelta(days=1000)
+    route = respx.post(f"{BASE_URL}/users/me/dataTypes/steps/dataPoints:dailyRollUp")
+
+    def handler(request):
+        body = json.loads(request.content)
+        s = body["range"]["start"]["date"]
+        first = date(s["year"], s["month"], s["day"])
+        pts = [day(target, 5)] if first <= target < first + timedelta(days=90) else [day(first, 0)]
+        return httpx.Response(200, json={"rollupDataPoints": pts})
+
+    route.side_effect = handler
+    assert await client.get_earliest_data_date(today) == target
+    assert route.call_count < 41  # stopped at the first chunk with data
+
+
+# -- heart-rate summary rows and the merge rule -------------------------------------------------
+
+M = datetime(2026, 12, 8, 10, 15, tzinfo=LOCAL_TZ)
+
+
+def _raw(sec, bpm):
+    return {"timestamp": M + timedelta(seconds=sec), "bpm": bpm, "motion_context": None}
+
+
+def _summary(lo=55, avg=70.4, hi=99, samples=None):
+    return {"start": M, "end": M + timedelta(minutes=1), "min": lo, "avg": avg, "max": hi, "samples": samples}
+
+
+def _rows(conn):
+    return conn.execute(
+        "SELECT min_bpm, avg_bpm, max_bpm, samples, sum_bpm, first_s, last_s FROM heart_rate_minutes").fetchall()
+
+
+def test_summary_row_layout(tmp_db):
+    store.upsert_heart_rate_summaries(tmp_db, [_summary()])
+    assert _rows(tmp_db) == [(55, 70.4, 99, 1, 70, 0.0, 60.0)]
+    store.upsert_heart_rate_summaries(tmp_db, [_summary(samples=20)])
+    assert _rows(tmp_db) == [(55, 70.4, 99, 20, 1408, 0.0, 60.0)]
+
+
+def test_raw_replaces_a_stored_summary(tmp_db):
+    store.upsert_heart_rate_summaries(tmp_db, [_summary()])
+    store.upsert_heart_rate(tmp_db, [_raw(5, 61), _raw(30, 65)])
+    assert _rows(tmp_db) == [(61, 63.0, 65, 2, 126, 5.0, 30.0)]
+
+
+def test_summary_never_replaces_raw(tmp_db):
+    store.upsert_heart_rate(tmp_db, [_raw(5, 61), _raw(30, 65)])
+    store.upsert_heart_rate_summaries(tmp_db, [_summary()])
+    assert _rows(tmp_db) == [(61, 63.0, 65, 2, 126, 5.0, 30.0)]
+
+
+def test_summary_replaces_summary(tmp_db):
+    store.upsert_heart_rate_summaries(tmp_db, [_summary()])
+    store.upsert_heart_rate_summaries(tmp_db, [_summary(lo=50, avg=60.0, hi=80)])
+    assert _rows(tmp_db) == [(50, 60.0, 80, 1, 60, 0.0, 60.0)]
+
+
+# -- same sitting time and charts from summaries as from raw readings ---------------------------
+
+
+def _fixture_day(d: date):
+    """One synthetic day: worn 08:00-20:00, readings every 10 s, steps while walking 12:00-12:30."""
+    readings, steps = [], []
+    t = datetime(d.year, d.month, d.day, 8, 0, tzinfo=LOCAL_TZ)
+    for m in range(12 * 60):
+        minute = t + timedelta(minutes=m)
+        walking = 12 * 60 - 8 * 60 <= m < 12 * 60 - 8 * 60 + 30
+        for s in range(0, 60, 10):
+            readings.append((minute + timedelta(seconds=s), 70 + (m % 7) + (40 if walking else 0) + s // 10))
+        steps.append({"start": minute, "end": minute + timedelta(minutes=1), "count": 90 if walking else 0, "source": "FITBIT"})
+    sleep = [{"id": f"s-{d}", "start": datetime(d.year, d.month, d.day, 0, 0, tzinfo=LOCAL_TZ),
+              "end": datetime(d.year, d.month, d.day, 7, 0, tzinfo=LOCAL_TZ), "type": "STAGES", "stages": [], "summary": {}}]
+    return readings, steps, sleep
+
+
+def test_rollup_summaries_give_same_sitting_time_and_chart_data_as_raw(tmp_db):
+    raw_day, summary_day = date(2026, 11, 10), date(2026, 11, 11)
+    for d, as_summary in ((raw_day, False), (summary_day, True)):
+        readings, steps, sleep = _fixture_day(d)
+        store.upsert_steps(tmp_db, steps)  # steps are always raw (rollUp cannot keep sources apart)
+        store.upsert_sleep_sessions(tmp_db, sleep)
+        if as_summary:
+            # What Google's per-minute rollUp reports: min / avg / max of the minute's readings.
+            minutes = store.aggregate_minutes((ts.isoformat(), bpm, None) for ts, bpm in readings)
+            store.upsert_heart_rate_summaries(tmp_db, [
+                {"start": datetime.fromisoformat(k + ":00+07:00"), "end": None, "min": r[1], "avg": r[2], "max": r[3], "samples": None}
+                for k, r in minutes.items()])
+        else:
+            store.upsert_heart_rate(tmp_db, [{"timestamp": ts, "bpm": b, "motion_context": None} for ts, b in readings])
+    tmp_db.commit()
+
+    now = datetime(2026, 12, 1, 12, 0, tzinfo=_queries.TZ)
+    values = _queries.compute_sedentary_by_date(tmp_db, "2026-11-10", now, "2026-11-11")
+    assert values["2026-11-10"] is not None and values["2026-11-10"] > 0
+    assert values["2026-11-10"] == values["2026-11-11"]
+
+    def chart(d: str):
+        return [(m[11:], lo, round(avg, 6), hi) for m, lo, avg, hi in tmp_db.execute(
+            "SELECT minute, min_bpm, avg_bpm, max_bpm FROM heart_rate_minutes WHERE substr(minute, 1, 10) = ? ORDER BY minute", (d,))]
+
+    assert chart("2026-11-10") == chart("2026-11-11") and len(chart("2026-11-10")) == 720
+    totals = {r[0]: json.loads(r[1])["steps"] for r in tmp_db.execute("SELECT date, payload_json FROM daily_summary")}
+    assert totals["2026-11-10"] == totals["2026-11-11"] == 30 * 90

@@ -2,7 +2,7 @@
 idempotent upserts (FR-007) and per-data-type fault isolation (FR-009).
 
 Each data type gets its own `sync_state` cursor. On first run (no cursor
-row) it backfills from `settings.sync_backfill_days` ago. On every run it
+row) it backfills from the look-back setting (R8.2-01, default `settings.sync_backfill_days`) ago. On every run it
 re-fetches a look-back window (R8-01), set per job:
 
 - daily types (sleep, daily vitals, workouts, calories, ...) finalise late, so
@@ -25,6 +25,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
+from app import app_settings
 from app.config import SYNC_DISABLED_MESSAGE, settings
 from app.db.session import get_connection
 from app.health_api.client import LOCAL_TZ, HealthApiClient
@@ -190,7 +191,7 @@ def _local_midnight(dt: datetime) -> datetime:
 def window_start_for(conn, job: SyncJob, cursor: datetime | None, now: datetime) -> datetime:
     """Where this job's fetch window starts (R8-01)."""
     if cursor is None:
-        return now - timedelta(days=settings.sync_backfill_days)
+        return now - timedelta(days=app_settings.get_lookback_days(conn))
     daily_floor = cursor - timedelta(days=settings.sync_overlap_days)
     if not job.intraday:
         return min(daily_floor, now)
@@ -264,8 +265,6 @@ def repair_interval_cursors() -> bool:
     `sync_backfill_days` for them (recomputing every touched day from full
     intervals). Guarded by an `app_settings` flag, so it runs once. Returns
     True if it ran."""
-    from app import app_settings
-
     if app_settings.get_setting(INTERVAL_REPAIR_FLAG) == "1":
         return False
     with get_connection() as conn:

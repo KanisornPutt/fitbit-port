@@ -37,6 +37,14 @@ LIST_PAGE_SIZE = 1000
 DAILY_ROLLUP_PAGE_SIZE = 90
 
 
+# rollUp (R8.2-03): a request may span at most this many days, per data type.
+ROLLUP_MAX_DAYS_DEFAULT = 90
+ROLLUP_MAX_DAYS = {"heart-rate": 14, "total-calories": 14, "time-in-heart-rate-zone": 14,
+                   "daily-heart-rate-zones": 14}
+ROLLUP_PAGE_SIZE = 10000
+EARLIEST_PROBE_MAX_DAYS = 3650
+
+
 class HealthApiError(Exception):
     """A Google Health API call failed after exhausting retries, or with a
     non-retryable status (anything but 429)."""
@@ -118,6 +126,16 @@ def _date_chunks(start: date, end: date, max_days: int):
         chunk_start = chunk_end
 
 
+def _time_chunks(start: datetime, end: datetime, max_days: int):
+    """Split [start, end) into consecutive windows of at most `max_days` days."""
+    step = timedelta(days=max_days)
+    chunk_start = start
+    while chunk_start < end:
+        chunk_end = min(chunk_start + step, end)
+        yield chunk_start, chunk_end
+        chunk_start = chunk_end
+
+
 def _step_source(data_source: dict) -> str:
     """Which recorder produced a step interval. This account's `steps`
     stream mixes the Fitbit Air's 1-minute intervals (platform FITBIT) with
@@ -125,6 +143,13 @@ def _step_source(data_source: dict) -> str:
     (platform HEALTH_KIT, confirmed live 2026-11-29), and the two overlap in
     time, so per-minute derivations (FR-017) must keep them apart."""
     return data_source.get("platform") or data_source.get("application", {}).get("packageName") or "UNKNOWN"
+
+
+_AZM_ROLLUP_FIELDS = {
+    "FAT_BURN": "sumInFatBurnHeartZone",
+    "CARDIO": "sumInCardioHeartZone",
+    "PEAK": "sumInPeakHeartZone",
+}
 
 
 class HealthApiClient:
@@ -236,6 +261,91 @@ class HealthApiClient:
                     break
                 body["pageToken"] = next_token
         return points
+
+    async def _minute_rollup(self, data_type: str, start: datetime, end: datetime) -> list[dict]:
+        """Per-minute buckets (`windowSize` 60s) of [start, end), chunked to the data type's
+        day limit and paged with `pageToken`. Minutes with no data are left out by Google."""
+        max_days = ROLLUP_MAX_DAYS.get(data_type, ROLLUP_MAX_DAYS_DEFAULT)
+        path = f"users/me/dataTypes/{data_type}/dataPoints:rollUp"
+        points: list[dict] = []
+        for chunk_start, chunk_end in _time_chunks(start, end, max_days):
+            body = {
+                "range": {"startTime": _rfc3339(chunk_start), "endTime": _rfc3339(chunk_end)},
+                "windowSize": "60s",
+                "pageSize": ROLLUP_PAGE_SIZE,
+            }
+            while True:
+                response = await self._request("POST", path, json_body=body)
+                points.extend(response.get("rollupDataPoints", []))
+                next_token = response.get("nextPageToken")
+                if not next_token:
+                    break
+                body["pageToken"] = next_token
+        return points
+
+    async def get_heart_rate_rollup(self, start: datetime, end: datetime) -> list[dict]:
+        """Per-minute heart-rate summaries: {start, end, min, avg, max}."""
+        out = []
+        for p in await self._minute_rollup("heart-rate", start, end):
+            hr = p["heartRate"]
+            out.append(
+                {
+                    "start": _to_local(p["startTime"]),
+                    "end": _to_local(p["endTime"]),
+                    "min": int(hr["beatsPerMinuteMin"]),
+                    "avg": float(hr["beatsPerMinuteAvg"]),
+                    "max": int(hr["beatsPerMinuteMax"]),
+                    "samples": None,  # the API gives no reading count
+                }
+            )
+        return out
+
+    async def get_distance_rollup(self, start: datetime, end: datetime) -> list[dict]:
+        """Same record shape as `get_distance`; empty (zero) minutes are dropped."""
+        return [
+            {"start": _to_local(p["startTime"]), "end": _to_local(p["endTime"]),
+             "millimeters": int(p["distance"]["millimetersSum"])}
+            for p in await self._minute_rollup("distance", start, end)
+            if int(p["distance"].get("millimetersSum", 0)) > 0
+        ]
+
+    async def get_active_energy_burned_rollup(self, start: datetime, end: datetime) -> list[dict]:
+        """Same record shape as `get_active_energy_burned`; empty minutes are dropped."""
+        return [
+            {"start": _to_local(p["startTime"]), "end": _to_local(p["endTime"]),
+             "kcal": float(p["activeEnergyBurned"]["kcalSum"])}
+            for p in await self._minute_rollup("active-energy-burned", start, end)
+            if float(p["activeEnergyBurned"].get("kcalSum", 0)) > 0
+        ]
+
+    async def get_active_zone_minutes_rollup(self, start: datetime, end: datetime) -> list[dict]:
+        """Same record shape as `get_active_zone_minutes`: one record per zone with minutes."""
+        out = []
+        for p in await self._minute_rollup("active-zone-minutes", start, end):
+            azm = p["activeZoneMinutes"]
+            for zone, field in _AZM_ROLLUP_FIELDS.items():
+                minutes = int(azm.get(field, 0))
+                if minutes > 0:
+                    out.append({"start": _to_local(p["startTime"]), "end": _to_local(p["endTime"]),
+                                "zone": zone, "minutes": minutes})
+        return out
+
+    async def get_earliest_data_date(self, today: date, max_days: int = EARLIEST_PROBE_MAX_DAYS) -> date | None:
+        """The earliest local date with any step data in the last `max_days` days, or None.
+
+        Cheap probe: daily steps roll-ups in 90-day chunks, oldest first, stopping at the
+        first chunk that has data."""
+        first = today - timedelta(days=max_days)
+        for chunk_start, chunk_end in _date_chunks(first, today + timedelta(days=1), 90):
+            points = await self._daily_rollup("steps", chunk_start, chunk_end, max_window_days=90)
+            days = sorted(
+                _civil_date(p["civilStartTime"]["date"])
+                for p in points
+                if "steps" in p and int(p["steps"].get("countSum", 0)) > 0
+            )
+            if days:
+                return days[0]
+        return None
 
     # -- Activity (24/7) --------------------------------------------------
 

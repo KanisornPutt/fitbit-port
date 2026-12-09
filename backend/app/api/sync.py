@@ -1,5 +1,7 @@
 from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel, Field
 
+from app import app_settings
 from app.chat import digest
 from app.config import SYNC_DISABLED_MESSAGE, settings
 from app.sync import history_import
@@ -28,9 +30,24 @@ def sync_status_endpoint() -> dict:
     return sync_status.status()
 
 
-@router.post("/history-import", status_code=202)
-async def start_history_import() -> dict:
-    """Start the one-time full-history import in the background (R3-04)."""
+class LookbackBody(BaseModel):
+    days: int = Field(ge=app_settings.LOOKBACK_MIN, le=app_settings.LOOKBACK_MAX)
+
+
+@router.get("/history")
+def history_progress() -> dict:
+    return history_import.progress()
+
+
+@router.put("/history/lookback")
+def set_history_lookback(body: LookbackBody) -> dict:
+    app_settings.set_lookback_days(body.days)
+    return history_import.progress()
+
+
+@router.post("/history/fetch", status_code=202)
+async def start_history_fetch() -> dict:
+    """Start fetching the gap between the look-back start and the oldest stored day."""
     if not settings.sync_enabled:
         raise HTTPException(status_code=409, detail=SYNC_DISABLED_MESSAGE)
     try:
@@ -42,6 +59,6 @@ async def start_history_import() -> dict:
     return {"status": "started"}
 
 
-@router.get("/history-import")
-def history_import_progress() -> dict:
-    return history_import.progress()
+@router.post("/history/stop")
+def stop_history_fetch() -> dict:
+    return {"status": history_import.stop()}

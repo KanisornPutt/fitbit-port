@@ -285,6 +285,11 @@ _ADDED_COLUMNS = (
     ("chat_conversations", "model", "TEXT"),
     # R7-01: user-chosen goal order (0 = first). Backfilled by creation order.
     ("goals", "position", "INTEGER"),
+    # R8.2-02: what the last "fetch older data" run found per data type.
+    ("history_import_state", "days_fetched", "INTEGER"),
+    ("history_import_state", "range_start", "TEXT"),
+    ("history_import_state", "range_end", "TEXT"),
+    ("history_import_state", "note", "TEXT"),
 )
 
 

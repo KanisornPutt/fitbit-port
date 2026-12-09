@@ -1,6 +1,6 @@
 /* "Import a Fitbit export (Google Takeout)": the path of the downloaded .zip (or its
    unzipped folder) on this computer, a background import, and per-type progress in
-   plain words. Lives inside the History import card. */
+   plain words. Lives inside the History card. */
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'

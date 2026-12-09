@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { BackupCard } from '../components/settings/BackupCard'
 import { CoachCard } from '../components/settings/CoachCard'
 import { ConnectionCard } from '../components/settings/ConnectionCard'
-import { HistoryImportCard } from '../components/settings/HistoryImportCard'
+import { HistoryCard } from '../components/settings/HistoryCard'
 import { SyncCard } from '../components/settings/SyncCard'
 import { type AuthStatus, type ConnectionState, connectionState } from '../components/settings/settingsLogic'
 import { ThemeSwitch } from '../components/ThemeSwitch'
@@ -144,7 +144,7 @@ export function Settings() {
         <p className="mb-4 font-semibold text-warn-text">Couldn't reach the backend to check the connection.</p>
       )}
 
-      {/* Two columns from 704 px of page width. History import sits under Backups there,
+      {/* Two columns from 704 px of page width. History sits under Backups there,
           so the columns stay even; on phones the order is unchanged (it follows Sync). */}
       <div ref={gridRef} className="grid items-start gap-6 @[704px]:grid-cols-2">
         <div className="grid min-w-0 gap-6">
@@ -153,7 +153,7 @@ export function Settings() {
             <ThemeSwitch />
           </Card>
           <BackupCard />
-          {twoColumns && <HistoryImportCard />}
+          {twoColumns && <HistoryCard />}
         </div>
         <div className="grid min-w-0 gap-6">
           <SyncCard
@@ -164,7 +164,7 @@ export function Settings() {
             backendStopping={backendStopping}
             onBackendStopping={() => setBackendStopping(true)}
           />
-          {!twoColumns && <HistoryImportCard />}
+          {!twoColumns && <HistoryCard />}
           <CoachCard />
         </div>
       </div>

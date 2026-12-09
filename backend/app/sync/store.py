@@ -77,6 +77,14 @@ def aggregate_minutes(readings) -> dict[str, MinuteRow]:
     }
 
 
+SUMMARY_LAST_S = 60.0
+
+
+def is_summary_row(row: MinuteRow) -> bool:
+    """True for a row built from a per-minute rollUp summary rather than raw readings."""
+    return row[7] >= SUMMARY_LAST_S
+
+
 def merge_minute(existing: MinuteRow | None, new: MinuteRow) -> MinuteRow:
     """Combine a stored minute with a freshly aggregated one.
 
@@ -89,6 +97,13 @@ def merge_minute(existing: MinuteRow | None, new: MinuteRow) -> MinuteRow:
       with more readings.
     """
     if existing is None:
+        return new
+    # Per-minute summaries (from a rollUp fetch, R8.2-03) are marked last_s == 60, which a
+    # raw row never has. A raw row always wins over a summary of the same minute; a summary
+    # never replaces raw readings; summary vs summary: the newer one.
+    if is_summary_row(new):
+        return existing if not is_summary_row(existing) else new
+    if is_summary_row(existing):
         return new
     e_first, e_last, n_first, n_last = existing[6], existing[7], new[6], new[7]
     if n_first > e_last or n_last < e_first:
@@ -141,6 +156,24 @@ def upsert_heart_rate(conn: sqlite3.Connection, records: list[dict]) -> int:
         for r in records
         if not cutoff or r["timestamp"].isoformat()[:10] > cutoff
     )
+    write_minutes(conn, groups)
+    return len(records)
+
+
+def upsert_heart_rate_summaries(conn: sqlite3.Connection, records: list[dict]) -> int:
+    """Store per-minute rollUp buckets ({start, min, avg, max, samples|None}) as summary rows.
+
+    `first_s`=0, `last_s`=60 mark a summary (see merge_minute); `samples` is the API's count
+    when it gives one, else 1; `sum_bpm` = round(avg * samples)."""
+    cutoff = retention.stored_cutoff(conn)
+    groups: dict[str, MinuteRow] = {}
+    for r in records:
+        key = r["start"].isoformat()[:16]
+        if cutoff and key[:10] <= cutoff:
+            continue
+        samples = int(r.get("samples") or 1)
+        groups[key] = (key, int(r["min"]), float(r["avg"]), int(r["max"]), samples,
+                       round(float(r["avg"]) * samples), 0.0, SUMMARY_LAST_S, None)
     write_minutes(conn, groups)
     return len(records)
 
@@ -449,8 +482,8 @@ def upsert_distance(conn: sqlite3.Connection, records: list[dict], respect_cutof
     return len(records)
 
 
-def upsert_active_energy_burned(conn: sqlite3.Connection, records: list[dict]) -> int:
-    records = _live(conn, records)
+def upsert_active_energy_burned(conn: sqlite3.Connection, records: list[dict], respect_cutoff: bool = True) -> int:
+    records = _live(conn, records, respect_cutoff)
     touched = {_date_key(r["start"]) for r in records}
     conn.executemany(
         """

@@ -1,0 +1,183 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { HistoryCard, allDays, lookbackStart, parseLookback, type SyncHistory } from './HistoryCard'
+
+const idle: SyncHistory = {
+  lookback_days: 90,
+  start_date: '2026-09-11',
+  earliest_data_date: '2026-09-18',
+  running: false,
+  status: 'idle',
+  progress: { done_types: 0, total_types: 0, fraction: 0 },
+  types: [],
+  last_result: null,
+}
+
+type Opts = { demo?: boolean; post?: { ok: boolean; status?: number; body?: unknown } }
+
+function setup(get: SyncHistory, { demo = false, post = { ok: true } }: Opts = {}) {
+  const fetchMock = vi.fn(async (url: string, init?: { method?: string; body?: string }) => {
+    if (url === '/api/service')
+      return demo
+        ? { ok: false, status: 404, json: async () => ({}) }
+        : { ok: true, status: 200, json: async () => ({ state: 'on', running: true, served_by_service: false }) }
+    if (url === '/sync/history/lookback' && init?.method === 'PUT')
+      return { ok: true, json: async () => ({ ...get, lookback_days: JSON.parse(init.body!).days }) }
+    if (url === '/sync/history/fetch' && init?.method === 'POST')
+      return { ok: post.ok, status: post.status ?? 202, json: async () => post.body ?? { status: 'started' } }
+    if (url === '/sync/history/stop' && init?.method === 'POST')
+      return { ok: true, json: async () => ({ status: 'stopping' }) }
+    if (url === '/sync/history') return { ok: true, json: async () => get }
+    return { ok: false, status: 404, json: async () => ({}) }
+  })
+  vi.stubGlobal('fetch', fetchMock)
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  render(
+    <QueryClientProvider client={client}>
+      <HistoryCard />
+    </QueryClientProvider>,
+  )
+  return fetchMock
+}
+
+const field = async () => {
+  const el = (await screen.findByLabelText(/Look back/)) as HTMLInputElement
+  await waitFor(() => expect(el.value).not.toBe(''))
+  return el
+}
+const putCalls = (m: ReturnType<typeof setup>) => m.mock.calls.filter((c) => c[1]?.method === 'PUT')
+
+beforeEach(() => vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 10, 15, 0) }))
+afterEach(() => {
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+})
+
+describe('date helpers', () => {
+  it('counts today as day 0', () => {
+    expect(lookbackStart(0)).toBe('Dec 10, 2026')
+    expect(lookbackStart(365)).toBe('Dec 10, 2025')
+    expect(lookbackStart(90)).toBe('Sep 11, 2026')
+  })
+  it('All is days since the earliest data, or 3650 without one', () => {
+    expect(allDays('2026-09-18')).toBe(83)
+    expect(allDays(null)).toBe(3650)
+    expect(allDays('2000-01-01')).toBe(3650)
+  })
+  it('accepts only whole numbers from 1 to 3650', () => {
+    expect(parseLookback('1')).toBe(1)
+    expect(parseLookback('3650')).toBe(3650)
+    for (const bad of ['0', '3651', '', '-5', '1.5', 'abc']) expect(parseLookback(bad)).toBeNull()
+  })
+})
+
+describe('HistoryCard', () => {
+  it('shows the API value and the live "From" date', async () => {
+    setup(idle)
+    expect((await field()).value).toBe('90')
+    expect(screen.getByText('Sep 11, 2026')).toBeInTheDocument()
+    fireEvent.change(await field(), { target: { value: '365' } })
+    expect(screen.getByText('Dec 10, 2025')).toBeInTheDocument()
+    expect(screen.getByText(/never deletes anything/)).toBeInTheDocument()
+    expect(screen.getByText(/Free up space/)).toBeInTheDocument()
+  })
+
+  it('saves on blur with a PUT', async () => {
+    const m = setup(idle)
+    fireEvent.change(await field(), { target: { value: '200' } })
+    fireEvent.blur(await field())
+    await waitFor(() =>
+      expect(m).toHaveBeenCalledWith('/sync/history/lookback', expect.objectContaining({ method: 'PUT', body: '{"days":200}' })),
+    )
+  })
+
+  it('quick choices fill the field and save; All uses the earliest date', async () => {
+    const m = setup(idle)
+    await field()
+    fireEvent.click(screen.getByRole('button', { name: '1 year' }))
+    await waitFor(() => expect(putCalls(m)).toHaveLength(1))
+    expect((await field()).value).toBe('365')
+    fireEvent.click(screen.getByRole('button', { name: '2 years' }))
+    await waitFor(() => expect((screen.getByLabelText(/Look back/) as HTMLInputElement).value).toBe('730'))
+    fireEvent.click(screen.getByRole('button', { name: 'All' }))
+    await waitFor(() => expect(m).toHaveBeenCalledWith('/sync/history/lookback', expect.objectContaining({ body: '{"days":83}' })))
+  })
+
+  it('All falls back to 3650 with no earliest date', async () => {
+    const m = setup({ ...idle, earliest_data_date: null })
+    await field()
+    fireEvent.click(screen.getByRole('button', { name: 'All' }))
+    await waitFor(() => expect(m).toHaveBeenCalledWith('/sync/history/lookback', expect.objectContaining({ body: '{"days":3650}' })))
+  })
+
+  it('shows a short message for invalid input and does not save', async () => {
+    const m = setup(idle)
+    for (const bad of ['0', '3651', '']) {
+      const el = await field()
+      fireEvent.change(el, { target: { value: bad } })
+      fireEvent.blur(el)
+      expect(screen.getByText(/Enter a whole number from 1 to 3650/)).toBeInTheDocument()
+    }
+    expect(putCalls(m)).toHaveLength(0)
+    expect(screen.getByRole('button', { name: 'Fetch older data' })).toHaveAttribute('aria-disabled', 'true')
+  })
+
+  it('is greyed out in demo mode with the tooltip', async () => {
+    const m = setup(idle, { demo: true })
+    const input = await field()
+    await waitFor(() => expect(input).toHaveAttribute('aria-disabled', 'true'))
+    expect(input).toHaveAttribute('readonly')
+    const tips = screen.getAllByRole('tooltip').filter((t) => t.textContent === 'Not available in demo mode')
+    expect(tips).toHaveLength(6) // field, four quick choices, fetch button
+    const fetchBtn = screen.getByRole('button', { name: 'Fetch older data' })
+    expect(fetchBtn).toHaveAttribute('aria-disabled', 'true')
+    expect(fetchBtn).toHaveAccessibleDescription('Not available in demo mode')
+    fireEvent.click(fetchBtn)
+    fireEvent.click(screen.getByRole('button', { name: '1 year' }))
+    fireEvent.change(input, { target: { value: '5' } })
+    fireEvent.blur(input)
+    expect(m.mock.calls.filter((c) => c[1]?.method)).toHaveLength(0)
+  })
+
+  it('starts a fetch with a POST and reports a refusal', async () => {
+    const m = setup(idle, { post: { ok: false, status: 409, body: { detail: 'Not connected to Google.' } } })
+    await field()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Fetch older data' })).toBeEnabled())
+    fireEvent.click(screen.getByRole('button', { name: 'Fetch older data' }))
+    await waitFor(() => expect(m).toHaveBeenCalledWith('/sync/history/fetch', { method: 'POST' }))
+    expect(await screen.findByText('Not connected to Google.')).toBeInTheDocument()
+  })
+
+  it('shows progress and a Stop button while running', async () => {
+    const m = setup({
+      ...idle,
+      running: true,
+      status: 'running',
+      progress: { done_types: 3, total_types: 8, fraction: 0.375 },
+    })
+    const bar = await screen.findByRole('progressbar')
+    expect(bar).toHaveAttribute('aria-valuenow', '38')
+    expect(screen.getByText(/3 of 8 data types/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Fetching…' })).toHaveAttribute('aria-disabled', 'true')
+    fireEvent.click(screen.getByRole('button', { name: 'Stop' }))
+    await waitFor(() => expect(m).toHaveBeenCalledWith('/sync/history/stop', { method: 'POST' }))
+  })
+
+  it('shows what came back when finished', async () => {
+    setup({
+      ...idle,
+      status: 'done',
+      last_result: { from: '2025-12-10', to: '2026-09-17', lines: ['Fetched Dec 10, 2025 – Sep 17, 2026: 212 days of steps.', 'Heart rate: none older on Google.'] },
+    })
+    expect(await screen.findByText(/212 days of steps/)).toBeInTheDocument()
+    expect(screen.getByText(/none older on Google/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull()
+  })
+
+  it('offers to resume after a stop or failure', async () => {
+    setup({ ...idle, status: 'stopped' })
+    expect(await screen.findByRole('button', { name: 'Resume fetching' })).toBeInTheDocument()
+    expect(screen.getByText('Stopped', { selector: 'span' })).toBeInTheDocument()
+  })
+})

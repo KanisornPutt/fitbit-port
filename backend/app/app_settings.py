@@ -26,3 +26,32 @@ def get_bool(key: str, default: bool) -> bool:
 
 def set_bool(key: str, value: bool) -> None:
     set_settings({key: "1" if value else "0"})
+
+
+# -- Look-back (R8.2-01) -----------------------------------------------------------------
+
+LOOKBACK_KEY = "sync_lookback_days"
+LOOKBACK_MIN = 1
+LOOKBACK_MAX = 3650
+
+
+def get_lookback_days(conn=None) -> int:
+    """How many days back the first sync / "fetch older data" reaches (default: config)."""
+    from app.config import settings
+
+    if conn is not None:
+        row = conn.execute("SELECT value FROM app_settings WHERE key = ?", (LOOKBACK_KEY,)).fetchall()
+        raw = row[0][0] if row else None
+    else:
+        raw = get_setting(LOOKBACK_KEY)
+    try:
+        value = int(raw) if raw is not None else settings.sync_backfill_days
+    except ValueError:
+        value = settings.sync_backfill_days
+    return value if LOOKBACK_MIN <= value <= LOOKBACK_MAX else settings.sync_backfill_days
+
+
+def set_lookback_days(days: int) -> None:
+    if not LOOKBACK_MIN <= days <= LOOKBACK_MAX:
+        raise ValueError(f"days must be {LOOKBACK_MIN}-{LOOKBACK_MAX}")
+    set_settings({LOOKBACK_KEY: str(days)})
