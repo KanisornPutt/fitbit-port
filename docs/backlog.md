@@ -257,3 +257,13 @@ Copy only the minute-level rows out of a `fitbit-before-freeing-*` backup into t
 ## Motion pass (moved out of Release 0.8 on 2026-12-10)
 
 Formerly R8-06. Clickable mockups first (2–3 motion options on real data). Subtle motion for the coach panel and sheet, streamed answers, cards fading in, numbers counting up on first view, toasts and confirmation cards. `prefers-reduced-motion` respected; calm 150–300 ms timing, no bounces, no layout shift. Not scheduled.
+
+## Sync: per-minute summaries from Google for the first sync (finding, 2026-12-10)
+
+Google's API offers `POST v4/users/me/dataTypes/{type}/dataPoints:rollUp` with a `range` and a `windowSize` (e.g. `"60s"`, minimum 1 s). It returns `rollupDataPoints[]` and supports `pageSize` up to 10,000 and `dataSourceFamily`. It was tested read-only on 2026-12-10: a 1-hour window at 60 s returned 31 buckets, so minutes with no data seem to be left out.
+- **Heart rate:** each bucket has `heartRate.beatsPerMinuteAvg`, `beatsPerMinuteMin` and `beatsPerMinuteMax`. That matches `heart_rate_minutes` and needs about 12 times fewer rows than the raw readings (one about every 5 s).
+- **Steps:** each bucket has `steps.countSum`.
+- **Limits:** at most 14 days per call for heart rate, total calories and zone types; 90 days for the others.
+- **Not checked yet:** whether phone and Fitbit step sources are merged in the buckets. The app keeps them apart for sitting time; try `dataSourceFamily`.
+- **Idea:** use per-minute summaries for the first sync and for older backfills, and keep raw readings for the recent few-hours sync. The extra fields `sum_bpm`, `first_s` and `last_s` would need a rule for summary rows.
+- Source: https://developers.google.com/health/reference/rest/v4/users.dataTypes.dataPoints/rollUp. Not scheduled.
