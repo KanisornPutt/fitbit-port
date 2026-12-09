@@ -131,7 +131,7 @@ This replaces the "keep N years" setting built earlier the same day. Mockup: `de
 - [ ] The result shows the rows brought back per table and the new database size. Errors leave the database unchanged: one transaction, rolled back on any failure.
 - [ ] Tests use synthetic data only: free → bring back reproduces the original rows exactly; it is idempotent; a newer journal entry survives; a corrupt or foreign file is refused.
 
-## 0.8.1 (APPROVED 2026-12-10)
+## 0.8.1 (APPROVED and RELEASED 2026-12-10)
 
 Fixes collected after 0.8.0: Takeout file pickers, the bring-back section always shown, tooltips on disabled buttons, and the backup schedule below.
 

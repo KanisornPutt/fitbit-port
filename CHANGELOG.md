@@ -4,6 +4,10 @@ All notable changes to FitBit Port. The format follows [Keep a Changelog](https:
 
 ## [Unreleased]
 
+## [0.8.1] — 2026-12-10
+
+Backups you can rely on, plus small fixes after 0.8.0. Release notes: [docs/releases/v0.8.1.md](docs/releases/v0.8.1.md).
+
 ### Added
 - **Backup schedule** (Settings → Backups → Automatic backups):
   - **Back up automatically:** on by default.
