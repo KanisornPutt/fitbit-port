@@ -205,6 +205,13 @@ def cached_earliest(conn) -> date | None:
         return None
 
 
+def account_earliest(conn) -> date | None:
+    """The earliest date any type has data: the probed (steps) date or a type's known start.
+    This is what "All" reaches back to."""
+    days = [d for d in (cached_earliest(conn), *EARLIEST_AVAILABLE.values()) if d]
+    return min(days) if days else None
+
+
 async def refresh_earliest(client: HealthApiClient) -> None:
     """Probe the account's earliest data date and cache it (a failed probe keeps the old value)."""
     try:
@@ -227,7 +234,10 @@ class _Plan:
 
 
 def _plan(conn, job: SyncJob, target: date, earliest: date | None) -> _Plan:
-    candidates = [d for d in (target, earliest, EARLIEST_AVAILABLE.get(job.data_type)) if d]
+    # The account-wide earliest date comes from steps, but some types start earlier (workouts and
+    # calories predate the watch's minute data): a type with its own known start uses that instead.
+    own = EARLIEST_AVAILABLE.get(job.data_type)
+    candidates = [d for d in (target, own if own else earliest) if d]
     floor = max(candidates)
     if floor > _today():
         floor = None
@@ -471,6 +481,7 @@ def progress() -> dict:
         lookback = app_settings.get_lookback_days(conn)
         target = target_start(conn)
         earliest = cached_earliest(conn)
+        all_from = account_earliest(conn)
         rows = [(job, _plan(conn, job, target, earliest)) for job in _jobs()]
         last_raw = conn.execute("SELECT value FROM app_settings WHERE key = ?", (LAST_RESULT_KEY,)).fetchall()
     types = []
@@ -512,7 +523,7 @@ def progress() -> dict:
     return {
         "lookback_days": lookback,
         "start_date": target.isoformat(),
-        "earliest_data_date": earliest.isoformat() if earliest else None,
+        "earliest_data_date": all_from.isoformat() if all_from else None,
         "running": _running,
         "status": overall,
         "progress": {"done_types": done, "total_types": total, "fraction": min(round(fraction, 4), 1.0)},

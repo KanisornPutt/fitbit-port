@@ -186,3 +186,22 @@ def test_rollup_summaries_give_same_sitting_time_and_chart_data_as_raw(tmp_db):
     assert chart("2026-11-10") == chart("2026-11-11") and len(chart("2026-11-10")) == 720
     totals = {r[0]: json.loads(r[1])["steps"] for r in tmp_db.execute("SELECT date, payload_json FROM daily_summary")}
     assert totals["2026-11-10"] == totals["2026-11-11"] == 30 * 90
+
+
+def test_types_with_a_known_start_ignore_the_steps_earliest_date(tmp_db):
+    """Workouts/calories start before the steps-based earliest date: their floor is their own."""
+    from datetime import date
+
+    from app.db.session import get_connection
+    from app.sync import history_import as hi
+    from app.sync.worker import JOBS
+
+    by_type = {j.data_type: j for j in JOBS}
+    target = date(2025, 1, 1)
+    steps_start = date(2026, 9, 19)
+    with get_connection() as conn:
+        assert hi._plan(conn, by_type["workouts"], target, steps_start).floor == hi.EARLIEST_AVAILABLE["workouts"]
+        assert hi._plan(conn, by_type["heart-rate"], target, steps_start).floor == steps_start
+        conn.execute("INSERT OR REPLACE INTO app_settings (key, value) VALUES (?, ?)",
+                     (hi.EARLIEST_KEY, steps_start.isoformat()))
+        assert hi.account_earliest(conn) == min(hi.EARLIEST_AVAILABLE.values())

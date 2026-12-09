@@ -109,7 +109,8 @@ async def test_late_intraday_data_inside_the_window_is_counted(tmp_db, monkeypat
     summary = tmp_db.execute("SELECT json_extract(payload_json, '$.steps') FROM daily_summary WHERE date = ?",
                              (late.date().isoformat(),)).fetchone()[0]
     if early.date() == late.date():
-        assert summary == 135
+        # Between 00:00 and 04:00 `first` falls on the previous local day.
+        assert summary == 125 + (10 if first.date() == late.date() else 0)
     assert tmp_db.execute("SELECT COUNT(*) FROM steps_intervals").fetchone()[0] == 3
 
 
