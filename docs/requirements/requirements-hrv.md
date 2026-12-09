@@ -1,0 +1,100 @@
+# FitBit Port — HRV Requirements Specification (read HRV by the week, not the night)
+
+_Status: **DRAFT 2026-12-10, awaiting approval.** Release number not set: 0.9 is the sync look-back draft ([requirements-release-0.9.md](requirements-release-0.9.md)). See decision D5. · Inspired by a review of Welltory (2026-12-10)._
+
+HRV swings a lot from night to night, so one night tells you little. This release makes the recovery score calmer and more trustworthy, adds an early-warning sign (how steady your HRV is), and turns the Insights correlations into plain-language "what moves your HRV" findings that work without journaling. No new data from Google is needed, except the optional RH-05.
+
+## Background (2026-12-10)
+
+- **What we have:** one HRV value per night (Fitbit's nightly RMSSD, `vitals_daily.heart_rate_variability_ms`) from the Health API and Takeout. Per-minute heart rate can't give HRV, because that needs the interval between each heartbeat.
+- **Recovery today (FR-014):** the HRV part is last night's value as a z-score against a 28-day baseline (`min_sd` 10 ms), weighted 0.4 with resting HR 0.3 and sleep 0.3, centred on 70.
+- **What Welltory does (reviewed):** baseline-relative RMSSD/SDNN from short spot measurements (phone camera, Apple Watch, chest strap), shown as Stress/Energy scores. Their own caveats: HRV is a context signal, not a diagnosis, and the trend matters more than one reading. **We take the trend-and-baseline presentation, not the scores** (see Out of scope).
+- **Method we borrow:** a common sports-science practice (e.g. Plews, Buchheit and colleagues). Take the log of RMSSD, compare its **7-day rolling average** with a **normal range of baseline mean ± 0.5 SD**, and track the **coefficient of variation (CV)** of the 7 nights as a stability signal.
+- **Measured on the user's data (read-only, 2026-12-10, ~11 weeks of nights).** Aggregates only. The dated, real-data comparison is in the git-ignored `design/mockups/hrv/`.
+
+  | HRV part of the score | Typical day-to-day jump | Largest jump | Verdict-word changes | Rest / Push days kept |
+  |---|---|---|---|---|
+  | Last night only (today) | 5.8 | 19.3 | 23 | 3 / 2 |
+  | 7-day trend only | 3.0 | 16.0 | 10 | 0 / 0 |
+  | **Blend, 50/50 (recommended)** | **4.3** | **17.6** | **12** | **1 / 0** |
+
+  Trend-only is calmest, but it never says "Rest day" or "Ready to push", so it would hide a genuinely bad night. The blend keeps the one clear bad night (HRV about half its usual) as "Rest day" and drops only the borderline calls that sat right on a cut-off.
+- **Journal:** 15 entries so far, and only one habit has ever been ticked (3 times). Journal-only correlations will stay locked for a long time. Data we already store (workouts, sleep, activity) can answer the same question with no typing.
+- **A gap in today's correlations:** the minimum sample (`journal_correlation.min_sample_size` 14) counts **all** journal days. A habit ticked once among 14 entries can show an "r" that means nothing.
+
+## RH-01 (M) — Recovery's HRV part: last night blended with the 7-day trend
+
+- [ ] HRV is compared on a log scale (ln RMSSD) for both the baseline and the reading. HRV is skewed, so a 10 ms drop matters more at 60 ms than at 120 ms.
+- [ ] HRV subscore = **blend × last-night subscore + (1 − blend) × 7-day-trend subscore**. `recovery_score.hrv_trend_blend` in `metrics/config.yaml`, default **0.5** (D1). The trend subscore uses the mean of ln RMSSD over the last 7 calendar days, scored against the same baseline window as today (28 days, D2).
+- [ ] The trend needs at least **3 nights** in the last 7. Below that, the HRV part is last night only, as today.
+- [ ] Applies to `compute_recovery` and `recovery_by_day` alike (they must agree; there is already a Today/Vitals agreement test). Resting HR and sleep are unchanged. The overall weights, centre, slope and word bands are unchanged.
+- [ ] A day without its own HRV reading still gets no HRV part. It never borrows the trend alone (same rule as today).
+- [ ] **Anomaly flags are unchanged.** They are meant to catch single-night drops (illness pattern), so they keep using nightly values.
+- [ ] Today's HRV row says what it is built from, for example "HRV: last night + 7-day trend", with the two parts in the tooltip.
+
+## RH-02 (M) — Vitals HRV chart: normal range and 7-day line
+
+- [ ] The HRV chart shows the nightly dots plus a **7-day average line**, over a shaded **normal range** = baseline mean ± 0.5 SD of ln RMSSD, converted back to ms for display.
+- [ ] The card's verdict reads from the 7-day line: **"Inside your normal range"**, **"Above"** or **"Below"**. When the 7-day line is below the range, the card adds "for N days" (how long it has been there).
+- [ ] The existing anomaly-flag pill ("Below usual · 2 nights") stays and keeps its own meaning (nightly drops).
+- [ ] Other vitals keep their current band. This item is HRV only.
+- [ ] `get_metric_trend` for `hrv` (coach tool) returns the 7-day average and the range, so the coach can say "your HRV trend is inside your normal range" instead of reading single nights.
+
+## RH-03 (S) — HRV steadiness
+
+- [ ] The CV of ln RMSSD over the last 7 nights, shown on the Vitals HRV card as **"Steady"** or **"Less steady than usual"**. It needs at least 5 of the last 7 nights; with fewer it shows "Not enough nights yet".
+- [ ] "Less steady than usual" = this week's CV is above the user's own 80th percentile of 7-day CV over the last 60 days, once at least 30 nights exist (D3). There is no fixed threshold, because typical CV differs between people.
+- [ ] It is information, not an alarm. It doesn't change the recovery score and isn't an anomaly flag. The tooltip says what it means in one sentence: HRV swinging more than usual often comes with stress, poor sleep or getting ill.
+- [ ] `get_insights` includes it, so the weekly review can mention it when it's unusual.
+
+## RH-04 (M) — "What moves your HRV" (upgrade of the Insights correlations card)
+
+- [ ] **Plain words, not r.** Each finding reads like "After workout days, your HRV averaged **8 ms higher** (24 nights vs 41)." The strength bar stays; r and n go into the tooltip.
+- [ ] **Automatic factors from data already stored**, so it works without journaling (D4):
+  - Workout day (any logged workout)
+  - Short sleep (asleep under your usual minus 1 hour)
+  - Late bedtime (sleep start more than 1 hour after your usual)
+  - Very active day (active zone minutes in your top quarter)
+
+  "Usual" is the user's own median over the baseline window.
+- [ ] Journal factors (caffeine, alcohol, late meal, stress, gym) stay, marked "from your journal".
+- [ ] **Minimum per side:** a factor shows only when it has at least **5 "yes" days and 5 "no" days** with a next-night value (`journal_correlation.min_per_group`), **in addition to** the existing total minimum. This fixes the gap above. Until then, its row says how many "yes" days it has and how many it needs.
+- [ ] Applies to the existing metrics: next-night HRV and next-night resting HR.
+- [ ] Wording never claims a cause. It uses "after … your HRV tends to be …" and never "… lowers your HRV". There's one footnote: "Patterns in your own data, not proof of cause."
+- [ ] The coach's `get_insights` uses the same findings and wording rules.
+
+## RH-05 (S, conditional) — Overnight HRV detail from Takeout
+
+Only if the user's Takeout export has it. Check it read-only first (this is the pending Takeout follow-up).
+- [ ] If the "Heart rate variability details" files hold 5-minute RMSSD with a coverage value, import a nightly **coverage** figure. Nights with low coverage (threshold set after seeing the data) are marked "low-quality reading" and left out of the score's HRV part and the trend.
+- [ ] Optional: an overnight HRV curve on the Sleep page for nights that have detail.
+- [ ] If the export doesn't have it, or the format is unclear, RH-05 moves to the backlog and the rest ships without it.
+
+## Coach and demo
+
+- [ ] Playbook text about reading HRV is updated generically: trend over single nights, normal range, steadiness, no diagnosis. No personal data in the playbook.
+- [ ] Demo data (`make demo`) exercises every new state: inside/above/below the range, less steady, findings both shown and locked.
+
+## Decisions (recommendations included)
+
+- **D1 — Blend weight.** Choices: last night only, 50/50, or trend only. **Recommend 50/50** (table above): about half as many verdict flips, and a clearly bad night still reads "Rest day". Configurable.
+- **D2 — Baseline window.** The literature often uses ~60 days for the normal range. **Recommend keeping 28 days** for now, the same window the score and the other vitals use, so the range and the score can't disagree. Revisit once the 0.9 look-back brings longer history; it stays one config value.
+- **D3 — Steadiness cut-off.** **Recommend the user's own 80th percentile** over 60 days (needs 30+ nights), not a fixed CV figure.
+- **D4 — Automatic factors.** **Recommend the four listed** (workout, short sleep, late bedtime, very active day). All are already stored and all are relative to the user's own usual.
+- **D5 — Release number and order.** 0.9 is the sync look-back draft. The two touch different code (metrics and Insights vs sync and Settings), so either can go first, or both can be built in parallel. **Recommend: ship this as 0.10, after 0.9**, unless you'd rather have HRV first, in which case this becomes 0.9 and look-back moves to 0.10.
+
+## Out of scope
+
+- Welltory-style Stress/Energy scores. One nightly RMSSD can't support a sympathetic/parasympathetic split, and Welltory's own blog warns that LF/HF oversimplifies.
+- Phone-camera or manual HRV measurements.
+- An all-day "battery": it needs daytime HRV, which we don't get.
+- Blood pressure, "biomarker" counts, and any diagnosis or medical wording.
+- Changing resting-HR or sleep scoring, the score's weights, or the word bands.
+
+## Checks
+
+- [ ] Backend tests: ln conversion, blend (including fewer than 3 nights → last night only), normal range, steadiness (5-night minimum, percentile rule, 30-night minimum), the automatic factors, min-per-side, and `compute_recovery` agreeing with `recovery_by_day`. No test touches `backend/data/fitbit.db`.
+- [ ] Frontend tests: range and 7-day line rendered, verdict words, steadiness states, plain-language findings, locked rows.
+- [ ] UI check (`frontend/scripts/ui-check.js`) at 375, 1512 and 1920, light and dark.
+- [ ] `make check` passes. `make eval`: the coach still answers HRV questions without diagnoses.
+- [ ] Before release: recompute the comparison table on the real data with the built code (read-only) and record it here.
