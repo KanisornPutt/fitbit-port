@@ -4,6 +4,10 @@ All notable changes to FitBit Port. The format follows [Keep a Changelog](https:
 
 ## [Unreleased]
 
+### Changed
+- **Takeout import:** **Choose .zip…** and **Choose folder…** open your file manager's picker. Typing the path still works.
+- **Bring minute detail back** is always shown. Until you've freed some minute detail, **Choose a backup file…** is greyed out, with a tooltip (on hover or keyboard focus) saying why.
+
 ## [0.8.0] — 2026-12-10
 
 A faster sync, a slightly quicker coach, and control over your stored data: free old minute detail when you choose, choose where backups go, and bring freed detail back. Release notes: [docs/releases/v0.8.0.md](docs/releases/v0.8.0.md). Requirements: [docs/requirements/requirements-release-0.8.md](docs/requirements/requirements-release-0.8.md).

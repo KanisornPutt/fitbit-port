@@ -194,11 +194,6 @@ function BringBackSection({ backups, freed, onDone }: { backups: RestorableBacku
         Put per-minute detail you freed earlier back from a backup. Only the old minute detail is copied: everything else stays as
         it is.
       </p>
-      {!freed && (
-        <p className="m-0 mt-2 text-sm text-fg-muted">
-          You haven't freed any minute detail, so there's nothing to bring back yet. This becomes available after you free some.
-        </p>
-      )}
       {!freed ? null : backups.length > 0 ? (
         <ul className="m-0 mt-2 list-none p-0">
           {backups.map((b) => (
@@ -226,14 +221,28 @@ function BringBackSection({ backups, freed, onDone }: { backups: RestorableBacku
         <p className="m-0 mt-2 text-sm text-fg-muted">No kept-forever backups found in the backup folder.</p>
       )}
       <div className="mt-2 flex flex-wrap items-center gap-2">
-        <button
-          type="button"
-          disabled={!freed || pick.isPending}
-          onClick={() => pick.mutate()}
-          className="min-h-11 rounded-full border-[1.5px] border-rule-strong px-[18px] font-semibold text-fg hover:bg-surface-2 disabled:opacity-45"
-        >
-          Choose a backup file…
-        </button>
+        {/* Not freed yet: aria-disabled (not disabled) so the button stays hoverable and focusable for its tooltip. */}
+        <span className="group relative inline-flex">
+          <button
+            type="button"
+            disabled={pick.isPending}
+            aria-disabled={!freed || undefined}
+            aria-describedby={!freed ? 'bring-back-why' : undefined}
+            onClick={() => freed && pick.mutate()}
+            className="min-h-11 rounded-full border-[1.5px] border-rule-strong px-[18px] font-semibold text-fg hover:bg-surface-2 disabled:opacity-45 aria-disabled:cursor-not-allowed aria-disabled:opacity-45 aria-disabled:hover:bg-transparent"
+          >
+            Choose a backup file…
+          </button>
+          {!freed && (
+            <span
+              id="bring-back-why"
+              role="tooltip"
+              className="pointer-events-none absolute bottom-full left-0 z-10 mb-2 w-max max-w-[min(18rem,calc(100vw-3rem))] rounded-lg bg-fg px-3 py-2 text-[0.8125rem] font-medium text-bg opacity-0 shadow-lg transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 motion-reduce:transition-none"
+            >
+              Nothing to bring back yet: you haven't freed any minute detail. This works after you free some.
+            </span>
+          )}
+        </span>
       </div>
       {manual && (
         <form

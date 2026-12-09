@@ -157,12 +157,16 @@ describe('MinuteDetailSection', () => {
   describe('bring minute detail back', () => {
     const bringCalls = (m: ReturnType<typeof setup>) => m.mock.calls.filter(([u]) => u === '/api/backup/minute-detail/bring-back')
 
-    it('is shown but disabled until something was freed', async () => {
-      setup()
+    it('is shown but disabled, with a tooltip saying why, until something was freed', async () => {
+      const m = setup()
+      const fetchCalls = () => m.mock.calls
       await screen.findByText('30.0 MB')
       expect(screen.getByText('Bring minute detail back')).toBeInTheDocument()
-      expect(screen.getByText(/nothing to bring back yet/)).toBeInTheDocument()
-      expect(screen.getByRole('button', { name: 'Choose a backup file…' })).toBeDisabled()
+      const btn = screen.getByRole('button', { name: 'Choose a backup file…' })
+      expect(btn).toHaveAttribute('aria-disabled', 'true')
+      expect(btn).toHaveAccessibleDescription(/Nothing to bring back yet/)
+      fireEvent.click(btn)
+      expect(fetchCalls().some(([u]) => u === '/api/backup/minute-detail/pick-file')).toBe(false)
     })
 
     it('lists backups, confirms (Cancel focused first), brings back and shows rows per table', async () => {
