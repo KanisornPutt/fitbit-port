@@ -12,8 +12,13 @@ api/_queries.py sedentary (falls back to `daily_derived`), worker.py last_stored
 unaffected), takeout _api_has (only consulted for days it then skips).
 """
 
+import gzip
 import logging
+import os
+import shutil
 import sqlite3
+import struct
+import tempfile
 import threading
 from collections.abc import Iterable
 from datetime import date, datetime, timedelta
@@ -234,6 +239,11 @@ def free(years: int, today: date | None = None) -> dict:
         raise ValueError("years must be 1-5")
     from app import backup
 
+    if backup.effective_backup_dir()[1] == "chosen_missing":
+        raise RuntimeError(
+            "Your chosen backup folder isn't available (drive unplugged?), so no safety backup can be saved there. "
+            "Reconnect it or reset to the default folder, then try again."
+        )
     with _LOCK:
         size_before = db_size_bytes()
         with db_session.get_connection() as conn:
@@ -267,3 +277,129 @@ def free(years: int, today: date | None = None) -> dict:
             "vacuumed": vacuumed,
             "committed": True,
         }
+
+
+# -- bring minute detail back from a backup (R8-09) -----------------------------------------
+
+
+class BringBackError(Exception):
+    """The chosen file can't be used; nothing was changed. The message is shown to the user."""
+
+
+_NOT_A_BACKUP = "This isn't a FitBit Port backup."
+
+
+def _uncompressed_estimate(path: Path) -> int:
+    if path.name.endswith(".gz"):
+        with open(path, "rb") as f:
+            f.seek(-4, 2)
+            return struct.unpack("<I", f.read(4))[0]  # ISIZE, modulo 2**32
+    return path.stat().st_size
+
+
+def _unpack(source: Path, tmp: Path) -> None:
+    try:
+        if source.name.endswith(".gz"):
+            with gzip.open(source, "rb") as fin, open(tmp, "wb") as fout:
+                shutil.copyfileobj(fin, fout, 1024 * 1024)
+        else:
+            shutil.copyfile(source, tmp)
+    except (OSError, EOFError, gzip.BadGzipFile) as exc:
+        raise BringBackError(f"Couldn't read that file ({exc}). {_NOT_A_BACKUP}") from exc
+
+
+def _check_backup_file(tmp: Path) -> str | None:
+    """Verify the unpacked file; returns its own minute_detail_cutoff (or None)."""
+    try:
+        src = sqlite3.connect(f"{tmp.as_uri()}?mode=ro", uri=True)
+        try:
+            if src.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
+                raise BringBackError("That backup file is damaged (its integrity check failed).")
+            tables = {r[0] for r in src.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+            if not {"daily_summary", "app_settings"} <= tables or not tables & set(MINUTE_TABLES):
+                raise BringBackError(_NOT_A_BACKUP)
+            return _get(src, CUTOFF_KEY)
+        finally:
+            src.close()
+    except sqlite3.DatabaseError as exc:
+        raise BringBackError(f"{_NOT_A_BACKUP} ({exc})") from exc
+
+
+def bring_back(source_path: str | Path) -> dict:
+    """Merge the minute detail of a backup (`.db.gz` or `.db`, nightly or kept-forever) back into
+    the live database: `INSERT OR IGNORE` of the five minute tables' rows before the current
+    cutoff, in one transaction, then lower the cutoff to the backup's own (or clear it).
+    Nothing else is touched. A normal backup of the live database is made first; any failure
+    before the commit leaves the database unchanged. The chosen file is never modified."""
+    from app import backup
+
+    source = Path(source_path).expanduser()
+    if not source.is_file() or not source.name.endswith((".db.gz", ".db")):
+        raise BringBackError("Choose a FitBit Port backup file (ending .db.gz or .db).")
+    folder, _ = backup.effective_backup_dir()
+    folder.mkdir(parents=True, exist_ok=True)
+    if shutil.disk_usage(folder).free < 2 * _uncompressed_estimate(source):
+        raise BringBackError("Not enough free disk space in the backup folder to unpack that backup.")
+
+    with _LOCK:
+        fd, tmp_name = tempfile.mkstemp(prefix=".bring-back-", suffix=".tmp.db", dir=folder)
+        tmp = Path(tmp_name)
+        try:
+            os.close(fd)
+            _unpack(source, tmp)
+            source_cutoff = _check_backup_file(tmp)
+            with db_session.get_connection() as probe:
+                current = stored_cutoff(probe)
+            if not current:
+                return {"added": {}, "nothing_to_bring_back": True}
+            size_before = db_size_bytes()
+            safety = backup.run_backup()  # a failure here raises before anything is changed
+            added = _merge(tmp, current, source_cutoff)
+            new_cutoff = source_cutoff if source_cutoff and source_cutoff < current else (current if source_cutoff else None)
+            return {
+                "added": added,
+                "nothing_to_bring_back": False,
+                "new_cutoff": new_cutoff,
+                "backup": str(Path(safety).resolve()),
+                "bytes_before": size_before,
+                "bytes_after": db_size_bytes(),
+            }
+        finally:
+            tmp.unlink(missing_ok=True)
+            for ext in ("-wal", "-shm", "-journal"):
+                Path(str(tmp) + ext).unlink(missing_ok=True)
+
+
+def _merge(tmp: Path, current: str, source_cutoff: str | None) -> dict[str, int]:
+    conn = sqlite3.connect(db_session.DB_PATH.resolve().as_uri(), uri=True, timeout=30, isolation_level=None)
+    try:
+        conn.execute("PRAGMA busy_timeout = 30000")
+        conn.execute("ATTACH DATABASE ? AS src", (f"{tmp.as_uri()}?mode=ro",))
+        added: dict[str, int] = {}
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            src_tables = {r[0] for r in conn.execute("SELECT name FROM src.sqlite_master WHERE type = 'table'")}
+            for table, col in MINUTE_TABLES.items():
+                if table not in src_tables:
+                    continue
+                have = [r[1] for r in conn.execute(f"PRAGMA main.table_info({table})")]
+                theirs = {r[1] for r in conn.execute(f"PRAGMA src.table_info({table})")}
+                cols = ", ".join(c for c in have if c in theirs)
+                cur = conn.execute(
+                    f"INSERT OR IGNORE INTO main.{table} ({cols}) SELECT {cols} FROM src.{table} WHERE {col} < ?", (current,)
+                )
+                added[table] = max(cur.rowcount, 0)
+            if source_cutoff and source_cutoff < current:
+                _set(conn, CUTOFF_KEY, source_cutoff)
+            elif not source_cutoff:  # the backup had all its minute detail
+                conn.execute("DELETE FROM app_settings WHERE key = ?", (CUTOFF_KEY,))
+            conn.execute("COMMIT")
+        except BaseException:
+            if conn.in_transaction:
+                conn.execute("ROLLBACK")
+            raise
+        finally:
+            conn.execute("DETACH DATABASE src")
+        return added
+    finally:
+        conn.close()

@@ -8,7 +8,7 @@ from typing import Literal
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from app import backup, retention
+from app import backup, backup_folder, retention
 from app.config import settings
 from app.db.session import get_connection
 
@@ -33,18 +33,31 @@ class FreeBody(BaseModel):
     years: Literal[1, 2, 3, 4, 5]
 
 
+def _describe(p, folder) -> dict:
+    st = p.stat()
+    return {
+        "name": p.name,
+        "path": str(p.resolve()),
+        "bytes": st.st_size,
+        "created_at": datetime.fromtimestamp(st.st_mtime).astimezone().isoformat(),
+        "folder": str(folder),
+    }
+
+
 def _kept_backups() -> list[dict]:
+    return [_describe(p, p.parent) for p in reversed(backup.list_kept_backups())]
+
+
+def _restorable_backups() -> list[dict]:
+    """Kept-forever backups in the effective folder and in the default folder (deduplicated)."""
+    seen: set[str] = set()
     out = []
-    for p in reversed(backup.list_kept_backups()):
-        st = p.stat()
-        out.append(
-            {
-                "name": p.name,
-                "path": str(p.resolve()),
-                "bytes": st.st_size,
-                "created_at": datetime.fromtimestamp(st.st_mtime).astimezone().isoformat(),
-            }
-        )
+    for folder in (backup.effective_backup_dir()[0], settings.backup_dir):
+        for p in reversed(backup.list_kept_backups(folder)):
+            key = str(p.resolve())
+            if key not in seen:
+                seen.add(key)
+                out.append(_describe(p, folder))
     return out
 
 
@@ -57,7 +70,8 @@ def minute_detail() -> dict:
             **retention.estimate(conn),
             "approximate": True,
             "kept_backups": _kept_backups(),
-            "backup_dir": str(settings.backup_dir),
+            "restorable_backups": _restorable_backups(),
+            "backup_dir": str(backup.effective_backup_dir()[0]),
         }
 
 
@@ -71,6 +85,85 @@ async def free_minute_detail(body: FreeBody) -> dict:
         raise HTTPException(status_code=500, detail=f"nothing was removed: {exc}") from exc
 
 
+class BringBackBody(BaseModel):
+    path: str
+
+
+@router.post("/minute-detail/bring-back")
+async def bring_back_minute_detail(body: BringBackBody) -> dict:
+    """Merge the minute detail of a backup back in (R8-09). A failure before the commit changes nothing."""
+    try:
+        return await asyncio.to_thread(retention.bring_back, body.path)
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Nothing was changed: {exc}") from exc
+
+
+async def _pick(kind: str) -> dict:
+    if not settings.sync_enabled:
+        raise HTTPException(status_code=501, detail="Choosing a folder or file is turned off in demo mode.")
+    try:
+        path = await asyncio.to_thread(backup_folder.pick_path, kind)
+    except backup_folder.PickerUnavailable as exc:
+        raise HTTPException(status_code=501, detail=f"{exc} Type the path instead.") from exc
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"The picker failed: {exc}") from exc
+    return {"cancelled": True} if not path else {"path": path}
+
+
+@router.post("/minute-detail/pick-file")
+async def pick_backup_file() -> dict:
+    return await _pick("file")
+
+
+@router.get("/folder")
+def get_folder() -> dict:
+    return backup_folder.folder_info()
+
+
+@router.post("/folder/pick")
+async def pick_folder() -> dict:
+    return await _pick("folder")
+
+
+class FolderPathBody(BaseModel):
+    path: str
+
+
+class FolderApplyBody(BaseModel):
+    path: str
+    move: bool  # required: the caller must say explicitly
+
+
+class FolderResetBody(BaseModel):
+    move: bool
+
+
+@router.post("/folder/check")
+def check_folder(body: FolderPathBody) -> dict:
+    return backup_folder.check_folder(body.path)
+
+
+def _apply(path: str | None, move: bool) -> dict:
+    try:
+        return backup_folder.apply_folder(path, move)
+    except backup_folder.FolderError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/folder/apply")
+async def apply_folder(body: FolderApplyBody) -> dict:
+    if not settings.sync_enabled:
+        raise HTTPException(status_code=501, detail="Changing the backup folder is turned off in demo mode.")
+    return await asyncio.to_thread(_apply, body.path, body.move)
+
+
+@router.post("/folder/reset")
+async def reset_folder(body: FolderResetBody) -> dict:
+    if not settings.sync_enabled:
+        raise HTTPException(status_code=501, detail="Changing the backup folder is turned off in demo mode.")
+    return await asyncio.to_thread(_apply, None, body.move)
+
+
 def _opener() -> str | None:
     return shutil.which("open" if sys.platform == "darwin" else "xdg-open")
 
@@ -82,10 +175,11 @@ def reveal_backup_folder() -> dict:
         raise HTTPException(status_code=501, detail="Opening folders is turned off in demo mode.")
     opener = _opener()
     if not opener:
-        raise HTTPException(status_code=501, detail=f"Can't open a file manager here. The folder is {settings.backup_dir}")
-    settings.backup_dir.mkdir(parents=True, exist_ok=True)
+        raise HTTPException(status_code=501, detail=f"Can't open a file manager here. The folder is {backup.effective_backup_dir()[0]}")
+    folder = backup.effective_backup_dir()[0]
+    folder.mkdir(parents=True, exist_ok=True)
     try:
-        subprocess.Popen([opener, str(settings.backup_dir)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)  # noqa: S603
+        subprocess.Popen([opener, str(folder)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)  # noqa: S603
     except OSError as exc:
-        raise HTTPException(status_code=501, detail=f"Can't open a file manager here ({exc}). The folder is {settings.backup_dir}") from exc
-    return {"opened": str(settings.backup_dir)}
+        raise HTTPException(status_code=501, detail=f"Can't open a file manager here ({exc}). The folder is {folder}") from exc
+    return {"opened": str(folder)}

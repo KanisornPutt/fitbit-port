@@ -7,9 +7,12 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useId, useRef, useState } from 'react'
 import { Button } from '../ui'
 import { formatBytes } from './BackupCard'
+import { Modal } from './Modal'
+import { PickerUnavailableError, pickPath } from './BackupFolderRow'
 
 export type MinuteDetailChoice = { years: number; cutoff: string; rows: number; approx_bytes_freed: number }
 export type KeptBackup = { name: string; path: string; bytes: number; created_at: string }
+export type RestorableBackup = KeptBackup & { folder: string }
 export type MinuteDetail = {
   cutoff_applied: string | null
   minute_detail_since: string | null
@@ -17,6 +20,7 @@ export type MinuteDetail = {
   approximate: boolean
   choices: MinuteDetailChoice[]
   kept_backups: KeptBackup[]
+  restorable_backups?: RestorableBackup[]
   backup_dir: string
 }
 export type FreeResult = {
@@ -56,6 +60,33 @@ export async function freeMinuteDetail(years: number): Promise<FreeResult> {
   return res.json()
 }
 
+export type BringBackResult = {
+  added: Record<string, number>
+  nothing_to_bring_back: boolean
+  new_cutoff?: string | null
+  backup?: string
+  bytes_before?: number
+  bytes_after?: number
+}
+
+export async function bringBackMinuteDetail(path: string): Promise<BringBackResult> {
+  const res = await fetch('/api/backup/minute-detail/bring-back', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ path }),
+  })
+  if (!res.ok) throw await readError(res, 'Bringing minute detail back failed')
+  return res.json()
+}
+
+const TABLE_NAMES: Record<string, string> = {
+  steps_intervals: 'Steps',
+  heart_rate_minutes: 'Heart rate',
+  azm_intervals: 'Active zone minutes',
+  distance_intervals: 'Distance',
+  active_energy_intervals: 'Active energy',
+}
+
 export async function revealBackupFolder(): Promise<void> {
   const res = await fetch('/api/backup/reveal', { method: 'POST' })
   if (!res.ok) throw await readError(res, "Couldn't open the folder")
@@ -74,6 +105,191 @@ function Spinner() {
       aria-hidden="true"
       className="inline-block size-5 shrink-0 animate-spin rounded-full border-2 border-main-text border-t-transparent motion-reduce:animate-none"
     />
+  )
+}
+
+function BringBackDialog({
+  path,
+  running,
+  error,
+  onCancel,
+  onConfirm,
+}: {
+  path: string
+  running: boolean
+  error: string | null
+  onCancel: () => void
+  onConfirm: () => void
+}) {
+  const cancelRef = useRef<HTMLButtonElement>(null)
+  return (
+    <Modal title="Bring minute detail back?" onClose={onCancel} busy={running} initialFocusRef={cancelRef}>
+      <p className="m-0 mt-3 text-fg-muted">
+        Copy the minute detail from this backup back into your data. Nothing else changes: journal, goals and notes added since
+        stay as they are.
+      </p>
+      <code className="mt-3 block rounded-lg bg-surface-2 px-2.5 py-1.5 text-[0.78rem] font-medium break-all">{path}</code>
+      <p className="m-0 mt-3 text-sm text-fg-muted">A normal backup is made first. The file you pick is not changed or deleted.</p>
+      {running && (
+        <p role="status" className="m-0 mt-3 flex items-center gap-3 text-sm font-semibold">
+          <Spinner />
+          Unpacking, checking and merging… keep this page open.
+        </p>
+      )}
+      {error && (
+        <p role="alert" className="m-0 mt-3 rounded-xl bg-attention-bg px-3.5 py-2.5 text-sm font-semibold text-attention-text">
+          {error}
+        </p>
+      )}
+      <div className="mt-4 flex flex-wrap-reverse justify-end gap-2">
+        <button
+          ref={cancelRef}
+          type="button"
+          disabled={running}
+          onClick={onCancel}
+          className="min-h-11 rounded-full px-[18px] font-semibold text-fg-muted hover:text-fg disabled:opacity-45"
+        >
+          Cancel
+        </button>
+        <Button type="button" disabled={running} onClick={onConfirm} className="min-h-11 py-0">
+          Bring back
+        </Button>
+      </div>
+    </Modal>
+  )
+}
+
+function BringBackSection({ backups, onDone }: { backups: RestorableBackup[]; onDone: () => void }) {
+  const [target, setTarget] = useState<string | null>(null)
+  const [manual, setManual] = useState(false)
+  const [typed, setTyped] = useState('')
+  const bring = useMutation({ mutationFn: bringBackMinuteDetail, onSuccess: onDone })
+  const pick = useMutation({
+    mutationFn: () => pickPath('/api/backup/minute-detail/pick-file'),
+    onSuccess: (r) => {
+      if (r.path) {
+        bring.reset()
+        setTarget(r.path)
+      }
+    },
+    onError: (e) => {
+      if (e instanceof PickerUnavailableError) setManual(true)
+    },
+  })
+  const result = bring.data
+  const added = result && !result.nothing_to_bring_back ? result : null
+  const close = () => {
+    setTarget(null)
+    bring.reset()
+  }
+  // The dialog closes once the run succeeded; the banner takes over.
+  const showDialog = target !== null && !bring.isSuccess
+
+  return (
+    <div className="mt-5 border-t border-rule pt-4" aria-labelledby="settings-bring-back">
+      <h4 id="settings-bring-back" className="m-0 font-heading text-base font-bold">
+        Bring minute detail back
+      </h4>
+      <p className="m-0 mt-1 text-sm text-fg-muted">
+        Put per-minute detail you freed earlier back from a backup. Only the old minute detail is copied: everything else stays as
+        it is.
+      </p>
+      {backups.length > 0 ? (
+        <ul className="m-0 mt-2 list-none p-0">
+          {backups.map((b) => (
+            <li key={b.path} className="flex flex-wrap items-center justify-between gap-2 border-b border-rule py-2 text-sm last:border-b-0">
+              <span className="min-w-0">
+                <span className="block font-semibold break-all">{b.name}</span>
+                <span className="text-fg-muted">
+                  {formatBytes(b.bytes)} · {new Date(b.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
+                </span>
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  bring.reset()
+                  setTarget(b.path)
+                }}
+                className="min-h-11 rounded-full border-[1.5px] border-rule-strong px-[18px] font-semibold text-fg hover:bg-surface-2"
+              >
+                Bring back
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="m-0 mt-2 text-sm text-fg-muted">No kept-forever backups found in the backup folder.</p>
+      )}
+      <div className="mt-2 flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          disabled={pick.isPending}
+          onClick={() => pick.mutate()}
+          className="min-h-11 rounded-full border-[1.5px] border-rule-strong px-[18px] font-semibold text-fg hover:bg-surface-2 disabled:opacity-45"
+        >
+          Choose a backup file…
+        </button>
+      </div>
+      {manual && (
+        <form
+          className="mt-2 flex flex-wrap items-center gap-2"
+          onSubmit={(e) => {
+            e.preventDefault()
+            if (typed.trim()) {
+              bring.reset()
+              setTarget(typed.trim())
+            }
+          }}
+        >
+          <label className="text-sm font-semibold" htmlFor="bring-back-path">
+            Backup file path
+          </label>
+          <input
+            id="bring-back-path"
+            type="text"
+            value={typed}
+            onChange={(e) => setTyped(e.target.value)}
+            placeholder="/mnt/usb/fitbit-before-freeing-….db.gz"
+            className="min-h-11 min-w-0 flex-1 rounded-full border border-rule-strong bg-surface px-4 text-fg"
+          />
+          <Button type="submit" disabled={!typed.trim()} className="min-h-11 py-0 text-sm">
+            Continue
+          </Button>
+        </form>
+      )}
+      {pick.isError && !(pick.error instanceof PickerUnavailableError) && (
+        <p role="alert" className="m-0 mt-2 text-sm font-semibold text-warn-text">
+          {pick.error.message}
+        </p>
+      )}
+      {showDialog && (
+        <BringBackDialog
+          path={target}
+          running={bring.isPending}
+          error={bring.isError ? bring.error.message : null}
+          onCancel={close}
+          onConfirm={() => bring.mutate(target)}
+        />
+      )}
+      {result?.nothing_to_bring_back && (
+        <p role="status" className="m-0 mt-3 text-sm font-semibold text-fg-muted">
+          Nothing to bring back: no minute detail has been freed, so nothing changed.
+        </p>
+      )}
+      {added && (
+        <div role="status" className="mt-3 rounded-xl bg-good-bg px-3.5 py-2.5 text-sm font-semibold text-good-text">
+          Done: minute detail is back. Database {formatBytes(added.bytes_before ?? 0)} → {formatBytes(added.bytes_after ?? 0)}.
+          <ul className="m-0 mt-1 list-disc pl-[18px] font-medium">
+            {Object.entries(added.added).map(([table, n]) => (
+              <li key={table}>
+                {TABLE_NAMES[table] ?? table}: {n.toLocaleString('en-US')} {n === 1 ? 'row' : 'rows'}
+              </li>
+            ))}
+          </ul>
+          {added.backup && <span className="mt-1 block font-medium">A safety backup was made first: {added.backup}</span>}
+        </div>
+      )}
+    </div>
   )
 }
 
@@ -247,6 +463,12 @@ export function MinuteDetailSection() {
     },
   })
   const reveal = useMutation({ mutationFn: revealBackupFolder })
+  const [broughtBack, setBroughtBack] = useState(false) // keeps the result banner after the cutoff is cleared
+  const refreshAfterBringBack = () => {
+    setBroughtBack(true)
+    client.invalidateQueries({ queryKey: ['minute-detail'] })
+    client.invalidateQueries({ queryKey: ['backup-status'] })
+  }
 
   const close = () => {
     setOpen(false)
@@ -409,6 +631,7 @@ export function MinuteDetailSection() {
         <strong>Nothing is ever removed automatically.</strong> Minute detail only goes when you press the button above and confirm.
         As time passes, more becomes old enough to free: come back here whenever you want.
       </p>
+      {(data.cutoff_applied || broughtBack) && <BringBackSection backups={data.restorable_backups ?? []} onDone={refreshAfterBringBack} />}
       {(data.cutoff_applied || kept.length > 0) && (
         <p className="m-0 mt-2 text-sm text-fg-muted">
           {data.cutoff_applied && <>Last freed: minute detail before {fmtDay(data.cutoff_applied)}. </>}

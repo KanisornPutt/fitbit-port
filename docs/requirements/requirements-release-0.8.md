@@ -1,8 +1,8 @@
 # FitBit Port — Release 0.8 Requirements Specification (performance and polish, before 1.0)
 
-_Status: **R8-01 to R8-04 (sync speed) APPROVED and BUILT 2026-12-08**: sync 2 min 42 s → 11.2 s, database 309 MB → 28 MB. **R8-05 (warm coach) and R8-07 (optional data shrinking) BUILT 2026-12-09.** R8-06 (motion) still to come; it needs clickable mockups first. · Follows [requirements-release-0.7.md](requirements-release-0.7.md)._
+_Status: **R8-01 to R8-04 (sync speed) BUILT 2026-12-08**: sync 2 min 42 s → 11.2 s, database 309 MB → 28 MB. **R8-05 (warm coach) and R8-07/R8-07b (freeing minute detail on request) BUILT 2026-12-09.** **2026-12-10: R8-06 (motion) moved out of 0.8 to the backlog; R8-08 (choose the backup folder) and R8-09 (bring minute detail back) moved in and APPROVED.** 0.8.0 is tagged when both are built. · Follows [requirements-release-0.7.md](requirements-release-0.7.md)._
 
-The last release before 1.0: a faster sync, a quicker coach, and a light motion pass. No new data or coach features.
+A faster sync, a quicker coach, and control over where your data lives: freeing old minute detail, choosing the backup folder, and bringing freed detail back. No new data or coach features.
 
 ## Baseline (measured 2026-12-08)
 
@@ -35,10 +35,8 @@ The last release before 1.0: a faster sync, a quicker coach, and a light motion 
 - [ ] Keep one Claude Code session alive per active conversation (the Agent SDK's persistent client), so follow-ups skip process and MCP start-up. Idle sessions close after a few minutes; at most N warm at once.
 - [ ] Same guarantees as before: read-only tools plus confirm-first writes, the turn cap, the usage log, and the API key blanked.
 
-### R8-06 (M) — Motion pass (mockups first)
-- [ ] **Mockups first:** 2–3 clickable motion options on real data for the user to pick from.
-- [ ] Subtle motion where it helps you follow what changed: the coach panel and sheet opening and closing; streamed answers appearing smoothly; cards and page notes fading in as data arrives; key numbers counting up on first view; toasts and confirmation cards.
-- [ ] `prefers-reduced-motion` respected (everything instant). Calm timing (about 150–300 ms), no bounces, no layout shift.
+### R8-06 — Motion pass: moved to the backlog (2026-12-10)
+See `docs/backlog.md` → "Motion pass".
 
 ### R8-07 (M) — Optional data shrinking (user request, 2026-12-08)
 The database grows by roughly 125 MB a year, almost all of it minute-level data (steps, distance, active energy, per-minute heart rate). Daily data grows by only ~1–2 MB a year. **By default nothing is deleted: the database keeps growing.**
@@ -106,3 +104,29 @@ This replaces the "keep N years" setting built earlier the same day. Mockup: `de
 - [ ] If the backup fails, nothing is removed and the message says so. A failure after the removal (compacting) is reported honestly.
 - [ ] Guards from R8-07 stay: sync, history import and Takeout never re-fetch or rewrite removed days; old Takeout days keep their daily totals.
 - [ ] The restore guide covers the kept-forever backups and explains that a restore replaces the whole database.
+
+## Moved in on 2026-12-10 (APPROVED 2026-12-10)
+
+### R8-08 (M) — Choose where backups are saved ("export")
+- [ ] Settings → Backups gets a **Backup folder** row: the current folder, **Change…**, and **Show in folder**. The default stays `~/.local/share/fitbit-port/backups/`. A folder chosen in Settings wins over `BACKUP_DIR` in `.env`, and **Reset to default** is offered.
+- [ ] **Change…** opens the system folder picker (`zenity` or `kdialog` on Linux, `osascript` on macOS) through the backend. If no picker is available, it falls back to a text field for the path.
+- [ ] **Checks before saving.** The folder must exist or be creatable, and a test file must write and delete. It must not be inside the app's repo or the live database folder. Folders that look cloud-synced (Dropbox, Google Drive, OneDrive, iCloud, Nextcloud) get a **warning** that backups hold the encrypted Google sign-in, but the user may still choose them.
+- [ ] **Existing backups: you decide, no default (user decision, 2026-12-10).** After a new folder passes the checks, and if the old folder holds backups, a dialog asks: "Move your N existing backups (X MB) to the new folder?" It offers two equal buttons, **Move them** and **Leave them where they are**. Neither is highlighted or focused first (focus goes to the dialog's title). **Closing the dialog without choosing (Esc, a click outside, ✕) changes nothing: the folder stays as it was.** Moving copies each file, checks its size, then deletes the original. Kept-forever backups move too. "Leave them" switches the folder and the card notes "N older backups remain in …".
+- [ ] **Folder missing at backup time** (e.g. a USB drive is unplugged): the nightly backup goes to the default folder instead, and the Backups card shows a warning until the chosen folder is back. A backup is never skipped silently. Freeing minute detail (R8-07b) **refuses to run** while the chosen folder is missing.
+- [ ] Nightly backups and kept-forever backups use the same folder.
+- [ ] Demo mode: the folder picker and moving backups are switched off.
+
+### R8-09 (M) — Bring minute detail back from a kept-forever backup ("import")
+- [ ] **Choosing the backup: both ways (user decision, 2026-12-10).** The section lists the kept-forever backups the app finds in the backup folder, and in the default folder if that's different, each with a **Bring back** button. A **Choose a backup file…** button opens the system file picker for one stored elsewhere (e.g. copied to a USB drive). Any FitBit Port backup (`.db.gz` or `.db`) is accepted, nightly ones included, because the minute detail is the same.
+- [ ] Bring back asks for confirmation first: "Copy the minute detail from this backup back into your data. Nothing else changes: journal, goals and notes added since stay as they are."
+- [ ] **How it works (a merge, not a restore):**
+  1. Unzip the backup to a temporary file in the backups folder, after checking free disk space.
+  2. Run `PRAGMA integrity_check` and confirm it is a FitBit Port database.
+  3. `ATTACH` it read-only.
+  4. For the 5 minute-level tables, `INSERT OR IGNORE` only the rows **before the current cutoff**.
+  5. Lower `minute_detail_cutoff` to that backup's own cutoff, or clear it if the backup had none.
+  6. Delete the temporary file.
+- [ ] Daily summaries, `daily_derived` and everything else are left untouched. Sitting minutes for the returned days come from the minute data again, and the saved value stays as a fallback.
+- [ ] A normal backup runs first, as a safety net. The kept-forever backup is **kept**, and the user may delete it in their file manager.
+- [ ] The result shows the rows brought back per table and the new database size. Errors leave the database unchanged: one transaction, rolled back on any failure.
+- [ ] Tests use synthetic data only: free → bring back reproduces the original rows exactly; it is idempotent; a newer journal entry survives; a corrupt or foreign file is refused.

@@ -5,6 +5,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { plural } from '../../lib/format'
 import { Button, Card, StatusPill } from '../ui'
+import { BackupFolderRow } from './BackupFolderRow'
 import { MinuteDetailSection } from './MinuteDetailSection'
 import { formatStamp, relativeTime } from './settingsLogic'
 
@@ -13,6 +14,8 @@ export type BackupStatus = {
   count: number
   last_backup_at: string | null
   last_size_bytes: number | null
+  folder_status?: 'default' | 'chosen' | 'chosen_missing'
+  chosen_path?: string | null
 }
 
 export async function fetchBackupStatus(): Promise<BackupStatus> {
@@ -83,11 +86,7 @@ export function BackupCard() {
       <p className="m-0 mt-3 text-sm text-fg-muted">
         A copy is saved automatically every night around 3 AM. The newest 14 are kept, plus one per month for 6 months.
       </p>
-      {data && (
-        <p className="m-0 mt-2 text-sm text-fg-muted">
-          Folder: <code className="break-all">{data.dir}</code>
-        </p>
-      )}
+      {data && <BackupFolderRow status={data} />}
       {backup.isError && (
         <p role="alert" className="m-0 mt-2 text-sm font-semibold text-warn-text">
           {backup.error.message}

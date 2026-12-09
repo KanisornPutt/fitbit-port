@@ -21,6 +21,32 @@ BEFORE_FREEING_PREFIX = "fitbit-before-freeing"
 _KEPT_RE = re.compile(r"^fitbit-before-freeing-(\d{8})-(\d{6})\.db\.gz$")
 
 
+BACKUP_DIR_KEY = "backup_dir"
+PREVIOUS_DIR_KEY = "backup_dir_previous"
+
+
+def _read_setting(key: str) -> str | None:
+    try:
+        from app import app_settings
+
+        return app_settings.get_setting(key)
+    except sqlite3.Error:  # no database / no table yet: behave as if nothing was chosen
+        return None
+
+
+def effective_backup_dir() -> tuple[Path, str]:
+    """Where backups go now, and why: "default" (nothing chosen), "chosen" (a folder chosen in
+    Settings, which wins over BACKUP_DIR), or "chosen_missing" (the chosen folder isn't there,
+    e.g. an unplugged drive: the default folder is used until it is back)."""
+    raw = _read_setting(BACKUP_DIR_KEY)
+    if not raw:
+        return settings.backup_dir, "default"
+    chosen = Path(raw)
+    if chosen.is_dir():
+        return chosen, "chosen"
+    return settings.backup_dir, "chosen_missing"
+
+
 def backup_filename(now: datetime, prefix: str = "fitbit") -> str:
     return f"{prefix}-{now:%Y%m%d-%H%M%S}.db.gz"
 
@@ -53,14 +79,14 @@ def select_to_delete(names: Iterable[str], keep_daily: int = 14, keep_monthly: i
 
 
 def list_backups(backup_dir: Path | None = None) -> list[Path]:
-    d = backup_dir or settings.backup_dir
+    d = backup_dir or effective_backup_dir()[0]
     if not d.is_dir():
         return []
     return sorted((p for p in d.iterdir() if parse_backup_time(p.name)), key=lambda p: p.name)
 
 
 def list_kept_backups(backup_dir: Path | None = None) -> list[Path]:
-    d = backup_dir or settings.backup_dir
+    d = backup_dir or effective_backup_dir()[0]
     if not d.is_dir():
         return []
     return sorted((p for p in d.iterdir() if _KEPT_RE.match(p.name)), key=lambda p: p.name)
@@ -75,7 +101,7 @@ def run_backup(
     """Write a consistent copy of the DB. Returns the new file. A custom `prefix` (kept-forever
     backups) skips the nightly prune, and prune never matches such names anyway."""
     source = source or db_session.DB_PATH
-    d = backup_dir or settings.backup_dir
+    d = backup_dir or effective_backup_dir()[0]
     d.mkdir(parents=True, exist_ok=True)
     dest = d / backup_filename(now or datetime.now(), prefix)
     raw = dest.with_name(dest.name[: -len(".gz")] + ".raw.tmp")
@@ -113,11 +139,16 @@ def prune(backup_dir: Path) -> list[str]:
 
 
 def status(backup_dir: Path | None = None) -> dict:
-    d = backup_dir or settings.backup_dir
+    if backup_dir:
+        d, folder_status = backup_dir, "chosen"
+    else:
+        d, folder_status = effective_backup_dir()
     files = list_backups(d)
     last = files[-1] if files else None
     return {
         "dir": str(d),
+        "folder_status": folder_status,
+        "chosen_path": _read_setting(BACKUP_DIR_KEY) if folder_status == "chosen_missing" else None,
         "count": len(files),
         "last_backup_at": parse_backup_time(last.name).astimezone().isoformat() if last else None,
         "last_size_bytes": last.stat().st_size if last else None,

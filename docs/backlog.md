@@ -253,3 +253,7 @@ Let the user pick the backup folder in Settings → Backups. The default stays `
 ## Backups: bring minute detail back from a kept-forever backup (idea, 2026-12-09)
 
 Copy only the minute-level rows out of a `fitbit-before-freeing-*` backup into the current database (a merge, not a whole-database restore), then lower `minute_detail_cutoff`. Journal, goals and notes added since the backup are kept. Not scheduled.
+
+## Motion pass (moved out of Release 0.8 on 2026-12-10)
+
+Formerly R8-06. Clickable mockups first (2–3 motion options on real data). Subtle motion for the coach panel and sheet, streamed answers, cards fading in, numbers counting up on first view, toasts and confirmation cards. `prefers-reduced-motion` respected; calm 150–300 ms timing, no bounces, no layout shift. Not scheduled.
