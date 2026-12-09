@@ -4,6 +4,23 @@ All notable changes to FitBit Port. The format follows [Keep a Changelog](https:
 
 ## [Unreleased]
 
+## [0.8.2] — 2026-12-10
+
+Choose how far back to sync. Release notes: [docs/releases/v0.8.2.md](docs/releases/v0.8.2.md).
+
+### Added
+- **Look back** setting (Settings → Sync → History): days to reach back, 90 by default, 1 to 3,650, with a live "From <date>" preview and quick choices (90 days, 1 year, 2 years, All). The first sync of a data type uses it too. A shorter value never deletes anything.
+- **Fetch older data:** fetches only the missing days per data type, after a normal backup. Shows progress with a "checking" stage first, can be stopped, and resumes after a restart. Never writes at the same time as the regular sync.
+- **On this computer:** the oldest minute detail, the oldest daily data, and where the last fetch aimed. A one-off "Just updated" note after a fetch, never saved.
+- Older heart rate, distance, active energy and active zone minutes are fetched as Google per-minute summaries (`dataPoints:rollUp`, 60 s). Raw readings always replace a summary of the same minute.
+
+### Changed
+- The History import card and the new look-back controls are one **History** card. API: `/sync/history`, `/sync/history/lookback`, `/sync/history/fetch` and `/sync/history/stop` replace `/sync/history-import`.
+- Older steps stay raw readings: Google's step summaries merge phone and watch steps and zero-fill minutes, which would overstate sitting time.
+
+### Fixed
+- A sync test failed between 00:00 and 04:00 local time.
+
 ## [0.8.1] — 2026-12-10
 
 Backups you can rely on, plus small fixes after 0.8.0. Release notes: [docs/releases/v0.8.1.md](docs/releases/v0.8.1.md).
