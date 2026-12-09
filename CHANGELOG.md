@@ -4,7 +4,17 @@ All notable changes to FitBit Port. The format follows [Keep a Changelog](https:
 
 ## [Unreleased]
 
+## [0.8.0] — 2026-12-10
+
+A faster sync, a slightly quicker coach, and control over your stored data: free old minute detail when you choose, choose where backups go, and bring freed detail back. Release notes: [docs/releases/v0.8.0.md](docs/releases/v0.8.0.md). Requirements: [docs/requirements/requirements-release-0.8.md](docs/requirements/requirements-release-0.8.md).
+
+### Added
+- **Free up old minute detail** (Settings → Backups → Minute-level detail): pick "older than 1–5 years" and confirm in a dialog. A full backup is made first and **kept forever** (`fitbit-before-freeing-*.db.gz`, never removed by the nightly clean-up). Daily numbers and sitting time for those days are saved first. **Nothing is ever removed automatically.**
+- **Choose the backup folder** with your system's folder picker (or type a path). It checks the folder can be written and warns about cloud-synced folders. A dialog with no default asks whether to move existing backups. If the folder goes missing (e.g. a USB drive is unplugged), backups go to the default folder with a warning.
+- **Bring minute detail back** from a kept-forever backup in the folder, or from any backup file you pick. It only adds the minute rows back; journal, goals and notes added since stay as they are. A normal backup is made first.
+
 ### Changed
+- **Warm coach:** each conversation keeps its Claude Code process running between messages (closed after 5 minutes idle, at most 2 at once). Follow-ups start a little sooner.
 - **Much faster sync:** about 11 s instead of nearly 3 minutes. Minute-by-minute data re-fetches only the last few hours, data types are fetched four at a time, and writes are batched.
 - **Heart rate is stored per minute** (min, average, max), not every 5 seconds. Existing data is converted automatically on first start. On the development database that took 2.8 million rows down to 107 thousand and the file from 309 MB to 28 MB.
 

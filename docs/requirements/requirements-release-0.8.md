@@ -1,6 +1,6 @@
 # FitBit Port — Release 0.8 Requirements Specification (performance and polish, before 1.0)
 
-_Status: **R8-01 to R8-04 (sync speed) BUILT 2026-12-08**: sync 2 min 42 s → 11.2 s, database 309 MB → 28 MB. **R8-05 (warm coach) and R8-07/R8-07b (freeing minute detail on request) BUILT 2026-12-09.** **2026-12-10: R8-06 (motion) moved out of 0.8 to the backlog; R8-08 (choose the backup folder) and R8-09 (bring minute detail back) moved in and APPROVED.** 0.8.0 is tagged when both are built. · Follows [requirements-release-0.7.md](requirements-release-0.7.md)._
+_Status: **R8-01 to R8-04 (sync speed) BUILT 2026-12-08**: sync 2 min 42 s → 11.2 s, database 309 MB → 28 MB. **R8-05 (warm coach) and R8-07/R8-07b (freeing minute detail on request) BUILT 2026-12-09.** **2026-12-10: R8-06 (motion) moved out of 0.8 to the backlog; R8-08 (choose the backup folder) and R8-09 (bring minute detail back) moved in, APPROVED and BUILT (2f50437). **Released as 0.8.0 on 2026-12-10.**.** 0.8.0 is tagged when both are built. · Follows [requirements-release-0.7.md](requirements-release-0.7.md)._
 
 A faster sync, a quicker coach, and control over where your data lives: freeing old minute detail, choosing the backup folder, and bringing freed detail back. No new data or coach features.
 
