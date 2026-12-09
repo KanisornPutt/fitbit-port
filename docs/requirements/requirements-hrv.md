@@ -1,6 +1,6 @@
 # FitBit Port — HRV Requirements Specification (read HRV by the week, not the night)
 
-_Status: **DRAFT 2026-12-10, awaiting approval.** Release number not set: 0.9 is the sync look-back draft ([requirements-release-0.9.md](requirements-release-0.9.md)). See decision D5. · Inspired by a review of Welltory (2026-12-10)._
+_Status: **DRAFT 2026-12-10, awaiting approval.** Proposed as **0.9** (decision D5); sync look-back is 0.8.2 ([requirements-release-0.8.md](requirements-release-0.8.md)). · Inspired by a review of Welltory (2026-12-10)._
 
 HRV swings a lot from night to night, so one night tells you little. This release makes the recovery score calmer and more trustworthy, adds an early-warning sign (how steady your HRV is), and turns the Insights correlations into plain-language "what moves your HRV" findings that work without journaling. No new data from Google is needed, except the optional RH-05.
 
@@ -78,10 +78,10 @@ Only if the user's Takeout export has it. Check it read-only first (this is the 
 ## Decisions (recommendations included)
 
 - **D1 — Blend weight.** Choices: last night only, 50/50, or trend only. **Recommend 50/50** (table above): about half as many verdict flips, and a clearly bad night still reads "Rest day". Configurable.
-- **D2 — Baseline window.** The literature often uses ~60 days for the normal range. **Recommend keeping 28 days** for now, the same window the score and the other vitals use, so the range and the score can't disagree. Revisit once the 0.9 look-back brings longer history; it stays one config value.
+- **D2 — Baseline window.** The literature often uses ~60 days for the normal range. **Recommend keeping 28 days** for now, the same window the score and the other vitals use, so the range and the score can't disagree. Revisit once the 0.8.2 look-back brings longer history; it stays one config value.
 - **D3 — Steadiness cut-off.** **Recommend the user's own 80th percentile** over 60 days (needs 30+ nights), not a fixed CV figure.
 - **D4 — Automatic factors.** **Recommend the four listed** (workout, short sleep, late bedtime, very active day). All are already stored and all are relative to the user's own usual.
-- **D5 — Release number and order.** 0.9 is the sync look-back draft. The two touch different code (metrics and Insights vs sync and Settings), so either can go first, or both can be built in parallel. **Recommend: ship this as 0.10, after 0.9**, unless you'd rather have HRV first, in which case this becomes 0.9 and look-back moves to 0.10.
+- **D5 — Release number and order.** Sync look-back is 0.8.2. The two touch different code (metrics and Insights vs sync and Settings), so they can be built in parallel without clashing. **Recommend: this is 0.9**, after 0.8.2. A longer history from look-back also helps D2 later.
 
 ## Out of scope
 
