@@ -1,6 +1,6 @@
 # FitBit Port — HRV Requirements Specification (read HRV by the week, not the night)
 
-_Status: **DRAFT 2026-12-10, awaiting approval.** Proposed as **0.9** (decision D5); sync look-back is 0.8.2 ([requirements-release-0.8.md](requirements-release-0.8.md)). · Inspired by a review of Welltory (2026-12-10)._
+_Status: **APPROVED 2026-12-10 as Release 0.9**, all decisions as recommended (D1–D5). Not built yet; sync look-back is 0.8.2 ([requirements-release-0.8.md](requirements-release-0.8.md)). · Inspired by a review of Welltory (2026-12-10)._
 
 HRV swings a lot from night to night, so one night tells you little. This release makes the recovery score calmer and more trustworthy, adds an early-warning sign (how steady your HRV is), and turns the Insights correlations into plain-language "what moves your HRV" findings that work without journaling. No new data from Google is needed, except the optional RH-05.
 
@@ -75,7 +75,7 @@ Only if the user's Takeout export has it. Check it read-only first (this is the 
 - [ ] Playbook text about reading HRV is updated generically: trend over single nights, normal range, steadiness, no diagnosis. No personal data in the playbook.
 - [ ] Demo data (`make demo`) exercises every new state: inside/above/below the range, less steady, findings both shown and locked.
 
-## Decisions (recommendations included)
+## Decisions (approved as recommended, 2026-12-10)
 
 - **D1 — Blend weight.** Choices: last night only, 50/50, or trend only. **Recommend 50/50** (table above): about half as many verdict flips, and a clearly bad night still reads "Rest day". Configurable.
 - **D2 — Baseline window.** The literature often uses ~60 days for the normal range. **Recommend keeping 28 days** for now, the same window the score and the other vitals use, so the range and the score can't disagree. Revisit once the 0.8.2 look-back brings longer history; it stays one config value.
