@@ -368,3 +368,24 @@ async def test_legacy_state_rows_still_read(setup):
     client = FakeClient()
     await hi.run_import(client)
     assert client.calls[0][1].date() == date(2026, 8, 10)
+
+
+async def test_a_second_fetch_starts_from_zero_and_shows_the_checking_stage(setup):
+    await hi.run_import(FakeClient())  # everything done once
+    assert hi.progress()["progress"]["fraction"] == 1.0
+
+    gate = asyncio.Event()
+
+    class SlowProbe(FakeClient):
+        async def get_earliest_data_date(self, today):
+            await gate.wait()
+
+    task = asyncio.create_task(hi.run_import(SlowProbe()))
+    await asyncio.sleep(0)
+    during = hi.progress()
+    assert during["running"] and during["phase"] == "checking"
+    assert during["progress"]["done_types"] == 0 and during["progress"]["fraction"] == 0.0
+    gate.set()
+    await task
+    after = hi.progress()
+    assert after["phase"] is None and after["progress"]["fraction"] == 1.0

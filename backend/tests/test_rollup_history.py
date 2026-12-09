@@ -76,25 +76,50 @@ async def test_azm_and_energy_rollup_shapes(client: HealthApiClient):
     assert (await client.get_active_energy_burned_rollup(START, START + timedelta(days=1)))[0]["kcal"] == 3.0
 
 
-@respx.mock
-async def test_earliest_data_probe_scans_oldest_first_and_stops(client: HealthApiClient):
-    def day(d: date, n: int) -> dict:
-        return {"civilStartTime": {"date": {"year": d.year, "month": d.month, "day": d.day}}, "steps": {"countSum": str(n)}}
-
-    today = date(2026, 12, 10)
-    target = today - timedelta(days=1000)
+def _probe_route(has_data):
     route = respx.post(f"{BASE_URL}/users/me/dataTypes/steps/dataPoints:dailyRollUp")
 
     def handler(request):
         body = json.loads(request.content)
-        s = body["range"]["start"]["date"]
-        first = date(s["year"], s["month"], s["day"])
-        pts = [day(target, 5)] if first <= target < first + timedelta(days=90) else [day(first, 0)]
+        s, e = body["range"]["start"]["date"], body["range"]["end"]["date"]
+        first, end = date(s["year"], s["month"], s["day"]), date(e["year"], e["month"], e["day"])
+        pts = []
+        d = first
+        while d < end:
+            n = 5 if has_data(d) else 0
+            pts.append({"civilStartTime": {"date": {"year": d.year, "month": d.month, "day": d.day}},
+                        "steps": {"countSum": str(n)}})
+            d += timedelta(days=1)
         return httpx.Response(200, json={"rollupDataPoints": pts})
 
     route.side_effect = handler
-    assert await client.get_earliest_data_date(today) == target
-    assert route.call_count < 41  # stopped at the first chunk with data
+    return route
+
+
+@respx.mock
+async def test_earliest_data_probe_scans_newest_first_and_stops_after_two_empty_chunks(client: HealthApiClient):
+    today = date(2026, 12, 10)
+    start = date(2026, 9, 19)
+    route = _probe_route(lambda d: d >= start)
+    assert await client.get_earliest_data_date(today) == start
+    assert route.call_count == 3  # the chunk with data, then two empty ones
+
+
+@respx.mock
+async def test_earliest_data_probe_bridges_a_short_gap(client: HealthApiClient):
+    today = date(2026, 12, 10)
+    old = today - timedelta(days=400)
+    # Data, then a ~100-day gap (one empty chunk), then older data: still found.
+    route = _probe_route(lambda d: d >= today - timedelta(days=60) or old <= d < today - timedelta(days=160))
+    assert await client.get_earliest_data_date(today) == old
+    assert route.call_count < 10
+
+
+@respx.mock
+async def test_earliest_data_probe_empty_account(client: HealthApiClient):
+    route = _probe_route(lambda d: False)
+    assert await client.get_earliest_data_date(date(2026, 12, 10)) is None
+    assert route.call_count == 2
 
 
 # -- heart-rate summary rows and the merge rule -------------------------------------------------

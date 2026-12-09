@@ -30,6 +30,8 @@ export type SyncHistory = {
   start_date: string
   earliest_data_date: string | null
   running: boolean
+  /** While running: "checking" (finding how far back the account goes), then "fetching". */
+  phase?: 'checking' | 'fetching' | null
   status: 'idle' | 'running' | 'stopped' | 'failed' | 'done'
   progress: { done_types: number; total_types: number; fraction: number }
   types: SyncHistoryType[]
@@ -297,7 +299,9 @@ export function HistoryCard() {
             <ProgressBar progress={progress.fraction} />
           </div>
           <p className="m-0 mt-1 text-sm text-fg-muted">
-            {progress.done_types} of {progress.total_types} data types · {Math.round(progress.fraction * 100)}%
+            {data?.phase === 'checking'
+              ? 'Checking how far back your data goes…'
+              : `${progress.done_types} of ${progress.total_types} data types · ${Math.round(progress.fraction * 100)}%`}
           </p>
         </div>
       )}

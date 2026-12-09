@@ -186,6 +186,12 @@ describe('HistoryCard', () => {
     expect(await screen.findByText(/Your data goes back to/)).toHaveTextContent('Sep 19, 2026')
   })
 
+  it('shows the checking stage before fetching starts', async () => {
+    setup({ ...idle, running: true, status: 'running', phase: 'checking', progress: { done_types: 0, total_types: 15, fraction: 0 } })
+    expect(await screen.findByText('Checking how far back your data goes…')).toBeInTheDocument()
+    expect(screen.queryByText(/data types ·/)).toBeNull()
+  })
+
   it('shows what was added right after a fetch it watched', async () => {
     const live: SyncHistory = { ...idle, running: true, status: 'running' }
     setup(live)

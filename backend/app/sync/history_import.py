@@ -104,7 +104,9 @@ _task: asyncio.Task | None = None
 _last_outcome: str | None = None  # this process: "stopped" | "failed" | "done" after a run
 _last_error: str | None = None
 _last_result: dict | None = None  # what the last run added; this process only, never saved
-_current_fraction = 0.0
+_current_fraction = 0.0  # how far the type being fetched now is, 0..1
+_done_this_run: set[str] = set()  # types finished (or failed) in the current run
+_phase: str | None = None  # while running: "checking" (finding the earliest data) or "fetching"
 
 
 class AlreadyRunning(RuntimeError):
@@ -320,6 +322,17 @@ def _fetch_and_store(job: SyncJob, client):
 async def _import_one(job: SyncJob, client, target: date, earliest: date | None, resuming: bool) -> dict:
     global _current_fraction
     dt = job.data_type
+    _current_fraction = 0.0
+    try:
+        return await _import_one_inner(job, client, target, earliest, resuming)
+    finally:
+        _done_this_run.add(dt)
+        _current_fraction = 0.0
+
+
+async def _import_one_inner(job: SyncJob, client, target: date, earliest: date | None, resuming: bool) -> dict:
+    global _current_fraction
+    dt = job.data_type
     with get_connection() as conn:
         plan = _plan(conn, job, target, earliest)
     state, floor, oldest = plan.state, plan.floor, plan.oldest
@@ -418,10 +431,13 @@ def _build_result(target: date) -> dict:
 
 
 async def _run(client) -> list[dict]:
-    global _running, _last_outcome, _last_error, _last_result, _current_fraction
+    global _running, _last_outcome, _last_error, _last_result, _current_fraction, _phase
     _last_outcome, _last_error, _last_result, _current_fraction = None, None, None, 0.0
+    _done_this_run.clear()
     try:
+        _phase = "checking"
         await refresh_earliest(client)
+        _phase = "fetching"
         with get_connection() as conn:
             target = target_start(conn)
             earliest = cached_earliest(conn)
@@ -532,7 +548,12 @@ def progress() -> dict:
         overall = "idle"
     done = sum(1 for t in types if t["status"] == "done")
     total = len(types)
-    fraction = (done + (_current_fraction if _running else 0.0)) / total if total else 1.0
+    if _running:
+        # Count only what this run has finished: a type's saved "done" may be from the last run.
+        done = len(_done_this_run)
+        fraction = (done + _current_fraction) / total if total else 0.0
+    else:
+        fraction = done / total if total else 1.0
     last_fetch = json.loads(last_raw[0][0]) if last_raw and last_raw[0][0] else None
     last_result = None if _running else _last_result
     if _last_error and not _running:
@@ -542,6 +563,7 @@ def progress() -> dict:
         "start_date": target.isoformat(),
         "earliest_data_date": all_from.isoformat() if all_from else None,
         "running": _running,
+        "phase": _phase if _running else None,
         "status": overall,
         "progress": {"done_types": done, "total_types": total, "fraction": min(round(fraction, 4), 1.0)},
         "types": types,

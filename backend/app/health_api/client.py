@@ -330,22 +330,36 @@ class HealthApiClient:
                                 "zone": zone, "minutes": minutes})
         return out
 
-    async def get_earliest_data_date(self, today: date, max_days: int = EARLIEST_PROBE_MAX_DAYS) -> date | None:
+    async def get_earliest_data_date(
+        self, today: date, max_days: int = EARLIEST_PROBE_MAX_DAYS, stop_after_empty: int = 2
+    ) -> date | None:
         """The earliest local date with any step data in the last `max_days` days, or None.
 
-        Cheap probe: daily steps roll-ups in 90-day chunks, oldest first, stopping at the
-        first chunk that has data."""
+        Cheap probe: daily steps roll-ups in 90-day chunks, newest first, stopping after
+        `stop_after_empty` empty chunks in a row once data was found (or at `max_days`). A few
+        months of history costs about 3 requests instead of one per 90 days back to `max_days`.
+        Data from before a gap of more than 180 days with no steps at all is not found."""
         first = today - timedelta(days=max_days)
-        for chunk_start, chunk_end in _date_chunks(first, today + timedelta(days=1), 90):
+        earliest: date | None = None
+        empty_run = 0
+        chunk_end = today + timedelta(days=1)
+        while chunk_end > first:
+            chunk_start = max(chunk_end - timedelta(days=90), first)
             points = await self._daily_rollup("steps", chunk_start, chunk_end, max_window_days=90)
-            days = sorted(
+            days = [
                 _civil_date(p["civilStartTime"]["date"])
                 for p in points
                 if "steps" in p and int(p["steps"].get("countSum", 0)) > 0
-            )
+            ]
             if days:
-                return days[0]
-        return None
+                earliest = min(days)
+                empty_run = 0
+            else:
+                empty_run += 1
+                if empty_run >= stop_after_empty:
+                    break  # (nothing at all in the newest 180 days: None, "All" falls back to 10 years)
+            chunk_end = chunk_start
+        return earliest
 
     # -- Activity (24/7) --------------------------------------------------
 
