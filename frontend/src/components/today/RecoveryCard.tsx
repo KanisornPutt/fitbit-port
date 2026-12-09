@@ -6,6 +6,7 @@
 import type { RecoveryScale, RecoveryScore } from '../../lib/api'
 import { Card, CardHead, EmptyState, SectionLabel } from '../ui'
 import { Icon } from '../icons'
+import { InfoTip } from '../InfoTip'
 import { makePin } from '../../lib/pins'
 import { type RecoveryContext, recoveryWord, subscoreWhy } from './recovery'
 import { SUBSCORE_NAMES, type SubscoreKey, weakestSubscore } from './story'
@@ -55,6 +56,26 @@ function Gauge({ score, scale }: { score: number; scale: RecoveryScale }) {
         of 100
       </text>
     </svg>
+  )
+}
+
+function hrvBuiltFrom(parts: RecoveryScore['hrv_parts']): string {
+  if (!parts) return ''
+  return parts.trend === null ? 'last night only — needs 3 nights this week' : 'last night + 7-day trend'
+}
+
+const pct = (v: number) => `${Math.round(v * 100)}%`
+
+function HrvTip({ parts }: { parts: RecoveryScore['hrv_parts'] }) {
+  if (!parts) return null
+  const text =
+    parts.trend === null || parts.last_night === null
+      ? `Built from last night only${parts.last_night === null ? '' : ` (score ${Math.round(parts.last_night)})`}. The 7-day trend needs 3 nights this week.`
+      : `Last night scores ${Math.round(parts.last_night)}, the 7-day trend ${Math.round(parts.trend)}. They count ${pct(parts.blend)} and ${pct(1 - parts.blend)} towards the HRV score.`
+  return (
+    <span className="ml-1.5">
+      <InfoTip label="How the HRV score is built">{text}</InfoTip>
+    </span>
   )
 }
 
@@ -123,9 +144,15 @@ export function RecoveryCard({
                   <div className="min-w-0 text-[0.9375rem] font-medium">
                     <span aria-hidden="true" className="mr-[7px] inline-block h-2.5 w-2.5 rounded-[3px]" style={{ background: `var(--c-${metric})` }} />
                     {label}
+                    {key === 'hrv' && <HrvTip parts={recovery.hrv_parts} />}
                     <small className="block text-sm font-normal text-fg-muted">
                       {v === null ? 'no reading' : subscoreWhy(key, v, ctx, recovery.scale)}
                     </small>
+                    {key === 'hrv' && v !== null && recovery.hrv_parts && (
+                      <small className="block text-sm font-normal text-fg-muted" data-testid="hrv-built-from">
+                        {hrvBuiltFrom(recovery.hrv_parts)}
+                      </small>
+                    )}
                   </div>
                   <div
                     className="relative h-2.5 overflow-hidden rounded-full bg-track"

@@ -33,10 +33,17 @@ recovery_score:
   # min_sd), so tiny normal wobbles (e.g. 1 bpm of resting HR) don't swing the
   # score. Units are the component's own baseline units: bpm, ms, and minutes
   # for sleep (45 min = 0.75 h).
+  # HRV is scored on ln(RMSSD) since 0.9, so its floor is in ln units: 0.08 is
+  # about 8% of a night (10 ms at a ~120 ms baseline). Kept below a typical
+  # person's own ln spread (~0.1-0.15) so the floor only catches unusually
+  # steady baselines, like the other floors.
   min_sd:
     resting_heart_rate: 3
-    hrv: 10
+    hrv: 0.08
     sleep: 45
+  # HRV subscore = blend * last-night subscore + (1 - blend) * 7-day-trend
+  # subscore (trend needs 3+ nights in the last 7, else last night only).
+  hrv_trend_blend: 0.5
   # Word bands on the 0-100 score, returned with the score so the UI never
   # hard-codes them. Same z as the old 50-centred cut-offs (34 / 67 / 40 / 60):
   # z -0.96 and +1.02 for the overall score, -0.6 / +0.6 for components.
@@ -71,3 +78,15 @@ journal_correlation:
   min_sample_size: 14
   factors: [caffeine, alcohol, late_meal, stress, gym]
   metrics: [heart_rate_variability_ms, resting_heart_rate_bpm]
+  # A factor shows only with at least this many "yes" days AND "no" days that
+  # have a value (on top of min_sample_size above).
+  min_per_group: 5
+  # Factors derived from stored data, judged against the user's own median /
+  # percentile over the baseline window (baselines.window_days). Day factors on
+  # date D pair with the metric filed on D+1; sleep factors (short_sleep,
+  # late_bedtime) describe the night filed under its wake-up date and pair with
+  # the metric filed on that same date.
+  auto_factors: [workout_day, very_active_day, short_sleep, late_bedtime]
+  very_active_top_fraction: 0.25     # top quarter of active zone minutes
+  short_sleep_margin_minutes: 60     # asleep under usual - 60 min
+  late_bedtime_margin_minutes: 60    # sleep start later than usual + 60 min

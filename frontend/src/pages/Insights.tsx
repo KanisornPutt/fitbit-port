@@ -22,8 +22,9 @@ const VITAL_NOUNS: Record<string, string> = {
 /** Data-generated headline + lede, most important finding first. */
 function insightsStory(data: InsightsResponse): { headline: ReactNode; lede: ReactNode } {
   const { training_load: load, sedentary } = data
-  const entries = data.journal_correlations.reduce((m, c) => Math.max(m, c.n), 0)
-  const anyReady = data.journal_correlations.some((c) => c.sufficient && c.r !== null)
+  const journalRows = data.journal_correlations.filter((c) => (c.source ?? 'journal') === 'journal')
+  const entries = journalRows.reduce((m, c) => Math.max(m, c.n), 0)
+  const anyReady = journalRows.some((c) => c.sufficient && c.r !== null)
 
   let headline: ReactNode
   if (load.status === 'insufficient_data') {
@@ -61,7 +62,7 @@ function insightsStory(data: InsightsResponse): { headline: ReactNode; lede: Rea
   const parts: ReactNode[] = []
   if (!sedentary.flagged) parts.push(sedentary.current_streak_days === 0 ? 'No sitting streak right now.' : `${plural(sedentary.current_streak_days, 'day')} at or above the sitting line, not yet a streak.`)
   if (!anyReady)
-    parts.push(`Journal correlations unlock at ${data.thresholds.correlation_min_entries} entries (${entries} so far).`)
+    parts.push(`Journal findings unlock at ${data.thresholds.correlation_min_entries} entries (${entries} so far).`)
   return { headline, lede: parts.join(' ') }
 }
 
@@ -106,7 +107,11 @@ export function Insights() {
           <TrainingLoadCard load={data.training_load} windowDays={data.thresholds.training_lookback_days} />
           <SedentaryCard sedentary={data.sedentary} minStreak={data.thresholds.sedentary_min_streak_days} />
           <PeriodComparison />
-          <CorrelationsCard correlations={data.journal_correlations} minEntries={data.thresholds.correlation_min_entries} />
+          <CorrelationsCard
+            correlations={data.journal_correlations}
+            minEntries={data.thresholds.correlation_min_entries}
+            minPerGroup={data.thresholds.correlation_min_per_group}
+          />
         </div>
       )}
     </div>

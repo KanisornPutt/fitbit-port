@@ -8,21 +8,25 @@ so the coach and the Insights page never disagree. Output stays under ~2 KB.
 from app.coach_tools.reads import _today, get_metric_trend
 from app.db.session import get_connection
 from app.metrics.config import load_config
-from app.metrics.service import compute_insights
+from app.metrics.service import compute_hrv_trend, compute_insights
 
+# Journal factors: "After <words>". Automatic factors say how they pair with the metric.
 _FACTOR_WORDS = {
     "caffeine": "caffeine",
     "alcohol": "alcohol",
     "late_meal": "a late meal",
     "stress": "a stressful day",
     "gym": "a gym day",
+    "workout_day": "workout days",
+    "very_active_day": "very active days",
 }
+_SLEEP_FACTOR_WORDS = {"short_sleep": "nights with short sleep", "late_bedtime": "nights with a late bedtime"}
 _METRIC_WORDS = {
-    "heart_rate_variability_ms": "HRV",
-    "resting_heart_rate_bpm": "resting HR",
+    "heart_rate_variability_ms": ("HRV", "ms"),
+    "resting_heart_rate_bpm": ("resting HR", "bpm"),
 }
-# Below this |r| a correlation is too weak to bring up.
-MIN_ABS_R = 0.2
+# A difference smaller than this share of the "no" group's mean is too small to bring up.
+MIN_REL_DIFF = 0.02
 MAX_CORRELATIONS = 4
 # metric key, label, unit, decimals, accumulates through the day
 _WEEK_METRICS = (
@@ -83,26 +87,71 @@ def _week_line(item: dict) -> str:
     )
 
 
-def _correlation_lines(rows: list[dict], min_n: int) -> list[str]:
-    usable = [r for r in rows if r["sufficient"] and r["r"] is not None and abs(r["r"]) >= MIN_ABS_R]
-    usable.sort(key=lambda r: -abs(r["r"]))
-    lines = []
-    for row in usable[:MAX_CORRELATIONS]:
-        higher = row["r"] > 0
-        strength = "clearly" if abs(row["r"]) >= 0.5 else "somewhat"
-        lines.append(
-            f"- After {_FACTOR_WORDS.get(row['factor'], row['factor'])}, next-day "
-            f"{_METRIC_WORDS.get(row['metric'], row['metric'])} tends to be {strength} "
-            f"{'higher' if higher else 'lower'} (r={row['r']:+.2f}, {row['n']} journal days). "
-            "A pattern, not proof of cause."
+def _finding_line(row: dict) -> str:
+    label, unit = _METRIC_WORDS.get(row["metric"], (row["metric"], ""))
+    size = abs(row["diff"])
+    amount = f"{size:.0f}" if size >= 10 else f"{size:.1f}"
+    direction = "higher" if row["diff"] > 0 else "lower"
+    counts = f"({row['n_yes']} vs {row['n_no']} nights)"
+    if row["factor"] in _SLEEP_FACTOR_WORDS:
+        return (
+            f"- On {_SLEEP_FACTOR_WORDS[row['factor']]}, {label} tends to be {amount} {unit} "
+            f"{direction} that night {counts}."
         )
-    if not lines:
-        enough = [r for r in rows if r["sufficient"]]
-        if enough:
-            lines.append(f"- No journal habit shows a clear link yet ({enough[0]['n']} journal days checked).")
-        else:
-            n = max((r["n"] for r in rows), default=0)
-            lines.append(f"- Not enough journal days yet to compare habits ({n} so far, need {min_n}).")
+    words = _FACTOR_WORDS.get(row["factor"], row["factor"])
+    tail = " (from the journal)" if row.get("source") == "journal" else ""
+    return f"- After {words}, next-night {label} tends to be {amount} {unit} {direction} {counts}{tail}."
+
+
+def _correlation_lines(rows: list[dict], min_n: int, min_group: int) -> list[str]:
+    usable = [
+        r
+        for r in rows
+        if r["sufficient"]
+        and r["diff"] is not None
+        and r["mean_no"]
+        and abs(r["diff"]) >= MIN_REL_DIFF * abs(r["mean_no"])
+    ]
+    usable.sort(key=lambda r: -abs(r["r"] or 0))
+    lines = [_finding_line(r) for r in usable[:MAX_CORRELATIONS]]
+    if lines:
+        lines.append("- Patterns in their own data, not proof of cause.")
+        return lines
+    if any(r["sufficient"] for r in rows):
+        return ["- No habit or routine shows a clear link yet."]
+    n = max((r["n"] for r in rows), default=0)
+    return [
+        f"- Not enough days yet to compare habits ({n} days with a next-night value so far; "
+        f"need {min_n} and at least {min_group} yes days and {min_group} no days for each habit)."
+    ]
+
+
+_STEADINESS_WORDS = {
+    "steady": "steady (this week's swings are within their usual)",
+    "less_steady": "less steady than usual (nightly HRV swinging more than their usual; often goes with "
+    "stress, poor sleep or getting ill; information, not an alarm)",
+    "not_enough_nights": "not enough nights this week to say (needs 5 of the last 7)",
+    "not_enough_history": "not enough history yet to say what is usual (needs about 30 nights)",
+}
+
+
+def _hrv_lines(trend: dict) -> list[str]:
+    lines = []
+    if trend["avg_7d_ms"] is None:
+        lines.append("HRV trend: not enough recent nights for a 7-day average (needs 3 of the last 7).")
+    else:
+        text = f"HRV trend: 7-day average {trend['avg_7d_ms']:.0f} ms"
+        if trend["position"]:
+            text += (
+                f", {trend['position']} their normal range "
+                f"({trend['range_low_ms']:.0f}-{trend['range_high_ms']:.0f} ms)"
+                if trend["position"] != "inside"
+                else f", inside their normal range ({trend['range_low_ms']:.0f}-{trend['range_high_ms']:.0f} ms)"
+            )
+        if trend["position"] == "below" and trend["days_below"] > 1:
+            text += f", for {trend['days_below']} days"
+        lines.append(text + ".")
+    lines.append("HRV steadiness: " + _STEADINESS_WORDS[trend["steadiness"]["status"]] + ".")
     return lines
 
 
@@ -128,9 +177,11 @@ def get_insights() -> dict:
     cfg = load_config()
     with get_connection() as conn:
         data = compute_insights(conn, cfg)
-    min_n = cfg["journal_correlation"]["min_sample_size"]
-    lines = ["Habits and next-day metrics (from the journal):"]
-    lines += _correlation_lines(data["journal_correlations"], min_n)
+        hrv_trend = compute_hrv_trend(conn, 1, cfg)
+    jc = cfg["journal_correlation"]
+    lines = _hrv_lines(hrv_trend)
+    lines.append("What moves HRV and resting HR (habits and routines from their own data):")
+    lines += _correlation_lines(data["journal_correlations"], jc["min_sample_size"], jc["min_per_group"])
     lines.append(_sedentary_line(data["sedentary"]))
     lines.append(_training_line(data["training_load"]))
     lines.append("This week vs last week (daily averages):")

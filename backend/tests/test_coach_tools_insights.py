@@ -15,7 +15,7 @@ def _journal(conn, offset: int, **habits) -> None:
 
 def test_empty_db_says_not_enough_data(tmp_db):
     text = get_insights()["summary"]
-    assert "Not enough journal days" in text
+    assert "Not enough days yet to compare habits" in text
     assert "not enough days with data to compare" in text
     assert "Training load vs recovery: not enough data yet." in text
     assert "diagnosis" in text
@@ -36,8 +36,9 @@ def test_correlations_and_week_vs_week_in_plain_words(tmp_db):
 
     text = get_insights()["summary"]
 
-    assert "After alcohol, next-day HRV tends to be clearly lower" in text
-    assert "journal days" in text and "not proof of cause" in text
+    assert "After alcohol, next-night HRV tends to be 17 ms lower (12 vs 12 nights) (from the journal)." in text
+    assert "not proof of cause" in text
+    assert "causes" not in text and "lowers" not in text
     assert "sleep: 6h 30m avg this week (7 days) vs 8h 00m the week before (7 days)." in text
     assert len(text.encode()) < 2048
 
@@ -48,7 +49,7 @@ def test_weak_correlations_are_left_out(tmp_db):
         _journal(tmp_db, offset, caffeine=offset % 2 == 0)
     text = get_insights()["summary"]
     assert "After caffeine" not in text
-    assert "No journal habit shows a clear link yet" in text
+    assert "No habit or routine shows a clear link yet" in text
 
 
 def test_week_vs_week_ignores_partial_steps_today(tmp_db):

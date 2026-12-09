@@ -18,7 +18,7 @@ def _score(**z):
 def test_config_centre_slope_and_min_sd():
     cfg = load_config()["recovery_score"]
     assert (cfg["centre"], cfg["slope"]) == (70, 12)
-    assert cfg["min_sd"] == {"resting_heart_rate": 3, "hrv": 10, "sleep": 45}  # bpm, ms, minutes
+    assert cfg["min_sd"] == {"resting_heart_rate": 3, "hrv": 0.08, "sleep": 45}  # bpm, ln(ms), minutes
 
 
 def test_recovery_score_at_baseline_is_seventy():

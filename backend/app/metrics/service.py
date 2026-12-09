@@ -6,13 +6,14 @@ insights import from here rather than reaching into app.metrics.* directly."""
 
 import json
 import sqlite3
+import statistics
 from datetime import date, datetime, timedelta
 
-from app.api._queries import cutoff_str, get_metric_series, today_str
-from app.metrics import anomaly, baselines, recovery, sedentary, training_load
+from app.api._queries import TZ, cutoff_str, get_metric_series, today_str
+from app.metrics import anomaly, baselines, hrv, recovery, sedentary, training_load
 from app.metrics.config import load_config
 from app.metrics.journal_correlation import correlate_journal_factor
-from app.metrics.sleep import main_sleep_by_night, night_date
+from app.metrics.sleep import asleep_minutes, main_sleep_by_night, night_date
 
 # How many recent nights to look back over when counting an anomaly streak.
 # Independent of the baseline window (FR-012) and at least as long as any
@@ -72,6 +73,22 @@ def recovery_scale(cfg: dict | None = None) -> dict:
     return {"centre": rcfg["centre"], **rcfg["bands"]}
 
 
+def _hrv_zs(ln: dict[str, float], day: str, cfg: dict) -> tuple[float | None, float | None]:
+    """(last-night z, 7-day-trend z) of ln RMSSD for `day`, both against the same
+    baseline window ending that day. A day without its own reading has neither: the
+    trend never stands in for a missing night. The trend z is None under 3 nights."""
+    if day not in ln:
+        return None, None
+    window_days = cfg["baselines"]["window_days"]
+    rcfg = cfg["recovery_score"]
+    base = hrv.baseline_as_of(ln, day, window_days=window_days, min_required=cfg["baselines"]["min_nights_required"])
+    min_sd = rcfg["min_sd"]["hrv"]
+    last_z = recovery.recovery_z(ln[day], base, min_sd)
+    trend = hrv.trend_mean_ln(ln, day)
+    trend_z = recovery.recovery_z(trend, base, min_sd) if trend is not None else None
+    return last_z, trend_z
+
+
 def compute_recovery(conn: sqlite3.Connection, cfg: dict | None = None) -> dict:
     cfg = cfg or load_config()
     window_days = cfg["baselines"]["window_days"]
@@ -79,15 +96,19 @@ def compute_recovery(conn: sqlite3.Connection, cfg: dict | None = None) -> dict:
     rcfg = cfg["recovery_score"]
     min_sd = rcfg["min_sd"]
 
-    def _latest_z(metric: str, component: str) -> float | None:
-        values = _series_values(conn, metric, window_days)
-        if not values:
-            return None
-        baseline = baselines.compute_baseline(values, window_days=window_days, min_required=min_required)
-        return recovery.recovery_z(values[-1], baseline, min_sd[component])
+    rhr_values = _series_values(conn, "resting_heart_rate_bpm", window_days)
+    rhr_z = None
+    if rhr_values:
+        baseline = baselines.compute_baseline(rhr_values, window_days=window_days, min_required=min_required)
+        rhr_z = recovery.recovery_z(rhr_values[-1], baseline, min_sd["resting_heart_rate"])
 
-    hrv_z = _latest_z("heart_rate_variability_ms", "hrv")
-    rhr_z = _latest_z("resting_heart_rate_bpm", "resting_heart_rate")
+    # HRV: the latest reading, on the ln scale, blended with the 7-day trend ending
+    # on that reading's date (same math as recovery_by_day for that day).
+    hrv_series = dict(get_metric_series(conn, "heart_rate_variability_ms", window_days + 30))
+    ln = hrv.to_ln(hrv_series)
+    hrv_z = hrv_trend_z = None
+    if ln:
+        hrv_z, hrv_trend_z = _hrv_zs(ln, max(ln), cfg)
 
     sleep_values = _sleep_durations_minutes(conn, window_days)
     sleep_z = None
@@ -99,6 +120,8 @@ def compute_recovery(conn: sqlite3.Connection, cfg: dict | None = None) -> dict:
 
     result = recovery.compute_recovery_score(
         hrv_z=hrv_z,
+        hrv_trend_z=hrv_trend_z,
+        hrv_blend=rcfg["hrv_trend_blend"],
         resting_heart_rate_z=rhr_z,
         sleep_z=sleep_z,
         weights=rcfg["weights"],
@@ -108,6 +131,7 @@ def compute_recovery(conn: sqlite3.Connection, cfg: dict | None = None) -> dict:
     return {
         "score": result.score,
         "subscores": result.subscores,
+        "hrv_parts": result.hrv_parts,
         "valid": result.valid,
         "status": result.status,
         "scale": recovery_scale(cfg),
@@ -135,8 +159,8 @@ def recovery_by_day(
 
     today = date.fromisoformat(today_str())
     lookback = (today - date.fromisoformat(min(dates))).days + window_days + 1
+    ln = hrv.to_ln(dict(get_metric_series(conn, "heart_rate_variability_ms", lookback + 7)))
     series = {
-        "hrv": dict(get_metric_series(conn, "heart_rate_variability_ms", lookback)),
         "resting_heart_rate": dict(get_metric_series(conn, "resting_heart_rate_bpm", lookback)),
         "sleep": dict(sleep_minutes_by_night(conn, lookback)),
     }
@@ -151,8 +175,11 @@ def recovery_by_day(
 
     out: dict[str, float | None] = {}
     for day in dates:
+        hrv_z, hrv_trend_z = _hrv_zs(ln, day, cfg)
         result = recovery.compute_recovery_score(
-            hrv_z=_z(series["hrv"], day, "hrv"),
+            hrv_z=hrv_z,
+            hrv_trend_z=hrv_trend_z,
+            hrv_blend=rcfg["hrv_trend_blend"],
             resting_heart_rate_z=_z(series["resting_heart_rate"], day, "resting_heart_rate"),
             sleep_z=_z(series["sleep"], day, "sleep"),
             weights=rcfg["weights"],
@@ -251,10 +278,163 @@ def compute_sedentary(conn: sqlite3.Connection, cfg: dict | None = None) -> dict
     }
 
 
+def compute_hrv_trend(conn: sqlite3.Connection, days: int, cfg: dict | None = None) -> dict:
+    """The `hrv_trend` block of /api/vitals: 7-day average, normal range, position,
+    steadiness and the two chart lines for the last `days` days (RH-02, RH-03)."""
+    cfg = cfg or load_config()
+    window_days = cfg["baselines"]["window_days"]
+    # Enough history for each shown day's baseline, the steadiness history (60 days)
+    # and the "below for N days" run.
+    lookback = days + window_days + hrv.STEADINESS_HISTORY_DAYS + hrv.TREND_DAYS
+    ln = hrv.to_ln(dict(get_metric_series(conn, "heart_rate_variability_ms", lookback)))
+    return hrv.build_trend(
+        ln, today_str(), days, window_days=window_days, min_required=cfg["baselines"]["min_nights_required"]
+    )
+
+
+# --- Automatic factors for "what moves your HRV" (RH-04) --------------------
+
+
+
+def _rolling_flags(
+    values: dict[str, float],
+    days: list[str],
+    *,
+    window_days: int,
+    min_nights: int,
+    is_yes,
+) -> dict[str, bool]:
+    """{day: flag} for each of `days` that has its own value and at least
+    `min_nights` values in the `window_days` ending that day (the user's usual as of
+    then). `is_yes(value, window_values)` decides the flag."""
+    out: dict[str, bool] = {}
+    for day in days:
+        if day not in values:
+            continue
+        end = date.fromisoformat(day)
+        window = [
+            values[k]
+            for k in ((end - timedelta(days=i)).isoformat() for i in range(window_days))
+            if k in values
+        ]
+        if len(window) < min_nights:
+            continue
+        out[day] = is_yes(values[day], window)
+    return out
+
+
+def _bedtime_offset(start_time: str) -> float:
+    """Minutes after 12:00 (noon) local, so 23:30 and 00:30 are an hour apart."""
+    local = datetime.fromisoformat(start_time).astimezone(TZ)
+    return float((local.hour * 60 + local.minute - 720) % 1440)
+
+
+def _night_details(conn: sqlite3.Connection) -> dict[str, dict]:
+    """{wake date: {"asleep": minutes|None, "bed": offset}} for each night's main sleep."""
+    rows = conn.execute("SELECT start_time, end_time, payload_json FROM sleep_sessions").fetchall()
+    sessions = []
+    for start, end, payload_json in rows:
+        sessions.append(
+            {
+                "night_date": night_date(end),
+                "duration_minutes": (datetime.fromisoformat(end) - datetime.fromisoformat(start)).total_seconds() / 60,
+                "start_time": start,
+                "stages": json.loads(payload_json).get("stages", []),
+            }
+        )
+    return {
+        night: {"asleep": asleep_minutes(s["stages"]), "bed": _bedtime_offset(s["start_time"])}
+        for night, s in main_sleep_by_night(sessions).items()
+    }
+
+
+def auto_factor_flags(conn: sqlite3.Connection, cfg: dict, metric_dates: set[str]) -> dict[str, tuple[str, dict[str, bool]]]:
+    """{factor: (pairing, {date: flag})} for the automatic factors, from stored data.
+
+    pairing "next_day": the flag is for day D and pairs with the metric filed on D+1.
+    pairing "same_night": the flag describes the night filed under its wake-up date D
+    and pairs with the metric filed on D (HRV / resting HR are filed under that same
+    wake-up date). "Usual" is the user's own median (or top-quarter cut-off) over the
+    baseline window ending on that date."""
+    jc = cfg["journal_correlation"]
+    wanted = jc["auto_factors"]
+    window_days = cfg["baselines"]["window_days"]
+    min_nights = cfg["baselines"]["min_nights_required"]
+    out: dict[str, tuple[str, dict[str, bool]]] = {}
+    # Days a flag could be paired with: D where D+1 has the metric, or D itself.
+    next_days = sorted(
+        {(date.fromisoformat(d) - timedelta(days=1)).isoformat() for d in metric_dates}
+    )
+    same_days = sorted(metric_dates)
+
+    if "workout_day" in wanted:
+        worked = {
+            datetime.fromisoformat(start).astimezone(TZ).date().isoformat()
+            for (start,) in conn.execute("SELECT start_time FROM workouts")
+        }
+        # Only days with synced activity count as a "no" (an unsynced day isn't a rest day).
+        synced = {d for (d,) in conn.execute("SELECT date FROM daily_summary")}
+        out["workout_day"] = ("next_day", {d: d in worked for d in next_days if d in synced})
+
+    if "very_active_day" in wanted:
+        azm = dict(get_metric_series(conn, "active_zone_minutes_total", 3650))
+        cut = 100 * (1 - jc["very_active_top_fraction"])
+        out["very_active_day"] = (
+            "next_day",
+            _rolling_flags(
+                azm, next_days, window_days=window_days, min_nights=min_nights,
+                is_yes=lambda v, w: v > 0 and v >= hrv.percentile(w, cut),
+            ),
+        )
+
+    nights = _night_details(conn) if {"short_sleep", "late_bedtime"} & set(wanted) else {}
+    if "short_sleep" in wanted:
+        asleep = {n: d["asleep"] for n, d in nights.items() if d["asleep"] is not None}
+        margin = jc["short_sleep_margin_minutes"]
+        out["short_sleep"] = (
+            "same_night",
+            _rolling_flags(
+                asleep, same_days, window_days=window_days, min_nights=min_nights,
+                is_yes=lambda v, w: v < statistics.median(w) - margin,
+            ),
+        )
+    if "late_bedtime" in wanted:
+        bed = {n: d["bed"] for n, d in nights.items()}
+        margin = jc["late_bedtime_margin_minutes"]
+        out["late_bedtime"] = (
+            "same_night",
+            _rolling_flags(
+                bed, same_days, window_days=window_days, min_nights=min_nights,
+                is_yes=lambda v, w: v > statistics.median(w) + margin,
+            ),
+        )
+    return out
+
+
+def _row(result, source: str) -> dict:
+    return {
+        "factor": result.factor,
+        "metric": result.metric,
+        "r": result.r,
+        "n": result.n,
+        "sufficient": result.sufficient,
+        "source": source,
+        "n_yes": result.n_yes,
+        "n_no": result.n_no,
+        "mean_yes": result.mean_yes,
+        "mean_no": result.mean_no,
+        "diff": result.diff,
+    }
+
+
 def compute_journal_correlations(conn: sqlite3.Connection, cfg: dict | None = None) -> list[dict]:
+    """Journal factors (source "journal") and automatic factors (source "auto") against
+    next-night HRV and resting HR. Day factors on date D pair with the metric filed on
+    D+1; sleep factors pair with the metric filed on the night's own wake-up date."""
     cfg = cfg or load_config()
     jc_cfg = cfg["journal_correlation"]
     min_sample = jc_cfg["min_sample_size"]
+    min_group = jc_cfg["min_per_group"]
     factors: list[str] = jc_cfg["factors"]
     metrics: list[str] = jc_cfg["metrics"]
 
@@ -264,6 +444,7 @@ def compute_journal_correlations(conn: sqlite3.Connection, cfg: dict | None = No
     results = []
     for metric in metrics:
         series = dict(get_metric_series(conn, metric, 3650))
+        auto = auto_factor_flags(conn, cfg, set(series))
         for factor in factors:
             flags: list[bool] = []
             next_values: list[float | None] = []
@@ -272,17 +453,22 @@ def compute_journal_correlations(conn: sqlite3.Connection, cfg: dict | None = No
                 flags.append(bool(entry.get(factor)))
                 next_values.append(series.get(next_day))
             result = correlate_journal_factor(
-                flags, next_values, factor=factor, metric=metric, min_sample_size=min_sample
+                flags, next_values, factor=factor, metric=metric,
+                min_sample_size=min_sample, min_per_group=min_group,
             )
-            results.append(
-                {
-                    "factor": result.factor,
-                    "metric": result.metric,
-                    "r": result.r,
-                    "n": result.n,
-                    "sufficient": result.sufficient,
-                }
+            results.append(_row(result, "journal"))
+        for factor in jc_cfg["auto_factors"]:
+            pairing, flag_by_date = auto.get(factor, ("next_day", {}))
+            flags, values = [], []
+            for d in sorted(flag_by_date):
+                paired = d if pairing == "same_night" else (date.fromisoformat(d) + timedelta(days=1)).isoformat()
+                flags.append(flag_by_date[d])
+                values.append(series.get(paired))
+            result = correlate_journal_factor(
+                flags, values, factor=factor, metric=metric,
+                min_sample_size=min_sample, min_per_group=min_group,
             )
+            results.append(_row(result, "auto"))
     return results
 
 

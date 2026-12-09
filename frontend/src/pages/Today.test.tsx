@@ -132,6 +132,26 @@ describe('Today page', () => {
     expect(within(card).getByText(/resting heart rate is the score pulling recovery down/i)).toBeInTheDocument()
   })
 
+  it('says the HRV score is built from last night + the 7-day trend, parts in the tooltip', async () => {
+    const base = summary()
+    mockApi({ ...base, recovery: { ...base.recovery, hrv_parts: { last_night: 80, trend: 74, blend: 0.5 } } })
+    renderToday()
+    const gauge = await screen.findByRole('img', { name: 'Recovery 69 of 100' })
+    const card = gauge.closest('article')!
+    expect(within(card).getByTestId('hrv-built-from')).toHaveTextContent('last night + 7-day trend')
+        expect(within(card).getByText(/Last night scores 80, the 7-day trend 74\. They count 50% and 50%/)).toBeInTheDocument()
+  })
+
+  it('falls back to last night only when the trend is missing', async () => {
+    const base = summary()
+    mockApi({ ...base, recovery: { ...base.recovery, hrv_parts: { last_night: 80, trend: null, blend: 0.5 } } })
+    renderToday()
+    const gauge = await screen.findByRole('img', { name: 'Recovery 69 of 100' })
+    const card = gauge.closest('article')!
+    expect(within(card).getByTestId('hrv-built-from')).toHaveTextContent('last night only — needs 3 nights this week')
+    expect(within(card).getByText(/The 7-day trend needs 3 nights this week/)).toBeInTheDocument()
+  })
+
   it('flags RHR with words, consistent with the anomaly flag', async () => {
     renderToday()
     const pill = await screen.findByText('Above usual · 4 nights')

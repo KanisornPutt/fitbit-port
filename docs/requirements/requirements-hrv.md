@@ -1,6 +1,6 @@
 # FitBit Port — HRV Requirements Specification (read HRV by the week, not the night)
 
-_Status: **APPROVED 2026-12-10 as Release 0.9**, all decisions as recommended (D1–D5). Not built yet; sync look-back is 0.8.2 ([requirements-release-0.8.md](requirements-release-0.8.md)). · Inspired by a review of Welltory (2026-12-10)._
+_Status: **APPROVED 2026-12-10 as Release 0.9**, all decisions as recommended (D1–D5). **RH-01 to RH-04 BUILT 2026-12-10** (not released; RH-05 waits for the Takeout export); sync look-back is 0.8.2 ([requirements-release-0.8.md](requirements-release-0.8.md)). · Inspired by a review of Welltory (2026-12-10)._
 
 HRV swings a lot from night to night, so one night tells you little. This release makes the recovery score calmer and more trustworthy, adds an early-warning sign (how steady your HRV is), and turns the Insights correlations into plain-language "what moves your HRV" findings that work without journaling. No new data from Google is needed, except the optional RH-05.
 
@@ -98,3 +98,28 @@ Only if the user's Takeout export has it. Check it read-only first (this is the 
 - [ ] UI check (`frontend/scripts/ui-check.js`) at 375, 1512 and 1920, light and dark.
 - [ ] `make check` passes. `make eval`: the coach still answers HRV questions without diagnoses.
 - [ ] Before release: recompute the comparison table on the real data with the built code (read-only) and record it here.
+
+## Build log (2026-12-10)
+
+Built by two Sonnet workers (backend, frontend) and reviewed in the manager session, in the same checkout as the 0.8.2 build, with agreed file ownership.
+
+- **Backend:** new `metrics/hrv.py` (log scale, 7-day trend, normal range, steadiness). Recovery blend in `metrics/recovery.py` and `metrics/service.py`. Automatic factors and the min-per-side rule in `metrics/service.py` and `metrics/journal_correlation.py`. `hrv_trend` on `/api/vitals`, `hrv_parts` on recovery. Coach `get_metric_trend("hrv")` and `get_insights`. Playbook. Demo seed. 23 new tests in `tests/test_hrv_release.py`.
+- **Frontend:** Today HRV row ("last night + 7-day trend", parts in a tooltip). The Vitals HRV card gets the normal range, 7-day line, verdict and steadiness, and its 7-day figure uses the same log-scale average as the verdict. Insights gets the "What moves your HRV" card. New `InfoTip` component.
+- **Review fixes:**
+  - The HRV floor (`min_sd.hrv`) went from 0.2 to **0.08** ln units. 0.2 was sized for a ~50 ms baseline and would have overridden a typical person's own spread (~0.1–0.15).
+  - `InfoTip` gets a 44 px tap target.
+  - Closed tooltips are `display: none`. Invisible ones had widened the Vitals page to 588 px on a 375 px phone.
+  - Open tooltips shift back on screen.
+- **Checks:**
+  - Backend: 633 pass. The 10 failures are all in history import, which 0.8.2 is replacing (in progress, reported to that session).
+  - Frontend: 457 pass, `tsc` clean.
+  - UI check on demo data at 375, 1512 and 1920, light and dark, on Today, Vitals and Insights: no overflow, contrast, small-text or tap-target failures.
+- **Built score on the user's data (read-only, ~11 weeks):**
+
+  | | Typical day-to-day jump | Largest jump | Verdict-word changes | Rest / Push days |
+  |---|---|---|---|---|
+  | Before (last night only) | 5.8 | 19.3 | 23 | 3 / 2 |
+  | **Built (50/50 blend, log scale)** | **4.2** | **17.5** | **11** | **1 / 0** |
+
+  This matches the spec's prediction (4.3 / 17.6 / 12 / 1 / 0). The clear bad night still reads "Rest day".
+- **Not yet:** RH-05 (Takeout HRV details) waits for the export. The running service (:8000) still serves the old code until it's restarted.

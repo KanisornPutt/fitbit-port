@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { addDays } from '../components/vitals/chartMath'
-import type { AnomalyFlag } from '../lib/api'
+import type { AnomalyFlag, HrvTrend } from '../lib/api'
 import { localDateKey } from '../lib/dates'
 import { Vitals } from './Vitals'
 
@@ -36,7 +36,23 @@ const ok = (mean: number, sd: number, extra: Partial<AnomalyFlag> = {}): Anomaly
   ...extra,
 })
 
-function renderVitals(flags: Record<string, AnomalyFlag>) {
+const trendLine = (v: number) => Array.from({ length: 7 }, (_, i) => ({ date: addDays(today, -(6 - i)), value: v }))
+function hrvTrend(over: Partial<HrvTrend> = {}): HrvTrend {
+  return {
+    nights_in_7: 7,
+    avg_7d_ms: 60,
+    range_low_ms: 54,
+    range_high_ms: 66,
+    position: 'inside',
+    days_below: 0,
+    line: trendLine(60),
+    range_line: Array.from({ length: 7 }, (_, i) => ({ date: addDays(today, -(6 - i)), low: 54, high: 66 })),
+    steadiness: { status: 'steady', cv_pct: 4.2, usual_cv_pct_p80: 7.5 },
+    ...over,
+  }
+}
+
+function renderVitals(flags: Record<string, AnomalyFlag>, trend?: HrvTrend) {
   vi.stubGlobal(
     'fetch',
     vi.fn().mockResolvedValue({
@@ -45,6 +61,7 @@ function renderVitals(flags: Record<string, AnomalyFlag>) {
         days: 28,
         metrics: Object.fromEntries(KEYS.map((k) => [k, metric(k, [56, 57, 55, 61, 61, 60, 62])])),
         anomaly_flags: flags,
+        ...(trend ? { hrv_trend: trend } : {}),
       }),
     }),
   )
@@ -101,5 +118,66 @@ describe('Vitals', () => {
     expect((await screen.findByRole('heading', { level: 1 })).textContent).toMatch(/All four vitals are within your usual range/)
     expect(screen.getByText('Baseline building')).toBeInTheDocument()
     expect(screen.queryByText(/above usual/i)).not.toBeInTheDocument()
+  })
+
+  describe('HRV trend', () => {
+    const hrvCard = async () => (await screen.findByText('Heart rate variability')).closest('article')!
+
+    it('draws the 7-day line and the shaded normal range, and labels the figure', async () => {
+      renderVitals({ heart_rate_variability_ms: ok(60, 3) }, hrvTrend())
+      const card = await hrvCard()
+      expect(within(card).getByTestId('hrv-avg-line')).toBeInTheDocument()
+      expect(within(card).getByTestId('hrv-range')).toBeInTheDocument()
+      expect(card.querySelector('rect[data-band]')).toBeNull()
+      expect(within(card).getByText('Normal range')).toBeInTheDocument()
+      expect(within(card).getByText('54–66')).toBeInTheDocument()
+      expect(within(card).queryByText('Usual range')).not.toBeInTheDocument()
+    })
+
+    it('keeps the usual range and band on other vitals', async () => {
+      renderVitals({ resting_heart_rate_bpm: ok(60, 3) }, hrvTrend())
+      const card = (await screen.findByText('Resting heart rate')).closest('article')!
+      expect(within(card).getByText('Usual range')).toBeInTheDocument()
+      expect(card.querySelector('rect[data-band]')).not.toBeNull()
+      expect(within(card).queryByTestId('hrv-avg-line')).not.toBeInTheDocument()
+    })
+
+    it.each([
+      [{ position: 'inside' as const }, 'Inside your normal range'],
+      [{ position: 'above' as const }, 'Above your normal range'],
+      [{ position: 'below' as const, days_below: 3 }, 'Below your normal range for 3 days'],
+      [{ position: 'below' as const, days_below: 1 }, 'Below your normal range for 1 day'],
+    ])('verdict %j reads %s', async (over, text) => {
+      renderVitals({ heart_rate_variability_ms: ok(60, 3) }, hrvTrend(over))
+      const card = await hrvCard()
+      expect(within(card).getByTestId('hrv-verdict')).toHaveTextContent(text)
+    })
+
+    it('shows no verdict when there is no position', async () => {
+      renderVitals({ heart_rate_variability_ms: ok(60, 3) }, hrvTrend({ position: null, range_low_ms: null, range_high_ms: null }))
+      const card = await hrvCard()
+      expect(within(card).queryByTestId('hrv-verdict')).not.toBeInTheDocument()
+    })
+
+    it.each([
+      ['steady', 'Steady'],
+      ['less_steady', 'Less steady than usual'],
+      ['not_enough_nights', 'Not enough nights yet'],
+      ['not_enough_history', 'Needs about a month of nights'],
+    ] as const)('steadiness %s reads %s, with the numbers in a tooltip', async (status, text) => {
+      renderVitals({ heart_rate_variability_ms: ok(60, 3) }, hrvTrend({ steadiness: { status, cv_pct: 9.1, usual_cv_pct_p80: 7.5 } }))
+      const card = await hrvCard()
+      const line = within(card).getByTestId('hrv-steadiness')
+      expect(line).toHaveTextContent(text)
+      expect(within(line).getByRole('tooltip')).toHaveTextContent(/stress, poor sleep or getting ill/)
+      expect(within(line).getByRole('tooltip')).toHaveTextContent(/9\.1%/)
+    })
+
+    it('keeps the anomaly pill alongside the trend verdict', async () => {
+      renderVitals({ heart_rate_variability_ms: ok(60, 3, { flagged: true, consecutive_count: 2, direction: 'below', status: 'ok' }) }, hrvTrend({ position: 'below', days_below: 2 }))
+      const card = await hrvCard()
+      expect(within(card).getByText(/Below usual · 2 nights/)).toBeInTheDocument()
+      expect(within(card).getByTestId('hrv-verdict')).toHaveTextContent('Below your normal range for 2 days')
+    })
   })
 })

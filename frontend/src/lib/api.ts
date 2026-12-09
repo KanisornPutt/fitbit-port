@@ -55,6 +55,8 @@ export type RecoveryScore = {
   score: number | null
   subscores: { hrv: number | null; resting_heart_rate: number | null; sleep: number | null }
   valid: boolean
+  /** The two parts of the HRV score: last night, the 7-day trend, and the weight on last night (0–1). */
+  hrv_parts?: { last_night: number | null; trend: number | null; blend: number }
   status: 'ok' | 'insufficient_data'
 }
 
@@ -131,10 +133,29 @@ export type AnomalyFlag = {
   usual_range: { low: number; high: number } | null
 }
 
+export type HrvTrend = {
+  nights_in_7: number
+  avg_7d_ms: number | null
+  range_low_ms: number | null
+  range_high_ms: number | null
+  position: 'inside' | 'above' | 'below' | null
+  days_below: number
+  /** 7-day average per day. */
+  line: { date: string; value: number }[]
+  /** Normal range per day. */
+  range_line: { date: string; low: number; high: number }[]
+  steadiness: {
+    status: 'steady' | 'less_steady' | 'not_enough_nights' | 'not_enough_history'
+    cv_pct: number | null
+    usual_cv_pct_p80: number | null
+  }
+}
+
 export type VitalsResponse = {
   days: number
   metrics: Record<string, MetricSummary>
   anomaly_flags: Record<string, AnomalyFlag>
+  hrv_trend?: HrvTrend
 }
 
 export async function fetchVitals(days = 28): Promise<VitalsResponse> {
@@ -249,11 +270,18 @@ export type JournalCorrelation = {
   r: number | null
   n: number
   sufficient: boolean
+  source: 'journal' | 'auto'
+  n_yes: number
+  n_no: number
+  mean_yes: number | null
+  mean_no: number | null
+  diff: number | null
 }
 
 /** Thresholds the Insights page explains itself with (metrics/config.yaml). */
 export type InsightsThresholds = {
   correlation_min_entries: number
+  correlation_min_per_group: number
   sedentary_min_streak_days: number
   training_lookback_days: number
 }

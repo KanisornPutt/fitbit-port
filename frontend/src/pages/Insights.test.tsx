@@ -45,7 +45,8 @@ function renderInsights() {
   )
 }
 
-const correlation = (factor: string, metric: string, n: number) => ({ factor, metric, r: null, n, sufficient: false })
+const blank = { source: 'journal', n_yes: 0, n_no: 0, mean_yes: null, mean_no: null, diff: null }
+const correlation = (factor: string, metric: string, n: number) => ({ ...blank, factor, metric, r: null, n, sufficient: false })
 const FACTORS = ['caffeine', 'alcohol', 'late_meal', 'stress', 'gym']
 const pendingAll = (n: number) =>
   ['heart_rate_variability_ms', 'resting_heart_rate_bpm'].flatMap((m) => FACTORS.map((f) => correlation(f, m, n)))
@@ -59,7 +60,7 @@ describe('Insights', () => {
       anomaly_flags: {},
       training_load: { load_trend: 'unknown', recovery_trend: 'unknown', overreaching: false, valid: false, status: 'insufficient_data' },
       sedentary: { current_streak_days: 0, flagged: false, threshold_minutes: 800 },
-      thresholds: { correlation_min_entries: 14, sedentary_min_streak_days: 3, training_lookback_days: 14 },
+      thresholds: { correlation_min_entries: 14, correlation_min_per_group: 5, sedentary_min_streak_days: 3, training_lookback_days: 14 },
       journal_correlations: pendingAll(3),
     })
 
@@ -68,7 +69,7 @@ describe('Insights', () => {
     const progress = await screen.findByTestId('correlation-progress')
     expect(within(progress).getByText(/3 of 14 journal entries/)).toBeInTheDocument()
     expect(within(progress).getByText(/unlock at 14/)).toBeInTheDocument()
-    expect(within(progress).getByText(/next-night HRV and next-night resting heart rate/)).toBeInTheDocument()
+    expect(within(progress).getByText(/HRV and resting heart rate the next night/)).toBeInTheDocument()
     // No per-pair "not enough data yet (n=3)" rows any more.
     expect(screen.queryByText(/n=3/)).not.toBeInTheDocument()
     expect(screen.getAllByTestId('correlation-progress')).toHaveLength(1)
@@ -83,7 +84,7 @@ describe('Insights', () => {
       anomaly_flags: {},
       training_load: { load_trend: 'unknown', recovery_trend: 'unknown', overreaching: false, valid: false, status: 'insufficient_data' },
       sedentary: { current_streak_days: 0, flagged: false, threshold_minutes: 800 },
-      thresholds: { correlation_min_entries: 21, sedentary_min_streak_days: 5, training_lookback_days: 10 },
+      thresholds: { correlation_min_entries: 21, correlation_min_per_group: 5, sedentary_min_streak_days: 5, training_lookback_days: 10 },
       journal_correlations: pendingAll(3),
     })
 
@@ -101,8 +102,8 @@ describe('Insights', () => {
       anomaly_flags: {},
       training_load: { load_trend: 'rising', recovery_trend: 'falling', overreaching: true, valid: true, status: 'ok' },
       sedentary: { current_streak_days: 3, flagged: true, threshold_minutes: 800 },
-      thresholds: { correlation_min_entries: 14, sedentary_min_streak_days: 3, training_lookback_days: 14 },
-      journal_correlations: [{ factor: 'alcohol', metric: 'heart_rate_variability_ms', r: -0.42, n: 20, sufficient: true }],
+      thresholds: { correlation_min_entries: 14, correlation_min_per_group: 5, sedentary_min_streak_days: 3, training_lookback_days: 14 },
+      journal_correlations: [{ factor: 'alcohol', metric: 'heart_rate_variability_ms', r: -0.42, n: 20, sufficient: true, source: 'journal', n_yes: 6, n_no: 14, mean_yes: 50, mean_no: 58, diff: -8 }],
     })
 
     renderInsights()
@@ -111,8 +112,13 @@ describe('Insights', () => {
     expect(screen.getByText('Overreaching')).toBeInTheDocument()
     expect(screen.getByText(/Load · active zone minutes/)).toBeInTheDocument()
     expect(screen.getByText(/Recovery · HRV/)).toBeInTheDocument()
-    expect(screen.getByText(/r=−0.42/)).toBeInTheDocument()
-    expect(screen.getByText(/moderate, lower/)).toBeInTheDocument()
+    expect(screen.getByText('After days with alcohol, your HRV averaged 8 ms lower (6 nights vs 14).')).toBeInTheDocument()
+    expect(screen.getByText('from your journal')).toBeInTheDocument()
+    expect(screen.getByText('moderate')).toBeInTheDocument()
+    // r and n are in the tooltip, not the main text.
+    expect(screen.getByRole('tooltip')).toHaveTextContent(/r = −0.42 over 20 nights/)
+    expect(screen.getByText('What moves your HRV')).toBeInTheDocument()
+    expect(screen.getByText('Patterns in your own data, not proof of cause.')).toBeInTheDocument()
     expect(screen.queryByTestId('correlation-progress')).not.toBeInTheDocument()
     // "3 days", never "3 day(s)".
     expect(screen.getAllByText(/3 days in a row/).length).toBeGreaterThan(0)
@@ -127,7 +133,7 @@ describe('Insights', () => {
       },
       training_load: { load_trend: 'falling', recovery_trend: 'falling', overreaching: false, valid: true, status: 'ok' },
       sedentary: { current_streak_days: 0, flagged: false, threshold_minutes: 800 },
-      thresholds: { correlation_min_entries: 14, sedentary_min_streak_days: 3, training_lookback_days: 14 },
+      thresholds: { correlation_min_entries: 14, correlation_min_per_group: 5, sedentary_min_streak_days: 3, training_lookback_days: 14 },
       journal_correlations: pendingAll(3),
     })
 
@@ -150,7 +156,7 @@ describe('Insights', () => {
         anomaly_flags: {},
         training_load: { load_trend: 'falling', recovery_trend: 'falling', overreaching: false, valid: true, status: 'ok' },
         sedentary: { current_streak_days: 0, flagged: false, threshold_minutes: 800 },
-        thresholds: { correlation_min_entries: 14, sedentary_min_streak_days: 3, training_lookback_days: 14 },
+        thresholds: { correlation_min_entries: 14, correlation_min_per_group: 5, sedentary_min_streak_days: 3, training_lookback_days: 14 },
         journal_correlations: pendingAll(3),
       },
       {
@@ -165,5 +171,47 @@ describe('Insights', () => {
     expect(headline.compareDocumentPosition(note) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(note.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Ask the coach' })).toBeInTheDocument()
+  })
+
+  it('writes automatic findings in plain words and shows locked rows with what is missing', async () => {
+    const auto = { source: 'auto', sufficient: true }
+    stubApi({
+      anomaly_flags: {},
+      training_load: { load_trend: 'falling', recovery_trend: 'falling', overreaching: false, valid: true, status: 'ok' },
+      sedentary: { current_streak_days: 0, flagged: false, threshold_minutes: 800 },
+      thresholds: { correlation_min_entries: 14, correlation_min_per_group: 5, sedentary_min_streak_days: 3, training_lookback_days: 14 },
+      journal_correlations: [
+        { ...blank, ...auto, factor: 'workout_day', metric: 'heart_rate_variability_ms', r: 0.4, n: 65, n_yes: 24, n_no: 41, mean_yes: 66, mean_no: 58, diff: 8 },
+        { ...blank, ...auto, factor: 'short_sleep', metric: 'heart_rate_variability_ms', r: -0.2, n: 40, n_yes: 12, n_no: 28, mean_yes: 52, mean_no: 58, diff: -6 },
+        { ...blank, ...auto, factor: 'workout_day', metric: 'resting_heart_rate_bpm', r: -0.1, n: 65, n_yes: 24, n_no: 41, mean_yes: 54, mean_no: 55.2, diff: -1.2 },
+        { ...blank, source: 'auto', sufficient: false, factor: 'late_bedtime', metric: 'heart_rate_variability_ms', r: null, n: 30, n_yes: 3, n_no: 27 },
+        { ...blank, source: 'auto', sufficient: false, factor: 'late_bedtime', metric: 'resting_heart_rate_bpm', r: null, n: 30, n_yes: 3, n_no: 27 },
+        ...pendingAll(3),
+      ],
+    })
+    renderInsights()
+    expect(await screen.findByText('After workout days, your HRV averaged 8 ms higher (24 nights vs 41).')).toBeInTheDocument()
+    expect(screen.getByText('After a short night, your HRV that night averaged 6 ms lower (12 nights vs 28).')).toBeInTheDocument()
+    expect(screen.getByText('After workout days, your resting heart rate averaged 1.2 bpm lower (24 nights vs 41).')).toBeInTheDocument()
+    // Never a causal verb.
+    expect(screen.queryByText(/\b(lowers|raises|boosts|causes|improves)\b/i)).not.toBeInTheDocument()
+    // Auto findings are not marked as journal ones.
+    expect(screen.queryByText('from your journal')).not.toBeInTheDocument()
+    // Locked: once per factor, saying how many of the needed nights it has.
+    expect(screen.getAllByText(/Late bedtime: 3 of 5 nights needed/)).toHaveLength(1)
+    expect(screen.getByText(/3 of 14 journal entries/)).toBeInTheDocument()
+  })
+
+  it('locks a journal factor that has enough entries overall but too few yes days', async () => {
+    stubApi({
+      anomaly_flags: {},
+      training_load: { load_trend: 'falling', recovery_trend: 'falling', overreaching: false, valid: true, status: 'ok' },
+      sedentary: { current_streak_days: 0, flagged: false, threshold_minutes: 800 },
+      thresholds: { correlation_min_entries: 14, correlation_min_per_group: 5, sedentary_min_streak_days: 3, training_lookback_days: 14 },
+      journal_correlations: [{ ...blank, factor: 'caffeine', metric: 'heart_rate_variability_ms', n: 20, n_yes: 1, n_no: 19 }],
+    })
+    renderInsights()
+    expect(await screen.findByText(/Caffeine: 1 of 5 nights needed \(from your journal\)/)).toBeInTheDocument()
+    expect(screen.queryByText(/journal entries/)).not.toBeInTheDocument()
   })
 })

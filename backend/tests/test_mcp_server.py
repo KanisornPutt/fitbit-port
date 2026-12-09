@@ -238,7 +238,7 @@ async def test_get_insights_is_a_read_only_tool_with_a_when_to_use(tmp_db):
     assert "what improves my sleep" in desc and "not proof of cause" in desc
     assert "explicit yes" not in desc
     assert result.is_error is False
-    assert "Not enough journal days" in result.content[0].text
+    assert "Not enough days yet" in result.content[0].text
 
 
 async def test_save_and_get_coach_notes_round_trip(tmp_db):

@@ -29,7 +29,7 @@ from app.db.session import get_connection
 from app.metrics import anomaly, baselines
 from app.metrics import goals as goal_metrics
 from app.metrics.config import load_config
-from app.metrics.service import compute_anomaly_flags, recovery_by_day
+from app.metrics.service import compute_anomaly_flags, compute_hrv_trend, recovery_by_day
 from app.metrics.sleep import (
     asleep_minutes,
     duration_minutes,
@@ -420,6 +420,17 @@ def get_metric_trend(metric: str, days: int = 14) -> dict:
         },
         "flagged_days": flagged,
     }
+    if key == "hrv":
+        with get_connection() as conn:
+            trend = compute_hrv_trend(conn, 1, cfg)
+        out["trend_7d"] = {
+            k: trend[k]
+            for k in ("avg_7d_ms", "range_low_ms", "range_high_ms", "position", "days_below", "nights_in_7")
+        }
+        out["trend_7d"]["note"] = (
+            "7-day average of nightly HRV (log scale) against the normal range "
+            "(your 28-day usual +/- half an SD); read this, not single nights"
+        )
     if days != requested:
         out["note"] = f"days={requested} is outside {MIN_TREND_DAYS}..{MAX_TREND_DAYS}; used {days}"
     if key in _ACCUMULATING:

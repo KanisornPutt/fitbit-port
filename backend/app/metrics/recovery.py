@@ -38,6 +38,8 @@ class RecoveryScore:
     subscores: dict[str, float | None]
     valid: bool
     status: str  # "ok" | "insufficient_data"
+    # The two HRV subscores before blending, and the blend weight (0.9 / RH-01).
+    hrv_parts: dict | None = None
 
 
 def compute_recovery_score(
@@ -48,19 +50,33 @@ def compute_recovery_score(
     weights: dict[str, float],
     centre: float,
     slope: float,
+    hrv_trend_z: float | None = None,
+    hrv_blend: float = 1.0,
 ) -> RecoveryScore:
-    """Any component missing a valid baseline is dropped and the remaining
+    """HRV subscore = blend * last-night subscore + (1 - blend) * 7-day-trend
+    subscore; without a trend z (under 3 nights) it is the last night alone, and
+    without a last-night z there is no HRV part (the trend never stands in).
+
+    Any component missing a valid baseline is dropped and the remaining
     weights are renormalized, rather than failing the whole score. Returns
     `valid=False` only when every component is missing."""
+    hrv_last = _subscore(hrv_z, centre=centre, slope=slope)
+    hrv_trend = _subscore(hrv_trend_z, centre=centre, slope=slope) if hrv_last is not None else None
+    hrv = hrv_last
+    if hrv_last is not None and hrv_trend is not None:
+        hrv = round(hrv_blend * hrv_last + (1 - hrv_blend) * hrv_trend, 1)
+    hrv_parts = {"last_night": hrv_last, "trend": hrv_trend, "blend": hrv_blend}
     subscores = {
-        "hrv": _subscore(hrv_z, centre=centre, slope=slope),
+        "hrv": hrv,
         "resting_heart_rate": _subscore(resting_heart_rate_z, centre=centre, slope=slope, invert=True),
         "sleep": _subscore(sleep_z, centre=centre, slope=slope),
     }
     available = {k: v for k, v in subscores.items() if v is not None}
     total_weight = sum(weights.get(k, 0) for k in available)
     if not available or total_weight <= 0:
-        return RecoveryScore(score=None, subscores=subscores, valid=False, status="insufficient_data")
+        return RecoveryScore(
+            score=None, subscores=subscores, valid=False, status="insufficient_data", hrv_parts=hrv_parts
+        )
 
     score = sum(subscores[k] * weights.get(k, 0) for k in available) / total_weight
-    return RecoveryScore(score=round(score, 1), subscores=subscores, valid=True, status="ok")
+    return RecoveryScore(score=round(score, 1), subscores=subscores, valid=True, status="ok", hrv_parts=hrv_parts)

@@ -4,7 +4,8 @@ import { AskAboutThis } from '../components/coach/AskAboutThis'
 import { Card, EmptyState, Masthead, Note, StatusPill, StoryHeadline } from '../components/ui'
 import { VitalChart } from '../components/vitals/VitalChart'
 import { addDays } from '../components/vitals/chartMath'
-import { type AnomalyFlag, type MetricSummary, fetchVitals } from '../lib/api'
+import { InfoTip } from '../components/InfoTip'
+import { type AnomalyFlag, type HrvTrend, type MetricSummary, fetchVitals } from '../lib/api'
 import { formatShortDate, localDateKey } from '../lib/dates'
 import { formatNumber, plural } from '../lib/format'
 import { makePin, vitalValues } from '../lib/pins'
@@ -190,6 +191,39 @@ function Figure({ label, value, unit, swatch }: { label: string; value: string; 
   )
 }
 
+/** Verdict from the 7-day line against the normal range. */
+function hrvVerdict(t: HrvTrend): { text: string; below: boolean } | null {
+  if (t.position === 'inside') return { text: 'Inside your normal range', below: false }
+  if (t.position === 'above') return { text: 'Above your normal range', below: false }
+  if (t.position === 'below')
+    return { text: t.days_below > 0 ? `Below your normal range for ${plural(t.days_below, 'day')}` : 'Below your normal range', below: true }
+  return null
+}
+
+const STEADINESS_WORDS: Record<HrvTrend['steadiness']['status'], string> = {
+  steady: 'Steady',
+  less_steady: 'Less steady than usual',
+  not_enough_nights: 'Not enough nights yet',
+  not_enough_history: 'Needs about a month of nights',
+}
+
+function HrvSteadiness({ s }: { s: HrvTrend['steadiness'] }) {
+  const cv = s.cv_pct === null ? null : formatNumber(s.cv_pct, 1)
+  const usual = s.usual_cv_pct_p80 === null ? null : formatNumber(s.usual_cv_pct_p80, 1)
+  return (
+    <p className="m-0 flex flex-wrap items-center gap-x-2 text-[0.9375rem]" data-testid="hrv-steadiness">
+      <span className="text-fg-muted">Steadiness:</span>
+      <b className={s.status === 'less_steady' ? 'text-attention-text' : 'text-fg'}>{STEADINESS_WORDS[s.status]}</b>
+      <InfoTip label="What steadiness means" align="end">
+        HRV swinging more than usual often comes with stress, poor sleep or getting ill.
+        {cv !== null && ` This week's night-to-night swing is ${cv}%${usual !== null ? `; yours is usually under ${usual}%` : ''}.`}
+        {s.status === 'not_enough_nights' && ' Needs 5 of the last 7 nights.'}
+        {s.status === 'not_enough_history' && ' Compared with your own last 60 days, once there are 30 nights.'}
+      </InfoTip>
+    </p>
+  )
+}
+
 function VitalCard({
   metricKey,
   data,
@@ -197,6 +231,7 @@ function VitalCard({
   start,
   end,
   wide,
+  hrvTrend,
 }: {
   metricKey: string
   data: MetricSummary
@@ -204,6 +239,7 @@ function VitalCard({
   start: string
   end: string
   wide: boolean
+  hrvTrend?: HrvTrend | null
 }) {
   const meta = metaFor(metricKey)
   const status = vitalStatus(flag)
@@ -215,6 +251,11 @@ function VitalCard({
   const latest = points[points.length - 1]
   const fmt = (v: number | null | undefined) => formatNumber(v, meta.digits)
   const headingId = `vital-${metricKey}`
+  // HRV only: the 7-day line and the normal range replace the usual-range band.
+  const useTrend = !!hrvTrend && hrvTrend.range_line.length > 1
+  const verdict = hrvTrend ? hrvVerdict(hrvTrend) : null
+  const normal = hrvTrend && hrvTrend.range_low_ms !== null && hrvTrend.range_high_ms !== null ? { low: hrvTrend.range_low_ms, high: hrvTrend.range_high_ms } : null
+  const shownRange = hrvTrend ? normal : range
 
   const pill =
     status === 'red' ? (
@@ -244,6 +285,7 @@ function VitalCard({
               {
                 latest: latest ? `${fmt(latest.value)} ${meta.unit} on ${latest.date}` : null,
                 ...vitalValues(data, meta.unit, range, meta.digits),
+                ...(hrvTrend && verdict ? { seven_day_trend: verdict.text, steadiness: STEADINESS_WORDS[hrvTrend.steadiness.status] } : {}),
                 status: streak > 0 ? `${plural(streak, 'night')} ${direction} the usual range` : status === 'green' ? 'within the usual range' : null,
               },
               { metric: metricKey, range: `${start} to ${end}` },
@@ -253,10 +295,25 @@ function VitalCard({
       </div>
       <dl className={`mb-3 grid grid-cols-2 gap-x-5 gap-y-2 ${wide ? '@[512px]:grid-cols-4 @[512px]:max-w-[40rem]' : ''}`}>
         <Figure label={latest ? `Latest · ${formatShortDate(latest.date)}` : 'Latest'} value={fmt(latest?.value)} unit={meta.unit} />
-        <Figure label="7-day avg" value={fmt(data.avg_7d)} unit={meta.unit} />
+        <Figure label="7-day avg" value={fmt(hrvTrend ? hrvTrend.avg_7d_ms : data.avg_7d)} unit={meta.unit} />
         <Figure label="28-day avg" value={fmt(data.avg_28d)} unit={meta.unit} />
-        <Figure label="Usual range" value={range ? `${fmt(range.low)}–${fmt(range.high)}` : '—'} unit={meta.unit} swatch={range ? meta.band : undefined} />
+        <Figure
+          label={hrvTrend ? 'Normal range' : 'Usual range'}
+          value={shownRange ? `${fmt(shownRange.low)}–${fmt(shownRange.high)}` : '—'}
+          unit={meta.unit}
+          swatch={shownRange ? meta.band : undefined}
+        />
       </dl>
+      {hrvTrend && (
+        <div className="mb-3 grid gap-1.5" data-testid="hrv-trend-summary">
+          {verdict && (
+            <p className={`m-0 font-heading text-lg font-bold ${verdict.below ? 'text-attention-text' : 'text-fg'}`} data-testid="hrv-verdict">
+              {verdict.text}
+            </p>
+          )}
+          <HrvSteadiness s={hrvTrend.steadiness} />
+        </div>
+      )}
       {points.length === 0 ? (
         <EmptyState title="No nights synced yet">This chart fills in after your tracker's next sync.</EmptyState>
       ) : (
@@ -268,12 +325,14 @@ function VitalCard({
           digits={meta.digits}
           color={meta.color}
           bandColor={meta.band}
-          band={range}
+          band={hrvTrend && useTrend ? null : range}
+          trend={useTrend && hrvTrend ? { avg: hrvTrend.line, range: hrvTrend.range_line } : null}
           outsideDates={outsideDates}
           flagged={status === 'red'}
           direction={direction}
           ariaLabel={`${meta.label}, ${formatShortDate(start)} to ${formatShortDate(end)}. ${
-            range ? `Usual range ${fmt(range.low)} to ${fmt(range.high)} ${meta.unit}. ` : ''
+            hrvTrend && verdict ? `${verdict.text}. ` : ''
+          }${shownRange ? `${hrvTrend ? 'Normal' : 'Usual'} range ${fmt(shownRange.low)} to ${fmt(shownRange.high)} ${meta.unit}. ` : ''
           }${streak > 0 ? `Last ${plural(streak, 'night')} ${direction} the usual range.` : 'Latest night within the usual range.'}`}
         />
       )}
@@ -335,6 +394,7 @@ export function Vitals() {
               start={start}
               end={end}
               // An odd count would leave an orphan in the 2-column grid: the lead card spans both.
+              hrvTrend={k === 'heart_rate_variability_ms' ? data.hrv_trend : null}
               wide={sorted.length % 2 === 1 && i === 0}
             />
           ))}

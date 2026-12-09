@@ -21,6 +21,7 @@ def get_insights() -> dict:
     # Thresholds the page explains itself with (R2-13), from config.yaml.
     result["thresholds"] = {
         "correlation_min_entries": cfg["journal_correlation"]["min_sample_size"],
+        "correlation_min_per_group": cfg["journal_correlation"]["min_per_group"],
         "sedentary_min_streak_days": cfg["sedentary"]["min_consecutive_days"],
         # Same lookback compute_training_load uses.
         "training_lookback_days": max(cfg["training_load"]["min_days"], 14),

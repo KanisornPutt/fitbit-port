@@ -259,6 +259,16 @@ def main(argv: list[str] | None = None) -> None:
             wave = 2.0 * math.sin(i / 9.0)
             r = 57.5 + wave * 0.9 + 2.2 * drink + 0.6 * late + 0.5 * hard_day + rng.gauss(0, 0.9) - 0.6 * (sleep_h - 7.2)
             h = 47 - wave * 1.6 - 5.5 * drink - 1.2 * late - 1.0 * hard_day + 2.0 * (sleep_h - 7.2) + rng.gauss(0, 3.2)
+            # Shaped HRV history (days back from today) so every Vitals state shows up:
+            # a good stretch (7-day line above the range), an illness-like dip (below),
+            # and a choppy last week (less steady, still inside the range).
+            back = (today - d).days
+            if 44 <= back <= 52:
+                h += 8.0
+            elif 21 <= back <= 28:
+                h -= 9.0
+            elif back <= 6:
+                h += (11.0 if back % 2 else -11.0) * (1.0 if back else 0.0)
             if d == today:  # a good night to end on, so the demo's recovery card isn't a downer
                 r, h = r - 1.5, h + 4.0
             rhr.append({"date": d, "bpm": round(r)})

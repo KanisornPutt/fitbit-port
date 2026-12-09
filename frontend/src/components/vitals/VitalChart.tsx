@@ -27,6 +27,20 @@ export type VitalChartProps = {
   flagged: boolean
   direction: 'above' | 'below'
   ariaLabel: string
+  /** HRV only: 7-day average line and a normal range per day. Replaces `band`, and the
+      nightly points are drawn as dots only (the average line carries the trend). */
+  trend?: { avg: DatedValue[]; range: { date: string; low: number; high: number }[] } | null
+}
+
+/** Closed polygon: the top edge of the range left to right, then the bottom edge back. */
+function rangePath(
+  r: { date: string; low: number; high: number }[],
+  x: (d: string) => number,
+  y: (v: number) => number,
+): string {
+  const top = r.map((p, i) => `${i === 0 ? 'M' : 'L'}${x(p.date).toFixed(1)} ${y(p.high).toFixed(1)}`)
+  const bottom = [...r].reverse().map((p) => `L${x(p.date).toFixed(1)} ${y(p.low).toFixed(1)}`)
+  return `${top.join('')}${bottom.join('')}Z`
 }
 
 const PAD = { l: 44, r: 14, t: 26, b: 26 }
@@ -44,6 +58,7 @@ export function VitalChart({
   flagged,
   direction,
   ariaLabel,
+  trend = null,
 }: VitalChartProps) {
   const [ref, width] = useMeasuredWidth()
   const height = Math.round(clamp(width / 3, 140, 280))
@@ -51,7 +66,11 @@ export function VitalChart({
   const ih = height - PAD.t - PAD.b
 
   const values = points.map((p) => p.value)
-  if (band) values.push(band.low, band.high)
+  if (band && !trend) values.push(band.low, band.high)
+  if (trend) {
+    for (const r of trend.range) values.push(r.low, r.high)
+    for (const a of trend.avg) values.push(a.value)
+  }
   const ticks = niceTicks(Math.min(...values), Math.max(...values))
   const y0 = ticks[0]
   const y1 = ticks[ticks.length - 1]
@@ -89,7 +108,15 @@ export function VitalChart({
         className="block"
         data-chart="vital"
       >
-        {band && (
+        {trend && trend.range.length > 1 && (
+          <path
+            d={rangePath(trend.range, x, y)}
+            fill={bandColor}
+            data-band="range-line"
+            data-testid="hrv-range"
+          />
+        )}
+        {band && !trend && (
           <rect
             x={PAD.l}
             y={y(band.high)}
@@ -123,7 +150,13 @@ export function VitalChart({
             </g>
           )
         })}
-        <path d={gapPath(points, x, y)} fill="none" stroke={color} strokeWidth={2} strokeLinejoin="round" />
+        {trend ? (
+          trend.avg.length > 0 && (
+            <path d={gapPath(trend.avg, x, y)} fill="none" stroke={color} strokeWidth={3} strokeLinejoin="round" data-testid="hrv-avg-line" />
+          )
+        ) : (
+          <path d={gapPath(points, x, y)} fill="none" stroke={color} strokeWidth={2} strokeLinejoin="round" />
+        )}
         {points.map((p) => {
           const isOut = outside.has(p.date)
           return (
