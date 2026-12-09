@@ -154,7 +154,7 @@ Fixes collected after 0.8.0: Takeout file pickers, the bring-back section always
 - [ ] Demo mode stays without a scheduler.
 
 
-## 0.8.2 (DRAFT 2026-12-10, awaiting approval) — choose how far back to sync
+## 0.8.2 (APPROVED 2026-12-10) — choose how far back to sync
 
 You choose how far back the app fetches your history, instead of a fixed 90 days, and can extend it later. Older days come from Google as per-minute summaries, so they are cheap to download and every feature works on them.
 
