@@ -36,7 +36,7 @@ from app.sync.worker import _WRITE_LOCK, JOBS, SyncJob
 logger = logging.getLogger(__name__)
 
 EARLIEST_KEY = "earliest_data_date"
-LAST_RESULT_KEY = "history_last_result"
+LAST_FETCH_KEY = "history_last_fetch"  # persisted: {target, finished_at, outcome}
 
 # Earliest date the API returned data for this account (probed 2026-12-05,
 # see docs/guides/history-import.md). An extra per-type floor on top of the account's
@@ -103,6 +103,7 @@ _running = False
 _task: asyncio.Task | None = None
 _last_outcome: str | None = None  # this process: "stopped" | "failed" | "done" after a run
 _last_error: str | None = None
+_last_result: dict | None = None  # what the last run added; this process only, never saved
 _current_fraction = 0.0
 
 
@@ -149,6 +150,18 @@ def _earliest_stored_date(conn, data_type: str) -> date | None:
 
 _STATE_COLUMNS = ("status", "oldest_fetched", "earliest_available", "updated_at", "error",
                   "days_fetched", "range_start", "range_end", "note")
+
+
+def _data_from(conn) -> dict:
+    """The oldest stored day for minute-level data and for everything else (workouts, sleep,
+    daily vitals and totals), whatever fetched it."""
+    minute, daily = [], []
+    for job in _jobs():
+        d = _earliest_stored_date(conn, job.data_type)
+        if d:
+            (minute if job.data_type in retention.MINUTE_DATA_TYPES else daily).append(d)
+    return {"minute": min(minute).isoformat() if minute else None,
+            "daily": min(daily).isoformat() if daily else None}
 
 
 def _get_state(conn, data_type: str) -> dict | None:
@@ -394,10 +407,10 @@ def _build_result(target: date) -> dict:
             if st.get("status") == "failed":
                 lines.append(f"{label}: failed ({st.get('error')})")
                 continue
-            note = st.get("note")
-            suffix = f" ({note})" if n == 0 and note else ""
-            lines.append(f"{n} days of {label}{suffix}")
-            if n and st.get("range_start"):
+            if not n:
+                continue
+            lines.append(f"{n} day{'' if n == 1 else 's'} of {label}")
+            if st.get("range_start"):
                 starts.append(st["range_start"])
                 ends.append(st["range_end"])
     return {"from": min(starts) if starts else target.isoformat(),
@@ -405,8 +418,8 @@ def _build_result(target: date) -> dict:
 
 
 async def _run(client) -> list[dict]:
-    global _running, _last_outcome, _last_error, _current_fraction
-    _last_outcome, _last_error, _current_fraction = None, None, 0.0
+    global _running, _last_outcome, _last_error, _last_result, _current_fraction
+    _last_outcome, _last_error, _last_result, _current_fraction = None, None, None, 0.0
     try:
         await refresh_earliest(client)
         with get_connection() as conn:
@@ -424,7 +437,9 @@ async def _run(client) -> list[dict]:
                 return []
         results = [await _import_one(job, client, target, earliest, resuming) for job in _jobs()]
         _last_outcome = "failed" if any(r["status"] == "failed" for r in results) else "done"
-        app_settings.set_settings({LAST_RESULT_KEY: json.dumps(_build_result(target))})
+        _last_result = _build_result(target)
+        app_settings.set_settings({LAST_FETCH_KEY: json.dumps({
+            "target": target.isoformat(), "finished_at": _now_iso(), "outcome": _last_outcome})})
         return results
     except asyncio.CancelledError:
         _last_outcome = "stopped"
@@ -483,7 +498,8 @@ def progress() -> dict:
         earliest = cached_earliest(conn)
         all_from = account_earliest(conn)
         rows = [(job, _plan(conn, job, target, earliest)) for job in _jobs()]
-        last_raw = conn.execute("SELECT value FROM app_settings WHERE key = ?", (LAST_RESULT_KEY,)).fetchall()
+        last_raw = conn.execute("SELECT value FROM app_settings WHERE key = ?", (LAST_FETCH_KEY,)).fetchall()
+        data_from = _data_from(conn)
     types = []
     for job, plan in rows:
         st = plan.state
@@ -517,7 +533,8 @@ def progress() -> dict:
     done = sum(1 for t in types if t["status"] == "done")
     total = len(types)
     fraction = (done + (_current_fraction if _running else 0.0)) / total if total else 1.0
-    last_result = json.loads(last_raw[0][0]) if last_raw and last_raw[0][0] else None
+    last_fetch = json.loads(last_raw[0][0]) if last_raw and last_raw[0][0] else None
+    last_result = None if _running else _last_result
     if _last_error and not _running:
         last_result = {"from": target.isoformat(), "to": target.isoformat(), "lines": [_last_error]}
     return {
@@ -529,4 +546,6 @@ def progress() -> dict:
         "progress": {"done_types": done, "total_types": total, "fraction": min(round(fraction, 4), 1.0)},
         "types": types,
         "last_result": last_result,
+        "last_fetch": last_fetch,
+        "data_from": data_from,
     }

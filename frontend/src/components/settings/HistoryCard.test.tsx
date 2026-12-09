@@ -12,6 +12,8 @@ const idle: SyncHistory = {
   progress: { done_types: 0, total_types: 0, fraction: 0 },
   types: [],
   last_result: null,
+  last_fetch: null,
+  data_from: { minute: null, daily: null },
 }
 
 type Opts = { demo?: boolean; post?: { ok: boolean; status?: number; body?: unknown } }
@@ -28,7 +30,7 @@ function setup(get: SyncHistory, { demo = false, post = { ok: true } }: Opts = {
       return { ok: post.ok, status: post.status ?? 202, json: async () => post.body ?? { status: 'started' } }
     if (url === '/sync/history/stop' && init?.method === 'POST')
       return { ok: true, json: async () => ({ status: 'stopping' }) }
-    if (url === '/sync/history') return { ok: true, json: async () => get }
+    if (url === '/sync/history') return { ok: true, json: async () => ({ ...get }) }
     return { ok: false, status: 404, json: async () => ({}) }
   })
   vi.stubGlobal('fetch', fetchMock)
@@ -164,15 +166,37 @@ describe('HistoryCard', () => {
     await waitFor(() => expect(m).toHaveBeenCalledWith('/sync/history/stop', { method: 'POST' }))
   })
 
-  it('shows what came back when finished', async () => {
+  it('shows where the data goes back to and the last target, but not old "added" lines', async () => {
     setup({
       ...idle,
       status: 'done',
-      last_result: { from: '2025-12-10', to: '2026-09-17', lines: ['Fetched Dec 10, 2025 – Sep 17, 2026: 212 days of steps.', 'Heart rate: none older on Google.'] },
+      data_from: { minute: '2026-09-19', daily: '2026-07-30' },
+      last_fetch: { target: '2026-09-11', finished_at: '2026-12-10T02:30:00+07:00', outcome: 'done' },
+      last_result: { from: '2026-09-19', to: '2026-09-19', lines: ['1 day of heart rate'] },
     })
-    expect(await screen.findByText(/212 days of steps/)).toBeInTheDocument()
-    expect(screen.getByText(/none older on Google/)).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull()
+    expect(await screen.findByText(/Oldest minute detail/)).toHaveTextContent('Sep 19, 2026')
+    expect(screen.getByText(/Oldest daily data/)).toHaveTextContent('Jul 30, 2026')
+    expect(screen.getByText(/Last fetch aimed for Sep 11, 2026/)).toBeInTheDocument()
+    expect(screen.queryByText(/Just updated/)).toBeNull()
+    expect(screen.queryByText('1 day of heart rate')).toBeNull()
+  })
+
+  it('shows one line when minute and daily data start the same day', async () => {
+    setup({ ...idle, data_from: { minute: '2026-09-19', daily: '2026-09-19' } })
+    expect(await screen.findByText(/Your data goes back to/)).toHaveTextContent('Sep 19, 2026')
+  })
+
+  it('shows what was added right after a fetch it watched', async () => {
+    const live: SyncHistory = { ...idle, running: true, status: 'running' }
+    setup(live)
+    expect(await screen.findByRole('button', { name: 'Stop' })).toBeInTheDocument()
+    Object.assign(live, {
+      running: false,
+      status: 'done',
+      last_result: { from: '2026-09-19', to: '2026-09-19', lines: ['1 day of heart rate'] },
+    })
+    expect(await screen.findByText(/Just updated Sep 19, 2026/, {}, { timeout: 4000 })).toBeInTheDocument()
+    expect(screen.getByText('1 day of heart rate')).toBeInTheDocument()
   })
 
   it('offers to resume after a stop or failure', async () => {

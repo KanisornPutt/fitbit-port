@@ -88,6 +88,8 @@ def setup(tmp_db, monkeypatch):
     monkeypatch.setattr(hi, "_today", lambda: TODAY)
     monkeypatch.setattr(settings, "sync_chunk_days", 7)
     monkeypatch.setattr(hi, "_running", False)
+    for name in ("_last_result", "_last_outcome", "_last_error"):
+        monkeypatch.setattr(hi, name, None)
     monkeypatch.setattr(hi, "_task", None)
     monkeypatch.setattr(hi, "_last_outcome", None)
     monkeypatch.setattr(hi, "_last_error", None)
@@ -209,10 +211,19 @@ async def test_type_with_nothing_older_is_done_with_zero(setup):
     await hi.run_import(Empty())
     status, *_rest, days, rs, re_, note = _state(setup, "heart-rate")
     assert (status, days, rs, re_, note) == ("done", 0, None, None, "none older on Google")
-    result = hi.progress()["last_result"]
-    assert "0 days of heart rate (none older on Google)" in result["lines"]
+    body = hi.progress()
+    result = body["last_result"]
+    assert not any("heart rate" in line for line in result["lines"])  # only what was added
     assert any(line.startswith("51 days of workouts") for line in result["lines"])
     assert result["from"] == LOOKBACK_TARGET.isoformat() and result["to"] == SEED_DAY.isoformat()
+    assert body["last_fetch"]["target"] == LOOKBACK_TARGET.isoformat()
+    assert body["last_fetch"]["outcome"] == "done" and body["last_fetch"]["finished_at"]
+    # The "what was added" lines are not saved: a restart (fresh module state) forgets them,
+    # while the last fetch's target stays.
+    hi._last_result = None
+    after = hi.progress()
+    assert after["last_result"] is None and after["last_fetch"]["target"] == LOOKBACK_TARGET.isoformat()
+    assert after["data_from"]["daily"] == LOOKBACK_TARGET.isoformat()
 
 
 async def test_stop_leaves_state_resumable(setup):
@@ -285,7 +296,8 @@ def test_get_history_shape(setup):
     assert body["progress"] == {"done_types": 0, "total_types": 2, "fraction": 0.0}
     assert [t["data_type"] for t in body["types"]] == ["workouts", "heart-rate"]
     assert set(body["types"][0]) == {"data_type", "status", "oldest_fetched", "floor", "days_fetched", "error"}
-    assert body["last_result"] is None
+    assert body["last_result"] is None and body["last_fetch"] is None
+    assert set(body["data_from"]) == {"minute", "daily"}
 
 
 def test_put_lookback_validates_and_returns_the_new_state(setup):

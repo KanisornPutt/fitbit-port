@@ -33,7 +33,13 @@ export type SyncHistory = {
   status: 'idle' | 'running' | 'stopped' | 'failed' | 'done'
   progress: { done_types: number; total_types: number; fraction: number }
   types: SyncHistoryType[]
+  /** What the last run added. Kept only by the running backend, and shown only right after a
+      fetch this page watched finish. */
   last_result: { from: string; to: string; lines: string[] } | null
+  /** Saved: where the last fetch aimed and when it finished. */
+  last_fetch: { target: string; finished_at: string; outcome: string | null } | null
+  /** The oldest stored day: minute-level data, and everything else. */
+  data_from: { minute: string | null; daily: string | null }
 }
 
 async function readError(res: Response, fallback: string): Promise<Error> {
@@ -82,7 +88,12 @@ export function parseLookback(text: string): number | null {
 
 /** Today is day 0, so "N days" starts N calendar days before today. e.g. "Dec 10, 2025". */
 export function lookbackStart(days: number, today: Date = new Date()): string {
-  const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() - days)
+  return dateWithYear(new Date(today.getFullYear(), today.getMonth(), today.getDate() - days))
+}
+
+/** "Sep 19, 2026" from a Date or a "YYYY-MM-DD" key. */
+export function dateWithYear(value: string | Date): string {
+  const d = typeof value === 'string' ? parseDateKey(value) : value
   return `${formatShortDate(d)}, ${d.getFullYear()}`
 }
 
@@ -112,6 +123,18 @@ export function HistoryCard() {
   const demo = service.data === null
 
   const data = history.data
+  // "What was added" shows only after a fetch this page watched finish; a reload forgets it.
+  const [sawRun, setSawRun] = useState(false)
+  const [justFinished, setJustFinished] = useState(false)
+  const liveRunning = !!data?.running
+  useEffect(() => {
+    if (liveRunning) {
+      setSawRun(true)
+      setJustFinished(false)
+    } else if (sawRun) {
+      setJustFinished(true)
+    }
+  }, [liveRunning, sawRun])
   const [draft, setDraft] = useState('')
   const serverDays = data?.lookback_days
   useEffect(() => {
@@ -297,15 +320,57 @@ export function HistoryCard() {
         </p>
       )}
 
-      {!running && data?.last_result && data.last_result.lines.length > 0 && (
+      {!running && justFinished && data?.last_result && (
+        <div className="mt-4 rounded-[10px] border border-border bg-surface-2 px-4 py-3" role="status">
+          {data.last_result.lines.length > 0 ? (
+            <>
+              <p className="m-0 text-sm font-semibold">
+                Just updated{' '}
+                {data.last_result.from === data.last_result.to
+                  ? dateWithYear(data.last_result.from)
+                  : `${dateWithYear(data.last_result.from)} – ${dateWithYear(data.last_result.to)}`}
+              </p>
+              <ul className="m-0 mt-1 list-none p-0 text-sm text-fg-muted">
+                {data.last_result.lines.map((line, i) => (
+                  <li key={i}>{line}</li>
+                ))}
+              </ul>
+            </>
+          ) : (
+            <p className="m-0 text-sm">Nothing older on Google: your data already goes back as far as it can.</p>
+          )}
+        </div>
+      )}
+
+      {data && (data.data_from.minute || data.data_from.daily || data.last_fetch) && (
         <div className="mt-4 border-t border-border pt-4">
-          <div className="mb-1 text-sm font-semibold tracking-[0.08em] text-fg-muted uppercase">Last fetch</div>
-          <ul className="m-0 list-none p-0">
-            {data.last_result.lines.map((line, i) => (
-              <li key={i} className="border-b border-border py-2 text-sm last:border-0">
-                {line}
+          <div className="mb-1 text-sm font-semibold tracking-[0.08em] text-fg-muted uppercase">On this computer</div>
+          <ul className="m-0 list-none p-0 text-sm">
+            {data.data_from.minute && data.data_from.minute === data.data_from.daily ? (
+              <li className="py-1">
+                Your data goes back to <strong>{dateWithYear(data.data_from.minute)}</strong>
               </li>
-            ))}
+            ) : (
+              <>
+                {data.data_from.minute && (
+                  <li className="py-1">
+                    Oldest minute detail: <strong>{dateWithYear(data.data_from.minute)}</strong>
+                  </li>
+                )}
+                {data.data_from.daily && (
+                  <li className="py-1">
+                    Oldest daily data (workouts, totals): <strong>{dateWithYear(data.data_from.daily)}</strong>
+                  </li>
+                )}
+              </>
+            )}
+            {data.last_fetch && (
+              <li className="py-1 text-fg-muted">
+                Last fetch aimed for {dateWithYear(data.last_fetch.target)}, on{' '}
+                {formatShortDate(new Date(data.last_fetch.finished_at))}
+                {data.last_fetch.outcome && data.last_fetch.outcome !== 'done' ? ` (${data.last_fetch.outcome})` : ''}
+              </li>
+            )}
           </ul>
         </div>
       )}
