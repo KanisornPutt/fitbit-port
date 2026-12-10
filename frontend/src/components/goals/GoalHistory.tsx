@@ -8,6 +8,11 @@ import { formatCompact, formatNumber } from '../../lib/format'
 import { formatDay, formatShortDate } from '../../lib/dates'
 import { METRIC_COLOR, type MetricKey } from '../../lib/chart'
 import type { HistoryStats } from './goalMeta'
+import { barAnchor, useChartTip } from '../ChartTooltip'
+import { useMeasuredWidth } from '../vitals/chartMath'
+import { columnAnchorX, PLOT_TOP, PLOT_H } from './barColumns'
+
+const GAP = 3
 
 export function GoalHistory({
   stats,
@@ -38,25 +43,47 @@ export function GoalHistory({
   const last = stats.days[stats.days.length - 1]
   const summary = `Last ${stats.days.length} days: goal met on ${stats.met} of ${stats.judged} days; current streak ${stats.streak} ${stats.streak === 1 ? 'day' : 'days'}.`
 
+  const [rowRef, width] = useMeasuredWidth(320)
+  const heights = stats.days.map((d) => (d.value === null ? 0 : Math.max(3, pct(d.value))))
+  const [tipRef, tip] = useChartTip(
+    stats.days.map((d, i) => {
+      const status = d.value === null ? null : d.today && d.met === null ? 'So far today' : d.met ? 'Goal met' : 'Short of goal'
+      const { x, w } = columnAnchorX(i, stats.days.length, width, GAP)
+      const top = PLOT_TOP + PLOT_H * (1 - (d.value === null ? 3 / PLOT_H : heights[i] / 100))
+      return {
+        anchor: barAnchor(x, top, PLOT_TOP + PLOT_H, w),
+        content: {
+          title: `${formatDay(d.date)}${d.today ? ' (today)' : ''}`,
+          rows: [
+            { value: d.value === null ? 'No data' : duration ? formatDuration(d.value) : `${formatNumber(d.value, digits)} ${unit}` },
+            ...(status ? [{ value: status }] : []),
+          ],
+        },
+      }
+    }),
+  )
+
   return (
     <figure className="m-0 grid min-w-0 gap-2">
-      <div role="img" aria-label={summary} className="relative h-24 pt-5">
-        <div className="relative flex h-full items-end gap-[3px] border-b border-rule">
-          {stats.days.map((d) => {
-            const h = d.value === null ? 0 : Math.max(3, pct(d.value))
+      <div ref={tipRef} role="group" aria-label={summary} className="relative h-24 pt-5">
+        <div ref={rowRef} className="relative flex h-full items-end gap-[3px] border-b border-rule">
+          {stats.days.map((d, i) => {
+            const h = heights[i]
             const style: React.CSSProperties =
               d.value === null
                 ? { height: 3, background: 'var(--track)' }
                 : d.today && d.met === null
                   ? { height: `${h}%`, border: `2px dashed ${color.fill}`, background: 'transparent' }
                   : { height: `${h}%`, background: d.met ? color.fill : `color-mix(in srgb, ${color.fill} 30%, var(--surface))` }
+            const on = tip.active === i
             return (
               <div
                 key={d.date}
-                className="min-w-0 flex-1 rounded-t-[3px]"
-                style={style}
-                title={`${formatDay(d.date)}: ${d.value === null ? 'no data' : duration ? formatDuration(d.value) : `${formatNumber(d.value, digits)} ${unit}`}${d.today ? ' (today)' : ''}`}
-              />
+                {...tip.bind(i)}
+                className={`flex h-full min-w-0 flex-1 cursor-default items-end rounded-t-[3px] outline-offset-2 ${on ? 'bg-surface-2' : ''}`}
+              >
+                <div className="w-full rounded-t-[3px]" style={style} />
+              </div>
             )
           })}
           <div
@@ -69,6 +96,7 @@ export function GoalHistory({
             </span>
           </div>
         </div>
+        {tip.node}
       </div>
       <div aria-hidden="true" className="flex justify-between text-xs text-fg-muted">
         <span>{formatShortDate(first.date)}</span>

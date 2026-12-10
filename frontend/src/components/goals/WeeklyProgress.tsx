@@ -7,8 +7,12 @@ import { formatDay } from '../../lib/dates'
 import { formatDuration, formatDurationWords, weeklyToDaily } from '../../lib/duration'
 import { formatNumber } from '../../lib/format'
 import type { GoalDay } from './goalApi'
+import { barAnchor, useChartTip } from '../ChartTooltip'
+import { useMeasuredWidth } from '../vitals/chartMath'
+import { columnAnchorX, PLOT_TOP, PLOT_H } from './barColumns'
 
 const WEEKDAY = ['M', 'T', 'W', 'T', 'F', 'S', 'S']
+const GAP = 6
 
 export function WeeklyProgress({
   daily,
@@ -37,18 +41,38 @@ export function WeeklyProgress({
     .map((d) => `${formatDay(d.date)} ${d.value === null ? 'no data' : fmt(d.value)}`)
     .join(', ')}.`
 
+  const [rowRef, width] = useMeasuredWidth(320)
+  const heights = daily.map((d) => (d.value === null ? 0 : Math.max(3, (d.value / peak) * 100)))
+  const [tipRef, tip] = useChartTip(
+    daily.map((d, i) => {
+      const future = d.date > todayKey
+      const { x, w } = columnAnchorX(i, daily.length, width, GAP)
+      const top = PLOT_TOP + PLOT_H * (1 - (d.value === null ? 3 / PLOT_H : heights[i] / 100))
+      return {
+        anchor: barAnchor(x, top, PLOT_TOP + PLOT_H, w),
+        content: {
+          title: `${formatDay(d.date)}${d.date === todayKey ? ' (today)' : ''}`,
+          rows: [{ value: d.value === null ? (future ? 'Upcoming' : 'No data') : `${fmt(d.value)}${duration ? '' : ` ${unit.replace(' / week', '')}`}` }],
+        },
+      }
+    }),
+  )
+
   return (
     <figure className="m-0 grid min-w-0 gap-2">
-      <div role="img" aria-label={summary} className="relative h-24 pt-5">
-        <div className="relative flex h-full items-end gap-1.5 border-b border-rule">
+      <div ref={tipRef} role="group" aria-label={summary} className="relative h-24 pt-5">
+        <div ref={rowRef} className="relative flex h-full items-end gap-1.5 border-b border-rule">
           {daily.map((d, i) => {
-            const future = d.date > todayKey
-            const h = d.value === null ? 0 : Math.max(3, (d.value / peak) * 100)
+            const h = heights[i]
+            const on = tip.active === i
             return (
-              <div key={d.date} className="flex h-full min-w-0 flex-1 items-end">
+              <div
+                key={d.date}
+                {...tip.bind(i)}
+                className={`flex h-full min-w-0 flex-1 cursor-default items-end rounded-t-[3px] outline-offset-2 ${on ? 'bg-surface-2' : ''}`}
+              >
                 <div
                   className="w-full rounded-t-[3px]"
-                  title={`${formatDay(d.date)}: ${d.value === null ? (future ? 'upcoming' : 'no data') : fmt(d.value)}`}
                   style={
                     d.value === null
                       ? { height: 3, background: 'var(--track)' }
@@ -57,7 +81,6 @@ export function WeeklyProgress({
                         : { height: `${h}%`, background: color.fill }
                   }
                 />
-                <span className="sr-only">{WEEKDAY[i]}</span>
               </div>
             )
           })}
@@ -71,6 +94,7 @@ export function WeeklyProgress({
             </span>
           </div>
         </div>
+        {tip.node}
       </div>
       <div aria-hidden="true" className="flex gap-1.5 text-xs text-fg-muted">
         {daily.map((d, i) => (

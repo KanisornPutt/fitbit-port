@@ -91,7 +91,7 @@ describe('Goals', () => {
     renderGoals()
     expect(await screen.findByText('4-day streak')).toBeInTheDocument()
     expect(screen.getByText(/4 of 5 days/)).toBeInTheDocument()
-    expect(screen.getByRole('img', { name: /goal met on 4 of 5 days; current streak 4 days/i })).toBeInTheDocument()
+    expect(screen.getByRole('group', { name: /goal met on 4 of 5 days; current streak 4 days/i })).toBeInTheDocument()
     expect(screen.getByRole('heading', { level: 1, name: /you hit your steps goal on 4 of the last 5 days/i })).toBeInTheDocument()
   })
 
@@ -198,7 +198,7 @@ describe('Goals', () => {
     const card = await screen.findByRole('article', { name: 'Active zone minutes' })
     expect(within(card).getByText(/this week so far/i)).toBeInTheDocument()
     expect(within(card).getByText('In progress')).toBeInTheDocument()
-    expect(within(card).getByRole('img', { name: /this week: 40m of 2h 30m/i })).toBeInTheDocument()
+    expect(within(card).getByRole('group', { name: /this week: 40m of 2h 30m/i })).toBeInTheDocument()
   })
 
   it('offers a sleep goal in hours and minutes, stored as minutes', async () => {
