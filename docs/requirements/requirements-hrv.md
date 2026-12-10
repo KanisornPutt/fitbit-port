@@ -151,6 +151,22 @@ Only if the user's Takeout export has it. Check it read-only first (this is the 
 - [ ] Optional: an overnight HRV curve on the Sleep page for nights that have detail.
 - [ ] If the export doesn't have it, or the format is unclear, RH-05 moves to the backlog and the rest ships without it.
 
+## RH-06 (S, PROPOSED 2026-12-10, awaiting your pick) — Hide findings that are probably chance
+
+**Problem (user review):** most rows on "What moves your HRV" are "weak" or "about the same", so the card reads as noise. **Measured read-only on the user's data:** 8 of 18 factor/metric pairs currently pass the 5-yes/5-no rule and show. Of those, **only 1** has a correlation larger than chance would usually give (|r| ≥ 1.96/√n, about p < 0.05). The other 7 have |r| of 0.00–0.18, within what chance alone produces at this sample size (the chance line is ~0.22–0.24 for 70–80 nights).
+
+Options:
+- **A — Chance test (recommended).** A finding shows only when |r| ≥ 1.96/√n **and** the difference is at least 2% of the "no" average (the coach's existing `MIN_REL_DIFF`), so tiny-but-certain effects don't show once there are hundreds of nights. Everything else collapses into one quiet line: "7 other patterns checked, no clear link yet", with a "Show them" toggle that lists them greyed. The line adapts by itself: as nights add up, smaller real effects pass. The user's data today: 1 finding shown, 7 collapsed.
+- **B — Fixed strength cut-off.** Show only |r| ≥ 0.2 (or 0.3), collapse the rest. It's simpler to explain, but it doesn't account for how many nights there are, so with few nights chance results get through. The user's data today: 1 shown (the same one).
+- **C — Top 3 always.** Always show the 3 strongest. The card is never empty, but today 2 of the 3 would be noise. Not recommended.
+
+All options:
+- Keep the 5-yes/5-no rule and the no-cause wording.
+- Note honestly that 18 pairs are checked, so about one could pass by luck. The footnote becomes "Patterns in your own data, not proof of cause. Many habits are checked, so treat a single finding as worth watching."
+- The coach's `get_insights` uses the same rule, so the card and the coach always agree.
+- `journal_correlation.significance_z: 1.96` in config.
+- Tests for the threshold, the collapsed line and the toggle.
+
 ## Coach and demo
 
 - [ ] Playbook text about reading HRV is updated generically: trend over single nights, normal range, steadiness, no diagnosis. No personal data in the playbook.
