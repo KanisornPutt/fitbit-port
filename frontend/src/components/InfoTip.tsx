@@ -19,14 +19,18 @@ export function InfoTip({ label, children, align = 'start' }: { label: string; c
   // remainder is nudged with a transform. Measured right away: hover/focus
   // already show it (getBoundingClientRect forces layout), and rAF can be
   // paused in background tabs.
-  const place = () => {
+  const place = (retry = true) => {
     const el = tip.current
     if (!el) return
     el.style.transform = ''
     el.style.left = ''
     el.style.right = ''
     let r = el.getBoundingClientRect()
-    if (r.width === 0) return
+    if (r.width === 0) {
+      // Not shown yet (e.g. focus arrived before :focus-within applied): try once more next tick.
+      if (retry) setTimeout(() => place(false), 0)
+      return
+    }
     const vw = document.documentElement.clientWidth
     const card = el.closest('[data-card], section, article, .rounded-card')?.getBoundingClientRect()
     const min = Math.max(EDGE, card ? card.left + CARD_PAD : EDGE)
@@ -55,7 +59,7 @@ export function InfoTip({ label, children, align = 'start' }: { label: string; c
     if (shift) el.style.transform = `translateX(${Math.round(shift)}px)`
   }
   return (
-    <span className="group relative inline-flex align-middle" onPointerEnter={place} onFocus={place}>
+    <span className="group relative inline-flex align-middle" onPointerEnter={() => place()} onFocus={() => place()}>
       <button
         type="button"
         aria-label={label}
