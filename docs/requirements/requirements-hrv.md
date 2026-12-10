@@ -59,6 +59,9 @@ There is no 0.8.3. These fixes, from the user's review on 2026-12-10, join Relea
 - **D8 — Goals in the Coach notes panel (UX-02 options B and C):** **recommended: decide with the mockups.** Only add goals if they fit without making the panel taller than Health monitor.
 - **D9 — Tooltip on touch screens:** **recommended: tap to show, tap elsewhere to hide,** the same as on Today.
 
+- **D6 chosen from the mockups (user, 2026-12-10):** **B's two zones inside each card (about 1040 px), plus C's sticky section list** on the left at wide widths (Connection, Appearance, Backups, Sync, History, Coach; it jumps to each card and highlights the one in view). Mockups: `design/mockups/ux-0.9/`.
+- **D7/D8 (Today):** the user leans towards option B (notes on top, goals strip below), with a follow-up open. The Today steps goal is the Steps goal from the Goals page; with no Steps goal, the card shows only the count.
+
 ### Implementation order for Release 0.9
 
 1. UX-04: the smallest fix, and it touches the HRV card.
