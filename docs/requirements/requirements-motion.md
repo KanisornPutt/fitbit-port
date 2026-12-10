@@ -1,6 +1,6 @@
 # FitBit Port — Release 0.10 Requirements: Motion (option C · "Guided")
 
-_Status: **APPROVED 2026-12-10 as Release 0.10**, all decisions as recommended (D1–D4). Building on branch `release-0.10` (not pushed, not tagged, version not bumped). Motion option C was chosen on 2026-12-10 from the clickable mockup `design/mockups/motion/index.html` (git-ignored, real data). · Replaces backlog "Motion pass" (formerly R8-06)._
+_Status: **RELEASED 2026-12-10 as v0.10.0** ([release notes](../releases/v0.10.0.md)), all decisions as recommended (D1–D4). Motion option C was chosen on 2026-12-10 from the clickable mockup `design/mockups/motion/index.html` (git-ignored, real data). · Replaces backlog "Motion pass" (formerly R8-06)._
 
 Subtle, calm motion that guides the eye on first view and confirms what you just did, without slowing you down. It's built from a few shared pieces and one set of timings, so it doesn't spread through the code.
 
@@ -157,3 +157,11 @@ RM-01 to RM-06: about two medium and four small items. They share helpers, so mo
 4. **Extras.** RM-07a–f.
 5. **Checks.** `make check`. Then `frontend/scripts/ui-check.js` on demo data at 375, 1512 and 1920, light and dark, with the new layout-shift measurement; every page with reduced motion emulated; and a first-view settle time under 1 s.
 6. **Commit** on `release-0.10`. Version bump, CHANGELOG, tag and push wait for the user.
+
+## Delivery notes
+
+- **2026-12-10, built on `release-0.10`.** RM-01 to RM-07f as specified, with Sonnet workers for the pages and the coach, reviewed in the main session.
+- **Extra change:** first-view layout shift. Count-ups hold their final width, and Today, Journal, Insights, Goals and Activity wait for every query their headline reads (`isFetched`), showing `StorySkeleton` meanwhile.
+- **Checks:** `make check` passes (673 backend, 502 frontend). `ui-check.js` on demo data at 375, 1512 and 1920, light and dark, on all 7 pages is clean, with layout shift under 0.01 everywhere. The one flag is the Goals "Daily target" label counted as a tap target; it predates this release. A revisit shows no entrance and no running animation. Reduced motion shows final values with nothing running, and the coach sheet opens and closes instantly.
+- **Not checked in the browser:** the saved toast, the Undo bar and the Settings dialogs (demo writes return 403; the dialogs need a picker or a backup file); their CSS timings were checked directly and unit tests cover them. Coach streaming, typing dots and confirm cards could not be checked either, because the coach is off in demo.
+- **Released** 2026-12-10 as v0.10.0 (CHANGELOG, `docs/releases/v0.10.0.md`).

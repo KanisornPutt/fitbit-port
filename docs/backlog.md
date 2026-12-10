@@ -85,7 +85,7 @@ Walked all 8 pages in the built-in browser (Claude in Chrome was not connected) 
   - Smoothed splines invent peaks and dips between points.
   - Y-axis ticks are uneven (150/100/75/50, 62/58/56/54).
   - Gaps in the data render inconsistently (a line segment that just stops, a dot floating on its own).
-  - Every chart replays a ~1.5s draw animation on each page switch, so pages look empty for a moment.
+  - ~~Every chart replays a ~1.5s draw animation on each page switch, so pages look empty for a moment.~~ Fixed in 0.10.0.
 - **Top-bar day strip** repeats on every page, but it isn't clear what it does, and it duplicates the History calendar on Journal/Sleep/Activity.
 - **Empty states are bare text** ("No sleep data synced yet.", "not enough data yet (n=3)").
 - **Red is overused.** Most Sleep calendar days are red, the Insights overreaching banner is red, and the Vitals anomaly is a red border. When almost everything is red, it reads as constant failure, and the user learns to tune it out.
@@ -254,7 +254,7 @@ Let the user pick the backup folder in Settings → Backups. The default stays `
 
 Copy only the minute-level rows out of a `fitbit-before-freeing-*` backup into the current database (a merge, not a whole-database restore), then lower `minute_detail_cutoff`. Journal, goals and notes added since the backup are kept. Not scheduled.
 
-## Motion pass: APPROVED, ready to build (option C · Guided, 2026-12-10)
+## Motion pass: DONE in 0.10.0 (option C · Guided, 2026-12-10)
 
 Spec: [requirements-motion.md](requirements/requirements-motion.md) (approved with all recommended decisions). Mockup: `design/mockups/motion/` (git-ignored, real data). Formerly R8-06. It also fixes the chart-replay item above. Release not assigned yet; 0.9.0 is out, so nothing blocks it.
 - **Core (RM-01 to RM-06):**

@@ -4,6 +4,25 @@ All notable changes to FitBit Port. The format follows [Keep a Changelog](https:
 
 ## [Unreleased]
 
+## [0.10.0] — 2026-12-10
+
+Calm motion that guides the eye on a page's first view and confirms what you just did. Release notes: [docs/releases/v0.10.0.md](docs/releases/v0.10.0.md). Requirements: [requirements-motion.md](docs/requirements/requirements-motion.md).
+
+### Added
+- **First-view entrances (RM-01–03):** the page's main card rises in first, then up to 6 more, 70 ms apart. This happens only the first time a page opens after each app load. Settings and Coach have no entrance. Headline numbers count up, rings and bars fill, and chart lines draw in.
+- **Coach (RM-04–05):** the phone sheet and the overlay panel slide in and out. The docked panel (≥ 1100 px) stays instant. Typing dots show while the coach thinks, and new text fades in.
+- **Feedback (RM-06):** confirmation cards rise in, the saved toast rises in and fades out, and the Undo bar on coach notes counts down its 8 seconds.
+- **Extras (RM-07):** a goal-reached check draws in, the Journal and day detail crossfade when you pick another day, an outline flashes on the card you asked the coach about, Settings dialogs fade and scale in, and skeletons stand in while data loads.
+- One set of timings in `frontend/src/lib/motion.ts`, with no animation library. Only opacity, transform and stroke are animated.
+- `ui-check.js` now reports layout shift (`layoutShift`, failing at ≥ 0.01) and animations still running.
+
+### Changed
+- Pages no longer jump as data arrives. Today, Journal, Insights, Goals and Activity wait for every query their headline reads, show a headline-shaped skeleton meanwhile, then land at once.
+- The OS "reduce motion" setting is followed everywhere: final values appear at once and nothing moves. For testing, localStorage `fp-reduced-motion=1` acts the same.
+
+### Fixed
+- Charts no longer replay their draw-in animation every time you switch pages.
+
 ## [0.9.1] — 2026-12-10
 
 One sleep figure across the app. Release notes: [docs/releases/v0.9.1.md](docs/releases/v0.9.1.md). Requirements: [requirements-release-0.9.1.md](docs/requirements/requirements-release-0.9.1.md).
