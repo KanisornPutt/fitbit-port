@@ -96,6 +96,8 @@ Fixes the backlog's "charts replay on every page switch".
 - [ ] While the coach is waiting (no text yet), the "Thinking…" line shows **three typing dots** that fade in turn (900 ms loop). This covers the wait before the first tool call and between tools. The text "Thinking…" stays for screen readers and stays visible next to the dots. "Looked up: …" lines keep their current text.
 - [ ] Dots show **only while really waiting**. There's no fixed delay: when the first word arrives, the dots go.
 - [ ] Each new chunk of streamed text fades in over 150 ms. Only chunks appended since the last render animate. Re-rendering history never animates.
+- [x] **Added in 0.10.1:** each recent chunk keeps its own fading span until its fade has finished. In 0.10.0 the next token, arriving a few tens of ms later, cut the fade short, so streamed text just popped in.
+- [x] **Added in 0.10.1:** new bubbles rise in (8 px plus fade, 280 ms): your message, and the coach's reply when its Thinking line appears. This happens once; history, reopened chats and a remounted panel don't replay it.
 - [ ] Under reduced motion: no dots animation (the static dot and "Thinking…" stay), and text appears without fades.
 
 ## RM-06 (S) — Confirmation cards, toasts and Undo

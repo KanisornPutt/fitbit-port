@@ -35,6 +35,8 @@ export type ChatMessage = {
   error?: ChatErrorData
   aborted?: boolean
   streaming?: boolean
+  /** Sent or answered in this session (not loaded from history): its bubble rises in once. */
+  fresh?: boolean
 }
 
 export type ChatStatus = 'idle' | 'streaming' | 'loading'
@@ -178,9 +180,9 @@ export function ChatProvider({ children }: { children: ReactNode }) {
 
   const run = useCallback(
     async (text: string, context: PinnedItem[], useModel: ChatModel) => {
-      const userMsg: ChatMessage = { id: nextId(), role: 'user', text, context: context.length ? context : undefined, tools: [], actions: [] }
+      const userMsg: ChatMessage = { id: nextId(), role: 'user', text, context: context.length ? context : undefined, tools: [], actions: [], fresh: true }
       const aid = nextId()
-      const botMsg: ChatMessage = { id: aid, role: 'assistant', text: '', tools: [], actions: [], streaming: true }
+      const botMsg: ChatMessage = { id: aid, role: 'assistant', text: '', tools: [], actions: [], streaming: true, fresh: true }
       setMessages((ms) => [...ms, userMsg, botMsg])
       setStatus('streaming')
       setLoadError(null)

@@ -34,32 +34,48 @@ const blocksOf = (t: string) => parseNote(t).map((b) => (b.type === 'p' ? b.text
 const isSourcesLabel = (t: string) => /^sources?:?$/i.test(t.trim())
 
 /** RM-05: while a reply streams, text appended since the last render fades in. A paragraph
-    that grew fades only its new tail; a new paragraph or list item fades whole. History
-    (`stream` false) and reduced motion never fade. Fading is per paragraph / list item, not
-    per character run inside list items: a growing item appears as is. */
+    that grew fades its new tail; a new paragraph or list item fades whole. Tokens arrive every
+    few tens of ms, so each recent piece keeps its own span until its fade has finished (else the
+    next token would cut it short and the text would just pop in). History (`stream` false) and
+    reduced motion never fade. List items fade whole when they appear, not as they grow. */
+type Arrival = (string | string[])[]
+/** How many recent arrivals keep their own span: tokens come every few tens of ms, so this
+    outlasts a FADE_MS fade even in bursts. An older span has finished fading, so merging it
+    back into plain text changes nothing on screen. */
+const KEEP_ARRIVALS = 24
+
 function ChatText({ text, stream = false }: { text: string; stream?: boolean }) {
   const blocks = parseNote(text)
   const reduced = useReducedMotion()
   const fade = stream && !reduced
-  // The blocks of the text before the latest change (empty on first mount while streaming).
-  const [seen, setSeen] = useState<{ text: string; before: (string | string[])[] | null }>({ text, before: fade ? [] : null })
-  if (seen.text !== text) setSeen({ text, before: fade ? blocksOf(seen.text) : null })
-  const before = fade ? seen.before : null
+  // The blocks as they were just before each recent change (empty: all of it is new).
+  const [seen, setSeen] = useState<{ text: string; arrivals: Arrival[] }>(() => ({ text, arrivals: fade ? [[]] : [] }))
+  if (seen.text !== text)
+    setSeen({ text, arrivals: fade ? [...seen.arrivals.slice(-(KEEP_ARRIVALS - 1)), blocksOf(seen.text)] : [] })
+  const arrivals = reduced ? [] : seen.arrivals
   const para = (i: number, t: string) => {
-    const old = before?.[i]
-    if (!before) return t
-    if (typeof old !== 'string') return <span className="fp-fade-fast">{t}</span>
-    if (!t.startsWith(old) || t.length === old.length) return t
+    const starts = new Set<number>()
+    for (const a of arrivals) {
+      const old = a[i]
+      if (typeof old !== 'string' || !t.startsWith(old)) starts.add(0)
+      else if (old.length < t.length) starts.add(old.length)
+    }
+    if (starts.size === 0) return t
+    const cuts = [...starts].sort((x, y) => x - y)
     return (
       <>
-        {old}
-        <span key={old.length} className="fp-fade-fast">
-          {t.slice(old.length)}
-        </span>
+        {t.slice(0, cuts[0])}
+        {cuts.map((c, k) => (
+          // Keyed by where the piece starts, so it stays mounted (and keeps fading) as more text arrives.
+          <span key={c} className="fp-fade-fast">
+            {t.slice(c, cuts[k + 1] ?? t.length)}
+          </span>
+        ))}
       </>
     )
   }
-  const itemFresh = (i: number, j: number) => !!before && !(Array.isArray(before[i]) && j < (before[i] as string[]).length)
+  const itemFresh = (i: number, j: number) =>
+    arrivals.some((a) => !(Array.isArray(a[i]) && j < (a[i] as string[]).length))
   return (
     <div className="grid gap-2">
       {blocks.map((b, i) =>
@@ -139,10 +155,19 @@ function ToolLine({ message }: { message: ChatMessage }) {
   )
 }
 
+/** Bubbles that already rose in, so reopening the panel or the Coach page doesn't replay them. */
+const risen = new Set<string>()
+
 function Bubble({ message, last }: { message: ChatMessage; last: boolean }) {
+  // Decided once at mount; marked after commit so StrictMode's double render agrees.
+  const [rise] = useState(() => !!message.fresh && !risen.has(message.id))
+  useEffect(() => {
+    risen.add(message.id)
+  }, [message.id])
+  const riseCls = rise ? ' fp-rise-in' : ''
   if (message.role === 'user') {
     return (
-      <div className="max-w-[85%] self-end rounded-[14px_14px_4px_14px] bg-main-tint px-3 py-2">
+      <div className={`max-w-[85%] self-end rounded-[14px_14px_4px_14px] bg-main-tint px-3 py-2${riseCls}`}>
         {message.context && message.context.length > 0 && (
           <div className="mb-1.5 flex flex-wrap gap-1.5" aria-label="Attached to this message">
             {message.context.map((c, i) => (
@@ -155,7 +180,7 @@ function Bubble({ message, last }: { message: ChatMessage; last: boolean }) {
     )
   }
   return (
-    <div className="max-w-[95%] self-start" aria-busy={message.streaming || undefined}>
+    <div className={`max-w-[95%] self-start${riseCls}`} aria-busy={message.streaming || undefined}>
       <ToolLine message={message} />
       {message.text && <ChatText text={message.text} stream={message.streaming} />}
       {message.actions.map((a) => (
