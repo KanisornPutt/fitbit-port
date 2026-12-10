@@ -1,6 +1,6 @@
 # FitBit Port — Release 0.9.1 Requirements: one sleep figure
 
-_Status: **APPROVED 2026-12-10**, D1–D4 as recommended. Building on `release-0.9.1`. · Replaces the backlog item "Sleep: the Sleep page counts time in bed, the coach counts time asleep"._
+_Status: **RELEASED 2026-12-10 as v0.9.1**, D1–D4 as recommended. · Replaces the backlog item "Sleep: the Sleep page counts time in bed, the coach counts time asleep"._
 
 ## Problem
 
@@ -57,4 +57,4 @@ Takeout import and RH-05 (waiting for the export), motion, and changing how stag
 - **2026-12-10, built on `release-0.9.1`.** R91-01..07 as specified. Backend: `night_sleep_minutes` in `metrics/sleep.py`, used by `sleep_minutes_by_night` (so recovery and goal progress follow), `/api/sleep` (renamed `avg_asleep_minutes_7d/28d`, debt), `_night_details` and the coach's `_asleep_hours_by_night`, which now keeps nights without stages instead of dropping them. Frontend: `nightMinutes` in `sleepModel.ts`, used by the Sleep page, Today (story headline, recovery hint, Last night: "Asleep" is now the big figure, "In bed" second) and the Goals sleep card ("Measured on time asleep").
 - **Extra change:** Recent sessions lost its dashed goal line. Its bars are time in bed, so a goal line on them would contradict the asleep figure beside them. The week chart carries the goal.
 - **Checks:** `make check` passes (673 backend, 492 frontend). `ui-check.js` on Sleep and Today at 375, 1512 and 1920, light and dark: clean. Goals at 1920 flags one small tap target on the steps goal's "Daily target" field, which this change didn't touch. Demo data: one night reads 7h 9m asleep in `/api/sleep`, `/api/summary`, the coach's `get_day` and Today.
-- **Not yet:** version bump, CHANGELOG, `docs/releases/v0.9.1.md`. The running service (:8000) still serves the old code until it's restarted.
+- **Released** 2026-12-10 as v0.9.1 (CHANGELOG, `docs/releases/v0.9.1.md`); service restarted.

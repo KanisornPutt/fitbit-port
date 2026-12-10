@@ -4,6 +4,20 @@ All notable changes to FitBit Port. The format follows [Keep a Changelog](https:
 
 ## [Unreleased]
 
+## [0.9.1] — 2026-12-10
+
+One sleep figure across the app. Release notes: [docs/releases/v0.9.1.md](docs/releases/v0.9.1.md). Requirements: [requirements-release-0.9.1.md](docs/requirements/requirements-release-0.9.1.md).
+
+### Changed
+- **Sleep is measured as time asleep everywhere** (AWAKE stages left out), falling back to time in bed for a night with no stages. This covers the Sleep page (averages, headline, goal bar, sleep debt, week chart, Recent sessions, calendar), Today (Last night, the headline, the recovery hint), sleep goal progress (Goals page, Today, the coach's `get_goals`) and the recovery score's sleep part. Previously these used time in bed while the coach used time asleep.
+- Today's Last night shows "Asleep" as the main figure with "In bed" beside it. The sleep goal card says "Measured on time asleep".
+- `/api/sleep`: `avg_duration_minutes_7d/28d` are renamed `avg_asleep_minutes_7d/28d`.
+- Recent sessions no longer draws a goal line on its bars, which show time in bed. The week chart still shows the goal.
+
+### Fixed
+- The coach's sleep figures no longer skip nights without stage data.
+- Page notes no longer mention the old time-in-bed difference.
+
 ## [0.9.0] — 2026-12-10
 
 A calmer, clearer UI and a better way to read HRV. Release notes: [docs/releases/v0.9.0.md](docs/releases/v0.9.0.md). Requirements: [requirements-hrv.md](docs/requirements/requirements-hrv.md).
