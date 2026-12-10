@@ -1,6 +1,6 @@
-# FitBit Port — Motion Requirements Specification (option C · "Guided")
+# FitBit Port — Release 0.10 Requirements: Motion (option C · "Guided")
 
-_Status: **APPROVED 2026-12-10**, all decisions as recommended (D1–D4). Not built yet; release not assigned (0.9.0 is out, so it can go next). Motion option C was chosen on 2026-12-10 from the clickable mockup `design/mockups/motion/index.html` (git-ignored, real data). · Replaces backlog "Motion pass" (formerly R8-06)._
+_Status: **APPROVED 2026-12-10 as Release 0.10**, all decisions as recommended (D1–D4). Building on branch `release-0.10` (not pushed, not tagged, version not bumped). Motion option C was chosen on 2026-12-10 from the clickable mockup `design/mockups/motion/index.html` (git-ignored, real data). · Replaces backlog "Motion pass" (formerly R8-06)._
 
 Subtle, calm motion that guides the eye on first view and confirms what you just did, without slowing you down. It's built from a few shared pieces and one set of timings, so it doesn't spread through the code.
 
@@ -148,3 +148,12 @@ Fixes the backlog's "charts replay on every page switch".
 ## Effort
 
 RM-01 to RM-06: about two medium and four small items. They share helpers, so most of the work is RM-01 plus wiring the cards. RM-07a–f add four small items, two extra-small ones and one medium (skeletons). Suggested build order: RM-01 → RM-02/03 (Today first, as the reference) → the other pages → RM-04 to RM-06 → RM-07.
+
+## Delivery plan (Release 0.10)
+
+1. **Foundation and reference (main session).** `lib/motion.ts` holds the tokens, `useReducedMotion`, the per-page first-view tracker and the card-entrance context. `Card`, `ProgressRing`, `ProgressBar` and a new `CountUp` follow it. Recharts' `useChartAnimation` follows the card context, which fixes the replay. Today is wired as the reference page.
+2. **Other pages (Sonnet workers, one file set each).** Sleep, Activity, Vitals, Insights, Journal and Goals: hero order, headline count-ups, and hand-drawn bars/lines growing in.
+3. **Coach and feedback.** Sheet and phone-sheet slide (RM-04), typing dots and chunk fades (RM-05), ConfirmCard, SavedToast and the Undo timer bar (RM-06).
+4. **Extras.** RM-07a–f.
+5. **Checks.** `make check`. Then `frontend/scripts/ui-check.js` on demo data at 375, 1512 and 1920, light and dark, with the new layout-shift measurement; every page with reduced motion emulated; and a first-view settle time under 1 s.
+6. **Commit** on `release-0.10`. Version bump, CHANGELOG, tag and push wait for the user.
