@@ -239,3 +239,25 @@ def test_coach_get_goals_uses_saved_order(tmp_db):
     a, b = _create(client, "steps"), _create(client, "heart_rate_variability_ms")
     client.put("/api/goals/order", json={"ids": [b, a]})
     assert [g["id"] for g in reads.get_goals()["goals"]] == [b, a]
+
+
+def test_sleep_goal_progress_measures_time_asleep(tmp_db):
+    from datetime import datetime
+    from app.api._queries import TZ
+
+    wake = datetime.now(TZ).replace(hour=7, minute=0, second=0, microsecond=0) - timedelta(days=1)
+    start = wake - timedelta(hours=8)
+    stages = [
+        {"start": start.isoformat(), "end": (start + timedelta(hours=4)).isoformat(), "type": "LIGHT"},
+        {"start": (start + timedelta(hours=4)).isoformat(), "end": (start + timedelta(hours=5)).isoformat(), "type": "AWAKE"},
+        {"start": (start + timedelta(hours=5)).isoformat(), "end": wake.isoformat(), "type": "DEEP"},
+    ]
+    tmp_db.execute(
+        "INSERT INTO sleep_sessions (id, start_time, end_time, payload_json) VALUES (?, ?, ?, ?)",
+        ("s1", start.isoformat(), wake.isoformat(), json.dumps({"stages": stages})),
+    )
+    tmp_db.commit()
+
+    goal = TestClient(app).post("/api/goals", json={"metric": "sleep_minutes_per_night", "target": 480}).json()
+    assert goal["current"] == 420.0  # 8h in bed minus 1h awake
+    assert goal["met"] is False

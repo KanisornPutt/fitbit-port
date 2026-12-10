@@ -85,7 +85,7 @@ def test_nightly_window_skips_missing_nights_and_excludes_unsynced_today():
     assert window.window_dates[0] == "2026-11-22"
     assert window.window_dates[-1] == "2026-11-28"
     assert window.nights_counted == 6
-    assert window.avg_duration_minutes == 394.5
+    assert window.avg_asleep_minutes == 394.5
 
 
 def test_nightly_window_empty_is_none():
@@ -96,7 +96,7 @@ def test_nightly_window_empty_is_none():
     window = nightly_window({}, today=date(2026, 11, 29), window_days=7)
 
     assert window.nights_counted == 0
-    assert window.avg_duration_minutes is None
+    assert window.avg_asleep_minutes is None
 
 
 def test_consistency_stddev_handles_midnight_crossing_week():
@@ -107,3 +107,32 @@ def test_consistency_stddev_handles_midnight_crossing_week():
     assert result is not None and result < 30  # a tight week, not ~600 min
     # Unchanged for same-side-of-midnight times.
     assert abs(consistency_stddev([570, 630, 600, 660]) - 33.5) < 0.5
+
+
+def _stage(start: str, end: str, kind: str) -> dict:
+    return {"start": start, "end": end, "type": kind}
+
+
+def test_night_sleep_minutes_uses_asleep_when_stages_exist():
+    from app.metrics.sleep import night_sleep_minutes
+
+    stages = [
+        _stage("2026-11-28T23:00:00+07:00", "2026-11-29T01:00:00+07:00", "LIGHT"),
+        _stage("2026-11-29T01:00:00+07:00", "2026-11-29T02:00:00+07:00", "AWAKE"),
+        _stage("2026-11-29T02:00:00+07:00", "2026-11-29T06:00:00+07:00", "DEEP"),
+    ]
+    assert night_sleep_minutes({"duration_minutes": 420.0, "stages": stages}) == 360.0
+
+
+def test_night_sleep_minutes_falls_back_to_time_in_bed_without_stages():
+    from app.metrics.sleep import night_sleep_minutes
+
+    assert night_sleep_minutes({"duration_minutes": 420.0, "stages": []}) == 420.0
+    assert night_sleep_minutes({"duration_minutes": 420.0}) == 420.0
+
+
+def test_night_sleep_minutes_all_awake_is_zero_asleep_not_time_in_bed():
+    from app.metrics.sleep import night_sleep_minutes
+
+    stages = [_stage("2026-11-28T23:00:00+07:00", "2026-11-29T00:00:00+07:00", "AWAKE")]
+    assert night_sleep_minutes({"duration_minutes": 60.0, "stages": stages}) == 0.0

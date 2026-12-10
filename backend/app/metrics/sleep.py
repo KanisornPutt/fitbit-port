@@ -90,10 +90,10 @@ class NightlyWindow:
         return len(self.nights)
 
     @property
-    def avg_duration_minutes(self) -> float | None:
+    def avg_asleep_minutes(self) -> float | None:
         if not self.nights:
             return None
-        return round(sum(n["duration_minutes"] for n in self.nights) / len(self.nights), 1)
+        return round(sum(night_sleep_minutes(n) for n in self.nights) / len(self.nights), 1)
 
 
 def nightly_window(by_night: dict[str, dict], *, today: date, window_days: int) -> NightlyWindow:
@@ -155,3 +155,14 @@ def stage_segments(stages: list[dict]) -> list[dict]:
         else:
             out.append({"start": start, "end": end, "stage": stage["type"]})
     return out
+
+
+def night_sleep_minutes(session: dict) -> float:
+    """The one figure for a night's sleep (release 0.9.1): time asleep when
+    the night has stages, else time in bed (`duration_minutes`). `session`
+    carries `duration_minutes` and either `stages` or a precomputed
+    `asleep_minutes`. A night is never dropped or counted as 0."""
+    asleep = session.get("asleep_minutes")
+    if asleep is None and session.get("stages"):
+        asleep = asleep_minutes(session["stages"])
+    return asleep if asleep is not None else session["duration_minutes"]

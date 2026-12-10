@@ -3,7 +3,7 @@ import type { RecoveryScale } from '../../lib/api'
 import { recoveryWord, subscoreWhy } from './recovery'
 
 const SCALE: RecoveryScale = { centre: 70, rest_below: 58, easy_below: 64, ready_from: 82, component_worse_below: 63, component_better_from: 77 }
-const ctx = { sleepInBedMinutes: null, hrvLatest: null, rhrLatest: null, rhrFlagged: false, hrvFlagged: false }
+const ctx = { sleepAsleepMinutes: null, hrvLatest: null, rhrLatest: null, rhrFlagged: false, hrvFlagged: false }
 
 describe('recoveryWord', () => {
   it('reads a normal day (about 70) as "Normal day"', () => {

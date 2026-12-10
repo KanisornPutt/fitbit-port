@@ -23,7 +23,7 @@ function relative(v: number, scale: RecoveryScale, better: string, worse: string
 }
 
 export type RecoveryContext = {
-  sleepInBedMinutes: number | null
+  sleepAsleepMinutes: number | null
   hrvLatest: number | null
   rhrLatest: number | null
   /** Anomaly-flagged metrics get the attention colour on their "why". */
@@ -35,7 +35,7 @@ export function subscoreWhy(key: SubscoreKey, v: number, ctx: RecoveryContext, s
   switch (key) {
     case 'sleep': {
       const rel = relative(v, scale, 'longer than usual', 'shorter than usual')
-      return ctx.sleepInBedMinutes !== null ? `${formatDuration(ctx.sleepInBedMinutes)} in bed, ${rel}` : rel
+      return ctx.sleepAsleepMinutes !== null ? `${formatDuration(ctx.sleepAsleepMinutes)} asleep, ${rel}` : rel
     }
     case 'hrv': {
       const rel = relative(v, scale, 'above usual', 'below usual')

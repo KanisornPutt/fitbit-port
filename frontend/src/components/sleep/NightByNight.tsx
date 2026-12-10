@@ -8,7 +8,7 @@ import { formatDuration } from '../../lib/duration'
 import { barAnchor, useChartTip } from '../ChartTooltip'
 import { Card, CardHead } from '../ui'
 import { STAGES, StageLegend } from './StageBar'
-import type { Night } from './sleepModel'
+import { type Night, nightMinutes } from './sleepModel'
 import { TIMELINE_ROWS, hourLabel, hourTicks, placeSegments, rowIndex } from './timeline'
 import { useElementWidth } from './useElementWidth'
 
@@ -58,7 +58,7 @@ export function NightByNight({
   const [tipRef, tip] = useChartTip(
     rows.map((r, i) => {
       const y0 = TOP + i * ROW_H
-      const asleep = r.night ? (r.night.main.asleep_minutes ?? r.night.main.duration_minutes) : null
+      const asleep = r.night ? nightMinutes(r.night.main) : null
       const stageRows = r.night
         ? STAGES.flatMap((st) => {
             const m = r.night.main.stage_minutes?.[st.key]
@@ -106,7 +106,7 @@ export function NightByNight({
               {rows.map((r, i) => {
                 const y0 = TOP + i * ROW_H
                 const isSel = r.date === selected
-                const asleep = r.night ? (r.night.main.asleep_minutes ?? r.night.main.duration_minutes) : null
+                const asleep = r.night ? nightMinutes(r.night.main) : null
                 return (
                   <g
                     key={r.date}

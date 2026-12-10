@@ -17,6 +17,7 @@ import { type Segment, type StoryInput, type VitalFlagInput, buildHeadline, buil
 import { Masthead, StatusPill, StoryHeadline } from '../components/ui'
 import { type AnomalyFlag, fetchGoals, fetchSleep, fetchSummary, fetchTrend } from '../lib/api'
 import { formatDay, localDateKey, parseDateKey } from '../lib/dates'
+import { nightMinutes } from '../components/sleep/sleepModel'
 
 function placeName(): string | null {
   try {
@@ -58,7 +59,7 @@ export function Today() {
   const story: StoryInput = {
     recovery: data && data.recovery.status === 'ok' ? data.recovery : null,
     night: night
-      ? { nightDate: night.night_date, inBedMinutes: night.duration_minutes, isLastNight: !!data?.last_night_sleep }
+      ? { nightDate: night.night_date, asleepMinutes: nightMinutes(night), isLastNight: !!data?.last_night_sleep }
       : null,
     sleepGoalMinutes: sleepGoal,
     rhr: flagInput(flags?.resting_heart_rate_bpm),
@@ -105,7 +106,7 @@ export function Today() {
               loading={summary.isLoading}
               recovery={data?.recovery}
               ctx={{
-                sleepInBedMinutes: night?.duration_minutes ?? null,
+                sleepAsleepMinutes: night ? nightMinutes(night) : null,
                 hrvLatest: hrv?.latest ?? null,
                 rhrLatest: rhr?.latest ?? null,
                 rhrFlagged: !!flags?.resting_heart_rate_bpm?.flagged,

@@ -4,7 +4,7 @@ import { type StoryInput, buildHeadline, buildLede, segmentsText, weakestSubscor
 const SCALE = { centre: 70, rest_below: 58, easy_below: 64, ready_from: 82, component_worse_below: 63, component_better_from: 77 }
 const base: StoryInput = {
   recovery: { scale: { centre: 70, rest_below: 58, easy_below: 64, ready_from: 82, component_worse_below: 63, component_better_from: 77 }, score: 69, subscores: { hrv: 77.4, resting_heart_rate: 54.6, sleep: 70.9 } },
-  night: { nightDate: '2026-11-28', inBedMinutes: 413, isLastNight: false },
+  night: { nightDate: '2026-11-28', asleepMinutes: 413, isLastNight: false },
   sleepGoalMinutes: 480,
   rhr: { flagged: true, consecutive: 4, z: 2.36 },
   hrv: { flagged: false, consecutive: 0, z: 0.68 },
@@ -28,7 +28,7 @@ describe('buildHeadline', () => {
   })
 
   it('calls a night within 30 minutes of the goal full', () => {
-    expect(headline({ ...base, night: { ...base.night!, inBedMinutes: 460 } })).toMatch(/^A full night/)
+    expect(headline({ ...base, night: { ...base.night!, asleepMinutes: 460 } })).toMatch(/^A full night/)
   })
 
   it('flags low HRV when that is the anomaly', () => {
@@ -39,9 +39,9 @@ describe('buildHeadline', () => {
 
   it('tells the night story when nothing is flagged', () => {
     const calm = { ...base, rhr: { flagged: false, consecutive: 0, z: 0.1 } }
-    expect(headline(calm)).toBe('A short night: 6h 53m in bed, 1h 7m under your goal, and your heart is within its usual range.')
-    expect(headline({ ...calm, night: { ...base.night!, inBedMinutes: 500 } })).toBe(
-      'A full night: 8h 20m in bed, and your heart is within its usual range.',
+    expect(headline(calm)).toBe('A short night: 6h 53m asleep, 1h 7m under your goal, and your heart is within its usual range.')
+    expect(headline({ ...calm, night: { ...base.night!, asleepMinutes: 500 } })).toBe(
+      'A full night: 8h 20m asleep, and your heart is within its usual range.',
     )
   })
 
@@ -59,12 +59,12 @@ describe('buildHeadline', () => {
 describe('buildLede', () => {
   it('names the weakest component, the latest night and today’s steps', () => {
     expect(lede(base)).toBe(
-      'Recovery is 69 of 100, held back mostly by that heart rate. Your latest synced night, Sat, Nov 28, ran 6h 53m in bed: −1h 7m against your goal. Today is still unfolding: 1,307 steps so far.',
+      'Recovery is 69 of 100, held back mostly by that heart rate. Your latest synced night, Sat, Nov 28, you slept 6h 53m: −1h 7m against your goal. Today is still unfolding: 1,307 steps so far.',
     )
   })
 
   it('says "last night" when last night has synced', () => {
-    expect(lede({ ...base, night: { ...base.night!, isLastNight: true } })).toContain('Last night ran 6h 53m in bed')
+    expect(lede({ ...base, night: { ...base.night!, isLastNight: true } })).toContain('Last night you slept 6h 53m')
   })
 
   it('handles missing pieces with honest fallbacks', () => {

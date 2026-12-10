@@ -47,8 +47,8 @@ function bedtimeOffset(iso: string): number | null {
 
 export function SleepStats({ data, windowNights }: { data: SleepResponse; windowNights: Night[] }) {
   const goal = data.goal_minutes_per_night
-  const a7 = averageHint(data.avg_duration_minutes_7d, goal)
-  const a28 = averageHint(data.avg_duration_minutes_28d, goal, true)
+  const a7 = averageHint(data.avg_asleep_minutes_7d, goal)
+  const a28 = averageHint(data.avg_asleep_minutes_28d, goal, true)
   const debt = debtHint(data.sleep_debt_minutes_7d, goal)
   const cons = consistencyHint(data.bedtime_consistency_stddev_minutes_7d)
   const note7 = syncedNote(data.nights_counted_7d, data.window_7d)
@@ -58,12 +58,12 @@ export function SleepStats({ data, windowNights }: { data: SleepResponse; window
 
   return (
     <div className="grid gap-3.5 @[576px]:grid-cols-2 md:gap-4 @[770px]:grid-cols-4">
-      <StatCard label="7-day average" value={orDash(data.avg_duration_minutes_7d)} hint={a7.text} hintStatus={a7.status} accent="var(--c-sleep)">
-        <GoalBar minutes={data.avg_duration_minutes_7d} goal={goal} />
+      <StatCard label="7-day average asleep" value={orDash(data.avg_asleep_minutes_7d)} hint={a7.text} hintStatus={a7.status} accent="var(--c-sleep)">
+        <GoalBar minutes={data.avg_asleep_minutes_7d} goal={goal} />
         <Synced note={note7} />
       </StatCard>
-      <StatCard label="28-day average" value={orDash(data.avg_duration_minutes_28d)} hint={a28.text} hintStatus={a28.status} accent="var(--c-sleep)">
-        <GoalBar minutes={data.avg_duration_minutes_28d} goal={goal} />
+      <StatCard label="28-day average asleep" value={orDash(data.avg_asleep_minutes_28d)} hint={a28.text} hintStatus={a28.status} accent="var(--c-sleep)">
+        <GoalBar minutes={data.avg_asleep_minutes_28d} goal={goal} />
         <Synced note={note28} />
       </StatCard>
       <StatCard label="Sleep debt · 7 days" value={orDash(data.sleep_debt_minutes_7d)} hint={debt.text} hintStatus={debt.status} accent="var(--warn)">

@@ -8,7 +8,7 @@ import { formatDuration } from '../../lib/duration'
 import { barAnchor, useChartTip } from '../ChartTooltip'
 import { LegendItem } from '../ui'
 import { STAGES } from './StageBar'
-import type { Night } from './sleepModel'
+import { type Night, nightMinutes } from './sleepModel'
 import { chartHeightFor, useElementWidth } from './useElementWidth'
 
 const T = ({
@@ -53,7 +53,7 @@ export function WeekChart({
   const b = small ? 42 : 48
   const iw = Math.max(0, w - l - r)
   const ih = Math.max(0, h - t - b)
-  const totals = dates.map((d) => (nights[d] ? nights[d].main.duration_minutes + nights[d].naps.reduce((n, s) => n + s.duration_minutes, 0) : 0))
+  const totals = dates.map((d) => (nights[d] ? nightMinutes(nights[d].main) + nights[d].naps.reduce((n, s) => n + nightMinutes(s), 0) : 0))
   const maxHours = Math.max(10, Math.ceil(Math.max(...totals, goal) / 120) * 2)
   const max = maxHours * 60
   const Y = (m: number) => t + ih * (1 - m / max)
@@ -66,8 +66,8 @@ export function WeekChart({
       const night = nights[d]
       const cx = l + band * i + band / 2
       if (!night) return { anchor: barAnchor(cx, Y(120) - 22, Y(0), bw), content: { title: formatDay(d), rows: [{ value: 'Not synced' }] } }
-      const rows = [{ label: 'Night sleep', value: formatDuration(night.main.duration_minutes) }]
-      for (const nap of night.naps) rows.push({ label: 'Nap', value: formatDuration(nap.duration_minutes) })
+      const rows = [{ label: 'Night asleep', value: formatDuration(nightMinutes(night.main)) }]
+      for (const nap of night.naps) rows.push({ label: 'Nap', value: formatDuration(nightMinutes(nap)) })
       for (const st of STAGES) {
         const m = night.main.stage_minutes?.[st.key]
         if (m) rows.push({ label: st.label, value: formatDuration(m) })
@@ -77,7 +77,7 @@ export function WeekChart({
   )
 
   const summary = dates
-    .map((d) => (nights[d] ? `${formatDay(d)} ${formatDuration(nights[d].main.duration_minutes)}${nights[d].naps.length ? ' plus nap' : ''}` : `${formatDay(d)} not synced`))
+    .map((d) => (nights[d] ? `${formatDay(d)} ${formatDuration(nightMinutes(nights[d].main))} asleep${nights[d].naps.length ? ' plus nap' : ''}` : `${formatDay(d)} not synced`))
     .join('; ')
 
   return (
@@ -90,7 +90,7 @@ export function WeekChart({
             height={h}
             viewBox={`0 0 ${w} ${h}`}
             role="group"
-            aria-label={`Hours of sleep for each of the past seven nights, with an ${formatDuration(goal)} goal line. ${summary}.`}
+            aria-label={`Hours asleep for each of the past seven nights, with an ${formatDuration(goal)} goal line. ${summary}.`}
             className="block"
           >
             {tip.active !== null && <rect x={l + band * tip.active} y={t} width={band} height={ih} fill="var(--surface-2)" />}
@@ -143,12 +143,12 @@ export function WeekChart({
               }
               const sessions = [night.main, ...night.naps]
               let base = 0
-              const mainMin = night.main.duration_minutes
+              const mainMin = nightMinutes(night.main)
               const met = mainMin >= goal
               const rects = sessions.map((s, j) => {
                 const y0 = Y(base)
-                const y1 = Y(base + s.duration_minutes)
-                base += s.duration_minutes
+                const y1 = Y(base + nightMinutes(s))
+                base += nightMinutes(s)
                 return (
                   <g key={s.id}>
                     <rect

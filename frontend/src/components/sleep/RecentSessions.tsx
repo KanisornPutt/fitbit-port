@@ -1,19 +1,20 @@
 /* Recent sessions as compact rows (backlog item 7): date, NIGHT/NAP tag,
-   clock span, a stage bar whose length is time in bed (with the goal dashed),
-   and the duration. */
+   clock span, a stage bar whose length is time in bed, and the time asleep.
+   No goal line here (0.9.1): the goal is measured on time asleep, which the
+   in-bed bar can't show honestly; the week chart carries the goal. */
 
 import { useState } from 'react'
 import type { SleepSummary } from '../../lib/api'
 import { formatClock, formatDay } from '../../lib/dates'
 import { formatDuration } from '../../lib/duration'
 import { Card, CardHead } from '../ui'
-import { type Night, isNap } from './sleepModel'
+import { type Night, isNap, nightMinutes } from './sleepModel'
 import { StageBar, StageLegend } from './StageBar'
 
 const COLS = '@[704px]:grid-cols-[8rem_4.25rem_10.5rem_minmax(0,1fr)_4.5rem]'
 const PAGE = 8
 
-export function RecentSessions({ sessions, nights, goal }: { sessions: SleepSummary[]; nights: Record<string, Night>; goal: number }) {
+export function RecentSessions({ sessions, nights }: { sessions: SleepSummary[]; nights: Record<string, Night> }) {
   const [shown, setShown] = useState(PAGE)
   const recent = sessions.slice(0, shown)
   const maxMin = Math.max(11 * 60, ...recent.map((s) => s.duration_minutes))
@@ -21,7 +22,7 @@ export function RecentSessions({ sessions, nights, goal }: { sessions: SleepSumm
 
   return (
     <Card as="article" aria-labelledby="ses-h">
-      <CardHead id="ses-h" title="Recent sessions" aside={<>bar length = time in bed · dashed line = {formatDuration(goal)}</>} />
+      <CardHead id="ses-h" title="Recent sessions" aside={<>bar length = time in bed · figure = time asleep</>} />
       {sessions.length === 0 ? (
         <p className="m-0 text-fg-muted">No sleep sessions synced yet.</p>
       ) : (
@@ -64,13 +65,8 @@ export function RecentSessions({ sessions, nights, goal }: { sessions: SleepSumm
                     <div style={{ width: `${(s.duration_minutes / maxMin) * 100}%` }}>
                       <StageBar session={s} height={16} />
                     </div>
-                    <span
-                      aria-hidden="true"
-                      className="absolute -top-[5px] -bottom-[5px] w-0 border-l-2 border-dashed border-ink-text"
-                      style={{ left: `${(goal / maxMin) * 100}%` }}
-                    />
                   </div>
-                  <div className="text-right font-heading font-bold tabular-nums">{formatDuration(s.duration_minutes)}</div>
+                  <div className="text-right font-heading font-bold tabular-nums">{formatDuration(nightMinutes(s))}</div>
                 </li>
               )
             })}

@@ -4,6 +4,7 @@
 
 import type { SummarySleep } from '../../lib/api'
 import { formatClock, formatDay, formatWeekday, parseDateKey } from '../../lib/dates'
+import { nightMinutes } from '../sleep/sleepModel'
 import { STAGES, minutesFrom } from './sleepAxis'
 import { formatDuration } from '../../lib/duration'
 import { Card, CardHead, EmptyState, LegendItem, Note, StatusPill } from '../ui'
@@ -35,8 +36,9 @@ function StageTimeline({ night, goal }: { night: SummarySleep; goal: number | nu
   const ticks: number[] = []
   for (let t = axisStart; t <= axisEnd; t += 120) ticks.push(t)
   const total = Object.values(night.stage_minutes).reduce((a, b) => a + b, 0) || night.duration_minutes
-  const short = goal !== null && night.duration_minutes < goal
-  const label = `${formatDay(night.night_date)}: in bed ${formatClock(night.start_time)} to ${formatClock(night.end_time)}, ${formatDuration(night.duration_minutes)}${goal ? `, against a ${formatDuration(goal)} goal` : ''}`
+  const asleep = nightMinutes(night)
+  const short = goal !== null && asleep < goal
+  const label = `${formatDay(night.night_date)}: in bed ${formatClock(night.start_time)} to ${formatClock(night.end_time)}, ${formatDuration(asleep)} asleep${goal ? `, against a ${formatDuration(goal)} goal` : ''}`
 
   return (
     <figure className="m-0" role="img" aria-label={label}>
@@ -93,7 +95,7 @@ function StageTimeline({ night, goal }: { night: SummarySleep; goal: number | nu
             className="absolute top-[36px] hidden -translate-x-full pr-1.5 text-sm font-semibold whitespace-nowrap text-warn-text sm:block"
             style={{ left: pct(start) }}
           >
-            {formatDuration(goal - night.duration_minutes)} short
+            {formatDuration(goal - asleep)} short
           </span>
         )}
         {end - axisStart < span * 0.85 && (
@@ -133,7 +135,7 @@ export function LastNightCard({
 }) {
   const night = lastNight ?? latest
   const yesterday = new Date(parseDateKey(today).getTime() - 864e5)
-  const delta = night && goalMinutes ? night.duration_minutes - goalMinutes : null
+  const delta = night && goalMinutes ? nightMinutes(night) - goalMinutes : null
 
   return (
     <Card as="article" aria-labelledby="night-h">
@@ -143,11 +145,11 @@ export function LastNightCard({
         ask={
           night
             ? makePin(
-                `Last night · ${formatDuration(night.time_in_bed_minutes ?? night.duration_minutes)} in bed`,
+                `Last night · ${formatDuration(nightMinutes(night))} asleep`,
                 {
                   night: night.night_date,
                   time_in_bed: formatDuration(night.time_in_bed_minutes ?? night.duration_minutes),
-                  asleep: night.asleep_minutes != null ? formatDuration(night.asleep_minutes) : null,
+                  asleep: formatDuration(nightMinutes(night)),
                   to_bed: formatClock(night.time_to_bed ?? night.start_time),
                   woke: formatClock(night.end_time),
                   goal: goalMinutes ? formatDuration(goalMinutes) : null,
@@ -175,10 +177,10 @@ export function LastNightCard({
       ) : (
         <>
           <div className="mb-3 flex flex-wrap items-end gap-x-7 gap-y-3">
-            <Kv label="Time in bed" big>
-              {formatDuration(night.time_in_bed_minutes ?? night.duration_minutes)}
+            <Kv label="Asleep" big>
+              {formatDuration(nightMinutes(night))}
             </Kv>
-            <Kv label="Asleep">{night.asleep_minutes != null ? formatDuration(night.asleep_minutes) : '—'}</Kv>
+            <Kv label="In bed">{formatDuration(night.time_in_bed_minutes ?? night.duration_minutes)}</Kv>
             <Kv label="To bed">{formatClock(night.time_to_bed ?? night.start_time)}</Kv>
             {delta !== null && goalMinutes && (
               <div className="grid gap-0.5">

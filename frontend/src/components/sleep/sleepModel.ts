@@ -26,8 +26,12 @@ export function isNap(session: SleepSummary, nights: Record<string, Night>): boo
   return nights[session.night_date]?.main.id !== session.id
 }
 
-/** Minutes a night counts as against the goal: the session span, as the backend averages use. */
-export const mainMinutes = (s: SleepSummary) => s.duration_minutes
+/** The one figure for a night (release 0.9.1, mirrors backend night_sleep_minutes):
+    time asleep, falling back to time in bed when the night has no stages. */
+export const nightMinutes = (s: Pick<SleepSummary, 'asleep_minutes' | 'duration_minutes'>) => s.asleep_minutes ?? s.duration_minutes
+
+/** Minutes a night counts as against the goal. */
+export const mainMinutes = nightMinutes
 
 export function latestSyncedNight(nights: Record<string, Night>): string | null {
   const dates = Object.keys(nights).sort()
@@ -82,8 +86,8 @@ export function consistencyHint(stddev: number | null): Hint {
 
 export type Headline = { lead: string; em: string; tail: string }
 
-export function sleepHeadline(data: Pick<SleepResponse, 'avg_duration_minutes_7d' | 'goal_minutes_per_night' | 'bedtime_consistency_stddev_minutes_7d'>): Headline {
-  const avg = data.avg_duration_minutes_7d
+export function sleepHeadline(data: Pick<SleepResponse, 'avg_asleep_minutes_7d' | 'goal_minutes_per_night' | 'bedtime_consistency_stddev_minutes_7d'>): Headline {
+  const avg = data.avg_asleep_minutes_7d
   const goal = data.goal_minutes_per_night
   if (avg === null) return { lead: 'No sleep has ', em: 'synced this week', tail: ' yet.' }
   const sd = data.bedtime_consistency_stddev_minutes_7d
@@ -91,7 +95,7 @@ export function sleepHeadline(data: Pick<SleepResponse, 'avg_duration_minutes_7d
   const goalPart = delta >= 0 ? 'right at or above your goal' : `${formatDuration(-delta)} under your goal`
   const bedPart =
     sd === null ? '' : sd <= STEADY_BEDTIME_MINUTES ? ', with steady bedtimes' : `, with bedtimes wandering by ±${formatDuration(sd)}`
-  return { lead: "You've averaged ", em: `${formatDuration(avg)} a night`, tail: ` this week — ${goalPart}${bedPart}.` }
+  return { lead: "You've averaged ", em: `${formatDuration(avg)} asleep a night`, tail: ` this week — ${goalPart}${bedPart}.` }
 }
 
 /** One or two sentences: how many nights met the goal, and what hasn't synced. */

@@ -15,6 +15,7 @@ from app.metrics.sleep import (
     duration_minutes,
     main_sleep_by_night,
     night_date,
+    night_sleep_minutes,
     nightly_window,
     stage_minutes,
     stage_segments,
@@ -89,7 +90,7 @@ def get_sleep(days: int = Query(28, ge=1, le=365)) -> dict:
     today = date.fromisoformat(today_str())
     window_7 = nightly_window(by_night, today=today, window_days=7)
     window_28 = nightly_window(by_night, today=today, window_days=28)
-    durations_7 = [n["duration_minutes"] for n in window_7.nights]
+    durations_7 = [night_sleep_minutes(n) for n in window_7.nights]
     debt_7 = compute_sleep_debt(
         durations_7, goal_minutes=goal_minutes, window_days=len(durations_7)
     )
@@ -99,8 +100,8 @@ def get_sleep(days: int = Query(28, ge=1, le=365)) -> dict:
 
     return {
         "sessions": sessions,
-        "avg_duration_minutes_7d": window_7.avg_duration_minutes,
-        "avg_duration_minutes_28d": window_28.avg_duration_minutes,
+        "avg_asleep_minutes_7d": window_7.avg_asleep_minutes,
+        "avg_asleep_minutes_28d": window_28.avg_asleep_minutes,
         "sleep_debt_minutes_7d": debt_7.debt_minutes,
         "bedtime_consistency_stddev_minutes_7d": consistency_stddev(bedtimes),
         "wake_time_consistency_stddev_minutes_7d": consistency_stddev(waketimes),

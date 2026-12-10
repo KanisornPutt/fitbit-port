@@ -35,6 +35,7 @@ from app.metrics.sleep import (
     duration_minutes,
     main_sleep_by_night,
     night_date,
+    night_sleep_minutes,
     stage_minutes,
     time_in_bed_minutes,
 )
@@ -137,9 +138,7 @@ def _asleep_hours_by_night(conn: sqlite3.Connection, lookback_days: int) -> dict
     ]
     out = {}
     for night, session in main_sleep_by_night(sessions).items():
-        minutes = asleep_minutes(session["stages"])
-        if minutes is not None:
-            out[night] = minutes / 60
+        out[night] = night_sleep_minutes(session) / 60
     return out
 
 

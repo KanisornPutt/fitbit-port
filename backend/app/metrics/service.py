@@ -14,7 +14,7 @@ from app.api._queries import TZ, cutoff_str, get_metric_series, today_str
 from app.metrics import anomaly, baselines, hrv, recovery, sedentary, training_load
 from app.metrics.config import load_config
 from app.metrics.journal_correlation import correlate_journal_factor
-from app.metrics.sleep import asleep_minutes, main_sleep_by_night, night_date
+from app.metrics.sleep import asleep_minutes, main_sleep_by_night, night_date, night_sleep_minutes
 
 # How many recent nights to look back over when counting an anomaly streak.
 # Independent of the baseline window (FR-012) and at least as long as any
@@ -27,31 +27,33 @@ def _series_values(conn: sqlite3.Connection, metric: str, days: int) -> list[flo
 
 
 def sleep_minutes_by_night(conn: sqlite3.Connection, window_days: int) -> list[tuple[str, float]]:
-    """(night date, duration minutes) per night, oldest first. Nightly sleep
-    duration isn't one of app.api._queries's ALL_METRICS (it's derived from
-    sleep_sessions' start/end, not a stored scalar), so it's pulled directly
-    here. Same rule as /api/sleep (backlog C8): nights keyed by wake date
-    (FR-023), main sleep only (a nap never becomes the "latest night" nor
-    drags the baseline down), and a night with no synced session is simply
-    absent, never 0."""
+    """(night date, minutes asleep) per night, oldest first; a night with no
+    stages falls back to time in bed (night_sleep_minutes). Nightly sleep
+    isn't one of app.api._queries's ALL_METRICS (it's derived from
+    sleep_sessions, not a stored scalar), so it's pulled directly here.
+    Same rule as /api/sleep (backlog C8): nights keyed by wake date
+    (FR-023), main sleep only (the longest session by time in bed; a nap
+    never becomes the "latest night" nor drags the baseline down), and a
+    night with no synced session is simply absent, never 0."""
     cutoff = cutoff_str(window_days)
     rows = conn.execute(
-        "SELECT start_time, end_time FROM sleep_sessions WHERE end_time >= ? ORDER BY end_time",
+        "SELECT start_time, end_time, payload_json FROM sleep_sessions WHERE end_time >= ? ORDER BY end_time",
         (cutoff,),
     ).fetchall()
     sessions = [
         {
             "night_date": night_date(end),
             "duration_minutes": (datetime.fromisoformat(end) - datetime.fromisoformat(start)).total_seconds() / 60,
+            "stages": json.loads(payload_json).get("stages", []),
         }
-        for start, end in rows
+        for start, end, payload_json in rows
     ]
     by_night = main_sleep_by_night(sessions)
-    return [(night, by_night[night]["duration_minutes"]) for night in sorted(by_night)]
+    return [(night, night_sleep_minutes(by_night[night])) for night in sorted(by_night)]
 
 
 def _sleep_durations_minutes(conn: sqlite3.Connection, window_days: int) -> list[float]:
-    """One duration per night (oldest first), for the FR-014 sleep input."""
+    """One minutes-asleep figure per night (oldest first), for the FR-014 sleep input."""
     return [minutes for _, minutes in sleep_minutes_by_night(conn, window_days)]
 
 
@@ -344,7 +346,7 @@ def _night_details(conn: sqlite3.Connection) -> dict[str, dict]:
             }
         )
     return {
-        night: {"asleep": asleep_minutes(s["stages"]), "bed": _bedtime_offset(s["start_time"])}
+        night: {"asleep": night_sleep_minutes(s), "bed": _bedtime_offset(s["start_time"])}
         for night, s in main_sleep_by_night(sessions).items()
     }
 

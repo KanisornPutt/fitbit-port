@@ -226,7 +226,7 @@ describe('time goals in hours and minutes', () => {
   it('shows a sleep goal target as 7h 30m, never 450', async () => {
     mockApi([sleepGoal()])
     renderGoals()
-    const card = await screen.findByRole('article', { name: 'Sleep' })
+    const card = await screen.findByRole('article', { name: /^Sleep/ })
     expect(within(card).getByText('7h 30m')).toBeInTheDocument()
     expect(within(card).getByText('7h')).toBeInTheDocument()
     expect(within(card).getByText('30m to go')).toBeInTheDocument()

@@ -28,3 +28,23 @@ def test_recovery_sleep_input_is_main_sleep_per_night_without_zero_fill(tmp_db):
     tmp_db.commit()
 
     assert _sleep_durations_minutes(tmp_db, 28) == [420.0, 360.0, 480.0]
+
+
+def test_sleep_minutes_by_night_counts_time_asleep_not_time_in_bed(tmp_db):
+    from app.metrics.service import sleep_minutes_by_night
+
+    end = datetime.now(TZ).replace(hour=8, minute=0, second=0, microsecond=0)
+    start = end - timedelta(hours=8)
+    stages = [
+        {"start": start.isoformat(), "end": (start + timedelta(hours=3)).isoformat(), "type": "LIGHT"},
+        {"start": (start + timedelta(hours=3)).isoformat(), "end": (start + timedelta(hours=4, minutes=30)).isoformat(), "type": "AWAKE"},
+        {"start": (start + timedelta(hours=4, minutes=30)).isoformat(), "end": end.isoformat(), "type": "DEEP"},
+    ]
+    tmp_db.execute(
+        "INSERT INTO sleep_sessions (id, start_time, end_time, payload_json) VALUES (?, ?, ?, ?)",
+        ("broken", start.isoformat(), end.isoformat(), json.dumps({"stages": stages})),
+    )
+    tmp_db.commit()
+
+    assert _sleep_durations_minutes(tmp_db, 28) == [390.0]  # 480 in bed, 90 awake
+    assert sleep_minutes_by_night(tmp_db, 28)[0][1] == 390.0

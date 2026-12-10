@@ -193,8 +193,15 @@ describe('LastNightCard (backlog C5)', () => {
     render(<LastNightCard lastNight={null} latest={night} {...props} />)
     expect(screen.getByText(/latest synced night · sat, nov 28/i)).toBeInTheDocument()
     expect(screen.getByText(/last night's sleep \(sun → mon\) hasn't synced yet/i)).toBeInTheDocument()
-    expect(screen.getByText('6h 53m')).toBeInTheDocument()
-    expect(screen.getAllByText('1h 7m short').length).toBeGreaterThan(0)
+    expect(screen.getByText('6h 53m')).toBeInTheDocument() // in bed, still shown
+    expect(screen.getAllByText('1h 31m short').length).toBeGreaterThan(0)
+  })
+
+  it('compares the goal with time asleep, and keeps both In bed and Asleep rows', () => {
+    render(<LastNightCard lastNight={night} latest={night} {...props} />)
+    expect(screen.getByText('In bed')).toBeInTheDocument()
+    expect(screen.getByText('Asleep')).toBeInTheDocument()
+    expect(screen.getAllByText('1h 31m short').length).toBeGreaterThan(0) // 480 goal - 389 asleep
   })
 
   it('reads asleep time and bedtime from the summary entry itself (R2-11)', () => {

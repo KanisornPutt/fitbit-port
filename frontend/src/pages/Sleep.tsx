@@ -11,7 +11,7 @@ import { NightDetail } from '../components/sleep/NightDetail'
 import { RecentSessions } from '../components/sleep/RecentSessions'
 import { SleepStats } from '../components/sleep/SleepStats'
 import { WeekChart } from '../components/sleep/WeekChart'
-import { groupNights, latestSyncedNight, sleepHeadline, sleepLede, windowDates } from '../components/sleep/sleepModel'
+import { groupNights, latestSyncedNight, nightMinutes, sleepHeadline, sleepLede, windowDates } from '../components/sleep/sleepModel'
 import { Card, CardHead, EmptyState, Masthead, StatusPill, StoryHeadline } from '../components/ui'
 import { fetchSleep } from '../lib/api'
 import { sleepCell } from '../lib/calendarColors'
@@ -76,15 +76,15 @@ export function Sleep() {
               ask={makePin(
                 'Sleep · past seven nights',
                 {
-                  ...Object.fromEntries(dates.map((d) => [d, nights[d] ? formatDuration(nights[d].main.duration_minutes) : null])),
-                  avg_7d: data.avg_duration_minutes_7d != null ? formatDuration(data.avg_duration_minutes_7d) : null,
+                  ...Object.fromEntries(dates.map((d) => [d, nights[d] ? formatDuration(nightMinutes(nights[d].main)) : null])),
+                  avg_7d: data.avg_asleep_minutes_7d != null ? formatDuration(data.avg_asleep_minutes_7d) : null,
                   goal: formatDuration(goal),
                   sleep_debt_7d: data.sleep_debt_minutes_7d != null ? formatDuration(data.sleep_debt_minutes_7d) : null,
                 },
                 { metric: 'sleep', range: rangeOf(dates) },
               )}
             />
-            <WeekChart dates={dates} nights={nights} goal={goal} average={data.avg_duration_minutes_7d} />
+            <WeekChart dates={dates} nights={nights} goal={goal} average={data.avg_asleep_minutes_7d} />
           </Card>
 
           <div className="my-6 grid items-start gap-6 @[770px]:grid-cols-[minmax(0,640px)_minmax(300px,1fr)]">
@@ -102,7 +102,7 @@ export function Sleep() {
                   sleepCell({
                     dateKey: key,
                     todayKey,
-                    minutes: nights[key]?.main.duration_minutes,
+                    minutes: nights[key]?.main ? nightMinutes(nights[key].main) : undefined,
                     napCount: nights[key]?.naps.length ?? 0,
                     goalMinutes: goal,
                     latestSyncedNight: latest,
@@ -142,7 +142,7 @@ export function Sleep() {
             </div>
           </div>
 
-          <RecentSessions sessions={data.sessions} nights={nights} goal={goal} />
+          <RecentSessions sessions={data.sessions} nights={nights} />
         </>
       )}
     </div>

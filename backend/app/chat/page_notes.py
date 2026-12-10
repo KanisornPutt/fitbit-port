@@ -143,8 +143,7 @@ Explain in your own words what they mean for me today and what stands out.
 </page>
 
 You may use the tools ({PAGE_TOOLS[page]}) for context the page doesn't show. The \
-page's own figures are correct for what they measure (for example, sleep on this page can \
-be time in bed while a tool reports time asleep), so never dispute, "correct" or \
+page's own figures are correct for what they measure, so never dispute, "correct" or \
 recompute them; when you quote a figure that's on the page, use the page's number. Use \
 the "usual" values and ranges the tools return and don't assume what a good number is.
 

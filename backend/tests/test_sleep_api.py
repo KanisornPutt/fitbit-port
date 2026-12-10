@@ -52,7 +52,7 @@ def test_sleep_computes_7day_average_and_debt(tmp_db):
     response = TestClient(app).get("/api/sleep")
     body = response.json()
 
-    assert body["avg_duration_minutes_7d"] == 420.0  # (480 + 360) / 2
+    assert body["avg_asleep_minutes_7d"] == 420.0  # (480 + 360) / 2
     assert body["sleep_debt_minutes_7d"] == 120.0  # (480-480) + (480-360)
 
 
@@ -62,7 +62,7 @@ def test_sleep_handles_no_sessions(tmp_db):
     assert response.status_code == 200
     body = response.json()
     assert body["sessions"] == []
-    assert body["avg_duration_minutes_7d"] is None
+    assert body["avg_asleep_minutes_7d"] is None
     assert body["bedtime_consistency_stddev_minutes_7d"] is None
 
 
@@ -247,11 +247,11 @@ def test_sleep_7day_average_skips_missing_night_2026_11_28(tmp_db, monkeypatch):
     main_sleeps = [501, 335, 334, 444, 344, 409]  # nap on 11-23 excluded
     assert body["nights_counted_7d"] == 6
     assert body["window_7d"] == {"start": "2026-11-22", "end": "2026-11-28", "nights": 7}
-    assert body["avg_duration_minutes_7d"] == round(sum(main_sleeps) / 6, 1)  # 394.5
-    assert body["avg_duration_minutes_7d"] != round(2424 / 7, 1)
+    assert body["avg_asleep_minutes_7d"] == round(sum(main_sleeps) / 6, 1)  # 394.5
+    assert body["avg_asleep_minutes_7d"] != round(2424 / 7, 1)
     assert body["sleep_debt_minutes_7d"] == sum(480 - d for d in main_sleeps)  # 513
     assert body["nights_counted_28d"] == 6
-    assert body["avg_duration_minutes_28d"] == body["avg_duration_minutes_7d"]
+    assert body["avg_asleep_minutes_28d"] == body["avg_asleep_minutes_7d"]
     # The session list itself still includes the nap.
     assert "c8-1123-nap" in [s["id"] for s in body["sessions"]]
 
@@ -266,7 +266,7 @@ def test_sleep_todays_unsynced_night_is_not_counted_missing(tmp_db, monkeypatch)
 
     assert body["window_7d"]["end"] == "2026-11-28"
     assert body["nights_counted_7d"] == 7
-    assert body["avg_duration_minutes_7d"] == round((501 + 335 + 334 + 444 + 344 + 409 + 413) / 7, 1)
+    assert body["avg_asleep_minutes_7d"] == round((501 + 335 + 334 + 444 + 344 + 409 + 413) / 7, 1)
 
 
 def test_sleep_window_includes_today_once_todays_night_syncs(tmp_db, monkeypatch):
@@ -277,7 +277,7 @@ def test_sleep_window_includes_today_once_todays_night_syncs(tmp_db, monkeypatch
 
     assert body["window_7d"] == {"start": "2026-11-23", "end": "2026-11-29", "nights": 7}
     assert body["nights_counted_7d"] == 6  # 11-28 still missing; 11-22 rolled out
-    assert body["avg_duration_minutes_7d"] == round((335 + 334 + 444 + 344 + 409 + 480) / 6, 1)
+    assert body["avg_asleep_minutes_7d"] == round((335 + 334 + 444 + 344 + 409 + 480) / 6, 1)
 
 
 def test_sleep_consistency_uses_main_sleep_only(tmp_db, monkeypatch):
@@ -302,7 +302,7 @@ def test_sleep_aggregates_cover_28_nights_even_for_short_session_list(tmp_db, mo
 
     assert [s["id"] for s in body["sessions"]] == ["c8-1127"]  # list honours days=3
     assert body["nights_counted_7d"] == 6  # aggregates don't
-    assert body["avg_duration_minutes_7d"] == 394.5
+    assert body["avg_asleep_minutes_7d"] == 394.5
 
 
 def test_sleep_bedtime_consistency_across_midnight(tmp_db):
@@ -372,3 +372,41 @@ def test_sleep_session_without_stages_has_empty_segments(tmp_db):
     tmp_db.commit()
     session = TestClient(app).get("/api/sleep?days=365").json()["sessions"][0]
     assert session["segments"] == []
+
+
+def _insert_broken_night(tmp_db, session_id: str, end: datetime) -> None:
+    """8h in bed with a 90-minute AWAKE stretch in the middle: 6h30 asleep."""
+    start = end - timedelta(hours=8)
+    stages = [
+        {"start": start.isoformat(), "end": (start + timedelta(hours=3)).isoformat(), "type": "LIGHT"},
+        {"start": (start + timedelta(hours=3)).isoformat(), "end": (start + timedelta(hours=4, minutes=30)).isoformat(), "type": "AWAKE"},
+        {"start": (start + timedelta(hours=4, minutes=30)).isoformat(), "end": end.isoformat(), "type": "DEEP"},
+    ]
+    tmp_db.execute(
+        "INSERT INTO sleep_sessions (id, start_time, end_time, payload_json) VALUES (?, ?, ?, ?)",
+        (session_id, start.isoformat(), end.isoformat(), json.dumps({"type": "STAGES", "stages": stages})),
+    )
+
+
+def test_sleep_averages_and_debt_use_time_asleep_with_fallback(tmp_db):
+    now = datetime.now(TZ)
+    _insert_broken_night(tmp_db, "broken", now)  # 480 in bed, 390 asleep
+    # A night with no stages falls back to time in bed (360).
+    tmp_db.execute(
+        "INSERT INTO sleep_sessions (id, start_time, end_time, payload_json) VALUES (?, ?, ?, ?)",
+        (
+            "nostages",
+            (now - timedelta(days=1, hours=6)).isoformat(),
+            (now - timedelta(days=1)).isoformat(),
+            json.dumps({"stages": []}),
+        ),
+    )
+    tmp_db.commit()
+
+    body = TestClient(app).get("/api/sleep").json()
+
+    assert body["sessions"][0]["duration_minutes"] == 480.0
+    assert body["sessions"][0]["asleep_minutes"] == 390.0
+    assert body["avg_asleep_minutes_7d"] == 375.0  # (390 + 360) / 2
+    assert "avg_duration_minutes_7d" not in body
+    assert body["sleep_debt_minutes_7d"] == (480 - 390) + (480 - 360)

@@ -112,6 +112,7 @@ export function GoalCard({
             <GoalIcon name={meta.icon} size={20} />
           </span>
           {meta.label}
+          {meta.note && <span className="text-sm font-normal text-fg-muted">· {meta.note}</span>}
         </h2>
         <div data-testid="goal-actions" className="flex min-w-0 flex-wrap items-center gap-2">
           {onMove && (

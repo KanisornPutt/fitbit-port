@@ -24,7 +24,7 @@ export type Subscores = { hrv: number | null; resting_heart_rate: number | null;
 export type StoryInput = {
   recovery: { score: number | null; subscores: Subscores; scale: RecoveryScale } | null
   /** Last night if synced, else the latest synced night (isLastNight false). */
-  night: { nightDate: string; inBedMinutes: number; isLastNight: boolean } | null
+  night: { nightDate: string; asleepMinutes: number; isLastNight: boolean } | null
   sleepGoalMinutes: number | null
   rhr: VitalFlagInput | null
   hrv: VitalFlagInput | null
@@ -62,7 +62,7 @@ export function weakestSubscore(subscores: Subscores, scale: RecoveryScale): Sub
 
 function nightIsShort(input: StoryInput): boolean | null {
   if (!input.night || !input.sleepGoalMinutes) return null
-  return input.night.inBedMinutes < input.sleepGoalMinutes - SHORT_MARGIN_MIN
+  return input.night.asleepMinutes < input.sleepGoalMinutes - SHORT_MARGIN_MIN
 }
 
 export function buildHeadline(input: StoryInput): Segment[] {
@@ -85,16 +85,16 @@ export function buildHeadline(input: StoryInput): Segment[] {
   // 2. Otherwise the night is the story.
   const calm = !!input.rhr && !!input.hrv && !input.rhr.flagged && !input.hrv.flagged
   if (input.night && nightPhrase && input.sleepGoalMinutes) {
-    const inBed = formatDuration(input.night.inBedMinutes)
+    const asleep = formatDuration(input.night.asleepMinutes)
     const tail = calm ? ', and your heart is within its usual range.' : '.'
     if (short) {
-      const under = formatDuration(input.sleepGoalMinutes - input.night.inBedMinutes)
-      return [`${nightPhrase}: `, { em: `${inBed} in bed` }, `, ${under} under your goal${tail}`]
+      const under = formatDuration(input.sleepGoalMinutes - input.night.asleepMinutes)
+      return [`${nightPhrase}: `, { em: `${asleep} asleep` }, `, ${under} under your goal${tail}`]
     }
-    return [`${nightPhrase}: `, { em: `${inBed} in bed` }, tail]
+    return [`${nightPhrase}: `, { em: `${asleep} asleep` }, tail]
   }
   if (input.night) {
-    return ['You spent ', { em: `${formatDuration(input.night.inBedMinutes)} in bed` }, ' on your latest synced night.']
+    return ['You spent ', { em: `${formatDuration(input.night.asleepMinutes)} asleep` }, ' on your latest synced night.']
   }
 
   // 3. No night: lead with recovery if it exists.
@@ -122,11 +122,11 @@ export function buildLede(input: StoryInput): Segment[] {
   }
 
   if (input.night) {
-    const inBed = formatDuration(input.night.inBedMinutes)
-    if (input.night.isLastNight) out.push('Last night ran ', { b: inBed }, ' in bed')
-    else out.push(`Your latest synced night, ${formatDay(input.night.nightDate)}, ran `, { b: inBed }, ' in bed')
+    const asleep = formatDuration(input.night.asleepMinutes)
+    if (input.night.isLastNight) out.push('Last night you slept ', { b: asleep })
+    else out.push(`Your latest synced night, ${formatDay(input.night.nightDate)}, you slept `, { b: asleep })
     if (input.sleepGoalMinutes) {
-      out.push(': ', { b: signedDuration(input.night.inBedMinutes - input.sleepGoalMinutes) }, ' against your goal. ')
+      out.push(': ', { b: signedDuration(input.night.asleepMinutes - input.sleepGoalMinutes) }, ' against your goal. ')
     } else {
       out.push('. ')
     }

@@ -96,8 +96,8 @@ export async function fetchSummary(): Promise<SummaryResponse> {
 
 export type SleepResponse = {
   sessions: SleepSummary[]
-  avg_duration_minutes_7d: number | null
-  avg_duration_minutes_28d: number | null
+  avg_asleep_minutes_7d: number | null
+  avg_asleep_minutes_28d: number | null
   sleep_debt_minutes_7d: number | null
   bedtime_consistency_stddev_minutes_7d: number | null
   wake_time_consistency_stddev_minutes_7d: number | null

@@ -6,6 +6,7 @@ import {
   debtHint,
   groupNights,
   isNap,
+  nightMinutes,
   sleepHeadline,
   sleepLede,
   syncedNote,
@@ -86,16 +87,16 @@ describe('stat hints', () => {
 describe('sleepHeadline', () => {
   it('leads with the 7-day average and its gap to goal', () => {
     expect(
-      sleepHeadline({ avg_duration_minutes_7d: 379.8, goal_minutes_per_night: 480, bedtime_consistency_stddev_minutes_7d: 40.7 }),
-    ).toEqual({ lead: "You've averaged ", em: '6h 20m a night', tail: ' this week — 1h 40m under your goal, with bedtimes wandering by ±41m.' })
+      sleepHeadline({ avg_asleep_minutes_7d: 379.8, goal_minutes_per_night: 480, bedtime_consistency_stddev_minutes_7d: 40.7 }),
+    ).toEqual({ lead: "You've averaged ", em: '6h 20m asleep a night', tail: ' this week — 1h 40m under your goal, with bedtimes wandering by ±41m.' })
   })
 
   it('handles a met goal, steady bedtimes and no data', () => {
     expect(
-      sleepHeadline({ avg_duration_minutes_7d: 490, goal_minutes_per_night: 480, bedtime_consistency_stddev_minutes_7d: 20 }).tail,
+      sleepHeadline({ avg_asleep_minutes_7d: 490, goal_minutes_per_night: 480, bedtime_consistency_stddev_minutes_7d: 20 }).tail,
     ).toBe(' this week — right at or above your goal, with steady bedtimes.')
     expect(
-      sleepHeadline({ avg_duration_minutes_7d: null, goal_minutes_per_night: 480, bedtime_consistency_stddev_minutes_7d: null }).em,
+      sleepHeadline({ avg_asleep_minutes_7d: null, goal_minutes_per_night: 480, bedtime_consistency_stddev_minutes_7d: null }).em,
     ).toBe('synced this week')
   })
 })
@@ -109,14 +110,21 @@ describe('sleepLede', () => {
       session('c', '2026-11-26', 500),
     ])
     expect(sleepLede(['2026-11-26', '2026-11-27', '2026-11-28', '2026-11-29'], nights, 480)).toBe(
-      "Only Thu, Nov 26 reached 8h (8h 20m). One nap logged, not counted in the averages. Sun, Nov 29 hasn't synced, so the 7-day figures average the other 3.",
+      "Only Thu, Nov 26 reached 8h (8h 15m). One nap logged, not counted in the averages. Sun, Nov 29 hasn't synced, so the 7-day figures average the other 3.",
     )
   })
 
   it('names the longest night when none reached the goal', () => {
     const nights = groupNights([session('a', '2026-11-27', 409), session('b', '2026-11-28', 444)])
     expect(sleepLede(['2026-11-27', '2026-11-28'], nights, 480)).toBe(
-      'None of these nights reached 8h; the longest was Sat, Nov 28 at 7h 24m.',
+      'None of these nights reached 8h; the longest was Sat, Nov 28 at 7h 19m.',
     )
+  })
+})
+
+describe('nightMinutes', () => {
+  it('is time asleep when the night has stages, else time in bed', () => {
+    expect(nightMinutes({ asleep_minutes: 390, duration_minutes: 480 })).toBe(390)
+    expect(nightMinutes({ asleep_minutes: null, duration_minutes: 480 })).toBe(480)
   })
 })

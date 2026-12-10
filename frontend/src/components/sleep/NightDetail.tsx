@@ -82,7 +82,7 @@ function NightBody({ night, goal }: { night: Night; goal: number }) {
   const inBed = s.time_in_bed_minutes ?? s.duration_minutes
   const asleep = s.asleep_minutes ?? s.duration_minutes
   const max = Math.max(inBed, goal)
-  const delta = s.duration_minutes - goal
+  const delta = asleep - goal
   const stageTotal = STAGES.reduce((n, st) => n + (s.stage_minutes[st.key] ?? 0), 0)
   return (
     <>
@@ -92,7 +92,7 @@ function NightBody({ night, goal }: { night: Night; goal: number }) {
           {delta >= 0 ? '✓ ' : ''}
           {formatSignedDuration(delta)}
         </b>{' '}
-        vs. {formatDuration(goal)} goal
+        asleep vs. {formatDuration(goal)} goal
       </p>
       <div className="mt-4 grid gap-3.5">
         <Compare label="In bed" minutes={inBed} max={max} color="var(--sleep-nap)" />

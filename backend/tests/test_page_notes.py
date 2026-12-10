@@ -185,3 +185,4 @@ def test_prompt_tells_the_coach_not_to_dispute_the_page():
 
     prompt = build_prompt("sleep", "You've averaged 7h 10m a night", "2 of 7 nights")
     assert "never dispute" in prompt and "at most 3 short sentences" in prompt
+    assert "time in bed" not in prompt

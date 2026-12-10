@@ -8,7 +8,7 @@ import { QueryClientProvider } from '@tanstack/react-query'
 import { makeClient } from './testUtils'
 
 const scale = { centre: 70, rest_below: 40, easy_below: 60, ready_from: 80, component_worse_below: 40, component_better_from: 80 }
-const ctx = { sleepInBedMinutes: 348, hrvLatest: 113, rhrLatest: 58, rhrFlagged: false, hrvFlagged: false }
+const ctx = { sleepAsleepMinutes: 348, hrvLatest: 113, rhrLatest: 58, rhrFlagged: false, hrvFlagged: false }
 
 function Pins() {
   const { pins } = useChat()

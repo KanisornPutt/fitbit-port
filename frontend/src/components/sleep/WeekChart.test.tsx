@@ -31,7 +31,7 @@ describe('sleep WeekChart tooltip', () => {
     fireEvent.mouseEnter(cols[1])
     const tip = screen.getByRole('tooltip')
     expect(tip).toHaveTextContent('Tue, Dec 8')
-    expect(tip).toHaveTextContent('Night sleep : 7h')
+    expect(tip).toHaveTextContent('Night asleep : 7h')
     expect(tip).toHaveTextContent('Nap : 40m')
     expect(tip).toHaveTextContent('Deep : 1h')
     expect(tip).toHaveTextContent('Light : 5h')

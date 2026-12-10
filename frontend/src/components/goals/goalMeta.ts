@@ -12,6 +12,8 @@ import type { GoalIconName } from './GoalIcon'
 export type GoalMetric = {
   metric: string
   label: string
+  /** Short clarification shown under the card title. */
+  note?: string
   /** Lower-case noun for sentences: "your steps goal". */
   noun: string
   unit: string
@@ -34,7 +36,7 @@ export const GOAL_METRICS: GoalMetric[] = [
   { metric: 'total_calories_kcal', label: 'Total calories', noun: 'calories', unit: 'kcal', family: 'main', icon: 'flame', digits: 0, suggestions: [2000, 2300, 2600], accumulates: true },
   { metric: 'resting_heart_rate_bpm', label: 'Resting heart rate', noun: 'resting-heart-rate', unit: 'bpm', family: 'heart', icon: 'heart', digits: 0, suggestions: [65, 60, 55], accumulates: false },
   { metric: 'heart_rate_variability_ms', label: 'HRV', noun: 'HRV', unit: 'ms', family: 'hrv', icon: 'wave', digits: 0, suggestions: [40, 50, 60], accumulates: false },
-  { metric: 'sleep_minutes_per_night', label: 'Sleep', noun: 'sleep', unit: 'min', family: 'sleep', icon: 'moon', digits: 0, suggestions: [420, 450, 480], accumulates: false, duration: true },
+  { metric: 'sleep_minutes_per_night', label: 'Sleep', note: 'Measured on time asleep', noun: 'sleep', unit: 'min', family: 'sleep', icon: 'moon', digits: 0, suggestions: [420, 450, 480], accumulates: false, duration: true },
 ]
 
 /** Goals created before the weekly metric existed: a daily active-minutes target. */
