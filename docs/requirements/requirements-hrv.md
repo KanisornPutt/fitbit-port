@@ -52,6 +52,13 @@ There is no 0.8.3. These fixes, from the user's review on 2026-12-10, join Relea
 - [ ] The findings rows and journal bars fill the card width. The sentence column grows, and the strength bar and its label keep a fixed width at the right.
 - [ ] The noise tuning (many weak |r| ≈ 0–0.2 rows) is **not** part of this. It stays in the backlog for later.
 
+### UX-05 (S) — Goals page: cards overlap at middle widths (user report, 2026-12-10)
+
+**Problem.** At about 950 px of window width, the Goals page shows the goal cards in a narrow left column next to the sticky "Add a goal" card (`pages/Goals.tsx`: `@[704px]:grid-cols-[minmax(0,1fr)_minmax(320px,380px)]` until 1180 px). In each goal card the header buttons (reorder, In progress, Edit, Delete) sit in a row that doesn't wrap (`components/goals/GoalCard.tsx`), so they spill under the Add-a-goal card. The week chart and its "goal" label also run past the card's edge.
+
+- [ ] Nothing in a goal card spills outside it at any width from 375 to 1920: the header buttons wrap under the title when there's no room, and the charts stay inside the card.
+- [ ] Checked at 375, 768, 950, 1180, 1512 and 1920, light and dark.
+
 ### Decisions for Part 1 (approved as recommended, 2026-12-10)
 
 - **D6 — Settings column width:** decide with the UX-01 mockups. **Recommended: B (about 1040 px with two zones inside each card),** because it uses a big screen without the side-by-side overload. A is the safe fallback.
@@ -60,7 +67,7 @@ There is no 0.8.3. These fixes, from the user's review on 2026-12-10, join Relea
 - **D9 — Tooltip on touch screens:** **recommended: tap to show, tap elsewhere to hide,** the same as on Today.
 
 - **D6 chosen from the mockups (user, 2026-12-10):** **B's two zones inside each card (about 1040 px), plus C's sticky section list** on the left at wide widths (Connection, Appearance, Backups, Sync, History, Coach; it jumps to each card and highlights the one in view). Mockups: `design/mockups/ux-0.9/`.
-- **D7/D8 (Today):** the user leans towards option B (notes on top, goals strip below), with a follow-up open. The Today steps goal is the Steps goal from the Goals page; with no Steps goal, the card shows only the count.
+- **D7/D8 chosen (user, 2026-12-10): Today option B as is:** Coach notes full width below the top area and above Health monitor, notes on top, a goals strip below. **D8's height limit is relaxed** (B is about 560 px against Health monitor's 368). Goal tiles use the same goals as the Goals page (the Steps card already reads its goal from there). Only goals that are set get a tile, and the strip is hidden when none are set (manager's call, following the no-goal behaviour of the Steps card).
 
 ### Implementation order for Release 0.9
 
