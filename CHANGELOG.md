@@ -4,6 +4,30 @@ All notable changes to FitBit Port. The format follows [Keep a Changelog](https:
 
 ## [Unreleased]
 
+## [0.9.0] — 2026-12-10
+
+A calmer, clearer UI and a better way to read HRV. Release notes: [docs/releases/v0.9.0.md](docs/releases/v0.9.0.md). Requirements: [requirements-hrv.md](docs/requirements/requirements-hrv.md).
+
+### Added
+- **HRV normal range and 7-day line** (Vitals): nightly dots, a 7-day average line and a shaded normal range (baseline ± 0.5 SD of ln RMSSD, shown in ms). The verdict ("Inside your normal range", "Above", "Below … for N days") reads from the 7-day line. Anomaly flags keep using nightly values.
+- **HRV steadiness** (Vitals): the spread of the last 7 nights (CV of ln RMSSD), "Steady" or "Less steady than usual" against your own 80th percentile over 60 days. Needs 5 of 7 nights and 30 nights of history. Information only: it doesn't change the score.
+- **What moves your HRV** (Insights, replaces the correlations card): findings in plain words ("After gym days, your HRV averaged 5.6 ms lower (8 nights vs 39)"), automatic factors from stored data (workout day, short sleep, late bedtime, very active day) next to journal factors, and at least 5 "yes" and 5 "no" nights per factor (`journal_correlation.min_per_group`).
+- **Chance test** for those findings (RH-06): a finding shows only when |r| ≥ 1.96/√n and the difference is at least 2% of the "no" average (`journal_correlation.significance_z`, `min_rel_diff`). The rest fold into "N other patterns checked, too weak to tell from chance" with a Show/Hide toggle. The coach's `get_insights` uses the same rule.
+- **A tooltip on every chart** (Activity, Sleep, Vitals, Insights, Goals and the rest): value, unit and date on hover, keyboard focus or tap, in one shared style.
+- Coach tools: `get_metric_trend` for HRV returns the 7-day average and the normal range; `get_insights` includes steadiness and the HRV findings.
+
+### Changed
+- **Recovery's HRV part** blends last night with the 7-day trend, 50/50 (`recovery_score.hrv_trend_blend`), on a log scale; it falls back to last night alone with fewer than 3 nights in the week. `min_sd.hrv` is now in ln units (0.08). Today's HRV row says "last night + 7-day trend", with both parts in its tooltip.
+- **Settings** is one column at every width: cards with the text on the left and the controls on the right when there's room, and a sticky "On this page" section list at wide widths. No setting or behaviour changed.
+- **Today:** Coach notes moved out of the right column into a full-width panel below the top area, with a strip of today's goals underneath, so the two top columns end at about the same height.
+- The coach playbook explains HRV generically: trend over single nights, normal range, steadiness, no diagnosis. Demo data covers every new state.
+
+### Fixed
+- The **i** tooltips stay inside their card and the screen, wrap their text, and no longer widen the page on phones.
+- "What moves your HRV" rows and journal progress bars fill the card width.
+- Goals page: card header buttons wrap instead of spilling under the "Add a goal" card at middle widths, and the week chart stays inside its card.
+- Today: the Last night goal label stays inside its card.
+
 ## [0.8.2] — 2026-12-10
 
 Choose how far back to sync. Release notes: [docs/releases/v0.8.2.md](docs/releases/v0.8.2.md).

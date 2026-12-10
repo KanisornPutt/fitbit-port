@@ -9,6 +9,7 @@
 | | [requirements/requirements-release-0.4.md](requirements/requirements-release-0.4.md) | Release 0.4 spec (AI Coach, six phases): phase 1 approved, decisions open |
 | | [requirements/requirements-release-0.7.md](requirements/requirements-release-0.7.md) | Release 0.7 spec: reorder goals, background-service switch, Google Takeout import |
 | | [requirements/requirements-release-0.8.md](requirements/requirements-release-0.8.md) | Release 0.8 spec: faster sync, warm coach, motion pass (before 1.0) |
+| | [requirements/requirements-hrv.md](requirements/requirements-hrv.md) | Release 0.9 spec: UI/UX fixes (UX-01..05) and the HRV method (RH-01..06) |
 | Design | [design/design-system.md](design/design-system.md) | "Field Notes" + Garden palette: tokens, type, theme, responsive rules, patterns |
 | | [design/inspiration-and-credits.md](design/inspiration-and-credits.md) | Projects and references the design builds on |
 | Guides | [guides/google-oauth-setup.md](guides/google-oauth-setup.md) | Create the Google Cloud project, OAuth client and `.env` |
@@ -18,8 +19,11 @@
 | | [guides/backup-restore.md](guides/backup-restore.md) | Local SQLite backups, the schedule, and how to restore one |
 | | [guides/background-service.md](guides/background-service.md) | Run the backend as a background user service so sync continues |
 | | [guides/demo-mode.md](guides/demo-mode.md) | `make demo`: the app on synthetic data with sync off, for screenshots and demos |
-| Releases | [releases/v0.7.0.md](releases/v0.7.0.md) | Release notes for 0.7.0, with a screenshot |
+| Releases | [releases/v0.9.0.md](releases/v0.9.0.md) | Release notes for 0.9.0: the UI/UX pass and the HRV method |
+| | [releases/v0.8.2.md](releases/v0.8.2.md) · [v0.8.1](releases/v0.8.1.md) · [v0.8.0](releases/v0.8.0.md) | Release notes for 0.8.x |
+| | [releases/v0.7.0.md](releases/v0.7.0.md) | Release notes for 0.7.0, with a screenshot |
 | | [releases/v0.4.0-v0.6.0.md](releases/v0.4.0-v0.6.0.md) | Release notes for the AI Coach releases, 0.4.0–0.6.0 |
+| Images | [images/](images/) | README and release-note screenshots, all from `make demo` (synthetic data) |
 | Planning | [backlog.md](backlog.md) | Feedback, findings and follow-ups, with their status |
 
 **Local only, git-ignored:**
