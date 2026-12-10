@@ -1,10 +1,10 @@
 # FitBit Port — HRV Requirements Specification (read HRV by the week, not the night)
 
-_Status: **UI/UX part (UX-01..04) DRAFT 2026-12-10, awaiting approval; built FIRST.** HRV part: **APPROVED 2026-12-10 as Release 0.9**, all decisions as recommended (D1–D5). **RH-01 to RH-04 BUILT 2026-12-10** (not released; RH-05 waits for the Takeout export); sync look-back is 0.8.2 ([requirements-release-0.8.md](requirements-release-0.8.md)). · Inspired by a review of Welltory (2026-12-10)._
+_Status: **UI/UX part (UX-01..04) APPROVED 2026-12-10 (D6–D9 as recommended), not built; built FIRST.** HRV part: **APPROVED 2026-12-10 as Release 0.9**, all decisions as recommended (D1–D5). **RH-01 to RH-04 BUILT 2026-12-10** (not released; RH-05 waits for the Takeout export); sync look-back is 0.8.2 ([requirements-release-0.8.md](requirements-release-0.8.md)). · Inspired by a review of Welltory (2026-12-10)._
 
 HRV swings a lot from night to night, so one night tells you little. This release makes the recovery score calmer and more trustworthy, adds an early-warning sign (how steady your HRV is), and turns the Insights correlations into plain-language "what moves your HRV" findings that work without journaling. No new data from Google is needed, except the optional RH-05.
 
-## Part 1 — UI/UX fixes (DRAFT 2026-12-10, awaiting approval)
+## Part 1 — UI/UX fixes (APPROVED 2026-12-10, D6–D9 as recommended)
 
 There is no 0.8.3. These fixes, from the user's review on 2026-12-10, join Release 0.9 and are **built first**, before the HRV part below. RH-01..RH-04 are already built on `release-0.9`; once the fixes are in, they are checked again on the changed pages. Build on `release-0.9`.
 
@@ -52,7 +52,7 @@ There is no 0.8.3. These fixes, from the user's review on 2026-12-10, join Relea
 - [ ] The findings rows and journal bars fill the card width. The sentence column grows, and the strength bar and its label keep a fixed width at the right.
 - [ ] The noise tuning (many weak |r| ≈ 0–0.2 rows) is **not** part of this. It stays in the backlog for later.
 
-### Decisions for Part 1 (recommendations)
+### Decisions for Part 1 (approved as recommended, 2026-12-10)
 
 - **D6 — Settings column width:** decide with the UX-01 mockups. **Recommended: B (about 1040 px with two zones inside each card),** because it uses a big screen without the side-by-side overload. A is the safe fallback.
 - **D7 — Where Coach notes go on Today:** **recommended: full width directly below the top area, above Health monitor,** so the two wide panels sit together.
