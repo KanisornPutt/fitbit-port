@@ -39,7 +39,7 @@ export function GoalHistory({
   const summary = `Last ${stats.days.length} days: goal met on ${stats.met} of ${stats.judged} days; current streak ${stats.streak} ${stats.streak === 1 ? 'day' : 'days'}.`
 
   return (
-    <figure className="m-0 grid gap-2">
+    <figure className="m-0 grid min-w-0 gap-2">
       <div role="img" aria-label={summary} className="relative h-24 pt-5">
         <div className="relative flex h-full items-end gap-[3px] border-b border-rule">
           {stats.days.map((d) => {

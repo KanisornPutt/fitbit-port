@@ -38,7 +38,7 @@ export function WeeklyProgress({
     .join(', ')}.`
 
   return (
-    <figure className="m-0 grid gap-2">
+    <figure className="m-0 grid min-w-0 gap-2">
       <div role="img" aria-label={summary} className="relative h-24 pt-5">
         <div className="relative flex h-full items-end gap-1.5 border-b border-rule">
           {daily.map((d, i) => {

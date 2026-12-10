@@ -6,6 +6,7 @@
 import { useQuery } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import { CoachNotesCard } from '../components/today/CoachNotesCard'
+import { GoalsStrip } from '../components/today/GoalsStrip'
 import { JournalCard } from '../components/today/JournalCard'
 import { HealthMonitor } from '../components/today/HealthMonitor'
 import { LastNightCard } from '../components/today/LastNightCard'
@@ -96,10 +97,10 @@ export function Today() {
 
       {/* Wide screens: a narrow "numbers" column (Recovery, Steps) beside a wide
           "story" column (Last night, Journal). Cards keep their natural height,
-          so a column may end with some space. Health monitor spans the bottom. */}
+          and the last card in each column stretches so both columns end level. Health monitor spans the bottom. */}
       <div className="grid grid-cols-1 gap-6">
         <div className="grid grid-cols-1 gap-6 @[770px]:grid-cols-12">
-          <div className="flex min-w-0 flex-col gap-6 @[770px]:col-span-5">
+          <div className="flex min-w-0 flex-col gap-6 @[770px]:col-span-5 [&>:last-child]:flex-1">
             <RecoveryCard
               loading={summary.isLoading}
               recovery={data?.recovery}
@@ -113,20 +114,20 @@ export function Today() {
             />
             <StepsCard stepsToday={stepsToday} goal={stepsGoal} trend={steps.data} today={today} />
           </div>
-          <div className="flex min-w-0 flex-col gap-6 @[770px]:col-span-7">
+          <div className="flex min-w-0 flex-col gap-6 @[770px]:col-span-7 [&>:last-child]:flex-1">
             <LastNightCard
               lastNight={data?.last_night_sleep ?? null}
               latest={data?.latest_sleep ?? null}
               goalMinutes={sleepGoal}
               today={today}
             />
-            {/* Coach notes sit above the Journal (user request, 2026-12-07): the
-                morning digest and open tries are read first, then the check-in. */}
-            <CoachNotesCard />
             {/* Journal: the emotional centre. The shared CheckIn opens from this card. */}
             <JournalCard today={today} />
           </div>
         </div>
+        {/* Coach notes: a full-width panel (notes, then the goals strip) between
+            the top area and Health monitor (UX-02, option B). */}
+        <CoachNotesCard footer={<GoalsStrip />} />
         <HealthMonitor vitals={data?.vitals} flags={flags} />
       </div>
     </div>

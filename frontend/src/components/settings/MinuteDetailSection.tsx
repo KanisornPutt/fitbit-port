@@ -8,6 +8,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { Button, WhyDisabled } from '../ui'
 import { formatBytes } from './BackupCard'
 import { Modal } from './Modal'
+import { ZoneRow } from './Zones'
 import { PickerUnavailableError, pickPath } from './BackupFolderRow'
 
 export type MinuteDetailChoice = { years: number; cutoff: string; rows: number; approx_bytes_freed: number }
@@ -513,143 +514,152 @@ export function MinuteDetailSection() {
   }
 
   return (
-    <div className="mt-5 border-t border-rule pt-4">
-      <h3 id="settings-minute-detail" className="m-0 font-heading text-lg font-bold">
-        Minute-level detail
-      </h3>
-      <p className="m-0 mt-1 text-sm text-fg-muted">
-        Per-minute steps, heart rate, distance and energy make up almost all of the database. Daily summaries, sleep, vitals,
-        workouts, journal and goals are never removed.
-      </p>
-      <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1.5 text-sm">
-        <div>
-          <span className="text-fg-muted">Database size</span>
-          <b className="block font-heading text-xl">{formatBytes(data.db_bytes)}</b>
-        </div>
-        <div>
-          <span className="text-fg-muted">Minute detail since</span>
-          <b className="block font-heading text-xl">{data.minute_detail_since ? fmtMonth(data.minute_detail_since) : 'none stored'}</b>
-        </div>
-      </div>
+    <ZoneRow
+      className="mt-5 border-t border-rule pt-4"
+      left={
+        <>
+          <h3 id="settings-minute-detail" className="m-0 font-heading text-lg font-bold">
+            Minute-level detail
+          </h3>
+          <p className="m-0 mt-1 text-sm text-fg-muted">
+            Per-minute steps, heart rate, distance and energy make up almost all of the database. Daily summaries, sleep, vitals,
+            workouts, journal and goals are never removed.
+          </p>
+        </>
+      }
+      right={
+        <>
+          <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1.5 text-sm">
+            <div>
+              <span className="text-fg-muted">Database size</span>
+              <b className="block font-heading text-xl">{formatBytes(data.db_bytes)}</b>
+            </div>
+            <div>
+              <span className="text-fg-muted">Minute detail since</span>
+              <b className="block font-heading text-xl">{data.minute_detail_since ? fmtMonth(data.minute_detail_since) : 'none stored'}</b>
+            </div>
+          </div>
 
-      <label className="mt-3.5 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm font-semibold">
-        Free up minute detail older than
-        <select
-          value={years}
-          onChange={(e) => {
-            setYears(Number(e.target.value))
-            free.reset()
-            setCopied(false)
-          }}
-          className="min-h-11 rounded-full border border-rule-strong bg-surface px-4 text-fg"
-        >
-          {data.choices.map((c) => (
-            <option key={c.years} value={c.years}>
-              {yearsLabel(c.years)}
-            </option>
-          ))}
-        </select>
-      </label>
-
-      <div className="relative mt-3 flex flex-wrap items-center justify-between gap-3 rounded-[14px] bg-surface-2 p-3.5">
-        {nothing || !choice ? (
-          <>
-            <p className="m-0 text-fg-muted">Nothing older than {yearsLabel(years)} yet, so there's nothing to free.</p>
-            <WhyDisabled reason={`Nothing older than ${yearsLabel(years)} yet, so there's nothing to free.`} wrapperClassName="inline-flex">
-              <button
-                type="button"
-                className="min-h-11 rounded-full border-[1.5px] border-attention px-[18px] font-semibold text-attention-text"
-              >
-                Free up space…
-              </button>
-            </WhyDisabled>
-          </>
-        ) : (
-          <>
-            <p className="m-0">
-              <strong>About {formatBytes(choice.approx_bytes_freed)}</strong> of minute detail is from before {fmtDay(choice.cutoff)}.
-            </p>
-            <button
-              ref={opener}
-              type="button"
-              onClick={() => {
+          <label className="mt-3.5 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm font-semibold">
+            Free up minute detail older than
+            <select
+              value={years}
+              onChange={(e) => {
+                setYears(Number(e.target.value))
                 free.reset()
                 setCopied(false)
-                setOpen(true)
               }}
-              className="min-h-11 rounded-full border-[1.5px] border-attention px-[18px] font-semibold text-attention-text hover:bg-attention-bg"
+              className="min-h-11 rounded-full border border-rule-strong bg-surface px-4 text-fg"
             >
-              Free up {formatBytes(choice.approx_bytes_freed)}…
-            </button>
-          </>
-        )}
-      </div>
+              {data.choices.map((c) => (
+                <option key={c.years} value={c.years}>
+                  {yearsLabel(c.years)}
+                </option>
+              ))}
+            </select>
+          </label>
 
-      {open && choice && (
-        <ConfirmDialog
-          cutoff={choice.cutoff}
-          bytes={choice.approx_bytes_freed}
-          backupDir={data.backup_dir}
-          running={free.isPending}
-          error={free.isError ? free.error.message : null}
-          onCancel={close}
-          onConfirm={() => free.mutate(years)}
-        />
-      )}
+          <div className="relative mt-3 flex flex-wrap items-center justify-between gap-3 rounded-[14px] bg-surface-2 p-3.5">
+            {nothing || !choice ? (
+              <>
+                <p className="m-0 text-fg-muted">Nothing older than {yearsLabel(years)} yet, so there's nothing to free.</p>
+                <WhyDisabled reason={`Nothing older than ${yearsLabel(years)} yet, so there's nothing to free.`} wrapperClassName="inline-flex">
+                  <button
+                    type="button"
+                    className="min-h-11 rounded-full border-[1.5px] border-attention px-[18px] font-semibold text-attention-text"
+                  >
+                    Free up space…
+                  </button>
+                </WhyDisabled>
+              </>
+            ) : (
+              <>
+                <p className="m-0">
+                  <strong>About {formatBytes(choice.approx_bytes_freed)}</strong> of minute detail is from before {fmtDay(choice.cutoff)}.
+                </p>
+                <button
+                  ref={opener}
+                  type="button"
+                  onClick={() => {
+                    free.reset()
+                    setCopied(false)
+                    setOpen(true)
+                  }}
+                  className="min-h-11 rounded-full border-[1.5px] border-attention px-[18px] font-semibold text-attention-text hover:bg-attention-bg"
+                >
+                  Free up {formatBytes(choice.approx_bytes_freed)}…
+                </button>
+              </>
+            )}
+          </div>
 
-      {result?.nothing_to_free && (
-        <p role="status" className="m-0 mt-3 text-sm font-semibold text-fg-muted">
-          Nothing was old enough to free, so no backup was made and nothing changed.
-        </p>
-      )}
-      {done && (
-        <div role="status" className="mt-3 rounded-xl bg-good-bg px-3.5 py-2.5 text-sm font-semibold text-good-text">
-          Done: {formatBytes(done.bytes_before ?? 0)} → {formatBytes(done.bytes_after ?? 0)}.
-          {done.vacuumed === false && (
-            <span className="block font-medium">
-              The old detail is removed, but the file couldn't be compacted just now, so it hasn't shrunk yet.
-            </span>
+          {open && choice && (
+            <ConfirmDialog
+              cutoff={choice.cutoff}
+              bytes={choice.approx_bytes_freed}
+              backupDir={data.backup_dir}
+              running={free.isPending}
+              error={free.isError ? free.error.message : null}
+              onCancel={close}
+              onConfirm={() => free.mutate(years)}
+            />
           )}
-          <span className="mt-1 block font-medium">The removed detail is in a backup that's kept forever:</span>
-          <code ref={pathRef} className="mt-1.5 block rounded-lg bg-surface-2 px-2.5 py-1.5 text-[0.78rem] font-medium break-all text-fg">
-            {done.backup}
-          </code>
-          <span className="mt-2 flex flex-wrap items-center gap-2">
-            <Button type="button" onClick={() => reveal.mutate()} disabled={reveal.isPending} className="min-h-11 py-0 text-sm">
-              Show in folder
-            </Button>
-            <button
-              type="button"
-              onClick={() => done.backup && copyPath(done.backup)}
-              className="min-h-11 rounded-full px-3.5 text-sm font-semibold text-fg-muted hover:text-fg"
-            >
-              {copied ? 'Copied' : 'Copy path'}
-            </button>
-          </span>
-          {reveal.isError && (
-            <span role="alert" className="mt-1 block font-medium text-warn-text">
-              {reveal.error.message}
-            </span>
-          )}
-        </div>
-      )}
 
-      <p className="m-0 mt-3 text-sm text-fg-muted">
-        <strong>Nothing is ever removed automatically.</strong> Minute detail only goes when you press the button above and confirm.
-        As time passes, more becomes old enough to free: come back here whenever you want.
-      </p>
-      <BringBackSection backups={data.restorable_backups ?? []} freed={!!data.cutoff_applied} onDone={refreshAfterBringBack} />
-      {(data.cutoff_applied || kept.length > 0) && (
-        <p className="m-0 mt-2 text-sm text-fg-muted">
-          {data.cutoff_applied && <>Last freed: minute detail before {fmtDay(data.cutoff_applied)}. </>}
-          {kept.length > 0 && (
-            <>
-              Kept-forever backups: {kept.length} ({formatBytes(kept.reduce((n, k) => n + k.bytes, 0))}) in{' '}
-              <code className="break-all">{data.backup_dir}</code>.
-            </>
+          {result?.nothing_to_free && (
+            <p role="status" className="m-0 mt-3 text-sm font-semibold text-fg-muted">
+              Nothing was old enough to free, so no backup was made and nothing changed.
+            </p>
           )}
-        </p>
-      )}
-    </div>
+          {done && (
+            <div role="status" className="mt-3 rounded-xl bg-good-bg px-3.5 py-2.5 text-sm font-semibold text-good-text">
+              Done: {formatBytes(done.bytes_before ?? 0)} → {formatBytes(done.bytes_after ?? 0)}.
+              {done.vacuumed === false && (
+                <span className="block font-medium">
+                  The old detail is removed, but the file couldn't be compacted just now, so it hasn't shrunk yet.
+                </span>
+              )}
+              <span className="mt-1 block font-medium">The removed detail is in a backup that's kept forever:</span>
+              <code ref={pathRef} className="mt-1.5 block rounded-lg bg-surface-2 px-2.5 py-1.5 text-[0.78rem] font-medium break-all text-fg">
+                {done.backup}
+              </code>
+              <span className="mt-2 flex flex-wrap items-center gap-2">
+                <Button type="button" onClick={() => reveal.mutate()} disabled={reveal.isPending} className="min-h-11 py-0 text-sm">
+                  Show in folder
+                </Button>
+                <button
+                  type="button"
+                  onClick={() => done.backup && copyPath(done.backup)}
+                  className="min-h-11 rounded-full px-3.5 text-sm font-semibold text-fg-muted hover:text-fg"
+                >
+                  {copied ? 'Copied' : 'Copy path'}
+                </button>
+              </span>
+              {reveal.isError && (
+                <span role="alert" className="mt-1 block font-medium text-warn-text">
+                  {reveal.error.message}
+                </span>
+              )}
+            </div>
+          )}
+
+          <p className="m-0 mt-3 text-sm text-fg-muted">
+            <strong>Nothing is ever removed automatically.</strong> Minute detail only goes when you press the button above and confirm.
+            As time passes, more becomes old enough to free: come back here whenever you want.
+          </p>
+          <BringBackSection backups={data.restorable_backups ?? []} freed={!!data.cutoff_applied} onDone={refreshAfterBringBack} />
+          {(data.cutoff_applied || kept.length > 0) && (
+            <p className="m-0 mt-2 text-sm text-fg-muted">
+              {data.cutoff_applied && <>Last freed: minute detail before {fmtDay(data.cutoff_applied)}. </>}
+              {kept.length > 0 && (
+                <>
+                  Kept-forever backups: {kept.length} ({formatBytes(kept.reduce((n, k) => n + k.bytes, 0))}) in{' '}
+                  <code className="break-all">{data.backup_dir}</code>.
+                </>
+              )}
+            </p>
+          )}
+        </>
+      }
+    />
   )
 }

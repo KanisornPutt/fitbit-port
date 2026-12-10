@@ -5,6 +5,7 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { WhyDisabled } from '../ui'
+import { ZoneRow } from './Zones'
 import { type ServiceState, fetchService, setService } from './serviceApi'
 
 const STATE_TEXT: Record<ServiceState, string> = {
@@ -38,44 +39,50 @@ export function ServiceSwitch({ stopping, onStopping }: { stopping: boolean; onS
   const text = stopping ? 'Off' : change.isPending ? (on ? 'Turning off…' : 'Turning on…') : STATE_TEXT[data.state]
 
   return (
-    <div className="mt-5 border-t border-border pt-4">
-      <div className="flex items-center justify-between gap-4">
-        <div className="min-w-0">
-          <div id="service-label" className="font-semibold">
-            Keep syncing when the dashboard is closed
+    <>
+      <ZoneRow
+        className="mt-5 flex items-center justify-between gap-4 border-t border-border pt-4"
+        left={
+          <div className="min-w-0">
+            <div id="service-label" className="font-semibold">
+              Keep syncing when the dashboard is closed
+            </div>
+            <div id="service-help" className="text-sm text-fg-muted">
+              {text}
+            </div>
           </div>
-          <div id="service-help" className="text-sm text-fg-muted">
-            {text}
-          </div>
-        </div>
-        <WhyDisabled reason={why} align="end">
-          <button
-            type="button"
-            role="switch"
-            aria-checked={on && !stopping}
-            aria-labelledby="service-label"
-            aria-describedby="service-help"
-            disabled={change.isPending}
-            onClick={() => {
-              change.reset()
-              change.mutate(!on)
-            }}
-            className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-full disabled:opacity-50"
-          >
-            <span
-              aria-hidden="true"
-              className={`flex h-7 w-12 items-center rounded-full border border-border p-0.5 transition-colors ${on && !stopping ? 'bg-main' : 'bg-track'}`}
+        }
+        right={
+          <WhyDisabled reason={why} align="end">
+            <button
+              type="button"
+              role="switch"
+              aria-checked={on && !stopping}
+              aria-labelledby="service-label"
+              aria-describedby="service-help"
+              disabled={change.isPending}
+              onClick={() => {
+                change.reset()
+                change.mutate(!on)
+              }}
+              className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-full disabled:opacity-50"
             >
-              <span className={`size-5 rounded-full bg-surface shadow transition-transform ${on && !stopping ? 'translate-x-5' : ''}`} />
-            </span>
-          </button>
-        </WhyDisabled>
-      </div>
+              <span
+                aria-hidden="true"
+                className={`flex h-7 w-12 items-center rounded-full border border-border p-0.5 transition-colors ${on && !stopping ? 'bg-main' : 'bg-track'}`}
+              >
+                <span className={`size-5 rounded-full bg-surface shadow transition-transform ${on && !stopping ? 'translate-x-5' : ''}`} />
+              </span>
+            </button>
+          </WhyDisabled>
+        }
+        rightClassName="@[640px]:justify-items-start"
+      />
       <p role="status" aria-live="polite" className="m-0 mt-2 text-sm font-semibold text-warn-text empty:hidden">
         {stopping && <span className="text-fg">The backend is stopping. Start it again with make dev.</span>}
         {change.isError && change.error.message}
       </p>
-    </div>
+    </>
   )
 }
 

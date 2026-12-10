@@ -6,6 +6,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useId, useState } from 'react'
 import { WhyDisabled } from '../ui'
+import { ZoneRow } from './Zones'
 
 export type BackupSchedule = { auto: boolean; time: string; catch_up: boolean; warn_stale: boolean }
 type StatusWithSchedule = { schedule?: BackupSchedule; stale?: boolean }
@@ -126,47 +127,54 @@ export function BackupScheduleSection({ schedule, checkMinutes = 30 }: { schedul
   const change = (patch: Partial<BackupSchedule>) => save.mutate(patch)
 
   return (
-    <div className="mt-5 border-t border-border pt-4">
-      <h3 className="m-0 mb-1 text-sm font-semibold tracking-[0.08em] text-fg-muted uppercase">Automatic backups</h3>
-      <Switch label="Back up automatically" checked={schedule.auto} why={null} onChange={(auto) => change({ auto })} />
-      <div className={`flex items-center justify-between gap-4 py-1 ${why ? 'text-fg-muted' : ''}`}>
-        <label htmlFor={timeId} className="flex min-h-11 min-w-11 items-center font-semibold">
-          Time
-        </label>
-        <WhyDisabled reason={why} align="end" wrapperClassName="inline-flex" dim={false}>
-          <div className={`inline-flex ${why ? 'opacity-60' : ''}`}>
-            <input
-              id={timeId}
-              type="time"
-              step={60}
-              value={schedule.time}
-              readOnly={!!why}
-              aria-disabled={!!why || undefined}
-              onChange={(e) => {
-                if (why || !/^\d\d:\d\d$/.test(e.target.value)) return
-                change({ time: e.target.value })
-              }}
-              className={`min-h-11 rounded-[10px] border border-border bg-surface px-3 text-fg ${why ? 'cursor-not-allowed' : ''}`}
-            />
+    <ZoneRow
+      className="mt-5 border-t border-border pt-4"
+      left={
+        <h3 className="m-0 mb-1 text-sm font-semibold tracking-[0.08em] text-fg-muted uppercase">Automatic backups</h3>
+      }
+      right={
+        <>
+          <Switch label="Back up automatically" checked={schedule.auto} why={null} onChange={(auto) => change({ auto })} />
+          <div className={`flex items-center justify-between gap-4 py-1 ${why ? 'text-fg-muted' : ''}`}>
+            <label htmlFor={timeId} className="flex min-h-11 min-w-11 items-center font-semibold">
+              Time
+            </label>
+            <WhyDisabled reason={why} align="end" wrapperClassName="inline-flex" dim={false}>
+              <div className={`inline-flex ${why ? 'opacity-60' : ''}`}>
+                <input
+                  id={timeId}
+                  type="time"
+                  step={60}
+                  value={schedule.time}
+                  readOnly={!!why}
+                  aria-disabled={!!why || undefined}
+                  onChange={(e) => {
+                    if (why || !/^\d\d:\d\d$/.test(e.target.value)) return
+                    change({ time: e.target.value })
+                  }}
+                  className={`min-h-11 rounded-[10px] border border-border bg-surface px-3 text-fg ${why ? 'cursor-not-allowed' : ''}`}
+                />
+              </div>
+            </WhyDisabled>
           </div>
-        </WhyDisabled>
-      </div>
-      <Switch
-        label="Catch up if a backup was missed"
-        help={`If the computer was off or asleep at that time, back up as soon as the app is running again (within about ${checkMinutes} minutes, at most once a day).`}
-        checked={schedule.catch_up}
-        why={why}
-        onChange={(catch_up) => change({ catch_up })}
-      />
-      <Switch
-        label="Warn me if the last backup is over 2 days old"
-        checked={schedule.warn_stale}
-        why={why}
-        onChange={(warn_stale) => change({ warn_stale })}
-      />
-      <p role="alert" className="m-0 mt-1 text-sm font-semibold text-warn-text empty:hidden">
-        {error && `${error} The setting is back to what it was.`}
-      </p>
-    </div>
+          <Switch
+            label="Catch up if a backup was missed"
+            help={`If the computer was off or asleep at that time, back up as soon as the app is running again (within about ${checkMinutes} minutes, at most once a day).`}
+            checked={schedule.catch_up}
+            why={why}
+            onChange={(catch_up) => change({ catch_up })}
+          />
+          <Switch
+            label="Warn me if the last backup is over 2 days old"
+            checked={schedule.warn_stale}
+            why={why}
+            onChange={(warn_stale) => change({ warn_stale })}
+          />
+          <p role="alert" className="m-0 mt-1 text-sm font-semibold text-warn-text empty:hidden">
+            {error && `${error} The setting is back to what it was.`}
+          </p>
+        </>
+      }
+    />
   )
 }

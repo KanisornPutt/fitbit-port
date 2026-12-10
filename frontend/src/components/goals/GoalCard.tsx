@@ -105,15 +105,15 @@ export function GoalCard({
       : null
 
   return (
-    <Card as="article" className="@container grid gap-5" aria-labelledby={`goal-${goal.id}`}>
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <Card as="article" className="@container grid grid-cols-[minmax(0,1fr)] gap-5" aria-labelledby={`goal-${goal.id}`}>
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1">
         <h2 id={`goal-${goal.id}`} className="flex items-center gap-2 font-heading text-[1.25rem] leading-tight font-bold">
           <span className="grid h-9 w-9 place-items-center rounded-full" style={{ background: color.band, color: color.text }}>
             <GoalIcon name={meta.icon} size={20} />
           </span>
           {meta.label}
         </h2>
-        <div className="flex items-center gap-2">
+        <div data-testid="goal-actions" className="flex min-w-0 flex-wrap items-center gap-2">
           {onMove && (
             <div role="group" aria-label={`Reorder ${meta.label} goal`} className="flex items-center">
               {onMove.up && <MoveButton id={`goal-${goal.id}-up`} dir="up" label={meta.label} onClick={onMove.up} />}

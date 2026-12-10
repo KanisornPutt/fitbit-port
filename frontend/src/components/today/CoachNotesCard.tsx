@@ -9,7 +9,7 @@
    plain neutral facts. */
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useState } from 'react'
+import { type ReactNode, useEffect, useState } from 'react'
 import { type CoachNote, type CoachTryStatus, deleteCoachNote, fetchCoachNotes, updateCoachNote } from '../../lib/api'
 import { formatDay } from '../../lib/dates'
 import { Card, CardHead, EmptyState } from '../ui'
@@ -86,7 +86,7 @@ function NoteText({ text }: { text: string }) {
             {b.text}
           </p>
         ) : (
-          <ul key={i} className="m-0 grid list-none gap-0.5 p-0 text-[0.9375rem] leading-snug text-fg tabular-nums">
+          <ul key={i} className="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(250px,1fr))] gap-x-7 gap-y-1 p-0 text-[0.9375rem] leading-snug text-fg tabular-nums">
             {b.items.map((item, j) => (
               <BulletItem key={j} text={item} />
             ))}
@@ -210,7 +210,7 @@ function groupByDay(notes: CoachNote[]): [string, CoachNote[]][] {
   return [...groups]
 }
 
-export function CoachNotesCard() {
+export function CoachNotesCard({ footer }: { footer?: ReactNode } = {}) {
   const query = useQuery({ queryKey: ['coach', 'notes'], queryFn: () => fetchCoachNotes(30) })
   const [showAll, setShowAll] = useState(false)
   const notes = query.data?.notes ?? []
@@ -233,7 +233,7 @@ export function CoachNotesCard() {
   const latest = tries[0] ?? latestObservation
 
   return (
-    <Card as="section" aria-labelledby="coach-notes-h">
+    <Card as="section" aria-labelledby="coach-notes-h" className="@container">
       <CardHead
         id="coach-notes-h"
         title="Coach notes"
@@ -275,9 +275,9 @@ export function CoachNotesCard() {
           ))}
         </div>
       ) : (
-        <div id="coach-notes-all" className="grid gap-4">
+        <div id="coach-notes-all" className={`grid gap-4 ${tries.length > 0 && latestObservation ? '@[770px]:grid-cols-[5fr_7fr] @[770px]:gap-0' : ''}`}>
           {tries.length > 0 && (
-            <section aria-label="Things to try">
+            <section aria-label="Things to try" className={`min-w-0 ${latestObservation ? '@[770px]:pr-8' : ''}`}>
               <h3 className="mb-2 text-sm font-semibold tracking-[0.08em] text-fg-muted uppercase">Things to try</h3>
               <ul className="m-0 list-none p-0">
                 {tries.map((n) => (
@@ -287,8 +287,11 @@ export function CoachNotesCard() {
             </section>
           )}
           {latestObservation && (
-            <section aria-label="Latest observation">
-              {/* Only needed to tell it apart from the tries above it. */}
+            <section
+              aria-label="Latest observation"
+              className={`min-w-0 ${tries.length > 0 ? 'border-t border-border pt-4 @[770px]:border-t-0 @[770px]:border-l @[770px]:pt-0 @[770px]:pl-8' : ''}`}
+            >
+              {/* Only needed to tell it apart from the tries beside it. */}
               {tries.length > 0 && (
                 <h3 className="mb-2 text-sm font-semibold tracking-[0.08em] text-fg-muted uppercase">Latest observation</h3>
               )}
@@ -297,6 +300,7 @@ export function CoachNotesCard() {
           )}
         </div>
       )}
+      {!showAll && footer}
     </Card>
   )
 }

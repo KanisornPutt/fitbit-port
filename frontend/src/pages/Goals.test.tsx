@@ -76,6 +76,15 @@ describe('Goals', () => {
     expect(within(card).getByText('2,000 to go')).toBeInTheDocument()
   })
 
+  it('lets the header actions wrap so they never spill out of a narrow card', async () => {
+    mockApi([steps()])
+    renderGoals()
+    const card = await screen.findByRole('article', { name: 'Steps' })
+    const actions = within(card).getByRole('button', { name: /edit steps goal/i }).parentElement as HTMLElement
+    expect(actions).toHaveClass('flex-wrap')
+    expect(actions).toHaveClass('min-w-0')
+  })
+
   it('shows recent history with days met and the current streak', async () => {
     const points = [5, 4, 3, 2, 1].map((n, i) => ({ date: daysBack(n), value: i === 0 ? 6000 : 11000 }))
     mockApi([steps()], { steps: points })

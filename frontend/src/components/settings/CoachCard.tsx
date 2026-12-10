@@ -8,6 +8,7 @@ import { type CoachSettings, fetchCoachSettings, updateCoachSettings } from '../
 import { useChat } from '../coach/ChatProvider'
 import { Card, WhyDisabled } from '../ui'
 import { CoachUsage } from './CoachUsage'
+import { CARD_CONTAINER, ZoneRow } from './Zones'
 
 export function digestLine(data: CoachSettings, now: Date = new Date()): string {
   if (!data.coach_enabled) return 'Coach is disabled on this server'
@@ -38,51 +39,61 @@ function DeleteChats() {
     }
   }
   return (
-    <div className="mt-5 border-t border-border pt-4">
-      <div className="font-semibold">Chat history</div>
-      <p className="m-0 mt-1 text-sm text-fg-muted">Your chats with the coach are kept on this computer, so you can find them again.</p>
-      {step === 'confirm' || step === 'busy' ? (
-        <div role="group" aria-label="Confirm deleting all chats" className="mt-3 grid gap-2">
-          <p className="m-0 font-semibold">Delete every chat? This can't be undone.</p>
-          <div className="flex flex-wrap gap-2">
+    <ZoneRow
+      className="mt-5 border-t border-border pt-4"
+      rightClassName="@[640px]:justify-items-start"
+      left={
+        <>
+          <div className="font-semibold">Chat history</div>
+          <p className="m-0 mt-1 text-sm text-fg-muted">Your chats with the coach are kept on this computer, so you can find them again.</p>
+        </>
+      }
+      right={
+        <>
+          {step === 'confirm' || step === 'busy' ? (
+            <div role="group" aria-label="Confirm deleting all chats" className="mt-3 grid gap-2">
+              <p className="m-0 font-semibold">Delete every chat? This can't be undone.</p>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  disabled={step === 'busy'}
+                  onClick={run}
+                  className="min-h-11 rounded-xl bg-attention-text px-4 font-semibold text-bg disabled:opacity-60"
+                >
+                  {step === 'busy' ? 'Deleting…' : 'Yes, delete all'}
+                </button>
+                <button
+                  type="button"
+                  disabled={step === 'busy'}
+                  onClick={() => setStep('idle')}
+                  className="min-h-11 rounded-xl border border-rule-strong bg-surface px-4 font-semibold hover:bg-surface-2"
+                >
+                  Keep them
+                </button>
+              </div>
+            </div>
+          ) : (
             <button
               type="button"
-              disabled={step === 'busy'}
-              onClick={run}
-              className="min-h-11 rounded-xl bg-attention-text px-4 font-semibold text-bg disabled:opacity-60"
+              onClick={() => setStep('confirm')}
+              className="mt-3 min-h-11 rounded-xl border border-rule-strong bg-surface px-4 font-semibold hover:bg-surface-2"
             >
-              {step === 'busy' ? 'Deleting…' : 'Yes, delete all'}
+              Delete all chats
             </button>
-            <button
-              type="button"
-              disabled={step === 'busy'}
-              onClick={() => setStep('idle')}
-              className="min-h-11 rounded-xl border border-rule-strong bg-surface px-4 font-semibold hover:bg-surface-2"
-            >
-              Keep them
-            </button>
-          </div>
-        </div>
-      ) : (
-        <button
-          type="button"
-          onClick={() => setStep('confirm')}
-          className="mt-3 min-h-11 rounded-xl border border-rule-strong bg-surface px-4 font-semibold hover:bg-surface-2"
-        >
-          Delete all chats
-        </button>
-      )}
-      {step === 'done' && (
-        <p role="status" className="m-0 mt-2 text-sm font-semibold">
-          All chats deleted.
-        </p>
-      )}
-      {step === 'failed' && (
-        <p role="alert" className="m-0 mt-2 text-sm font-semibold text-warn-text">
-          Couldn't delete the chats. Try again.
-        </p>
-      )}
-    </div>
+          )}
+          {step === 'done' && (
+            <p role="status" className="m-0 mt-2 text-sm font-semibold">
+              All chats deleted.
+            </p>
+          )}
+          {step === 'failed' && (
+            <p role="alert" className="m-0 mt-2 text-sm font-semibold text-warn-text">
+              Couldn't delete the chats. Try again.
+            </p>
+          )}
+        </>
+      }
+    />
   )
 }
 
@@ -147,43 +158,56 @@ export function CoachCard() {
   const pageNotesOn = !!data && data.coach_enabled && data.page_notes_enabled
 
   return (
-    <Card as="section" aria-labelledby="settings-coach">
+    <Card as="section" id="sec-coach" aria-labelledby="settings-coach" className={CARD_CONTAINER}>
       <h2 id="settings-coach" className="mb-4 font-heading text-[1.375rem] leading-tight font-bold">
         Coach
       </h2>
       {settings.isError && <p className="m-0 font-semibold text-warn-text">Couldn't read the coach settings.</p>}
       {settings.isLoading && <p className="m-0 text-fg-muted">Checking the coach…</p>}
       {data && (
-        <div className="grid gap-5">
-          <div className="flex items-start justify-between gap-4">
-            <div className="min-w-0">
-              <div id="coach-digest-label" className="font-semibold">
-                Morning digest
+        <>
+          <ZoneRow
+            first
+            className="flex items-start justify-between gap-4"
+            rightClassName="@[640px]:justify-items-start"
+            left={
+              <div className="min-w-0">
+                <div id="coach-digest-label" className="font-semibold">
+                  Morning digest
+                </div>
+                <p id="coach-digest-help" className="m-0 mt-1 text-sm text-fg-muted">
+                  Once a day, after last night's sleep syncs, the coach writes a short note on Today. About one call a day.
+                </p>
+                <p className="m-0 mt-2 text-sm font-semibold" aria-live="polite">
+                  {digestLine(data)}
+                </p>
               </div>
-              <p id="coach-digest-help" className="m-0 mt-1 text-sm text-fg-muted">
-                Once a day, after last night's sleep syncs, the coach writes a short note on Today. About one call a day.
-              </p>
-              <p className="m-0 mt-2 text-sm font-semibold" aria-live="polite">
-                {digestLine(data)}
-              </p>
-            </div>
-            <Switch
-              labelId="coach-digest-label"
-              helpId="coach-digest-help"
-              on={on}
-              disabled={disabled}
-              why={why}
-              onToggle={() => save.mutate({ digest_enabled: !data.digest_enabled })}
-            />
-          </div>
+            }
+            right={
+              <Switch
+                labelId="coach-digest-label"
+                helpId="coach-digest-help"
+                on={on}
+                disabled={disabled}
+                why={why}
+                onToggle={() => save.mutate({ digest_enabled: !data.digest_enabled })}
+              />
+            }
+          />
 
-          <div>
-            <div id="coach-model-label" className="font-semibold">
-              Morning digest model
-            </div>
-            <p id="coach-model-help" className="m-0 mt-1 text-sm text-fg-muted">
-              Sonnet is quicker and lighter on your plan. Opus thinks longer and uses more of it.
-            </p>
+          <ZoneRow
+            className="mt-5"
+            left={
+              <>
+                <div id="coach-model-label" className="font-semibold">
+                  Morning digest model
+                </div>
+                <p id="coach-model-help" className="m-0 mt-1 text-sm text-fg-muted">
+                  Sonnet is quicker and lighter on your plan. Opus thinks longer and uses more of it.
+                </p>
+              </>
+            }
+            right={
             <div role="radiogroup" aria-labelledby="coach-model-label" aria-describedby="coach-model-help" className="relative mt-2 flex gap-2">
               {MODEL_CHOICES.map((m) => {
                 const selected = data.digest_model === m.id
@@ -205,31 +229,38 @@ export function CoachCard() {
                 )
               })}
             </div>
-          </div>
+            }
+          />
 
-          <div className="flex items-start justify-between gap-4">
-            <div className="min-w-0">
-              <div id="coach-pagenotes-label" className="font-semibold">
-                Page notes
+          <ZoneRow
+            className="mt-5 flex items-start justify-between gap-4"
+            rightClassName="@[640px]:justify-items-start"
+            left={
+              <div className="min-w-0">
+                <div id="coach-pagenotes-label" className="font-semibold">
+                  Page notes
+                </div>
+                <p id="coach-pagenotes-help" className="m-0 mt-1 text-sm text-fg-muted">
+                  A few sentences from the coach under the headline on Journal, Sleep, Vitals, Activity, Insights and Goals. Made
+                  when you open a page, once per day (it starts at 6 am), or when you press Write a new note. Uses Sonnet.
+                </p>
+                <p className="m-0 mt-2 text-sm font-semibold" aria-live="polite">
+                  {!data.coach_enabled ? 'Coach is disabled on this server' : pageNotesOn ? 'On' : 'Off'}
+                </p>
               </div>
-              <p id="coach-pagenotes-help" className="m-0 mt-1 text-sm text-fg-muted">
-                A few sentences from the coach under the headline on Journal, Sleep, Vitals, Activity, Insights and Goals. Made
-                when you open a page, once per day (it starts at 6 am), or when you press Write a new note. Uses Sonnet.
-              </p>
-              <p className="m-0 mt-2 text-sm font-semibold" aria-live="polite">
-                {!data.coach_enabled ? 'Coach is disabled on this server' : pageNotesOn ? 'On' : 'Off'}
-              </p>
-            </div>
-            <Switch
-              labelId="coach-pagenotes-label"
-              helpId="coach-pagenotes-help"
-              on={pageNotesOn}
-              disabled={disabled}
-              why={why}
-              onToggle={() => save.mutate({ page_notes_enabled: !data.page_notes_enabled })}
-            />
-          </div>
-        </div>
+            }
+            right={
+              <Switch
+                labelId="coach-pagenotes-label"
+                helpId="coach-pagenotes-help"
+                on={pageNotesOn}
+                disabled={disabled}
+                why={why}
+                onToggle={() => save.mutate({ page_notes_enabled: !data.page_notes_enabled })}
+              />
+            }
+          />
+        </>
       )}
       {save.isError && (
         <p role="alert" className="m-0 mt-2 text-sm font-semibold text-warn-text">

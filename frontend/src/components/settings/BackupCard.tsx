@@ -8,6 +8,7 @@ import { Button, Card, StatusPill } from '../ui'
 import { BackupScheduleSection, type BackupSchedule, describeSchedule } from './BackupScheduleSection'
 import { BackupFolderRow } from './BackupFolderRow'
 import { MinuteDetailSection } from './MinuteDetailSection'
+import { CARD_CONTAINER, ZoneRow } from './Zones'
 import { formatStamp, relativeTime } from './settingsLogic'
 
 export type BackupStatus = {
@@ -58,7 +59,7 @@ export function BackupCard() {
   const daysAgo = data?.stale && data.last_backup_at ? Math.max(2, Math.floor((Date.now() - new Date(data.last_backup_at).getTime()) / 86_400_000)) : null
 
   return (
-    <Card as="section" aria-labelledby="settings-backup">
+    <Card as="section" id="sec-backups" aria-labelledby="settings-backup" className={CARD_CONTAINER}>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <h2 id="settings-backup" className="font-heading text-[1.375rem] leading-tight font-bold">
           Backups
@@ -66,28 +67,35 @@ export function BackupCard() {
         {pill}
       </div>
 
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <div className="text-sm font-semibold tracking-[0.08em] text-fg-muted uppercase">Last backup</div>
-          {status.isLoading && <div className="text-fg-muted">Checking backups…</div>}
-          {status.isError && <div className="text-warn-text">Couldn't read backup status.</div>}
-          {data?.last_backup_at ? (
-            <>
-              <div className="font-heading text-[1.75rem] leading-tight font-extrabold">{relativeTime(data.last_backup_at)}</div>
-              <div className="text-sm text-fg-muted">
-                {formatStamp(data.last_backup_at)}
-                {data.last_size_bytes != null && ` · ${formatBytes(data.last_size_bytes)} compressed`}
-                {` · ${plural(data.count, 'backup')} kept`}
-              </div>
-            </>
-          ) : (
-            data && <div className="text-fg">No backup yet.</div>
-          )}
-        </div>
-        <Button type="button" onClick={() => backup.mutate()} disabled={backup.isPending}>
-          {backup.isPending ? 'Backing up…' : 'Back up now'}
-        </Button>
-      </div>
+      <ZoneRow
+        first
+        className="flex flex-wrap items-end justify-between gap-4"
+        left={
+          <div>
+            <div className="text-sm font-semibold tracking-[0.08em] text-fg-muted uppercase">Last backup</div>
+            {status.isLoading && <div className="text-fg-muted">Checking backups…</div>}
+            {status.isError && <div className="text-warn-text">Couldn't read backup status.</div>}
+            {data?.last_backup_at ? (
+              <>
+                <div className="font-heading text-[1.75rem] leading-tight font-extrabold">{relativeTime(data.last_backup_at)}</div>
+                <div className="text-sm text-fg-muted">
+                  {formatStamp(data.last_backup_at)}
+                  {data.last_size_bytes != null && ` · ${formatBytes(data.last_size_bytes)} compressed`}
+                  {` · ${plural(data.count, 'backup')} kept`}
+                </div>
+              </>
+            ) : (
+              data && <div className="text-fg">No backup yet.</div>
+            )}
+          </div>
+        }
+        right={
+          <Button type="button" onClick={() => backup.mutate()} disabled={backup.isPending}>
+            {backup.isPending ? 'Backing up…' : 'Back up now'}
+          </Button>
+        }
+        rightClassName="@[640px]:justify-items-start"
+      />
 
       {daysAgo !== null && (
         <p className="m-0 mt-2 text-sm font-semibold text-warn-text">Your last backup was {plural(daysAgo, 'day')} ago.</p>

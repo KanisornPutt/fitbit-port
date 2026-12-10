@@ -66,7 +66,11 @@ function StageTimeline({ night, goal }: { night: SummarySleep; goal: number | nu
             />
             <span
               className="absolute top-0 text-sm font-semibold whitespace-nowrap text-ink-text"
-              style={{ left: pct(ghostStart), transform: ghostStart - axisStart > span * 0.6 ? 'translateX(-60%)' : 'none' }}
+              style={{
+                left: pct(ghostStart),
+                // Slide the label left in proportion to where it sits, so it never runs past either edge.
+                transform: `translateX(-${Math.min(100, Math.max(0, ((ghostStart - axisStart) / span) * 100))}%)`,
+              }}
             >
               goal {formatDuration(goal)} → bed by {clockFromMinutes(ghostStart)}
             </span>

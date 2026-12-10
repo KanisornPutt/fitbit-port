@@ -5,6 +5,7 @@ import { useQuery } from '@tanstack/react-query'
 import { fetchChatUsage, type UsageDay } from '../../lib/chatApi'
 import { formatDay } from '../../lib/dates'
 import { formatNumber, plural } from '../../lib/format'
+import { ZoneRow } from './Zones'
 
 export function usageTotals(days: UsageDay[]) {
   return days.reduce(
@@ -23,47 +24,58 @@ export function CoachUsage({ days = 14 }: { days?: number }) {
   const max = Math.max(1, ...rows.map((d) => d.turns))
 
   return (
-    <section aria-labelledby="coach-usage-h" className="mt-5 border-t border-border pt-4">
-      <h3 id="coach-usage-h" className="m-0 font-semibold">
-        Usage, last {days} days
-      </h3>
-      <p className="m-0 mt-1 text-sm text-fg-muted">
-        {total.turns === 0
-          ? 'Nothing used yet.'
-          : `${plural(total.chats, 'chat')}, ${plural(total.digests, 'digest')}, ${plural(total.notes, 'page note')} and ${plural(total.turns, 'model turn')}. Counts only; no text is kept in this log.`}
-      </p>
-      {total.turns > 0 && (
-        <table className="mt-3 w-full border-collapse text-sm tabular-nums">
-          <caption className="sr-only">Chats, digests, page notes and model turns per day</caption>
-          <thead>
-            <tr className="text-left text-fg-muted">
-              <th scope="col" className="py-1 pr-2 font-semibold">Day</th>
-              <th scope="col" className="px-2 py-1 text-right font-semibold">Chats</th>
-              <th scope="col" className="px-2 py-1 text-right font-semibold">Digests</th>
-              <th scope="col" className="px-2 py-1 text-right font-semibold">Page notes</th>
-              <th scope="col" className="py-1 pl-2 font-semibold">Model turns</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((d) => (
-              <tr key={d.date} className="border-t border-border">
-                <th scope="row" className="py-1 pr-2 text-left font-normal">{formatDay(d.date)}</th>
-                <td className="px-2 py-1 text-right">{d.chats || '–'}</td>
-                <td className="px-2 py-1 text-right">{d.digests || '–'}</td>
-                <td className="px-2 py-1 text-right">{d.page_notes || '–'}</td>
-                <td className="py-1 pl-2">
-                  <span className="flex items-center gap-2">
-                    <span aria-hidden="true" className="h-2 min-w-0 flex-1 overflow-hidden rounded-full bg-track">
-                      <span className="block h-full rounded-full bg-main" style={{ width: `${(d.turns / max) * 100}%` }} />
-                    </span>
-                    <span className="w-8 text-right">{d.turns ? formatNumber(d.turns) : '–'}</span>
-                  </span>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-    </section>
+    <ZoneRow
+      as="section"
+      aria-labelledby="coach-usage-h"
+      className="mt-5 border-t border-border pt-4"
+      left={
+        <>
+          <h3 id="coach-usage-h" className="m-0 font-semibold">
+            Usage, last {days} days
+          </h3>
+          <p className="m-0 mt-1 text-sm text-fg-muted">
+            {total.turns === 0
+              ? 'Nothing used yet.'
+              : `${plural(total.chats, 'chat')}, ${plural(total.digests, 'digest')}, ${plural(total.notes, 'page note')} and ${plural(total.turns, 'model turn')}. Counts only; no text is kept in this log.`}
+          </p>
+        </>
+      }
+      right={
+        <>
+          {total.turns > 0 && (
+            <table className="mt-3 w-full border-collapse text-sm tabular-nums">
+              <caption className="sr-only">Chats, digests, page notes and model turns per day</caption>
+              <thead>
+                <tr className="text-left text-fg-muted">
+                  <th scope="col" className="py-1 pr-2 font-semibold">Day</th>
+                  <th scope="col" className="px-2 py-1 text-right font-semibold">Chats</th>
+                  <th scope="col" className="px-2 py-1 text-right font-semibold">Digests</th>
+                  <th scope="col" className="px-2 py-1 text-right font-semibold">Page notes</th>
+                  <th scope="col" className="py-1 pl-2 font-semibold">Model turns</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((d) => (
+                  <tr key={d.date} className="border-t border-border">
+                    <th scope="row" className="py-1 pr-2 text-left font-normal">{formatDay(d.date)}</th>
+                    <td className="px-2 py-1 text-right">{d.chats || '–'}</td>
+                    <td className="px-2 py-1 text-right">{d.digests || '–'}</td>
+                    <td className="px-2 py-1 text-right">{d.page_notes || '–'}</td>
+                    <td className="py-1 pl-2">
+                      <span className="flex items-center gap-2">
+                        <span aria-hidden="true" className="h-2 min-w-0 flex-1 overflow-hidden rounded-full bg-track">
+                          <span className="block h-full rounded-full bg-main" style={{ width: `${(d.turns / max) * 100}%` }} />
+                        </span>
+                        <span className="w-8 text-right">{d.turns ? formatNumber(d.turns) : '–'}</span>
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </>
+      }
+    />
   )
 }

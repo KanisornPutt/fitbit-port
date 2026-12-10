@@ -5,11 +5,78 @@ import { CoachCard } from '../components/settings/CoachCard'
 import { ConnectionCard } from '../components/settings/ConnectionCard'
 import { HistoryCard } from '../components/settings/HistoryCard'
 import { SyncCard } from '../components/settings/SyncCard'
+import { CARD_CONTAINER } from '../components/settings/Zones'
 import { type AuthStatus, type ConnectionState, connectionState } from '../components/settings/settingsLogic'
 import { ThemeSwitch } from '../components/ThemeSwitch'
-import { useElementWidth } from '../components/sleep/useElementWidth'
 import { Card, Masthead, StoryHeadline } from '../components/ui'
 import { fetchSyncStatus, triggerSync } from '../lib/api'
+
+/** The cards in page order (the phone order, at every width). The ids are on the cards. */
+export const SETTINGS_SECTIONS = [
+  { id: 'sec-connection', label: 'Connection' },
+  { id: 'sec-appearance', label: 'Appearance' },
+  { id: 'sec-backups', label: 'Backups' },
+  { id: 'sec-sync', label: 'Sync' },
+  { id: 'sec-history', label: 'History' },
+  { id: 'sec-coach', label: 'Coach' },
+] as const
+
+/** Sticky list of the cards beside the column (wide pages only). The link for the card in view is highlighted. */
+function SectionList() {
+  const [current, setCurrent] = useState<string>(SETTINGS_SECTIONS[0].id)
+
+  useEffect(() => {
+    // jsdom (and very old browsers) have no IntersectionObserver: the list then just never highlights.
+    if (typeof IntersectionObserver === 'undefined') return
+    const io = new IntersectionObserver(
+      (entries) => {
+        for (const e of entries) if (e.isIntersecting) setCurrent(e.target.id)
+      },
+      { rootMargin: '-10% 0px -70% 0px' },
+    )
+    for (const { id } of SETTINGS_SECTIONS) {
+      const el = document.getElementById(id)
+      if (el) io.observe(el)
+    }
+    return () => io.disconnect()
+  }, [])
+
+  return (
+    <nav aria-label="Settings sections" className="sticky top-6 hidden self-start @[940px]:block">
+      <div className="px-3 pb-2 text-sm font-semibold tracking-[0.08em] text-fg-muted uppercase">On this page</div>
+      <ul className="m-0 grid list-none gap-0.5 p-0">
+        {SETTINGS_SECTIONS.map((sec) => {
+          const on = sec.id === current
+          return (
+            <li key={sec.id}>
+              <a
+                href={`#${sec.id}`}
+                aria-current={on ? 'true' : undefined}
+                onClick={(e) => {
+                  e.preventDefault()
+                  document.getElementById(sec.id)?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })
+                  setCurrent(sec.id)
+                }}
+                className={`flex min-h-11 items-center rounded-xl px-3 py-2 no-underline ${
+                  on ? 'bg-main-tint font-bold text-main-text shadow-[inset_3px_0_0_var(--main-text)]' : 'font-medium text-fg hover:bg-surface-2'
+                }`}
+              >
+                {sec.label}
+              </a>
+            </li>
+          )
+        })}
+      </ul>
+    </nav>
+  )
+}
+
+/** Appearance: ThemeSwitch is shared, so its label / switch / description are placed in two zones from here. */
+const APPEARANCE_ZONES =
+  '@[640px]:[&>div]:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] @[640px]:[&>div]:gap-x-10 @[640px]:[&>div]:gap-y-3 ' +
+  '@[640px]:[&>div>:nth-child(1)]:col-start-1 @[640px]:[&>div>:nth-child(1)]:row-start-1 ' +
+  '@[640px]:[&>div>:nth-child(2)]:col-start-2 @[640px]:[&>div>:nth-child(2)]:row-start-1 @[640px]:[&>div>:nth-child(2)]:max-w-[340px] ' +
+  '@[640px]:[&>div>:nth-child(3)]:col-start-2 @[640px]:[&>div>:nth-child(3)]:row-start-2'
 
 type AuthNotice = { ok: boolean; text: string }
 
@@ -81,9 +148,6 @@ function story(state: ConnectionState | undefined) {
 }
 
 export function Settings() {
-  const [gridRef, gridWidth] = useElementWidth<HTMLDivElement>()
-  // Matches the grid's @[704px] two-column breakpoint (the page area is the container).
-  const twoColumns = gridWidth >= 704
   const queryClient = useQueryClient()
   const auth = useQuery({ queryKey: ['auth-status'], queryFn: fetchAuthStatus })
   const [triggering, setTriggering] = useState(false)
@@ -144,28 +208,28 @@ export function Settings() {
         <p className="mb-4 font-semibold text-warn-text">Couldn't reach the backend to check the connection.</p>
       )}
 
-      {/* Two columns from 704 px of page width. History sits under Backups there,
-          so the columns stay even; on phones the order is unchanged (it follows Sync). */}
-      <div ref={gridRef} className="grid items-start gap-6 @[704px]:grid-cols-2">
-        <div className="grid min-w-0 gap-6">
-          <ConnectionCard state={state} loading={auth.isLoading} />
-          <Card as="section" aria-label="Appearance">
-            <ThemeSwitch />
-          </Card>
-          <BackupCard />
-          {twoColumns && <HistoryCard />}
-        </div>
-        <div className="grid min-w-0 gap-6">
-          <SyncCard
-            status={syncStatus}
-            syncing={triggering || !!syncStatus?.syncing}
-            onSync={handleSync}
-            message={message}
-            backendStopping={backendStopping}
-            onBackendStopping={() => setBackendStopping(true)}
-          />
-          {!twoColumns && <HistoryCard />}
-          <CoachCard />
+      {/* One column at every width, in the phone order. Where the page is wide, a sticky list of the
+          cards sits beside it. Inside each card the label and controls split into two zones (Zones.tsx). */}
+      <div className="@container mx-auto max-w-[1280px]">
+        <div className="grid items-start gap-x-9 @[940px]:grid-cols-[190px_minmax(0,1fr)]">
+          <SectionList />
+          <div id="settings-cards" className="mx-auto grid w-full min-w-0 max-w-[1040px] gap-6 @[940px]:mx-0">
+            <ConnectionCard state={state} loading={auth.isLoading} />
+            <Card as="section" id="sec-appearance" aria-label="Appearance" className={`${CARD_CONTAINER} ${APPEARANCE_ZONES}`}>
+              <ThemeSwitch />
+            </Card>
+            <BackupCard />
+            <SyncCard
+              status={syncStatus}
+              syncing={triggering || !!syncStatus?.syncing}
+              onSync={handleSync}
+              message={message}
+              backendStopping={backendStopping}
+              onBackendStopping={() => setBackendStopping(true)}
+            />
+            <HistoryCard />
+            <CoachCard />
+          </div>
         </div>
       </div>
     </div>

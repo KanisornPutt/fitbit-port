@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { SyncStatus } from '../../lib/api'
 import { ThemeProvider } from '../../lib/theme'
@@ -109,6 +109,62 @@ describe('Settings page', () => {
     expect(await screen.findByRole('link', { name: /connect google health/i })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: /sync now/i }))
     await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/sync/now', { method: 'POST' }))
+  })
+})
+
+describe('Settings layout (UX-01)', () => {
+  const ORDER = ['sec-connection', 'sec-appearance', 'sec-backups', 'sec-sync', 'sec-history', 'sec-coach']
+
+  it('shows the cards in one column, in the phone order, with no two-column grid', async () => {
+    mockApi({ connected: true, expired: false, age_days: 2.4, reconnect_recommended: false }, idleSync())
+    const { container } = renderSettings()
+    await screen.findByText('Connected')
+    const wrap = container.querySelector('#settings-cards') as HTMLElement
+    const ids = [...wrap.children].map((el) => el.id)
+    expect(ids).toEqual(ORDER)
+    expect(wrap.className).not.toMatch(/grid-cols/)
+    expect(container.innerHTML).not.toMatch(/@\[704px\]:grid-cols-2/)
+    // Every card is a container so its two zones can follow the card's own width.
+    for (const el of wrap.children) expect(el.className).toContain('@container')
+  })
+
+  it('has a section list whose links point at the cards, in order', async () => {
+    mockApi({ connected: true, expired: false, age_days: 2.4, reconnect_recommended: false }, idleSync())
+    renderSettings()
+    await screen.findByText('Connected')
+    const nav = screen.getByRole('navigation', { name: 'Settings sections' })
+    const links = within(nav).getAllByRole('link')
+    expect(links.map((a) => a.textContent)).toEqual(['Connection', 'Appearance', 'Backups', 'Sync', 'History', 'Coach'])
+    expect(links.map((a) => a.getAttribute('href'))).toEqual(ORDER.map((id) => `#${id}`))
+    for (const a of links) expect(document.getElementById(a.getAttribute('href')!.slice(1))).not.toBeNull()
+    expect(links[0]).toHaveAttribute('aria-current', 'true')
+  })
+
+  it('jumps to a card on click and highlights the card in view', async () => {
+    const scrollIntoView = vi.fn()
+    Element.prototype.scrollIntoView = scrollIntoView
+    let callback: IntersectionObserverCallback = () => {}
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        constructor(cb: IntersectionObserverCallback) {
+          callback = cb
+        }
+        observe() {}
+        disconnect() {}
+        unobserve() {}
+      },
+    )
+    mockApi({ connected: true, expired: false, age_days: 2.4, reconnect_recommended: false }, idleSync())
+    renderSettings()
+    await screen.findByText('Connected')
+    const nav = screen.getByRole('navigation', { name: 'Settings sections' })
+    fireEvent.click(within(nav).getByRole('link', { name: 'Sync' }))
+    expect(scrollIntoView).toHaveBeenCalled()
+    expect(within(nav).getByRole('link', { name: 'Sync' })).toHaveAttribute('aria-current', 'true')
+    act(() => callback([{ isIntersecting: true, target: document.getElementById('sec-history')! } as unknown as IntersectionObserverEntry], {} as IntersectionObserver))
+    expect(within(nav).getByRole('link', { name: 'History' })).toHaveAttribute('aria-current', 'true')
+    expect(within(nav).getByRole('link', { name: 'Sync' })).not.toHaveAttribute('aria-current')
   })
 })
 

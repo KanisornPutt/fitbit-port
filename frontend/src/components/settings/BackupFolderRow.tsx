@@ -8,6 +8,7 @@ import { plural } from '../../lib/format'
 import { Button, WhyDisabled } from '../ui'
 import { formatBytes, type BackupStatus } from './BackupCard'
 import { Modal } from './Modal'
+import { ZoneRow } from './Zones'
 import { revealBackupFolder } from './MinuteDetailSection'
 
 export type FolderInfo = {
@@ -176,87 +177,98 @@ export function BackupFolderRow({ status }: { status: BackupStatus }) {
   const errorText = checkError ?? (error?.error as Error | null | undefined)?.message ?? null
 
   return (
-    <div className="mt-3" aria-labelledby="backup-folder-label" role="group">
-      <div id="backup-folder-label" className="text-sm font-semibold tracking-[0.08em] text-fg-muted uppercase">
-        Backup folder
-      </div>
-      <code className="mt-1 block break-all text-sm">{folder?.path ?? status.dir}</code>
-      {folder?.status === 'chosen_missing' && (
-        <p role="alert" className="m-0 mt-2 rounded-xl bg-warn-bg px-3.5 py-2.5 text-sm font-semibold text-warn-text">
-          Your chosen folder {folder.chosen_path ? <code className="break-all">{folder.chosen_path}</code> : null} isn't available (drive
-          unplugged?). Backups are going to the default folder until it's back.
-        </p>
-      )}
-      {folder?.older_backups && (
-        <p className="m-0 mt-2 text-sm text-fg-muted">
-          {plural(folder.older_backups.count, 'older backup')} remain{folder.older_backups.count === 1 ? 's' : ''} in{' '}
-          <code className="break-all">{folder.older_backups.dir}</code>
-        </p>
-      )}
-      <div className="mt-2 flex flex-wrap items-center gap-2">
-        <Button type="button" onClick={() => pick.mutate()} disabled={busy} className="min-h-11 py-0 text-sm">
-          Change…
-        </Button>
-        <Button type="button" onClick={() => reveal.mutate()} disabled={reveal.isPending} className="min-h-11 py-0 text-sm">
-          Show in folder
-        </Button>
-        {folder && !folder.is_default && (
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => check.mutate({ path: folder.default_path, reset: true })}
-            className="min-h-11 rounded-full px-3.5 text-sm font-semibold text-fg-muted hover:text-fg disabled:opacity-45"
-          >
-            Reset to default
-          </button>
-        )}
-      </div>
-      {manual && (
-        <form
-          className="mt-2 flex flex-wrap items-center gap-2"
-          onSubmit={(e) => {
-            e.preventDefault()
-            if (typed.trim()) check.mutate({ path: typed.trim(), reset: false })
-          }}
-        >
-          <label className="text-sm font-semibold" htmlFor="backup-folder-path">
-            Folder path
-          </label>
-          <input
-            id="backup-folder-path"
-            type="text"
-            value={typed}
-            onChange={(e) => setTyped(e.target.value)}
-            placeholder="/mnt/usb/fitbit-backups"
-            className="min-h-11 min-w-0 flex-1 rounded-full border border-rule-strong bg-surface px-4 text-fg"
-          />
-          <WhyDisabled reason={!typed.trim() && 'Type a folder path first.'} align="end" dim={false}>
-            <Button type="submit" disabled={busy} className="min-h-11 py-0 text-sm">
-              Check
+    <ZoneRow
+      className="mt-3"
+      aria-labelledby="backup-folder-label"
+      role="group"
+      left={
+        <>
+          <div id="backup-folder-label" className="text-sm font-semibold tracking-[0.08em] text-fg-muted uppercase">
+            Backup folder
+          </div>
+          <code className="mt-1 block break-all text-sm">{folder?.path ?? status.dir}</code>
+          {folder?.status === 'chosen_missing' && (
+            <p role="alert" className="m-0 mt-2 rounded-xl bg-warn-bg px-3.5 py-2.5 text-sm font-semibold text-warn-text">
+              Your chosen folder {folder.chosen_path ? <code className="break-all">{folder.chosen_path}</code> : null} isn't available (drive
+              unplugged?). Backups are going to the default folder until it's back.
+            </p>
+          )}
+          {folder?.older_backups && (
+            <p className="m-0 mt-2 text-sm text-fg-muted">
+              {plural(folder.older_backups.count, 'older backup')} remain{folder.older_backups.count === 1 ? 's' : ''} in{' '}
+              <code className="break-all">{folder.older_backups.dir}</code>
+            </p>
+          )}
+        </>
+      }
+      right={
+        <>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <Button type="button" onClick={() => pick.mutate()} disabled={busy} className="min-h-11 py-0 text-sm">
+              Change…
             </Button>
-          </WhyDisabled>
-        </form>
-      )}
-      {warning && (
-        <p role="status" className="m-0 mt-2 rounded-xl bg-warn-bg px-3.5 py-2.5 text-sm font-semibold text-warn-text">
-          {warning}
-        </p>
-      )}
-      {errorText && (
-        <p role="alert" className="m-0 mt-2 text-sm font-semibold text-warn-text">
-          {errorText}
-        </p>
-      )}
-      {pending && (
-        <MoveDialog
-          count={pending.count}
-          bytes={pending.bytes}
-          busy={apply.isPending}
-          error={apply.isError ? apply.error.message : null}
-          onChoose={(move) => apply.mutate({ target: pending.target, move })}
-          onClose={closeDialog}
-        />
-      )}
-    </div>
+            <Button type="button" onClick={() => reveal.mutate()} disabled={reveal.isPending} className="min-h-11 py-0 text-sm">
+              Show in folder
+            </Button>
+            {folder && !folder.is_default && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => check.mutate({ path: folder.default_path, reset: true })}
+                className="min-h-11 rounded-full px-3.5 text-sm font-semibold text-fg-muted hover:text-fg disabled:opacity-45"
+              >
+                Reset to default
+              </button>
+            )}
+          </div>
+          {manual && (
+            <form
+              className="mt-2 flex flex-wrap items-center gap-2"
+              onSubmit={(e) => {
+                e.preventDefault()
+                if (typed.trim()) check.mutate({ path: typed.trim(), reset: false })
+              }}
+            >
+              <label className="text-sm font-semibold" htmlFor="backup-folder-path">
+                Folder path
+              </label>
+              <input
+                id="backup-folder-path"
+                type="text"
+                value={typed}
+                onChange={(e) => setTyped(e.target.value)}
+                placeholder="/mnt/usb/fitbit-backups"
+                className="min-h-11 min-w-0 flex-1 rounded-full border border-rule-strong bg-surface px-4 text-fg"
+              />
+              <WhyDisabled reason={!typed.trim() && 'Type a folder path first.'} align="end" dim={false}>
+                <Button type="submit" disabled={busy} className="min-h-11 py-0 text-sm">
+                  Check
+                </Button>
+              </WhyDisabled>
+            </form>
+          )}
+          {warning && (
+            <p role="status" className="m-0 mt-2 rounded-xl bg-warn-bg px-3.5 py-2.5 text-sm font-semibold text-warn-text">
+              {warning}
+            </p>
+          )}
+          {errorText && (
+            <p role="alert" className="m-0 mt-2 text-sm font-semibold text-warn-text">
+              {errorText}
+            </p>
+          )}
+          {pending && (
+            <MoveDialog
+              count={pending.count}
+              bytes={pending.bytes}
+              busy={apply.isPending}
+              error={apply.isError ? apply.error.message : null}
+              onChoose={(move) => apply.mutate({ target: pending.target, move })}
+              onClose={closeDialog}
+            />
+          )}
+        </>
+      }
+    />
   )
 }

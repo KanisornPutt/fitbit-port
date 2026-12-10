@@ -8,6 +8,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useId, useState } from 'react'
 import { formatShortDate, parseDateKey } from '../../lib/dates'
 import { Button, Card, ProgressBar, StatusPill, WhyDisabled } from '../ui'
+import { CARD_CONTAINER, ZoneRow } from './Zones'
 import { TakeoutImportSection } from './TakeoutImportSection'
 import { fetchService } from './serviceApi'
 import { dataTypeLabel, errorSummary } from './settingsLogic'
@@ -202,7 +203,7 @@ export function HistoryCard() {
   const progress = data?.progress
 
   return (
-    <Card as="section" aria-labelledby="settings-history">
+    <Card as="section" id="sec-history" aria-labelledby="settings-history" className={CARD_CONTAINER}>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <h2 id="settings-history" className="font-heading text-[1.375rem] leading-tight font-bold">
           History
@@ -210,145 +211,157 @@ export function HistoryCard() {
         {pill}
       </div>
 
-      <p className="m-0 max-w-[52ch] text-[0.9375rem] text-fg">
-        Choose how far back to fetch your data. Older days come in as small per-minute summaries, so they download
-        quickly. It stays on this computer and can be stopped and resumed.
-      </p>
-
-      <div className="mt-4 flex flex-wrap items-start gap-x-6 gap-y-3">
-        <div>
-          <label htmlFor={inputId} className="block text-sm font-semibold tracking-[0.08em] text-fg-muted uppercase">
-            Look back (days)
-          </label>
-          <WhyDisabled reason={why} wrapperClassName="mt-1 inline-flex" dim={false}>
-            <div className={`inline-flex ${why ? 'opacity-60' : ''}`}>
-              <input
-                id={inputId}
-                type="number"
-                inputMode="numeric"
-                min={MIN_DAYS}
-                max={MAX_DAYS}
-                value={draft}
-                readOnly={!!why}
-                aria-disabled={!!why || undefined}
-                aria-invalid={invalid || empty || undefined}
-                aria-describedby={helpId}
-                onChange={(e) => !why && setDraft(e.target.value)}
-                onBlur={() => commit(parsed)}
-                onKeyDown={(e) => e.key === 'Enter' && commit(parsed)}
-                className={`${inputClass} ${why ? 'cursor-not-allowed' : ''}`}
-              />
-            </div>
-          </WhyDisabled>
-          <p id={helpId} aria-live="polite" className="m-0 mt-1 min-h-5 text-sm text-fg-muted">
-            {invalid || empty ? (
-              <span className="font-semibold text-warn-text">
-                Enter a whole number from {MIN_DAYS} to {MAX_DAYS}. Not saved.
-              </span>
-            ) : parsed !== null ? (
-              <>
-                From <strong className="text-fg">{lookbackStart(parsed)}</strong>
-              </>
-            ) : null}
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2 pt-6" role="group" aria-label="Quick choices">
-          {choices.map((c) => (
-            <WhyDisabled key={c.label} reason={why}>
-              <button type="button" className={chipClass} onClick={() => choose(c.days)}>
-                {c.label}
-              </button>
-            </WhyDisabled>
-          ))}
-        </div>
-      </div>
-
-      <p className="m-0 mt-3 max-w-[60ch] text-sm text-fg-muted">
-        A shorter look-back never deletes anything. It only changes how far back a future sync reaches. To remove old
-        minute detail, use the "Free up space" button under Backups.
-      </p>
-
-      <div className="mt-4 flex flex-wrap items-center gap-3">
-        <WhyDisabled reason={fetchWhy} dim={false}>
-          <Button type="button" onClick={() => start.mutate()}>
-            {label}
-          </Button>
-        </WhyDisabled>
-        {running && (
-          <button
-            type="button"
-            disabled={stop.isPending}
-            onClick={() => stop.mutate()}
-            className="min-h-11 rounded-full border border-rule-strong px-5 font-semibold text-fg hover:bg-surface-2 disabled:opacity-60"
-          >
-            Stop
-          </button>
-        )}
-      </div>
-
-      {running && progress && (
-        <div className="mt-4">
-          <div
-            role="progressbar"
-            aria-label="Fetching older data"
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={Math.round(progress.fraction * 100)}
-          >
-            <ProgressBar progress={progress.fraction} />
-          </div>
-          <p className="m-0 mt-1 text-sm text-fg-muted">
-            {data?.phase === 'checking'
-              ? 'Checking how far back your data goes…'
-              : `${progress.done_types} of ${progress.total_types} data types · ${Math.round(progress.fraction * 100)}%`}
-          </p>
-        </div>
-      )}
-
-      <p aria-live="polite" className="m-0 mt-2 text-sm font-semibold text-warn-text empty:hidden">
-        {errorText}
-      </p>
-
-      {status === 'stopped' && (
-        <p className="m-0 mt-3 text-sm text-fg-muted">
-          Stopped. Nothing is lost: press Resume fetching to carry on from where each type left off.
+      <ZoneRow
+        first
+        left={
+        <p className="m-0 max-w-[52ch] text-[0.9375rem] text-fg">
+          Choose how far back to fetch your data. Older days come in as small per-minute summaries, so they download
+          quickly. It stays on this computer and can be stopped and resumed.
         </p>
-      )}
-      {status === 'failed' && (
-        <p className="m-0 mt-3 text-sm text-fg-muted">
-          {failedTypes.length > 0
-            ? `${failedTypes.map((t) => `${dataTypeLabel(t.data_type)} (${errorSummary(t.error ?? undefined)})`).join(', ')} did not finish. `
-            : 'Something went wrong. '}
-          Resume fetching continues from where each type stopped.
-        </p>
-      )}
 
-      {!running && justFinished && data?.last_result && (
-        <div className="mt-4 rounded-[10px] border border-border bg-surface-2 px-4 py-3" role="status">
-          {data.last_result.lines.length > 0 ? (
-            <>
-              <p className="m-0 text-sm font-semibold">
-                Just updated{' '}
-                {data.last_result.from === data.last_result.to
-                  ? dateWithYear(data.last_result.from)
-                  : `${dateWithYear(data.last_result.from)} – ${dateWithYear(data.last_result.to)}`}
+        }
+        right={
+          <>
+          <div className="mt-4 flex flex-wrap items-start gap-x-6 gap-y-3">
+            <div>
+              <label htmlFor={inputId} className="block text-sm font-semibold tracking-[0.08em] text-fg-muted uppercase">
+                Look back (days)
+              </label>
+              <WhyDisabled reason={why} wrapperClassName="mt-1 inline-flex" dim={false}>
+                <div className={`inline-flex ${why ? 'opacity-60' : ''}`}>
+                  <input
+                    id={inputId}
+                    type="number"
+                    inputMode="numeric"
+                    min={MIN_DAYS}
+                    max={MAX_DAYS}
+                    value={draft}
+                    readOnly={!!why}
+                    aria-disabled={!!why || undefined}
+                    aria-invalid={invalid || empty || undefined}
+                    aria-describedby={helpId}
+                    onChange={(e) => !why && setDraft(e.target.value)}
+                    onBlur={() => commit(parsed)}
+                    onKeyDown={(e) => e.key === 'Enter' && commit(parsed)}
+                    className={`${inputClass} ${why ? 'cursor-not-allowed' : ''}`}
+                  />
+                </div>
+              </WhyDisabled>
+              <p id={helpId} aria-live="polite" className="m-0 mt-1 min-h-5 text-sm text-fg-muted">
+                {invalid || empty ? (
+                  <span className="font-semibold text-warn-text">
+                    Enter a whole number from {MIN_DAYS} to {MAX_DAYS}. Not saved.
+                  </span>
+                ) : parsed !== null ? (
+                  <>
+                    From <strong className="text-fg">{lookbackStart(parsed)}</strong>
+                  </>
+                ) : null}
               </p>
-              <ul className="m-0 mt-1 list-none p-0 text-sm text-fg-muted">
-                {data.last_result.lines.map((line, i) => (
-                  <li key={i}>{line}</li>
-                ))}
-              </ul>
-            </>
-          ) : (
-            <p className="m-0 text-sm">Nothing older on Google: your data already goes back as far as it can.</p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 pt-6" role="group" aria-label="Quick choices">
+              {choices.map((c) => (
+                <WhyDisabled key={c.label} reason={why}>
+                  <button type="button" className={chipClass} onClick={() => choose(c.days)}>
+                    {c.label}
+                  </button>
+                </WhyDisabled>
+              ))}
+            </div>
+          </div>
+
+          <p className="m-0 mt-3 max-w-[60ch] text-sm text-fg-muted">
+            A shorter look-back never deletes anything. It only changes how far back a future sync reaches. To remove old
+            minute detail, use the "Free up space" button under Backups.
+          </p>
+
+          <div className="mt-4 flex flex-wrap items-center gap-3">
+            <WhyDisabled reason={fetchWhy} dim={false}>
+              <Button type="button" onClick={() => start.mutate()}>
+                {label}
+              </Button>
+            </WhyDisabled>
+            {running && (
+              <button
+                type="button"
+                disabled={stop.isPending}
+                onClick={() => stop.mutate()}
+                className="min-h-11 rounded-full border border-rule-strong px-5 font-semibold text-fg hover:bg-surface-2 disabled:opacity-60"
+              >
+                Stop
+              </button>
+            )}
+          </div>
+
+          {running && progress && (
+            <div className="mt-4">
+              <div
+                role="progressbar"
+                aria-label="Fetching older data"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={Math.round(progress.fraction * 100)}
+              >
+                <ProgressBar progress={progress.fraction} />
+              </div>
+              <p className="m-0 mt-1 text-sm text-fg-muted">
+                {data?.phase === 'checking'
+                  ? 'Checking how far back your data goes…'
+                  : `${progress.done_types} of ${progress.total_types} data types · ${Math.round(progress.fraction * 100)}%`}
+              </p>
+            </div>
           )}
-        </div>
-      )}
+
+          <p aria-live="polite" className="m-0 mt-2 text-sm font-semibold text-warn-text empty:hidden">
+            {errorText}
+          </p>
+
+          {status === 'stopped' && (
+            <p className="m-0 mt-3 text-sm text-fg-muted">
+              Stopped. Nothing is lost: press Resume fetching to carry on from where each type left off.
+            </p>
+          )}
+          {status === 'failed' && (
+            <p className="m-0 mt-3 text-sm text-fg-muted">
+              {failedTypes.length > 0
+                ? `${failedTypes.map((t) => `${dataTypeLabel(t.data_type)} (${errorSummary(t.error ?? undefined)})`).join(', ')} did not finish. `
+                : 'Something went wrong. '}
+              Resume fetching continues from where each type stopped.
+            </p>
+          )}
+
+          {!running && justFinished && data?.last_result && (
+            <div className="mt-4 rounded-[10px] border border-border bg-surface-2 px-4 py-3" role="status">
+              {data.last_result.lines.length > 0 ? (
+                <>
+                  <p className="m-0 text-sm font-semibold">
+                    Just updated{' '}
+                    {data.last_result.from === data.last_result.to
+                      ? dateWithYear(data.last_result.from)
+                      : `${dateWithYear(data.last_result.from)} – ${dateWithYear(data.last_result.to)}`}
+                  </p>
+                  <ul className="m-0 mt-1 list-none p-0 text-sm text-fg-muted">
+                    {data.last_result.lines.map((line, i) => (
+                      <li key={i}>{line}</li>
+                    ))}
+                  </ul>
+                </>
+              ) : (
+                <p className="m-0 text-sm">Nothing older on Google: your data already goes back as far as it can.</p>
+              )}
+            </div>
+          )}
+
+          </>
+        }
+      />
 
       {data && (data.data_from.minute || data.data_from.daily || data.last_fetch) && (
-        <div className="mt-4 border-t border-border pt-4">
-          <div className="mb-1 text-sm font-semibold tracking-[0.08em] text-fg-muted uppercase">On this computer</div>
+        <ZoneRow
+          className="mt-4 border-t border-border pt-4"
+          left={<div className="mb-1 text-sm font-semibold tracking-[0.08em] text-fg-muted uppercase">On this computer</div>}
+          right={
           <ul className="m-0 list-none p-0 text-sm">
             {data.data_from.minute && data.data_from.minute === data.data_from.daily ? (
               <li className="py-1">
@@ -376,7 +389,8 @@ export function HistoryCard() {
               </li>
             )}
           </ul>
-        </div>
+          }
+        />
       )}
 
       <TakeoutImportSection />

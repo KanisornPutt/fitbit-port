@@ -252,11 +252,13 @@ describe('StepsCard', () => {
 })
 
 describe('Today page: coach notes placement', () => {
-  it('puts the Coach notes card directly above the Journal card', async () => {
+  it('puts the Coach notes panel below the top area and directly above Health monitor', async () => {
     mockApi(summary())
     renderToday()
-    const journal = (await screen.findByRole('heading', { name: 'How did today feel?' })).closest('section')!
     const coach = (await screen.findByRole('heading', { name: 'Coach notes' })).closest('section')!
-    expect(coach.nextElementSibling).toBe(journal)
+    const journal = (await screen.findByRole('heading', { name: 'How did today feel?' })).closest('section')!
+    expect(coach.contains(journal)).toBe(false)
+    expect(journal.compareDocumentPosition(coach) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(coach.nextElementSibling).toHaveTextContent('Health monitor')
   })
 })
