@@ -3,6 +3,7 @@
    summary with Edit. There is no second form: everything else happens in
    <CheckIn>. */
 
+import { Entrance } from '../Motion'
 import { useQuery } from '@tanstack/react-query'
 import { useCallback, useState } from 'react'
 import { type JournalEntry, fetchJournalRange } from '../../lib/api'
@@ -34,9 +35,12 @@ export function JournalCard({ today, className }: { today: string; className?: s
   )
 
   return (
+    <Entrance>
+      {(enter) => (
     <section
       aria-labelledby="j-h"
-      className={`fp-transition flex min-w-0 flex-col overflow-hidden rounded-card border border-border bg-surface shadow-card ${className ?? ''}`}
+      className={`fp-transition flex min-w-0 flex-col overflow-hidden rounded-card border border-border bg-surface shadow-card ${enter.className ?? ''} ${className ?? ''}`}
+      style={enter.style}
     >
       <div className="border-b border-border bg-[linear-gradient(180deg,var(--main-tint),var(--surface))] px-[18px] pt-5 pb-3.5 md:px-7 md:pt-[26px] md:pb-[18px]">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -97,6 +101,8 @@ export function JournalCard({ today, className }: { today: string; className?: s
       )}
       <SavedToast message={toast} onDone={dismissToast} />
     </section>
+      )}
+    </Entrance>
   )
 }
 

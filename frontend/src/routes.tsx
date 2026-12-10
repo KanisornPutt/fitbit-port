@@ -2,6 +2,7 @@
    the phone tab bar and the current page via <Outlet>. `/` and unknown
    paths redirect to /today. */
 
+import { MotionPage } from './components/Motion'
 import type { ComponentType } from 'react'
 import { Navigate, Route, Routes } from 'react-router'
 import { Shell } from './components/Shell'
@@ -28,6 +29,8 @@ const COMPONENTS: Record<string, ComponentType> = {
   '/settings': Settings,
 }
 
+const NO_ENTRANCE = new Set(['/settings', '/coach'])
+
 export function AppRoutes() {
   return (
     <Routes>
@@ -35,7 +38,9 @@ export function AppRoutes() {
         <Route index element={<Navigate to={DEFAULT_PATH} replace />} />
         {NAV.map(({ path }) => {
           const Component = COMPONENTS[path]
-          return <Route key={path} path={path} element={<Component />} />
+          // Release 0.10: first-view entrance on the data pages; Settings and Coach stay instant.
+          const element = NO_ENTRANCE.has(path) ? <Component /> : <MotionPage key={path} id={path}><Component /></MotionPage>
+          return <Route key={path} path={path} element={element} />
         })}
         <Route path="*" element={<Navigate to={DEFAULT_PATH} replace />} />
       </Route>

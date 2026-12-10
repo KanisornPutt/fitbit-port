@@ -2,6 +2,8 @@
    and a stage bar placed on a clock axis with the goal drawn as a ghost.
    When last night hasn't synced, it shows the latest synced night and says so. */
 
+import { CountUp } from '../Motion'
+import { growProps, useInnerMotion } from '../../lib/motion'
 import type { SummarySleep } from '../../lib/api'
 import { formatClock, formatDay, formatWeekday, parseDateKey } from '../../lib/dates'
 import { nightMinutes } from '../sleep/sleepModel'
@@ -38,6 +40,7 @@ function StageTimeline({ night, goal }: { night: SummarySleep; goal: number | nu
   const total = Object.values(night.stage_minutes).reduce((a, b) => a + b, 0) || night.duration_minutes
   const asleep = nightMinutes(night)
   const short = goal !== null && asleep < goal
+  const grow = growProps(useInnerMotion(), 0, 'x')
   const label = `${formatDay(night.night_date)}: in bed ${formatClock(night.start_time)} to ${formatClock(night.end_time)}, ${formatDuration(asleep)} asleep${goal ? `, against a ${formatDuration(goal)} goal` : ''}`
 
   return (
@@ -80,8 +83,8 @@ function StageTimeline({ night, goal }: { night: SummarySleep; goal: number | nu
         )}
         {/* stages, in proportion (not in time order) */}
         <span
-          className="absolute top-[30px] flex h-[30px] overflow-hidden rounded-md outline-2 outline-surface"
-          style={{ left: pct(start), width: `${((end - start) / span) * 100}%` }}
+          className={`absolute top-[30px] flex h-[30px] overflow-hidden rounded-md outline-2 outline-surface ${grow.className ?? ''}`}
+          style={{ left: pct(start), width: `${((end - start) / span) * 100}%`, ...grow.style }}
         >
           {STAGES.map((s) => {
             const m = night.stage_minutes[s.key] ?? 0
@@ -178,7 +181,7 @@ export function LastNightCard({
         <>
           <div className="mb-3 flex flex-wrap items-end gap-x-7 gap-y-3">
             <Kv label="Asleep" big>
-              {formatDuration(nightMinutes(night))}
+              <CountUp value={nightMinutes(night)} format={(n) => formatDuration(Math.round(n))} />
             </Kv>
             <Kv label="In bed">{formatDuration(night.time_in_bed_minutes ?? night.duration_minutes)}</Kv>
             <Kv label="To bed">{formatClock(night.time_to_bed ?? night.start_time)}</Kv>

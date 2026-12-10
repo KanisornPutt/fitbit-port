@@ -3,6 +3,8 @@
    Scores map a z-score onto 0–100 where about 70 = exactly your baseline; the
    centre and word bands come from the backend (metrics/config.yaml). */
 
+import { CountUp } from '../Motion'
+import { drawProps, growProps, useCountUp, useInnerMotion } from '../../lib/motion'
 import type { RecoveryScale, RecoveryScore } from '../../lib/api'
 import { Card, CardHead, EmptyState, SectionLabel } from '../ui'
 import { Icon } from '../icons'
@@ -26,9 +28,21 @@ function arc(a: number, b: number): string {
   return `M${x1.toFixed(1)} ${y1.toFixed(1)} A${r} ${r} 0 0 1 ${x2.toFixed(1)} ${y2.toFixed(1)}`
 }
 
+function SubscoreFill({ v, metric, i }: { v: number; metric: string; i: number }) {
+  const grow = growProps(useInnerMotion(), i, 'x')
+  return (
+    <i
+      className={`absolute inset-y-0 left-0 rounded-full ${grow.className ?? ''}`}
+      style={{ width: `${v}%`, background: `var(--c-${metric})`, ...grow.style }}
+    />
+  )
+}
+
 function Gauge({ score, scale }: { score: number; scale: RecoveryScale }) {
   const { W, H, cx, cy, r } = GAUGE
   const f = Math.max(0, Math.min(1, score / 100))
+  const inner = useInnerMotion()
+  const shown = useCountUp(Math.round(score))
   return (
     <svg
       viewBox={`0 0 ${W} ${H}`}
@@ -37,7 +51,7 @@ function Gauge({ score, scale }: { score: number; scale: RecoveryScale }) {
       aria-label={`Recovery ${Math.round(score)} of 100`}
     >
       <path d={arc(0, 1)} fill="none" stroke="var(--track)" strokeWidth={14} strokeLinecap="round" />
-      {f > 0 && <path d={arc(0, f)} fill="none" stroke="var(--main)" strokeWidth={14} strokeLinecap="round" />}
+      {f > 0 && <path d={arc(0, f)} fill="none" stroke="var(--main)" strokeWidth={14} strokeLinecap="round" {...drawProps(inner)} />}
       {[scale.rest_below / 100, scale.ready_from / 100].map((t) => (
         <line
           key={t}
@@ -50,7 +64,7 @@ function Gauge({ score, scale }: { score: number; scale: RecoveryScale }) {
         />
       ))}
       <text x={cx} y={cy - 12} textAnchor="middle" fontSize={48} fontWeight={800} fill="var(--fg)" fontFamily="Figtree, sans-serif" className="tabular-nums">
-        {Math.round(score)}
+        {Math.round(shown)}
       </text>
       <text x={cx} y={cy + 12} textAnchor="middle" fontSize={13} fill="var(--fg-muted)">
         of 100
@@ -159,14 +173,12 @@ export function RecoveryCard({
                     role="img"
                     aria-label={v === null ? `${label} score unavailable` : `${label} score ${Math.round(v)} of 100`}
                   >
-                    {v !== null && (
-                      <i className="absolute inset-y-0 left-0 rounded-full" style={{ width: `${v}%`, background: `var(--c-${metric})` }} />
-                    )}
+                    {v !== null && <SubscoreFill v={v} metric={metric} i={ROWS.findIndex((r) => r.key === key)} />}
                     {/* the centre = your usual */}
                     <span aria-hidden="true" className="absolute inset-y-0 w-0.5 bg-surface" style={{ left: `${recovery.scale.centre}%` }} />
                   </div>
                   <div className="text-right font-heading font-bold tabular-nums" style={{ color: `var(--c-${metric}-text)` }}>
-                    {v === null ? '—' : Math.round(v)}
+                    {v === null ? '—' : <CountUp value={Math.round(v)} format={(n) => String(Math.round(n))} />}
                   </div>
                 </div>
               )

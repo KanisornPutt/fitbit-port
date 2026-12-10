@@ -83,17 +83,5 @@ export function useTheme(): ThemeState {
   return ctx
 }
 
-/** True when the user asked the OS for reduced motion (charts turn animation off). */
-export function usePrefersReducedMotion(): boolean {
-  const query = '(prefers-reduced-motion: reduce)'
-  const get = () => typeof window !== 'undefined' && !!window.matchMedia?.(query).matches
-  const [reduced, setReduced] = useState(get)
-  useEffect(() => {
-    const mql = window.matchMedia?.(query)
-    if (!mql) return
-    const onChange = () => setReduced(mql.matches)
-    mql.addEventListener?.('change', onChange)
-    return () => mql.removeEventListener?.('change', onChange)
-  }, [])
-  return reduced
-}
+/** Kept for existing imports; the one reduced-motion check lives in lib/motion.ts. */
+export { useReducedMotion as usePrefersReducedMotion } from './motion'

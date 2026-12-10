@@ -3,7 +3,7 @@
 
 import { formatDay, formatShortDate, formatWeekday } from './dates'
 import { formatNumber } from './format'
-import { usePrefersReducedMotion } from './theme'
+import { FILL_MS, useRechartsMotion } from './motion'
 
 export type MetricKey = 'sleep' | 'steps' | 'heart' | 'hrv' | 'mood' | 'main'
 
@@ -19,7 +19,7 @@ export const METRIC_COLOR: Record<MetricKey, { fill: string; text: string; band:
 
 export const AXIS_TICK = { fontSize: 12, fill: 'var(--fg-muted)' } as const
 export const GRID = { stroke: 'var(--border)', vertical: false } as const
-export const ANIMATION_MS = 250
+export const ANIMATION_MS = FILL_MS
 
 /** The tooltip surface, shared by Recharts' tooltip and the hand-drawn charts' ChartTooltip. */
 export const TOOLTIP_STYLE = {
@@ -44,10 +44,10 @@ export function tooltipProps(formatValue: (v: number) => string = (v) => formatN
   }
 }
 
-/** Recharts animation props: <=300ms, off when the OS asks for reduced motion. */
-export function useChartAnimation(): { isAnimationActive: boolean; animationDuration: number } {
-  const reduced = usePrefersReducedMotion()
-  return { isAnimationActive: !reduced, animationDuration: ANIMATION_MS }
+/** Recharts animation props (Release 0.10): draw in once, within a card's first-view
+    entrance; render finished on revisits, refetches and under reduced motion. */
+export function useChartAnimation(): { isAnimationActive: boolean; animationDuration: number; animationBegin: number } {
+  return useRechartsMotion()
 }
 
 /** Even, round y-axis ticks covering [min, max]: niceTicks(54, 62) -> [50, 55, 60, 65]. */

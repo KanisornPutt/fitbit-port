@@ -4,6 +4,7 @@
    (lib/vitalStatus usualRange: baseline mean ± the flag's z threshold × SD);
    flagged nights are marked on a 28-day chart. */
 
+import { CountUp } from '../Motion'
 import { TrendChart } from '../Chart'
 import type { AnomalyFlag, MetricSummary } from '../../lib/api'
 import type { MetricKey } from '../../lib/chart'
@@ -49,7 +50,7 @@ function VitalRow({ meta, data, flag }: { meta: VitalMeta; data: MetricSummary |
       </div>
       <div className="mt-1 mb-1.5 flex max-w-[420px] flex-wrap gap-x-[22px] gap-y-1 text-sm text-fg-muted">
         <div className="flex items-baseline gap-1.5">
-          Latest <b className="font-heading text-lg text-fg tabular-nums">{formatNumber(data?.latest)} {meta.unit}</b>
+          Latest <b className="font-heading text-lg text-fg tabular-nums">{data?.latest != null ? <CountUp value={data.latest} format={(n) => formatNumber(n)} /> : formatNumber(data?.latest)} {meta.unit}</b>
         </div>
         <div className="flex items-baseline gap-1.5">
           7-day avg <b className="font-heading text-lg text-fg tabular-nums">{formatNumber(data?.avg_7d)} {meta.unit}</b>

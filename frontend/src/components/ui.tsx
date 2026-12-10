@@ -4,11 +4,12 @@
    states, rings and bars. Colours come only from the role tokens in index.css.
    Status is never colour alone: every pill carries an icon and a word. */
 
-import { cloneElement, isValidElement, useId, type MouseEvent, type ReactElement, type ReactNode } from 'react'
+import { cloneElement, isValidElement, useId, type CSSProperties, type MouseEvent, type ReactElement, type ReactNode } from 'react'
 import { type AskPin, AskAboutThis } from './coach/AskAboutThis'
 import type { PageKey } from '../lib/api'
 import { PageCoachNote } from './coach/PageCoachNote'
 import { Icon, type IconName } from './icons'
+import { CardMotionContext, entranceProps, growProps, useCardMotion, useInnerMotion } from '../lib/motion'
 
 const cx = (...parts: (string | false | null | undefined)[]) => parts.filter(Boolean).join(' ')
 
@@ -107,16 +108,23 @@ export function Card({
   className?: string
   as?: 'div' | 'article' | 'section'
 } & Omit<React.HTMLAttributes<HTMLElement>, 'className' | 'children'>) {
+  // Release 0.10: every card takes its place in the page's first-view entrance.
+  const motion = useCardMotion()
+  const enter = entranceProps(motion)
   return (
-    <Tag
-      className={cx(
-        'fp-transition min-w-0 rounded-card border border-border bg-surface p-[18px] shadow-card md:p-6',
-        className,
-      )}
-      {...rest}
-    >
-      {children}
-    </Tag>
+    <CardMotionContext.Provider value={motion}>
+      <Tag
+        className={cx(
+          'fp-transition min-w-0 rounded-card border border-border bg-surface p-[18px] shadow-card md:p-6',
+          enter.className,
+          className,
+        )}
+        {...rest}
+        style={enter.style ? { ...enter.style, ...rest.style } : rest.style}
+      >
+        {children}
+      </Tag>
+    </CardMotionContext.Provider>
   )
 }
 
@@ -451,6 +459,10 @@ export function ProgressRing({
   const circumference = 2 * Math.PI * radius
   const clamped = Math.max(0, Math.min(1, progress))
   const offset = circumference * (1 - clamped)
+  const inner = useInnerMotion()
+  const ring = inner.animate
+    ? { className: 'fp-ring', style: { '--fp-ring-from': `${circumference}`, '--fp-delay': `${inner.delay}ms` } as CSSProperties }
+    : {}
 
   return (
     <div className="relative inline-flex shrink-0 items-center justify-center" style={{ width: size, height: size }}>
@@ -466,6 +478,7 @@ export function ProgressRing({
           strokeDasharray={circumference}
           strokeDashoffset={offset}
           strokeLinecap="round"
+          {...ring}
         />
       </svg>
       {label && <div className="absolute inset-0 flex items-center justify-center font-heading font-bold">{label}</div>}
@@ -484,9 +497,10 @@ export function ProgressBar({
   marker?: number
 }) {
   const clamped = Math.max(0, Math.min(1, progress))
+  const grow = growProps(useInnerMotion(), 0, 'x')
   return (
     <div className="relative h-2 w-full rounded-full bg-track">
-      <div className="h-2 rounded-full" style={{ width: `${clamped * 100}%`, backgroundColor: color }} />
+      <div className={cx('h-2 rounded-full', grow.className)} style={{ width: `${clamped * 100}%`, backgroundColor: color, ...grow.style }} />
       {marker !== undefined && (
         <span
           aria-hidden="true"

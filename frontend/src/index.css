@@ -261,6 +261,39 @@ html.theme-ready .fp-transition {
   }
 }
 
+/* ---------- Motion (Release 0.10, lib/motion.ts) ----------
+   Only opacity, transform and stroke-dashoffset. `backwards` holds the start
+   frame during the delay; nothing stays transformed afterwards. The reduced-
+   motion rule above turns every one of these off. */
+@keyframes fp-enter {
+  from { opacity: 0; transform: translateY(var(--fp-rise, 8px)); }
+}
+.fp-enter {
+  animation: fp-enter var(--fp-enter-ms, 280ms) var(--fp-ease-out, ease-out) var(--fp-delay, 0ms) backwards;
+}
+@keyframes fp-grow-y { from { transform: scaleY(0); } }
+@keyframes fp-grow-x { from { transform: scaleX(0); } }
+.fp-grow-y,
+.fp-grow-x {
+  transform-box: fill-box;
+  animation: fp-grow-y var(--fp-fill-ms, 300ms) var(--fp-ease-out, ease-out) var(--fp-delay, 0ms) backwards;
+}
+.fp-grow-y { transform-origin: 50% 100%; }
+.fp-grow-x { transform-origin: 0 50%; animation-name: fp-grow-x; }
+@keyframes fp-draw { from { stroke-dashoffset: 1; } }
+.fp-draw {
+  stroke-dasharray: 1;
+  animation: fp-draw var(--fp-fill-ms, 300ms) ease-out var(--fp-delay, 0ms) backwards;
+}
+@keyframes fp-ring { from { stroke-dashoffset: var(--fp-ring-from); } }
+.fp-ring {
+  animation: fp-ring var(--fp-fill-ms, 300ms) var(--fp-ease-out, ease-out) var(--fp-delay, 0ms) backwards;
+}
+@keyframes fp-fade { from { opacity: 0; } }
+.fp-fade {
+  animation: fp-fade var(--fp-fade-ms, 150ms) ease-out var(--fp-delay, 0ms) backwards;
+}
+
 /* Story headline highlight (StoryHeadline's <em>). */
 .fp-story em {
   font-style: normal;

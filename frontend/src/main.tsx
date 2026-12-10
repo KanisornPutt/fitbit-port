@@ -4,6 +4,9 @@ import { createRoot } from 'react-dom/client'
 import App from './App.tsx'
 import './index.css'
 import { queryClient } from './lib/queryClient'
+import { applyMotionTokens } from './lib/motion'
+
+applyMotionTokens()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

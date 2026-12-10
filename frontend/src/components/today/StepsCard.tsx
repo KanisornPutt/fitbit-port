@@ -2,6 +2,7 @@
    "to go", never a met/missed verdict. The past week is a bar chart with the
    goal drawn as a dashed line and today's bar hatched. */
 
+import { CountUp } from '../Motion'
 import { Link } from 'react-router'
 import { Bar, BarChart, CartesianGrid, Cell, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import type { MetricSummary } from '../../lib/api'
@@ -143,7 +144,7 @@ export function StepsCard({
             />
           ) : null}
           <div className="min-w-0">
-            <div className="font-heading text-[2rem] leading-none font-extrabold tracking-[-0.03em] tabular-nums">{formatNumber(stepsToday)}</div>
+            <div className="font-heading text-[2rem] leading-none font-extrabold tracking-[-0.03em] tabular-nums"><CountUp value={stepsToday} format={(n) => formatNumber(Math.round(n))} /></div>
             <div className="mt-1 text-sm text-fg-muted">
               {goal ? (
                 <>
