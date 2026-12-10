@@ -1,8 +1,79 @@
 # FitBit Port — HRV Requirements Specification (read HRV by the week, not the night)
 
-_Status: **APPROVED 2026-12-10 as Release 0.9**, all decisions as recommended (D1–D5). **RH-01 to RH-04 BUILT 2026-12-10** (not released; RH-05 waits for the Takeout export); sync look-back is 0.8.2 ([requirements-release-0.8.md](requirements-release-0.8.md)). · Inspired by a review of Welltory (2026-12-10)._
+_Status: **UI/UX part (UX-01..04) DRAFT 2026-12-10, awaiting approval; built FIRST.** HRV part: **APPROVED 2026-12-10 as Release 0.9**, all decisions as recommended (D1–D5). **RH-01 to RH-04 BUILT 2026-12-10** (not released; RH-05 waits for the Takeout export); sync look-back is 0.8.2 ([requirements-release-0.8.md](requirements-release-0.8.md)). · Inspired by a review of Welltory (2026-12-10)._
 
 HRV swings a lot from night to night, so one night tells you little. This release makes the recovery score calmer and more trustworthy, adds an early-warning sign (how steady your HRV is), and turns the Insights correlations into plain-language "what moves your HRV" findings that work without journaling. No new data from Google is needed, except the optional RH-05.
+
+## Part 1 — UI/UX fixes (DRAFT 2026-12-10, awaiting approval)
+
+There is no 0.8.3. These fixes, from the user's review on 2026-12-10, join Release 0.9 and are **built first**, before the HRV part below. RH-01..RH-04 are already built on `release-0.9`; once the fixes are in, they are checked again on the changed pages. Build on `release-0.9`.
+
+### UX-01 (M) — Settings: one column at every width
+
+**Problem.** From 704 px of page width, Settings uses two columns (`pages/Settings.tsx`: `@[704px]:grid-cols-2`, with History moved under Backups to even them out). The cards are text-heavy, so two columns side by side feel confusing and overwhelming. The text itself is fine.
+
+- [ ] One column at every width, in the phone order: Connection, Appearance, Backups, Sync, History, Coach. Remove the `twoColumns` width logic.
+- [ ] The column has a readable maximum width, so lines don't get very long at 1920 (D6).
+- [ ] Where a card is wide enough, its inside may change to suit: for example, the label and help text on the left and the controls on the right, falling back to the stacked phone layout. Each card is checked: Connection, Appearance, Backups (schedule, folder, minute detail), Sync, History (look-back, fetch, On this computer, Takeout) and Coach.
+- [ ] **Clickable mockups first,** on real data at 1512 and 1920 (plus 375 to confirm the phone layout is unchanged). Options:
+  - **A. Narrow column (about 720 px):** the phone layout, centred, with nothing inside the cards changed.
+  - **B. Wider column (about 1040 px) with two zones inside each card:** text left, controls right.
+  - **C. Column plus a sticky section list on the left** (Connection, Backups, Sync, History, Coach) that jumps to each card. It only shows at wide widths.
+- [ ] No setting, text or behaviour changes. Layout only.
+
+### UX-02 (M) — Today: Coach notes as a wide panel
+
+**Problem.** Today's top area is 5 + 7 columns (Recovery and Steps on the left; Last night, Coach notes and Journal on the right). The Coach notes card grows with its content (things to try plus the latest observation with its numbers), so the right column ends up much taller than the left and leaves a large gap under Steps.
+
+- [ ] Coach notes move out of the right column into a **full-width panel split in two**, like Health monitor, placed below the top area and above Health monitor (D7).
+- [ ] The top area's two columns then end at about the same height. The Journal card stays in the right column.
+- [ ] **Clickable mockups first,** on real data at 1512, 1920 and 375. Options:
+  - **A. Things to try on the left, latest observation on the right.**
+  - **B. Notes on top, with a goals strip below** (today's goals and their progress, taken from Goals).
+  - **C. Left: things to try and goals; right: latest observation.**
+- [ ] At 375 the panel stacks into one column in the same reading order. Done/Skip, "See all" and the note's sources keep working exactly as now.
+
+### UX-03 (M) — Charts: a hover tooltip on every graph
+
+**Problem.** On Today, hovering a bar or point shows its value. Most graphs on the other pages don't.
+
+- [ ] First, an audit table of every chart, its page and whether it has a tooltip. From the code (2026-12-10), the shared `components/Chart.tsx`, Today's steps chart and the Journal week chart already use the shared tooltip (`tooltipProps` in `lib/chart.ts`). These probably don't: the Activity steps chart (`StepsChart`), the Sleep week chart (`sleep/WeekChart`), the Vitals charts (`VitalChart`), Night by night, the training-load mini trend (`MiniTrend`) and the sitting streak strip (`SedentaryStrip`).
+- [ ] Every chart shows the same tooltip on hover: the value with its unit and the date or time, in the shared style, light and dark. Recharts charts use `tooltipProps`. Hand-drawn SVG charts get one shared hover tooltip with the same look.
+- [ ] Tooltips also work with keyboard focus and with a tap on touch screens, and they never cover the point they describe or run off the screen.
+- [ ] Charts with several series (for example sleep stages) show every series for the hovered day in one tooltip.
+
+### UX-04 (S) — Insights "What moves your HRV": layout bugs
+
+**Problems (seen at about 1700 px).**
+- The strength "i" tooltip (`components/InfoTip.tsx`) runs past the card's right edge. It is placed from the icon's left edge and only kept inside the viewport, not inside the card.
+- The findings list and the journal progress bars stop at about two-thirds of the card width, leaving an empty strip on the right. The cause is caps in `components/insights/Correlations.tsx`: `max-w-[56rem]` on the findings list and `max-w-[40rem]` on the locked list.
+
+- [ ] The tooltip stays inside the card: when it would cross the right edge it lines up with the icon's right edge instead, and the text wraps. This applies to every `InfoTip` in the app.
+- [ ] The findings rows and journal bars fill the card width. The sentence column grows, and the strength bar and its label keep a fixed width at the right.
+- [ ] The noise tuning (many weak |r| ≈ 0–0.2 rows) is **not** part of this. It stays in the backlog for later.
+
+### Decisions for Part 1 (recommendations)
+
+- **D6 — Settings column width:** decide with the UX-01 mockups. **Recommended: B (about 1040 px with two zones inside each card),** because it uses a big screen without the side-by-side overload. A is the safe fallback.
+- **D7 — Where Coach notes go on Today:** **recommended: full width directly below the top area, above Health monitor,** so the two wide panels sit together.
+- **D8 — Goals in the Coach notes panel (UX-02 options B and C):** **recommended: decide with the mockups.** Only add goals if they fit without making the panel taller than Health monitor.
+- **D9 — Tooltip on touch screens:** **recommended: tap to show, tap elsewhere to hide,** the same as on Today.
+
+### Implementation order for Release 0.9
+
+1. UX-04: the smallest fix, and it touches the HRV card.
+2. UX-03: the chart audit, then the tooltips.
+3. Mockups for UX-01 and UX-02 (the user picks), then build them.
+4. The HRV part (RH-01..RH-04, already built): checked again on Today, Vitals and Insights after the layout changes. RH-05 still waits for the Takeout export.
+5. Checks across all pages, then release 0.9.
+
+### Checks for Part 1
+
+- [ ] UI check (`frontend/scripts/ui-check.js`) on Settings, Today, Activity, Sleep, Vitals, Insights and Journal at 375, 1512 and 1920, light and dark.
+- [ ] Frontend tests for tooltips (hover, focus, tap), the single-column Settings order, the Coach notes panel (Done/Skip, See all) and InfoTip edge placement.
+- [ ] No backend changes are expected. If any turn up, add backend tests too.
+
+## Part 2 — HRV features (APPROVED and built)
 
 ## Background (2026-12-10)
 
