@@ -1,6 +1,6 @@
 # FitBit Port — Release 0.10 Requirements: Motion (option C · "Guided")
 
-_Status: **RELEASED 2026-12-10 as v0.10.0** ([release notes](../releases/v0.10.0.md)), all decisions as recommended (D1–D4). Motion option C was chosen on 2026-12-10 from the clickable mockup `design/mockups/motion/index.html` (git-ignored, real data). · Replaces backlog "Motion pass" (formerly R8-06)._
+_Status: **RELEASED 2026-12-10 as v0.10.0** ([release notes](../releases/v0.10.0.md)), coach chat motion fixed in v0.10.1 ([notes](../releases/v0.10.1.md)), all decisions as recommended (D1–D4). Motion option C was chosen on 2026-12-10 from the clickable mockup `design/mockups/motion/index.html` (git-ignored, real data). · Replaces backlog "Motion pass" (formerly R8-06)._
 
 Subtle, calm motion that guides the eye on first view and confirms what you just did, without slowing you down. It's built from a few shared pieces and one set of timings, so it doesn't spread through the code.
 
@@ -167,3 +167,4 @@ RM-01 to RM-06: about two medium and four small items. They share helpers, so mo
 - **Checks:** `make check` passes (673 backend, 502 frontend). `ui-check.js` on demo data at 375, 1512 and 1920, light and dark, on all 7 pages is clean, with layout shift under 0.01 everywhere. The one flag is the Goals "Daily target" label counted as a tap target; it predates this release. A revisit shows no entrance and no running animation. Reduced motion shows final values with nothing running, and the coach sheet opens and closes instantly.
 - **Not checked in the browser:** the saved toast, the Undo bar and the Settings dialogs (demo writes return 403; the dialogs need a picker or a backup file); their CSS timings were checked directly and unit tests cover them. Coach streaming, typing dots and confirm cards could not be checked either, because the coach is off in demo.
 - **Released** 2026-12-10 as v0.10.0 (CHANGELOG, `docs/releases/v0.10.0.md`).
+- **0.10.1, 2026-12-10:** streamed text fades no longer cut short, and new chat bubbles rise in (see RM-05). Checked live on the Coach page with a faked stream (no real coach call); 3 new tests. Released as v0.10.1 (`docs/releases/v0.10.1.md`).

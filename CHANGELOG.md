@@ -4,6 +4,16 @@ All notable changes to FitBit Port. The format follows [Keep a Changelog](https:
 
 ## [Unreleased]
 
+## [0.10.1] — 2026-12-10
+
+Coach chat motion. Release notes: [docs/releases/v0.10.1.md](docs/releases/v0.10.1.md). Requirements: [requirements-motion.md](docs/requirements/requirements-motion.md) (RM-05).
+
+### Added
+- New chat bubbles rise in (8 px plus fade, 280 ms): your message, and the coach's reply when its Thinking line appears. This happens once; history, reopened chats and a remounted panel or Coach page don't replay it. Not under reduced motion.
+
+### Fixed
+- Streamed coach text now visibly fades in. Each token started a 150 ms fade that the next token, a few tens of ms later, cut short, so the text just popped in. Recent pieces now keep fading until they're done.
+
 ## [0.10.0] — 2026-12-10
 
 Calm motion that guides the eye on a page's first view and confirms what you just did. Release notes: [docs/releases/v0.10.0.md](docs/releases/v0.10.0.md). Requirements: [requirements-motion.md](docs/requirements/requirements-motion.md).

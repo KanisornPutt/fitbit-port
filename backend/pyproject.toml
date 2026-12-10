@@ -1,6 +1,6 @@
 [project]
 name = "fitbit-port-backend"
-version = "0.10.0"
+version = "0.10.1"
 description = "Local-only Fitbit Air dashboard backend (Google Health API sync + FastAPI + MCP coach)"
 requires-python = ">=3.12"
 dependencies = [
