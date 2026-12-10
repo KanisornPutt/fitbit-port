@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { addDays } from '../components/vitals/chartMath'
@@ -118,7 +118,7 @@ describe('Insights', () => {
     // r and n are in the tooltip, not the main text.
     expect(screen.getByRole('tooltip')).toHaveTextContent(/r = −0.42 over 20 nights/)
     expect(screen.getByText('What moves your HRV')).toBeInTheDocument()
-    expect(screen.getByText('Patterns in your own data, not proof of cause.')).toBeInTheDocument()
+    expect(screen.getByText(/Patterns in your own data, not proof of cause\. Many habits are checked/)).toBeInTheDocument()
     expect(screen.queryByTestId('correlation-progress')).not.toBeInTheDocument()
     // "3 days", never "3 day(s)".
     expect(screen.getAllByText(/3 days in a row/).length).toBeGreaterThan(0)
@@ -213,5 +213,48 @@ describe('Insights', () => {
     renderInsights()
     expect(await screen.findByText(/Caffeine: 1 of 5 nights needed \(from your journal\)/)).toBeInTheDocument()
     expect(screen.queryByText(/journal entries/)).not.toBeInTheDocument()
+  })
+
+  it('shows only clear findings and folds the rest into one line with a toggle (RH-06)', async () => {
+    const auto = { source: 'auto', sufficient: true }
+    stubApi({
+      anomaly_flags: {},
+      training_load: { load_trend: 'falling', recovery_trend: 'falling', overreaching: false, valid: true, status: 'ok' },
+      sedentary: { current_streak_days: 0, flagged: false, threshold_minutes: 800 },
+      thresholds: { correlation_min_entries: 14, correlation_min_per_group: 5, correlation_significance_z: 1.96, sedentary_min_streak_days: 3, training_lookback_days: 14 },
+      journal_correlations: [
+        { ...blank, ...auto, clear: true, factor: 'very_active_day', metric: 'resting_heart_rate_bpm', r: 0.34, n: 73, n_yes: 22, n_no: 51, mean_yes: 56.2, mean_no: 55, diff: 1.2 },
+        { ...blank, ...auto, clear: false, factor: 'workout_day', metric: 'heart_rate_variability_ms', r: 0.11, n: 78, n_yes: 63, n_no: 15, mean_yes: 121, mean_no: 117.4, diff: 3.6 },
+        { ...blank, ...auto, clear: false, factor: 'late_bedtime', metric: 'heart_rate_variability_ms', r: -0.11, n: 74, n_yes: 21, n_no: 53, mean_yes: 118, mean_no: 121.2, diff: -3.2 },
+      ],
+    })
+    renderInsights()
+    expect(await screen.findByText('After very active days, your resting heart rate averaged 1.2 bpm higher (22 nights vs 51).')).toBeInTheDocument()
+    // The two unclear ones are folded, not listed as findings.
+    expect(screen.queryByText(/After workout days/)).not.toBeInTheDocument()
+    expect(screen.getByText(/2 other patterns checked, too weak to tell from chance\./)).toBeInTheDocument()
+    const toggle = screen.getByRole('button', { name: 'Show them' })
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    fireEvent.click(toggle)
+    expect(screen.getByRole('button', { name: 'Hide them' })).toHaveAttribute('aria-expanded', 'true')
+    const list = screen.getByRole('list', { name: 'Patterns with no clear link' })
+    expect(within(list).getByText(/After workout days, your HRV averaged 3.6 ms higher/)).toBeInTheDocument()
+    expect(within(list).getAllByText('no clear link')).toHaveLength(2)
+  })
+
+  it('says there is no clear link yet when nothing passes', async () => {
+    stubApi({
+      anomaly_flags: {},
+      training_load: { load_trend: 'falling', recovery_trend: 'falling', overreaching: false, valid: true, status: 'ok' },
+      sedentary: { current_streak_days: 0, flagged: false, threshold_minutes: 800 },
+      thresholds: { correlation_min_entries: 14, correlation_min_per_group: 5, sedentary_min_streak_days: 3, training_lookback_days: 14 },
+      journal_correlations: [
+        { ...blank, source: 'auto', sufficient: true, clear: false, factor: 'workout_day', metric: 'heart_rate_variability_ms', r: 0.05, n: 78, n_yes: 63, n_no: 15, mean_yes: 120, mean_no: 119, diff: 1 },
+      ],
+    })
+    renderInsights()
+    expect(await screen.findByText(/No clear link yet\./)).toBeInTheDocument()
+    expect(screen.getByText(/1 pattern checked, too weak to tell from chance\./)).toBeInTheDocument()
+    expect(screen.queryByRole('list', { name: 'Findings' })).not.toBeInTheDocument()
   })
 })

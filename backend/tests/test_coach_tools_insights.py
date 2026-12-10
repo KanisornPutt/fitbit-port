@@ -38,6 +38,7 @@ def test_correlations_and_week_vs_week_in_plain_words(tmp_db):
 
     assert "After alcohol, next-night HRV tends to be 17 ms lower (12 vs 12 nights) (from the journal)." in text
     assert "not proof of cause" in text
+    assert "worth watching" in text
     assert "causes" not in text and "lowers" not in text
     assert "sleep: 6h 30m avg this week (7 days) vs 8h 00m the week before (7 days)." in text
     assert len(text.encode()) < 2048
@@ -50,6 +51,7 @@ def test_weak_correlations_are_left_out(tmp_db):
     text = get_insights()["summary"]
     assert "After caffeine" not in text
     assert "No habit or routine shows a clear link yet" in text
+    assert "none beats chance" in text
 
 
 def test_week_vs_week_ignores_partial_steps_today(tmp_db):

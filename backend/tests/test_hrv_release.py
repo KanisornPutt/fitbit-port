@@ -322,3 +322,57 @@ def test_config_documents_new_keys():
     cfg = load_config()
     assert cfg["recovery_score"]["hrv_trend_blend"] == 0.5
     assert cfg["journal_correlation"]["min_per_group"] == 5
+
+
+# --------------------------------------------------------- RH-06: only clear findings
+
+
+def _corr(flags, values):
+    from app.metrics.journal_correlation import correlate_journal_factor
+
+    return correlate_journal_factor(flags, values, factor="f", metric="m", min_sample_size=14, min_per_group=5)
+
+
+def test_clear_needs_to_beat_chance_and_a_big_enough_difference():
+    from app.metrics.service import is_clear
+
+    rule = {"significance_z": 1.96, "min_rel_diff": 0.02}
+    # Strong: yes nights 40, no nights ~50 -> r far beyond 1.96/sqrt(14).
+    strong = _corr([True] * 7 + [False] * 7, [40.0, 41, 39, 40, 42, 38, 40] + [50.0, 51, 49, 50, 52, 48, 50])
+    assert is_clear(strong, **rule) is True
+    # Noise: the two groups overlap completely -> |r| under the chance line.
+    noise = _corr([True, False] * 7, [50.0, 51, 49, 50, 52, 48, 50, 51, 49, 50, 48, 52, 50, 50])
+    assert noise.sufficient and abs(noise.r) < 1.96 / 14**0.5
+    assert is_clear(noise, **rule) is False
+    # Certain but tiny: perfectly separated, yet only 0.5% apart -> not worth showing.
+    tiny = _corr([True] * 7 + [False] * 7, [99.5] * 7 + [100.0] * 7)
+    assert abs(tiny.r) > 0.9
+    assert is_clear(tiny, **rule) is False
+    # Too few nights on one side never counts, however strong.
+    few = _corr([True] * 3 + [False] * 11, [40.0] * 3 + [50.0] * 11)
+    assert is_clear(few, **rule) is False
+
+
+def test_the_chance_line_lowers_as_nights_add_up():
+    from app.metrics.service import is_clear
+
+    rule = {"significance_z": 1.96, "min_rel_diff": 0.02}
+    # Same modest pattern (yes nights ~3 ms lower amid noise), short vs long history.
+    def pattern(reps):
+        flags, values = [], []
+        for i in range(reps):
+            for j, (flag, v) in enumerate([(True, 47.0), (False, 50.0), (False, 46.0), (True, 51.0), (False, 54.0), (True, 43.0)]):
+                flags.append(flag)
+                values.append(v + (i % 3) - 1)
+        return _corr(flags, values)
+
+    short, long = pattern(3), pattern(20)
+    assert short.r == pytest.approx(long.r, abs=0.05)
+    assert is_clear(short, **rule) is False
+    assert is_clear(long, **rule) is True
+
+
+def test_insights_rows_carry_clear_and_the_threshold(tmp_db):
+    body = TestClient(app).get("/api/insights").json()
+    assert all("clear" in r for r in body["journal_correlations"])
+    assert body["thresholds"]["correlation_significance_z"] == 1.96

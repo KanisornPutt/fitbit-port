@@ -276,12 +276,16 @@ export type JournalCorrelation = {
   mean_yes: number | null
   mean_no: number | null
   diff: number | null
+  /** RH-06: beats chance (|r| >= z/sqrt(n)) and the difference is big enough to show. */
+  clear?: boolean
 }
 
 /** Thresholds the Insights page explains itself with (metrics/config.yaml). */
 export type InsightsThresholds = {
   correlation_min_entries: number
   correlation_min_per_group: number
+  /** RH-06: z of the chance test a finding must pass to show (1.96 ≈ p < 0.05). */
+  correlation_significance_z?: number
   sedentary_min_streak_days: number
   training_lookback_days: number
 }

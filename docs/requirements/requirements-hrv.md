@@ -151,12 +151,12 @@ Only if the user's Takeout export has it. Check it read-only first (this is the 
 - [ ] Optional: an overnight HRV curve on the Sleep page for nights that have detail.
 - [ ] If the export doesn't have it, or the format is unclear, RH-05 moves to the backlog and the rest ships without it.
 
-## RH-06 (S, PROPOSED 2026-12-10, awaiting your pick) — Hide findings that are probably chance
+## RH-06 (S, APPROVED option A and BUILT 2026-12-10) — Hide findings that are probably chance
 
 **Problem (user review):** most rows on "What moves your HRV" are "weak" or "about the same", so the card reads as noise. **Measured read-only on the user's data:** 8 of 18 factor/metric pairs currently pass the 5-yes/5-no rule and show. Of those, **only 1** has a correlation larger than chance would usually give (|r| ≥ 1.96/√n, about p < 0.05). The other 7 have |r| of 0.00–0.18, within what chance alone produces at this sample size (the chance line is ~0.22–0.24 for 70–80 nights).
 
 Options:
-- **A — Chance test (recommended).** A finding shows only when |r| ≥ 1.96/√n **and** the difference is at least 2% of the "no" average (the coach's existing `MIN_REL_DIFF`), so tiny-but-certain effects don't show once there are hundreds of nights. Everything else collapses into one quiet line: "7 other patterns checked, no clear link yet", with a "Show them" toggle that lists them greyed. The line adapts by itself: as nights add up, smaller real effects pass. The user's data today: 1 finding shown, 7 collapsed.
+- **A — Chance test (recommended; CHOSEN by the user 2026-12-10).** A finding shows only when |r| ≥ 1.96/√n **and** the difference is at least 2% of the "no" average (the coach's existing `MIN_REL_DIFF`), so tiny-but-certain effects don't show once there are hundreds of nights. Everything else collapses into one quiet line: "7 other patterns checked, no clear link yet", with a "Show them" toggle that lists them greyed. The line adapts by itself: as nights add up, smaller real effects pass. The user's data today: 1 finding shown, 7 collapsed.
 - **B — Fixed strength cut-off.** Show only |r| ≥ 0.2 (or 0.3), collapse the rest. It's simpler to explain, but it doesn't account for how many nights there are, so with few nights chance results get through. The user's data today: 1 shown (the same one).
 - **C — Top 3 always.** Always show the 3 strongest. The card is never empty, but today 2 of the 3 would be noise. Not recommended.
 
@@ -220,3 +220,10 @@ Built by two Sonnet workers (backend, frontend) and reviewed in the manager sess
 
   This matches the spec's prediction (4.3 / 17.6 / 12 / 1 / 0). The clear bad night still reads "Rest day".
 - **Not yet:** RH-05 (Takeout HRV details) waits for the export. The running service (:8000) still serves the old code until it's restarted.
+
+### RH-06 built (2026-12-10, option A)
+- **Backend:** each correlation row gets `clear` (`metrics.service.is_clear`: sufficient, |r| ≥ `significance_z`/√n, and |difference| ≥ `min_rel_diff` × the "no" average). Config `journal_correlation.significance_z: 1.96` and `min_rel_diff: 0.02`. `/api/insights` thresholds gain `correlation_significance_z`.
+- **Coach:** `get_insights` lists only clear findings, says how many others were checked without a clear link, and uses the "worth watching" footnote. The old local `MIN_REL_DIFF` is gone, so the card and the coach share one rule.
+- **Card:** clear findings as before. Unclear ones fold into "N other patterns checked, too weak to tell from chance", with a Show/Hide toggle that lists them greyed as "no clear link" (their tooltip gives the chance line). With none clear, it says "No clear link yet." The footnote says many habits are checked.
+- **Checks:** backend 667 passed (new tests: chance test, minimum difference, the bar lowering with more nights, API field). Frontend 490 passed (fold, toggle, nothing-clear). `make check` passes. On the user's real data (service restarted): 1 clear finding, 7 folded. UI check at 375, 1512 and 1920, light and dark, with the list open: no overflow, contrast, small-text or tap-target failures.
+- **Same day:** the InfoTip text-wrap fix (tooltip text spilling past the card at ~2000 px), commit 1f555f4.

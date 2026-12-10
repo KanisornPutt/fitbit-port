@@ -81,6 +81,13 @@ journal_correlation:
   # A factor shows only with at least this many "yes" days AND "no" days that
   # have a value (on top of min_sample_size above).
   min_per_group: 5
+  # RH-06 (option A, user pick 2026-12-10): a finding is "clear", and shown, only
+  # when it beats chance and is big enough to matter: |r| >= significance_z / sqrt(n)
+  # (about p < 0.05 at 1.96) AND |difference| >= min_rel_diff of the "no" average.
+  # Everything else folds into one "no clear link yet" line. The bar lowers by
+  # itself as nights add up.
+  significance_z: 1.96
+  min_rel_diff: 0.02
   # Factors derived from stored data, judged against the user's own median /
   # percentile over the baseline window (baselines.window_days). Day factors on
   # date D pair with the metric filed on D+1; sleep factors (short_sleep,

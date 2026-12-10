@@ -3,8 +3,11 @@
    a strength bar; r and n live in a tooltip. Findings come from the journal and
    from data we already store (workouts, sleep, activity). A factor stays locked
    until it has enough "yes" and "no" nights. Locked journal factors collapse
-   into ONE progress element. Wording is about patterns, never causes. */
+   into ONE progress element. Wording is about patterns, never causes.
+   RH-06: only "clear" findings show (they beat chance and the difference is big
+   enough); the rest fold into one "no clear link yet" line with a Show toggle. */
 
+import { useId, useState } from 'react'
 import type { JournalCorrelation } from '../../lib/api'
 import { formatNumber } from '../../lib/format'
 import { makePin } from '../../lib/pins'
@@ -71,13 +74,13 @@ function findingSentence(c: JournalCorrelation): string {
   return `After ${f.phrase}, your ${when} ${move} (${c.n_yes} nights vs ${c.n_no}).`
 }
 
-function FindingRow({ c }: { c: Ready }) {
+function FindingRow({ c, muted = false }: { c: Ready; muted?: boolean }) {
   const half = Math.min(1, Math.abs(c.r)) * 50
-  const strong = Math.abs(c.r) >= 0.3
+  const strong = !muted && Math.abs(c.r) >= 0.3
   return (
-    <li className="grid grid-cols-1 gap-x-4 gap-y-1.5 border-b border-border py-3 last:border-0 sm:grid-cols-[minmax(0,1fr)_minmax(6rem,10rem)_auto] sm:items-center">
+    <li className={`grid grid-cols-1 gap-x-4 gap-y-1.5 border-b border-border py-3 last:border-0 sm:grid-cols-[minmax(0,1fr)_minmax(6rem,10rem)_auto] sm:items-center${muted ? ' text-fg-muted' : ''}`}>
       <span>
-        <span className="font-medium">{findingSentence(c)}</span>
+        <span className={muted ? '' : 'font-medium'}>{findingSentence(c)}</span>
         {c.source === 'journal' && <small className="block text-sm text-fg-muted">from your journal</small>}
       </span>
       <div className="relative h-2.5 rounded-full bg-track" aria-hidden="true">
@@ -92,9 +95,10 @@ function FindingRow({ c }: { c: Ready }) {
         />
       </div>
       <span className="flex items-center gap-1.5 text-sm whitespace-nowrap">
-        <b className={strong ? 'text-ink-text' : 'text-fg'}>{strengthLabel(c.r)}</b>
+        <b className={muted ? 'font-medium text-fg-muted' : strong ? 'text-ink-text' : 'text-fg'}>{muted ? 'no clear link' : strengthLabel(c.r)}</b>
         <InfoTip label={`Details for ${labelOf(c).toLowerCase()}`} align="end">
           Strength of the pattern: r = {formatNumber(c.r, 2).replace('-', '−')} over {c.n} nights. Closer to ±1 is stronger; near 0 is weak.
+          {muted && ` With ${c.n} nights, chance alone often gives up to about ±${formatNumber(1.96 / Math.sqrt(c.n), 2)}, so this isn't shown as a finding.`}
         </InfoTip>
       </span>
     </li>
@@ -116,10 +120,15 @@ export function CorrelationsCard({
   minEntries: number
   minPerGroup?: number
 }) {
+  const [showUnclear, setShowUnclear] = useState(false)
+  const unclearId = useId()
   const isJournal = (c: JournalCorrelation) => (c.source ?? 'journal') === 'journal'
-  const ready = correlations
+  const computed = correlations
     .filter((c): c is Ready => c.sufficient && c.r !== null)
     .sort((a, b) => Math.abs(b.r) - Math.abs(a.r))
+  // `clear` missing (older API) counts as clear, so nothing silently disappears.
+  const ready = computed.filter((c) => c.clear ?? true)
+  const unclear = computed.filter((c) => c.clear === false)
   const pending = correlations.filter((c) => !c.sufficient || c.r === null)
   const entries = correlations.filter(isJournal).reduce((m, c) => Math.max(m, c.n), 0)
   // Journal factors while the journal as a whole is too short: one progress line.
@@ -157,6 +166,33 @@ export function CorrelationsCard({
           ))}
         </ul>
       )}
+      {unclear.length > 0 && (
+        <div className="mb-4" data-testid="unclear-findings">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+            <p className="m-0 text-[0.9375rem] text-fg-muted">
+              {ready.length === 0 && <b className="text-fg">No clear link yet. </b>}
+              {unclear.length} {ready.length > 0 ? 'other ' : ''}
+              {unclear.length === 1 ? 'pattern' : 'patterns'} checked, too weak to tell from chance.
+            </p>
+            <button
+              type="button"
+              className="min-h-11 text-sm font-medium text-ink-text underline underline-offset-2"
+              aria-expanded={showUnclear}
+              aria-controls={unclearId}
+              onClick={() => setShowUnclear((v) => !v)}
+            >
+              {showUnclear ? 'Hide them' : 'Show them'}
+            </button>
+          </div>
+          {showUnclear && (
+            <ul id={unclearId} className="m-0 list-none p-0" aria-label="Patterns with no clear link">
+              {unclear.map((c) => (
+                <FindingRow key={`${c.factor}-${c.metric}`} c={c} muted />
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
       {(journalWaiting.length > 0 || locked.length > 0) && (
         <div className="grid gap-3" data-testid="correlation-progress">
           {journalWaiting.length > 0 && (
@@ -193,7 +229,9 @@ export function CorrelationsCard({
           )}
         </div>
       )}
-      <p className="m-0 mt-3 text-sm text-fg-muted">Patterns in your own data, not proof of cause.</p>
+      <p className="m-0 mt-3 text-sm text-fg-muted">
+        Patterns in your own data, not proof of cause. Many habits are checked, so treat a single finding as worth watching.
+      </p>
     </Card>
   )
 }

@@ -25,8 +25,6 @@ _METRIC_WORDS = {
     "heart_rate_variability_ms": ("HRV", "ms"),
     "resting_heart_rate_bpm": ("resting HR", "bpm"),
 }
-# A difference smaller than this share of the "no" group's mean is too small to bring up.
-MIN_REL_DIFF = 0.02
 MAX_CORRELATIONS = 4
 # metric key, label, unit, decimals, accumulates through the day
 _WEEK_METRICS = (
@@ -104,21 +102,21 @@ def _finding_line(row: dict) -> str:
 
 
 def _correlation_lines(rows: list[dict], min_n: int, min_group: int) -> list[str]:
-    usable = [
-        r
-        for r in rows
-        if r["sufficient"]
-        and r["diff"] is not None
-        and r["mean_no"]
-        and abs(r["diff"]) >= MIN_REL_DIFF * abs(r["mean_no"])
-    ]
+    # RH-06: the same "clear" rule as the Insights card (beats chance, big enough).
+    usable = [r for r in rows if r.get("clear")]
     usable.sort(key=lambda r: -abs(r["r"] or 0))
+    unclear = sum(1 for r in rows if r["sufficient"] and not r.get("clear"))
     lines = [_finding_line(r) for r in usable[:MAX_CORRELATIONS]]
     if lines:
-        lines.append("- Patterns in their own data, not proof of cause.")
+        if unclear:
+            lines.append(f"- {unclear} other habit/metric pairs were checked with no clear link yet (don't mention them as findings).")
+        lines.append(
+            "- Patterns in their own data, not proof of cause. Many habits are checked, so treat a "
+            "single finding as worth watching."
+        )
         return lines
     if any(r["sufficient"] for r in rows):
-        return ["- No habit or routine shows a clear link yet."]
+        return [f"- No habit or routine shows a clear link yet ({unclear} checked; none beats chance)."]
     n = max((r["n"] for r in rows), default=0)
     return [
         f"- Not enough days yet to compare habits ({n} days with a next-night value so far; "

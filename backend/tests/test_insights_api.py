@@ -118,6 +118,7 @@ def test_insights_returns_thresholds_from_config(tmp_db, monkeypatch):
     assert body["thresholds"] == {
         "correlation_min_entries": 14,
         "correlation_min_per_group": 5,
+        "correlation_significance_z": 1.96,
         "sedentary_min_streak_days": 3,
         "training_lookback_days": 14,
     }
@@ -131,6 +132,7 @@ def test_insights_returns_thresholds_from_config(tmp_db, monkeypatch):
     assert body["thresholds"] == {
         "correlation_min_entries": 21,
         "correlation_min_per_group": 5,
+        "correlation_significance_z": 1.96,
         "sedentary_min_streak_days": 5,
         "training_lookback_days": 20,
     }

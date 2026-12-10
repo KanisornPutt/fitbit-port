@@ -5,6 +5,7 @@ only knows about the metrics domain (not HTTP), so app.api.summary/vitals/
 insights import from here rather than reaching into app.metrics.* directly."""
 
 import json
+import math
 import sqlite3
 import statistics
 from datetime import date, datetime, timedelta
@@ -411,8 +412,19 @@ def auto_factor_flags(conn: sqlite3.Connection, cfg: dict, metric_dates: set[str
     return out
 
 
-def _row(result, source: str) -> dict:
+def is_clear(result, *, significance_z: float, min_rel_diff: float) -> bool:
+    """RH-06: enough nights on both sides, |r| beyond chance (|r| >= z / sqrt(n)),
+    and a difference of at least `min_rel_diff` of the "no" average."""
+    if not result.sufficient or result.r is None or result.diff is None or not result.mean_no or result.n <= 0:
+        return False
+    beats_chance = abs(result.r) >= significance_z / math.sqrt(result.n)
+    big_enough = abs(result.diff) >= min_rel_diff * abs(result.mean_no)
+    return beats_chance and big_enough
+
+
+def _row(result, source: str, *, significance_z: float, min_rel_diff: float) -> dict:
     return {
+        "clear": is_clear(result, significance_z=significance_z, min_rel_diff=min_rel_diff),
         "factor": result.factor,
         "metric": result.metric,
         "r": result.r,
@@ -435,6 +447,7 @@ def compute_journal_correlations(conn: sqlite3.Connection, cfg: dict | None = No
     jc_cfg = cfg["journal_correlation"]
     min_sample = jc_cfg["min_sample_size"]
     min_group = jc_cfg["min_per_group"]
+    clear_rule = {"significance_z": jc_cfg["significance_z"], "min_rel_diff": jc_cfg["min_rel_diff"]}
     factors: list[str] = jc_cfg["factors"]
     metrics: list[str] = jc_cfg["metrics"]
 
@@ -456,7 +469,7 @@ def compute_journal_correlations(conn: sqlite3.Connection, cfg: dict | None = No
                 flags, next_values, factor=factor, metric=metric,
                 min_sample_size=min_sample, min_per_group=min_group,
             )
-            results.append(_row(result, "journal"))
+            results.append(_row(result, "journal", **clear_rule))
         for factor in jc_cfg["auto_factors"]:
             pairing, flag_by_date = auto.get(factor, ("next_day", {}))
             flags, values = [], []
@@ -468,7 +481,7 @@ def compute_journal_correlations(conn: sqlite3.Connection, cfg: dict | None = No
                 flags, values, factor=factor, metric=metric,
                 min_sample_size=min_sample, min_per_group=min_group,
             )
-            results.append(_row(result, "auto"))
+            results.append(_row(result, "auto", **clear_rule))
     return results
 
 
