@@ -13,7 +13,7 @@ import { RecentSessions } from '../components/sleep/RecentSessions'
 import { SleepStats } from '../components/sleep/SleepStats'
 import { WeekChart } from '../components/sleep/WeekChart'
 import { groupNights, latestSyncedNight, nightMinutes, sleepHeadline, sleepLede, windowDates } from '../components/sleep/sleepModel'
-import { Card, CardHead, EmptyState, Masthead, StatusPill, StoryHeadline } from '../components/ui'
+import { Card, CardHead, EmptyState, Masthead, StatusPill, StoryHeadline, StorySkeleton } from '../components/ui'
 import { fetchSleep } from '../lib/api'
 import { sleepCell } from '../lib/calendarColors'
 import { formatDay, localDateKey } from '../lib/dates'
@@ -53,11 +53,11 @@ export function Sleep() {
       />
 
       {isLoading && (
-        <div className="mt-6 grid gap-6">
+        <div className="grid gap-6">
           <p className="sr-only" role="status">
             Loading sleep data…
           </p>
-          <Skeleton className="h-24" />
+          <StorySkeleton />
           <div className="grid gap-4 @[576px]:grid-cols-2 @[770px]:grid-cols-4">
             {[0, 1, 2, 3].map((i) => (
               <Skeleton key={i} className="h-40" />

@@ -163,6 +163,7 @@ Calm motion that guides the eye on a page's first view and confirms what you jus
   - Recharts uses `useChartAnimation()`.
   - Day panels use `<Crossfade k={date}>`.
   - Loading states use static `<Skeleton>` blocks plus a visually hidden status line.
+  - No layout shift on first view (ui-check `layoutShift` < 0.01): a page waits for every query its story reads (`isFetched`, so an error can't loop), shows `<StorySkeleton>` in the headline's own type sizes meanwhile, then lands at once. Count-ups hold their final width while counting.
 - **Checking:** `frontend/scripts/ui-check.js` reports `layoutShift` (fail at ≥ 0.01; reload before checking a first view) and any animations still running.
 
 ## What's real vs. illustrative in the reference artifact

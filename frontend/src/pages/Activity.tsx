@@ -12,7 +12,7 @@ import { MonthCalendar, startOfMonth } from '../components/Calendar'
 import { TrendChart } from '../components/Chart'
 import { Icon } from '../components/icons'
 import { CountUp, Skeleton } from '../components/Motion'
-import { Card, CardHead, EmptyState, Masthead, Metric, ProgressBar, StatusPill, StoryHeadline } from '../components/ui'
+import { Card, CardHead, EmptyState, Masthead, Metric, ProgressBar, StatusPill, StoryHeadline, StorySkeleton } from '../components/ui'
 import { type Workout, fetchGoals, fetchTrend, fetchWorkoutTrend } from '../lib/api'
 import { activityCell } from '../lib/calendarColors'
 import { localDateKey } from '../lib/dates'
@@ -58,7 +58,10 @@ export function Activity() {
   const workouts = useQuery({ queryKey: ['workouts', 365], queryFn: () => fetchWorkoutTrend(365) })
   const goals = useQuery({ queryKey: ['goals'], queryFn: fetchGoals })
 
-  const isLoading = steps.isLoading
+  // The story and the top cards read steps, AZM and the goals: land once all three are in
+  // (or failed), so the headline doesn't rewrite itself and push the cards (Release 0.10).
+  const ready = [steps, azm, goals].every((q) => q.isFetched)
+  const isLoading = !ready
   const isError = steps.isError
 
   const todayKey = localDateKey()
@@ -113,11 +116,11 @@ export function Activity() {
       />
 
       {isLoading && (
-        <div className="mt-6 grid gap-6">
+        <div className="grid gap-6">
           <p className="sr-only" role="status">
             Loading activity…
           </p>
-          <Skeleton className="h-24" />
+          <StorySkeleton />
           <Skeleton className="h-80" />
           <div className="grid gap-6 @[512px]:grid-cols-2">
             <Skeleton className="h-64" />
@@ -133,7 +136,7 @@ export function Activity() {
         </div>
       )}
 
-      {steps.data && (
+      {ready && steps.data && (
         <>
           <StoryHeadline
             id="activity-story"
