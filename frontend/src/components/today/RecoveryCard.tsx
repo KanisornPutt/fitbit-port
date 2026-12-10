@@ -3,6 +3,7 @@
    Scores map a z-score onto 0–100 where about 70 = exactly your baseline; the
    centre and word bands come from the backend (metrics/config.yaml). */
 
+import { Skeleton } from '../Motion'
 import { CountUp } from '../Motion'
 import { drawProps, growProps, useCountUp, useInnerMotion } from '../../lib/motion'
 import type { RecoveryScale, RecoveryScore } from '../../lib/api'
@@ -131,9 +132,25 @@ export function RecoveryCard({
         }
       />
       {loading ? (
-        <p className="m-0 text-fg-muted" role="status">
-          Loading your recovery score…
-        </p>
+        <>
+          <p className="sr-only" role="status">
+            Loading your recovery score…
+          </p>
+          {/* RM-07d: static placeholder in the shape of the gauge + component rows */}
+          <div className="flex flex-wrap items-center gap-5">
+            <Skeleton className="h-[94px] w-[150px] rounded-t-full sm:h-[112px] sm:w-[180px]" />
+            <div className="grid min-w-0 gap-2">
+              <Skeleton className="h-7 w-36" />
+              <Skeleton className="h-4 w-56" />
+              <Skeleton className="h-4 w-44" />
+            </div>
+          </div>
+          <div className="mt-5 grid max-w-[460px] gap-3.5">
+            {[0, 1, 2].map((i) => (
+              <Skeleton key={i} className="h-10" />
+            ))}
+          </div>
+        </>
       ) : !ready ? (
         <EmptyState title="Not enough data yet">
           Your recovery score needs about a week of synced nights to build a personal baseline. Keep wearing your tracker to bed.

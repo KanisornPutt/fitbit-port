@@ -3,10 +3,27 @@
    input, and goes out only with a message the user sends. */
 
 import type { PinnedItem } from '../../lib/chatApi'
+import { prefersReducedMotion } from '../../lib/motion'
 import { Icon } from '../icons'
 import { useChat } from './ChatProvider'
 
 export type AskPin = PinnedItem
+
+/** RM-07f: an outline in --main over the card, fading out over 600 ms. A fixed overlay, so
+    nothing in the layout changes. The CSS animation is off under reduced motion (no flash). */
+function flashCard(from: HTMLElement) {
+  const card = from.closest<HTMLElement>('.rounded-card, article, section')
+  if (!card || prefersReducedMotion()) return
+  const r = card.getBoundingClientRect()
+  const el = document.createElement('div')
+  el.className = 'fp-ask-flash'
+  el.setAttribute('aria-hidden', 'true')
+  Object.assign(el.style, { top: `${r.top}px`, left: `${r.left}px`, width: `${r.width}px`, height: `${r.height}px` })
+  document.body.appendChild(el)
+  const remove = () => el.remove()
+  el.addEventListener('animationend', remove)
+  setTimeout(remove, 800)
+}
 
 export function AskAboutThis({ pin }: { pin: AskPin }) {
   const { pins, pin: add, openPanel } = useChat()
@@ -16,7 +33,8 @@ export function AskAboutThis({ pin }: { pin: AskPin }) {
       type="button"
       aria-pressed={attached}
       aria-label={`Ask about this: ${pin.label}`}
-      onClick={() => {
+      onClick={(e) => {
+        flashCard(e.currentTarget)
         add(pin)
         openPanel()
       }}

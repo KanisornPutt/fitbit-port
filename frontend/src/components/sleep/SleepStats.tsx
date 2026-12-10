@@ -5,17 +5,26 @@
 import type { SleepResponse } from '../../lib/api'
 import { formatClock } from '../../lib/dates'
 import { formatDuration } from '../../lib/duration'
+import { growProps, useInnerMotion } from '../../lib/motion'
+import { CountUp } from '../Motion'
 import { Icon } from '../icons'
 import { StatCard } from '../ui'
 import { type Night, averageHint, consistencyHint, debtHint, syncedNote } from './sleepModel'
 
 const orDash = (m: number | null) => (m === null ? '—' : formatDuration(m))
+const dur = (m: number | null) => (m === null ? '—' : <CountUp value={m} format={formatDuration} />)
+
+/** A track fill that grows from the left on the card's first view. */
+function Fill({ pct, className }: { pct: number; className: string }) {
+  const grow = growProps(useInnerMotion(), 0, 'x')
+  return <i className={`absolute inset-y-0 left-0 rounded-full ${className} ${grow.className ?? ''}`} style={{ width: `${pct}%`, ...grow.style }} />
+}
 
 function GoalBar({ minutes, goal }: { minutes: number | null; goal: number }) {
   return (
     <>
       <div className="relative h-2 rounded-full bg-track" role="img" aria-label={`${orDash(minutes)} of the ${formatDuration(goal)} goal`}>
-        <i className="absolute inset-y-0 left-0 rounded-full bg-sleep" style={{ width: `${Math.min(100, ((minutes ?? 0) / goal) * 100)}%` }} />
+        <Fill className="bg-sleep" pct={Math.min(100, ((minutes ?? 0) / goal) * 100)} />
         <b className="absolute -top-1 -bottom-1 right-0 w-0.5 bg-ink-text" />
       </div>
       <div className="mt-1 flex justify-between text-[0.8125rem] text-fg-muted">
@@ -58,21 +67,21 @@ export function SleepStats({ data, windowNights }: { data: SleepResponse; window
 
   return (
     <div className="grid gap-3.5 @[576px]:grid-cols-2 md:gap-4 @[770px]:grid-cols-4">
-      <StatCard label="7-day average asleep" value={orDash(data.avg_asleep_minutes_7d)} hint={a7.text} hintStatus={a7.status} accent="var(--c-sleep)">
+      <StatCard label="7-day average asleep" value={dur(data.avg_asleep_minutes_7d)} hint={a7.text} hintStatus={a7.status} accent="var(--c-sleep)">
         <GoalBar minutes={data.avg_asleep_minutes_7d} goal={goal} />
         <Synced note={note7} />
       </StatCard>
-      <StatCard label="28-day average asleep" value={orDash(data.avg_asleep_minutes_28d)} hint={a28.text} hintStatus={a28.status} accent="var(--c-sleep)">
+      <StatCard label="28-day average asleep" value={dur(data.avg_asleep_minutes_28d)} hint={a28.text} hintStatus={a28.status} accent="var(--c-sleep)">
         <GoalBar minutes={data.avg_asleep_minutes_28d} goal={goal} />
         <Synced note={note28} />
       </StatCard>
-      <StatCard label="Sleep debt · 7 days" value={orDash(data.sleep_debt_minutes_7d)} hint={debt.text} hintStatus={debt.status} accent="var(--warn)">
+      <StatCard label="Sleep debt · 7 days" value={dur(data.sleep_debt_minutes_7d)} hint={debt.text} hintStatus={debt.status} accent="var(--warn)">
         <div
           className="relative h-2 rounded-full bg-track"
           role="img"
           aria-label={`Debt is ${Math.round(((data.sleep_debt_minutes_7d ?? 0) / week) * 100)} percent of a week of goal sleep`}
         >
-          <i className="absolute inset-y-0 left-0 rounded-full bg-warn" style={{ width: `${Math.min(100, ((data.sleep_debt_minutes_7d ?? 0) / week) * 100)}%` }} />
+          <Fill className="bg-warn" pct={Math.min(100, ((data.sleep_debt_minutes_7d ?? 0) / week) * 100)} />
         </div>
         <div className="mt-1 flex justify-between text-[0.8125rem] text-fg-muted">
           <span>0</span>
@@ -82,7 +91,7 @@ export function SleepStats({ data, windowNights }: { data: SleepResponse; window
       </StatCard>
       <StatCard
         label="Bedtime consistency"
-        value={data.bedtime_consistency_stddev_minutes_7d === null ? '—' : `±${formatDuration(data.bedtime_consistency_stddev_minutes_7d)}`}
+        value={data.bedtime_consistency_stddev_minutes_7d === null ? '—' : <>±<CountUp value={data.bedtime_consistency_stddev_minutes_7d} format={formatDuration} /></>}
         hint={cons.text}
         hintStatus={cons.status}
         accent="var(--c-sleep)"

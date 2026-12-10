@@ -4,20 +4,28 @@
 
 import { formatClock, formatDay } from '../../lib/dates'
 import { formatDuration, formatSignedDuration } from '../../lib/duration'
+import { growProps, useInnerMotion } from '../../lib/motion'
 import { Icon } from '../icons'
+import { Crossfade, CountUp } from '../Motion'
 import { Card, SectionLabel, StatusPill } from '../ui'
 import type { Night } from './sleepModel'
 import { SleepTimeline } from './SleepTimeline'
 import { STAGES, StageBar } from './StageBar'
 
-function Compare({ label, minutes, max, color }: { label: string; minutes: number; max: number; color: string }) {
+function Compare({ label, minutes, max, color, i }: { label: string; minutes: number; max: number; color: string; i: number }) {
+  const grow = growProps(useInnerMotion(), i, 'x')
   return (
     <div className="grid grid-cols-[4.5rem_1fr_auto] items-center gap-2.5 text-[0.9375rem]">
       <span>{label}</span>
       <div className="relative h-3.5 rounded-md bg-track">
-        <i className="absolute inset-y-0 left-0 rounded-md" style={{ width: `${(minutes / max) * 100}%`, background: color }} />
+        <i
+          className={`absolute inset-y-0 left-0 rounded-md ${grow.className ?? ''}`}
+          style={{ width: `${(minutes / max) * 100}%`, background: color, ...grow.style }}
+        />
       </div>
-      <b className="font-heading tabular-nums">{formatDuration(minutes)}</b>
+      <b className="font-heading tabular-nums">
+        <CountUp value={minutes} format={formatDuration} />
+      </b>
     </div>
   )
 }
@@ -46,6 +54,7 @@ export function NightDetail({
 }) {
   return (
     <Card as="article" aria-live="polite" className="self-start">
+      <Crossfade k={date}>
       <SectionLabel className="mb-0">Selected night</SectionLabel>
       {!date ? (
         <p className="mt-2 mb-0 text-fg-muted">Tap a night on the calendar to see it here.</p>
@@ -73,6 +82,7 @@ export function NightDetail({
           )}
         </>
       )}
+      </Crossfade>
     </Card>
   )
 }
@@ -95,8 +105,8 @@ function NightBody({ night, goal }: { night: Night; goal: number }) {
         asleep vs. {formatDuration(goal)} goal
       </p>
       <div className="mt-4 grid gap-3.5">
-        <Compare label="In bed" minutes={inBed} max={max} color="var(--sleep-nap)" />
-        <Compare label="Asleep" minutes={asleep} max={max} color="var(--c-sleep)" />
+        <Compare label="In bed" minutes={inBed} max={max} color="var(--sleep-nap)" i={0} />
+        <Compare label="Asleep" minutes={asleep} max={max} color="var(--c-sleep)" i={1} />
         <div className="grid grid-cols-2 gap-3">
           <Fact label="To bed">{s.time_to_bed ? formatClock(s.time_to_bed) : '—'}</Fact>
           <Fact label="Interruptions">

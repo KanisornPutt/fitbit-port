@@ -1,7 +1,8 @@
 /* The conversation itself: bubbles, the "Looked up" line, the coach's casual text with "- "
    bullets as a list (same parser as the Coach notes card), error notes and confirmation cards. */
 
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { useReducedMotion } from '../../lib/motion'
 import { Icon } from '../icons'
 import { BulletItem, parseNote } from '../today/CoachNotesCard'
 import { type ChatMessage, useChat } from './ChatProvider'
@@ -28,10 +29,37 @@ export function PinChip({ label, onRemove }: { label: string; onRemove?: () => v
   )
 }
 
+const blocksOf = (t: string) => parseNote(t).map((b) => (b.type === 'p' ? b.text : b.items))
+
 const isSourcesLabel = (t: string) => /^sources?:?$/i.test(t.trim())
 
-function ChatText({ text }: { text: string }) {
+/** RM-05: while a reply streams, text appended since the last render fades in. A paragraph
+    that grew fades only its new tail; a new paragraph or list item fades whole. History
+    (`stream` false) and reduced motion never fade. Fading is per paragraph / list item, not
+    per character run inside list items: a growing item appears as is. */
+function ChatText({ text, stream = false }: { text: string; stream?: boolean }) {
   const blocks = parseNote(text)
+  const reduced = useReducedMotion()
+  const fade = stream && !reduced
+  // The blocks of the text before the latest change (empty on first mount while streaming).
+  const [seen, setSeen] = useState<{ text: string; before: (string | string[])[] | null }>({ text, before: fade ? [] : null })
+  if (seen.text !== text) setSeen({ text, before: fade ? blocksOf(seen.text) : null })
+  const before = fade ? seen.before : null
+  const para = (i: number, t: string) => {
+    const old = before?.[i]
+    if (!before) return t
+    if (typeof old !== 'string') return <span className="fp-fade-fast">{t}</span>
+    if (!t.startsWith(old) || t.length === old.length) return t
+    return (
+      <>
+        {old}
+        <span key={old.length} className="fp-fade-fast">
+          {t.slice(old.length)}
+        </span>
+      </>
+    )
+  }
+  const itemFresh = (i: number, j: number) => !!before && !(Array.isArray(before[i]) && j < (before[i] as string[]).length)
   return (
     <div className="grid gap-2">
       {blocks.map((b, i) =>
@@ -41,18 +69,18 @@ function ChatText({ text }: { text: string }) {
             <p className="m-0 mb-1 text-xs font-semibold tracking-[0.08em] text-fg-muted uppercase">Sources</p>
             <ul className="m-0 grid list-none gap-0.5 p-0 text-sm leading-snug text-fg-muted tabular-nums">
               {b.items.map((item, j) => (
-                <BulletItem key={j} text={item} />
+                <BulletItem key={j} text={item} fresh={itemFresh(i, j)} />
               ))}
             </ul>
           </div>
         ) : b.type === 'p' ? (
           <p key={i} className="m-0 leading-relaxed text-fg">
-            {b.text}
+            {para(i, b.text)}
           </p>
         ) : (
           <ul key={i} className="m-0 grid list-none gap-0.5 p-0 text-[0.9375rem] leading-snug text-fg tabular-nums">
             {b.items.map((item, j) => (
-              <BulletItem key={j} text={item} />
+              <BulletItem key={j} text={item} fresh={itemFresh(i, j)} />
             ))}
           </ul>
         ),
@@ -97,7 +125,15 @@ function ToolLine({ message }: { message: ChatMessage }) {
   if (!lines.length && !thinking) return null
   return (
     <div className="mb-1.5 flex items-center gap-1.5 text-sm text-fg-muted">
-      <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-main" />
+      {thinking ? (
+        <span aria-hidden="true" className="fp-dots flex shrink-0 gap-[3px]">
+          <span className="size-1.5 rounded-full bg-main" />
+          <span className="size-1.5 rounded-full bg-main" />
+          <span className="size-1.5 rounded-full bg-main" />
+        </span>
+      ) : (
+        <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-main" />
+      )}
       <span className="min-w-0">{thinking ? 'Thinking…' : `Looked up: ${lines.join(' · ')}`}</span>
     </div>
   )
@@ -121,7 +157,7 @@ function Bubble({ message, last }: { message: ChatMessage; last: boolean }) {
   return (
     <div className="max-w-[95%] self-start" aria-busy={message.streaming || undefined}>
       <ToolLine message={message} />
-      {message.text && <ChatText text={message.text} />}
+      {message.text && <ChatText text={message.text} stream={message.streaming} />}
       {message.actions.map((a) => (
         <ConfirmCard key={a.action_id} messageId={message.id} action={a} />
       ))}

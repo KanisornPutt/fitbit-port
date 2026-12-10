@@ -54,7 +54,7 @@ export function Modal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+      className="fp-modal-backdrop fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) close()
       }}
@@ -65,7 +65,7 @@ export function Modal({
         aria-modal="true"
         aria-labelledby={titleId}
         onKeyDown={onKeyDown}
-        className="max-h-[calc(100vh-2rem)] w-full max-w-[520px] overflow-auto rounded-[20px] border border-rule bg-surface p-[18px] shadow-xl sm:p-[22px]"
+        className="fp-modal-dialog max-h-[calc(100vh-2rem)] w-full max-w-[520px] overflow-auto rounded-[20px] border border-rule bg-surface p-[18px] shadow-xl sm:p-[22px]"
       >
         <div className="flex items-start justify-between gap-3">
           <h2

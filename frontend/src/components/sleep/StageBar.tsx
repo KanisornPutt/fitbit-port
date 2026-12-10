@@ -1,6 +1,7 @@
 import type { SleepSummary } from '../../lib/api'
 import { formatDay } from '../../lib/dates'
 import { formatDuration } from '../../lib/duration'
+import { growProps, useInnerMotion } from '../../lib/motion'
 import { useChartTip } from '../ChartTooltip'
 
 /** Stage order and colours (deep → light, awake last), as in the mockup. */
@@ -19,6 +20,7 @@ export function stageSummary(s: SleepSummary): string {
 /** Proportional stage bar (not in time order). Falls back to a plain sleep bar with no stages. */
 export function StageBar({ session, height = 22 }: { session: SleepSummary; height?: number }) {
   const total = STAGES.reduce((n, st) => n + (session.stage_minutes[st.key] ?? 0), 0)
+  const inner = useInnerMotion()
   const [tipRef, tip] = useChartTip([
     {
       anchor: { x: 0, top: 0, bottom: height, halfW: 0, flipBelow: true, centered: true },
@@ -37,16 +39,17 @@ export function StageBar({ session, height = 22 }: { session: SleepSummary; heig
       style={{ height, borderRadius: height > 18 ? 7 : 5, gap: height > 18 ? 2 : 1, background: 'var(--surface)' }}
     >
       {total === 0 ? (
-        <i className="block h-full w-full" style={{ background: 'var(--c-sleep)' }} />
+        <i className={`block h-full w-full ${growProps(inner, 0, 'x').className ?? ''}`} style={{ background: 'var(--c-sleep)', ...growProps(inner, 0, 'x').style }} />
       ) : (
-        STAGES.map((st) => {
+        STAGES.map((st, i) => {
           const m = session.stage_minutes[st.key] ?? 0
           if (!m) return null
+          const grow = growProps(inner, i, 'x')
           return (
             <i
               key={st.key}
-              className="block h-full"
-              style={{ width: `${(m / total) * 100}%`, background: st.color }}
+              className={`block h-full ${grow.className ?? ''}`}
+              style={{ width: `${(m / total) * 100}%`, background: st.color, ...grow.style }}
             />
           )
         })

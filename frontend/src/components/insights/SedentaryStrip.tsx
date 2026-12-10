@@ -8,8 +8,10 @@ import { type SedentaryResult, fetchTrend } from '../../lib/api'
 import { formatDay, localDateKey, parseDateKey } from '../../lib/dates'
 import { formatDuration } from '../../lib/duration'
 import { plural } from '../../lib/format'
+import { growProps, useInnerMotion } from '../../lib/motion'
 import { makePin } from '../../lib/pins'
 import { useChartTip } from '../ChartTooltip'
+import { Skeleton } from '../Motion'
 import { Card, CardHead, StatusPill } from '../ui'
 import { SvgText } from '../vitals/SvgText'
 import { addDays, clamp, daysBetween, useMeasuredWidth } from '../vitals/chartMath'
@@ -27,6 +29,7 @@ export function Strip({
   streak: number
 }) {
   const [ref, width] = useMeasuredWidth(420)
+  const inner = useInnerMotion()
   const height = Math.round(clamp(width / 2.6, 110, 190))
   const iw = width - PAD.l - PAD.r
   const ih = height - PAD.t - PAD.b
@@ -79,7 +82,7 @@ export function Strip({
                 <rect x={cx - bw / 2} y={PAD.t + ih - 3} width={bw} height={3} rx={1.5} fill="var(--track)" />
               ) : (
                 <rect x={cx - bw / 2} y={y(d.value)} width={bw} height={PAD.t + ih - y(d.value)} rx={3}
-                  fill={over ? 'var(--warn)' : 'var(--rule-strong)'} />
+                  fill={over ? 'var(--warn)' : 'var(--rule-strong)'} {...growProps(inner, i, 'y')} />
               )}
               {over && (
                 <SvgText x={cx} y={y(d.value!) - 4} anchor="middle" color="var(--warn-text)" weight={700}>
@@ -156,7 +159,16 @@ export function SedentaryCard({ sedentary, minStreak }: { sedentary: SedentaryRe
       {known.length > 0 ? (
         <Strip days={days} threshold={sedentary.threshold_minutes} streak={streak} />
       ) : (
-        <p className="m-0 text-sm text-fg-muted">{data ? 'No sedentary data for these days yet.' : 'Loading…'}</p>
+        data ? (
+        <p className="m-0 text-sm text-fg-muted">No sedentary data for these days yet.</p>
+      ) : (
+        <>
+          <p className="sr-only" role="status">
+            Loading…
+          </p>
+          <Skeleton className="h-[160px] w-full" />
+        </>
+      )
       )}
     </Card>
   )

@@ -18,6 +18,7 @@ import { DayReadView } from '../components/journal/DayReadView'
 import { labelForFactor } from '../components/journal/EntryPills'
 import { WeekChart } from '../components/journal/WeekChart'
 import { type Segment, buildJournalStory } from '../components/journal/story'
+import { Skeleton } from '../components/Motion'
 import { Card, Masthead, Note, StatusPill, StoryHeadline } from '../components/ui'
 import { type JournalEntry, fetchJournalRange } from '../lib/api'
 import type { CalendarCell } from '../lib/calendarColors'
@@ -136,9 +137,13 @@ export function Journal() {
       ) : story ? (
         <StoryHeadline id="journal-story" coachPage="journal" headline={render(story.headline)} lede={render(story.lede)} />
       ) : (
-        <p className="py-8 text-fg-muted" role="status">
-          Loading your notes…
-        </p>
+        <div className="py-8">
+          <p className="sr-only" role="status">
+            Loading your notes…
+          </p>
+          <Skeleton className="h-9 w-3/4 max-w-[560px]" />
+          <Skeleton className="mt-3 h-5 w-1/2 max-w-[420px]" />
+        </div>
       )}
 
       {optionsError && (

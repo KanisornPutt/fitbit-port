@@ -31,6 +31,7 @@ export function ConfirmCard({ messageId, action }: { messageId: string; action: 
   const pending = action.status === 'pending'
 
   const appearedPending = useRef(pending)
+  const decideNow = (kind: 'confirm' | 'reject') => decide(messageId, action.action_id, kind)
 
   // Only when the card first appears, and never while the user is in the middle of typing.
   useEffect(() => {
@@ -52,9 +53,12 @@ export function ConfirmCard({ messageId, action }: { messageId: string; action: 
           ? "Not saved. I won't change anything."
           : 'This request expired, so nothing was saved.'
     return (
-      <p ref={outcome} tabIndex={-1} role="status" className="m-0 mt-1.5 text-[0.9375rem] text-fg outline-none">
-        {text}
-      </p>
+      // RM-06: the outcome fades in where the card was (a user-initiated change, so no layout-shift cost).
+      <div className="fp-fade-fast mt-1.5">
+        <p ref={outcome} tabIndex={-1} role="status" className="m-0 text-[0.9375rem] text-fg outline-none">
+          {text}
+        </p>
+      </div>
     )
   }
 
@@ -68,7 +72,7 @@ export function ConfirmCard({ messageId, action }: { messageId: string; action: 
       tabIndex={-1}
       role="group"
       aria-label="Confirm this change"
-      className="mt-1.5 grid gap-2 rounded-[14px] border border-main bg-surface p-3 outline-none"
+      className="fp-rise-in mt-1.5 grid gap-2 rounded-[14px] border border-main bg-surface p-3 outline-none"
     >
       <p className="m-0 font-semibold">{action.summary}</p>
       {before && (
@@ -86,7 +90,7 @@ export function ConfirmCard({ messageId, action }: { messageId: string; action: 
         <button
           type="button"
           disabled={action.busy}
-          onClick={() => decide(messageId, action.action_id, 'confirm')}
+          onClick={() => decideNow('confirm')}
           className="min-h-11 rounded-xl bg-main-text px-4 font-semibold text-on-main disabled:cursor-not-allowed disabled:bg-track disabled:text-fg-muted"
         >
           {action.busy ? 'Saving…' : 'Save'}
@@ -94,7 +98,7 @@ export function ConfirmCard({ messageId, action }: { messageId: string; action: 
         <button
           type="button"
           disabled={action.busy}
-          onClick={() => decide(messageId, action.action_id, 'reject')}
+          onClick={() => decideNow('reject')}
           className="min-h-11 rounded-xl border border-rule-strong bg-surface px-4 font-semibold hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-60"
         >
           Don't save

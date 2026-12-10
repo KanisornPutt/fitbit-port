@@ -7,6 +7,7 @@ import { useQuery } from '@tanstack/react-query'
 import { type CoachNote, fetchCoachNotes } from '../../lib/api'
 import { formatDay, localDateKey } from '../../lib/dates'
 import { plural } from '../../lib/format'
+import { Skeleton } from '../Motion'
 import { useChat } from '../coach/ChatProvider'
 import { Card, CardHead, EmptyState } from '../ui'
 
@@ -48,9 +49,14 @@ export function CoachInsightCard() {
     <Card as="section" aria-labelledby="coach-insight-h" className="mb-5 @[704px]:mb-6">
       <CardHead id="coach-insight-h" title="Coach's view" />
       {query.isLoading ? (
-        <p className="m-0 text-fg-muted" role="status">
-          Loading…
-        </p>
+        <div className="grid gap-3">
+          <p className="sr-only" role="status">
+            Loading…
+          </p>
+          <Skeleton className="h-5 w-full" />
+          <Skeleton className="h-5 w-4/5" />
+          <Skeleton className="h-4 w-1/3" />
+        </div>
       ) : query.isError ? (
         <p className="m-0 text-attention-text" role="alert">
           Couldn't load the coach's notes. Check that the backend is running, then reload.

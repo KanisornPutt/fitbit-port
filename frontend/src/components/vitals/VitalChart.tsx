@@ -6,6 +6,7 @@
 import { formatDay, formatShortDate } from '../../lib/dates'
 import { niceTicks } from '../../lib/chart'
 import { formatNumber } from '../../lib/format'
+import { FILL_MS, drawProps, fadeInProps, useInnerMotion } from '../../lib/motion'
 import { type TipAnchor, type TipContent, useChartTip } from '../ChartTooltip'
 import { SvgText } from './SvgText'
 import { type DatedValue, clamp, dateTicks, daysBetween, gapPath, useMeasuredWidth } from './chartMath'
@@ -62,6 +63,7 @@ export function VitalChart({
   trend = null,
 }: VitalChartProps) {
   const [ref, width] = useMeasuredWidth()
+  const inner = useInnerMotion()
   const height = Math.round(clamp(width / 3, 140, 280))
   const iw = Math.max(1, width - PAD.l - PAD.r)
   const ih = height - PAD.t - PAD.b
@@ -174,15 +176,15 @@ export function VitalChart({
         })}
         {trend ? (
           trend.avg.length > 0 && (
-            <path d={gapPath(trend.avg, x, y)} fill="none" stroke={color} strokeWidth={3} strokeLinejoin="round" data-testid="hrv-avg-line" />
+            <path d={gapPath(trend.avg, x, y)} fill="none" stroke={color} strokeWidth={3} strokeLinejoin="round" data-testid="hrv-avg-line" {...drawProps(inner)} />
           )
         ) : (
-          <path d={gapPath(points, x, y)} fill="none" stroke={color} strokeWidth={2} strokeLinejoin="round" />
+          <path d={gapPath(points, x, y)} fill="none" stroke={color} strokeWidth={2} strokeLinejoin="round" {...drawProps(inner)} />
         )}
         {points.map((p) => {
           const isOut = outside.has(p.date)
           return (
-            <g key={p.date}>
+            <g key={p.date} {...fadeInProps(inner, FILL_MS * 0.7)}>
               {isOut && <circle cx={x(p.date)} cy={y(p.value)} r={7} fill="none" stroke={markColor} strokeWidth={2} />}
               <circle
                 cx={x(p.date)}

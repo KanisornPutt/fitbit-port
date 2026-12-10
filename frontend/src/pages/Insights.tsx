@@ -6,6 +6,7 @@ import { PeriodComparison } from '../components/PeriodComparison'
 import { CorrelationsCard } from '../components/insights/Correlations'
 import { SedentaryCard } from '../components/insights/SedentaryStrip'
 import { TrainingLoadCard } from '../components/insights/TrainingLoadCard'
+import { Skeleton } from '../components/Motion'
 import { EmptyState, Masthead, Note, StoryHeadline } from '../components/ui'
 import { type InsightsResponse, fetchInsights } from '../lib/api'
 import { plural } from '../lib/format'
@@ -81,7 +82,16 @@ export function Insights() {
       {story && <StoryHeadline coachPage="insights" headline={story.headline} lede={story.lede} />}
       <CoachInsightCard />
 
-      {isLoading && <p className="pt-6 text-fg-muted">Loading insights…</p>}
+      {isLoading && (
+        <div className="grid gap-5 pt-6 @[704px]:grid-cols-2 @[704px]:gap-6">
+          <p className="sr-only" role="status">
+            Loading insights…
+          </p>
+          <Skeleton className="h-[320px] @[704px]:col-span-2" />
+          <Skeleton className="h-[260px]" />
+          <Skeleton className="h-[260px]" />
+        </div>
+      )}
       {isError && (
         <div className="pt-6">
           <EmptyState title="Couldn't load insights" icon="alert">

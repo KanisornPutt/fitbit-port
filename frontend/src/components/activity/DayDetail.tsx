@@ -6,6 +6,7 @@ import type { Workout } from '../../lib/api'
 import { formatDay } from '../../lib/dates'
 import { formatDuration } from '../../lib/duration'
 import { formatNumber } from '../../lib/format'
+import { CountUp, Crossfade } from '../Motion'
 import { Card, Metric, ProgressBar, SectionLabel, StatusPill } from '../ui'
 import { workoutMinutes } from './activityModel'
 import { WorkoutRow } from './Workouts'
@@ -41,6 +42,7 @@ export function DayDetail({
   const maxMinutes = Math.max(30, ...workouts.map(workoutMinutes))
   return (
     <Card as="article" aria-live="polite" className="self-start">
+      <Crossfade k={date}>
       <SectionLabel className="mb-0">Selected day</SectionLabel>
       <h2 className="mt-1 font-heading text-2xl font-bold tabular-nums">{formatDay(date)}</h2>
       {steps === undefined ? (
@@ -51,7 +53,9 @@ export function DayDetail({
         <div className="mt-3 grid gap-3.5">
           <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
             <div>
-              <Metric className="text-[2.5rem] text-fg tabular-nums">{formatNumber(steps)}</Metric>
+              <Metric className="text-[2.5rem] text-fg tabular-nums">
+                <CountUp value={steps} format={(n) => formatNumber(Math.round(n))} />
+              </Metric>
               <span className="ml-1.5 text-fg-muted">steps{isToday ? ' so far' : ''}</span>
             </div>
             {ratio !== null &&
@@ -75,8 +79,8 @@ export function DayDetail({
             </div>
           )}
           <div className="grid grid-cols-2 gap-3">
-            <Fact label="Active zone min">{activeMinutes === undefined ? '—' : formatNumber(activeMinutes)}</Fact>
-            <Fact label="Sitting time">{sedentaryMinutes === undefined ? '—' : formatDuration(sedentaryMinutes)}</Fact>
+            <Fact label="Active zone min">{activeMinutes === undefined ? '—' : <CountUp value={activeMinutes} format={(n) => formatNumber(Math.round(n))} />}</Fact>
+            <Fact label="Sitting time">{sedentaryMinutes === undefined ? '—' : <CountUp value={sedentaryMinutes} format={formatDuration} />}</Fact>
           </div>
         </div>
       )}
@@ -94,6 +98,7 @@ export function DayDetail({
           </ul>
         )}
       </div>
+      </Crossfade>
     </Card>
   )
 }

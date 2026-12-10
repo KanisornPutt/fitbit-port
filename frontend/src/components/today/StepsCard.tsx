@@ -2,6 +2,7 @@
    "to go", never a met/missed verdict. The past week is a bar chart with the
    goal drawn as a dashed line and today's bar hatched. */
 
+import { drawProps, useInnerMotion } from '../../lib/motion'
 import { CountUp } from '../Motion'
 import { Link } from 'react-router'
 import { Bar, BarChart, CartesianGrid, Cell, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
@@ -21,6 +22,16 @@ function lastSevenDays(points: { date: string; value: number }[], today: string)
     const key = localDateKey(d)
     return { date: key, steps: byDate.get(key) ?? null }
   })
+}
+
+/** RM-07c: the goal-met check mark; draws in once on the page's first view. */
+function GoalCheck() {
+  const draw = drawProps(useInnerMotion())
+  return (
+    <svg viewBox="0 0 16 16" width={16} height={16} aria-hidden="true" className="mr-1 inline-block align-[-2px] text-good-text">
+      <path d="M3 8.5l3.2 3L13 4.5" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" {...draw} />
+    </svg>
+  )
 }
 
 function WeekChart({ trend, goal, today }: { trend: MetricSummary; goal: number | null; today: string }) {
@@ -149,7 +160,7 @@ export function StepsCard({
               {goal ? (
                 <>
                   of <span className="tabular-nums">{formatNumber(goal)}</span> steps ·{' '}
-                  {stepsToday >= goal ? 'goal reached so far' : <><span className="tabular-nums">{formatNumber(goal - stepsToday)}</span> to go</>}
+                  {stepsToday >= goal ? <><GoalCheck />goal reached so far</> : <><span className="tabular-nums">{formatNumber(goal - stepsToday)}</span> to go</>}
                 </>
               ) : (
                 <>

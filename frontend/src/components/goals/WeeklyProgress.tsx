@@ -6,6 +6,7 @@ import { METRIC_COLOR, type MetricKey } from '../../lib/chart'
 import { formatDay } from '../../lib/dates'
 import { formatDuration, formatDurationWords, weeklyToDaily } from '../../lib/duration'
 import { formatNumber } from '../../lib/format'
+import { growProps, useInnerMotion } from '../../lib/motion'
 import type { GoalDay } from './goalApi'
 import { barAnchor, useChartTip } from '../ChartTooltip'
 import { useMeasuredWidth } from '../vitals/chartMath'
@@ -32,6 +33,7 @@ export function WeeklyProgress({
 }) {
   const fmt = (v: number) => (duration ? formatDuration(v) : formatNumber(v))
   const color = METRIC_COLOR[family]
+  const inner = useInnerMotion()
   const values = daily.map((d) => d.value ?? 0)
   const total = values.reduce((a, b) => a + b, 0)
   const peak = Math.max(...values, target / 7, 1) * 1.1
@@ -65,6 +67,7 @@ export function WeeklyProgress({
           {daily.map((d, i) => {
             const h = heights[i]
             const on = tip.active === i
+            const grow = growProps(inner, i, 'y')
             return (
               <div
                 key={d.date}
@@ -72,14 +75,15 @@ export function WeeklyProgress({
                 className={`flex h-full min-w-0 flex-1 cursor-default items-end rounded-t-[3px] outline-offset-2 ${on ? 'bg-surface-2' : ''}`}
               >
                 <div
-                  className="w-full rounded-t-[3px]"
-                  style={
-                    d.value === null
+                  className={`w-full rounded-t-[3px] ${grow.className ?? ''}`}
+                  style={{
+                    ...(d.value === null
                       ? { height: 3, background: 'var(--track)' }
                       : d.date === todayKey
                         ? { height: `${h}%`, border: `2px dashed ${color.fill}`, background: 'transparent' }
-                        : { height: `${h}%`, background: color.fill }
-                  }
+                        : { height: `${h}%`, background: color.fill }),
+                    ...grow.style,
+                  }}
                 />
               </div>
             )

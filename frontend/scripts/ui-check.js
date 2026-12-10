@@ -3,7 +3,9 @@
 //   await window.uiCheck()            -> summary for the current page/viewport/theme
 // Reports: horizontal overflow, text under 12px, text contrast failures
 // (>=4.5:1, >=3:1 for large text), tap targets under 44px, and chart SVG
-// aspect ratios outside 2:1..5:1. Any CSS colour format (rgb, color(srgb …),
+// aspect ratios outside 2:1..5:1; and (Release 0.10 motion) the cumulative layout
+// shift since the page loaded (flag >= 0.01; reload the page before checking a
+// first view) plus any animations still running after `settleMs`. Any CSS colour format (rgb, color(srgb …),
 // oklab/oklch mid-transition, …) is converted to sRGB by painting it on a canvas.
 window.uiCheck = async ({ settleMs = 400, maxItems = 8 } = {}) => {
   await new Promise((r) => setTimeout(r, settleMs))
@@ -89,6 +91,26 @@ window.uiCheck = async ({ settleMs = 400, maxItems = 8 } = {}) => {
     })
     .filter((c) => c.w > 120 && (c.ratio < 2 || c.ratio > 5))
 
+  // Motion (0.10): layout shift since load (buffered entries, user-input shifts excluded).
+  const layoutShift = await new Promise((resolve) => {
+    let sum = 0
+    let po
+    try {
+      po = new PerformanceObserver((list) => {
+        for (const e of list.getEntries()) if (!e.hadRecentInput) sum += e.value
+      })
+      po.observe({ type: 'layout-shift', buffered: true })
+    } catch {
+      resolve(null)
+      return
+    }
+    setTimeout(() => {
+      po.disconnect()
+      resolve(+sum.toFixed(4))
+    }, 60)
+  })
+  const animationsRunning = document.getAnimations().filter((a) => a.playState === 'running' && !(a.effect?.getTiming().iterations === Infinity)).length
+
   const de = document.documentElement
   return {
     page: location.pathname + location.hash,
@@ -99,6 +121,9 @@ window.uiCheck = async ({ settleMs = 400, maxItems = 8 } = {}) => {
     textUnder12px: small.length,
     smallTapTargets: targets.length,
     chartsOutOfRatio: charts.length,
+    layoutShift,
+    layoutShiftFail: layoutShift !== null && layoutShift >= 0.01,
+    animationsRunning,
     samples: {
       contrast: contrast.slice(0, maxItems),
       small: small.slice(0, maxItems),

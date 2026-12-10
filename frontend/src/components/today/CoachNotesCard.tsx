@@ -9,9 +9,10 @@
    plain neutral facts. */
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { type ReactNode, useEffect, useState } from 'react'
+import { type CSSProperties, type ReactNode, useEffect, useState } from 'react'
 import { type CoachNote, type CoachTryStatus, deleteCoachNote, fetchCoachNotes, updateCoachNote } from '../../lib/api'
 import { formatDay } from '../../lib/dates'
+import { useReducedMotion } from '../../lib/motion'
 import { Card, CardHead, EmptyState } from '../ui'
 
 const SOURCE_LABEL: Record<string, string> = {
@@ -67,11 +68,12 @@ export function parseNote(text: string): NoteBlock[] {
 }
 
 /** "Label: value" -> muted semibold label, then the value. */
-export function BulletItem({ text }: { text: string }) {
+export function BulletItem({ text, fresh = false }: { text: string; fresh?: boolean }) {
   const i = text.indexOf(':')
-  if (i < 1 || i > 24) return <li>{text}</li>
+  const cls = fresh ? 'fp-fade-fast' : undefined
+  if (i < 1 || i > 24) return <li className={cls}>{text}</li>
   return (
-    <li>
+    <li className={cls}>
       <span className="font-semibold text-fg-muted">{text.slice(0, i + 1)}</span> {text.slice(i + 1).trim()}
     </li>
   )
@@ -118,7 +120,7 @@ function NoteRow({ note }: { note: CoachNote }) {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['coach', 'notes'] }),
   })
   return (
-    <li className="grid gap-2 border-t border-border py-3 first:border-t-0 first:pt-0">
+    <li className="relative grid gap-2 border-t border-border py-3 first:border-t-0 first:pt-0">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <NoteBody note={note} showDate={false} showKind />
@@ -171,6 +173,7 @@ function TryRow({ note, answer, onAnswered, onUndone }: { note: CoachNote; answe
       return queryClient.invalidateQueries({ queryKey: ['coach', 'notes'] })
     },
   })
+  const reduced = useReducedMotion()
   const btn = 'min-h-11 min-w-11 rounded-full px-[18px] text-sm font-semibold disabled:opacity-60'
   return (
     <li className="grid gap-2 border-t border-border py-3 first:border-t-0 first:pt-0">
@@ -197,6 +200,14 @@ function TryRow({ note, answer, onAnswered, onUndone }: { note: CoachNote; answe
       <span aria-live="polite" className="text-sm font-semibold text-attention-text">
         {set.isError && "Couldn't save that. Try again."}
       </span>
+      {answer && !reduced && (
+        <span
+          aria-hidden="true"
+          data-testid="undo-bar"
+          className="fp-undo-bar absolute inset-x-0 bottom-0 h-0.5 rounded-full bg-main"
+          style={{ '--fp-undo-ms': `${UNDO_MS}ms` } as CSSProperties}
+        />
+      )}
     </li>
   )
 }

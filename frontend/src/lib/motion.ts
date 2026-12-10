@@ -17,6 +17,10 @@ export const RISE_PX = 8
 export const FILL_MS = 300
 export const BAR_STAGGER_MS = 30
 export const FADE_MS = 150
+/** Settings modals and delete confirmations (RM-07e). */
+export const MODAL_MS = 200
+/** The outline on a card pinned with "Ask about this" (RM-07f). */
+export const ASK_FLASH_MS = 600
 export const EASE_OUT = 'cubic-bezier(.2,.7,.2,1)'
 export const EASE_IN = 'ease-in'
 /** Cards after this many enter together with the last staggered one. */
@@ -31,6 +35,8 @@ export function applyMotionTokens(root: HTMLElement = document.documentElement) 
     '--fp-exit-ms': `${EXIT_MS}ms`,
     '--fp-fill-ms': `${FILL_MS}ms`,
     '--fp-fade-ms': `${FADE_MS}ms`,
+    '--fp-modal-ms': `${MODAL_MS}ms`,
+    '--fp-ask-flash-ms': `${ASK_FLASH_MS}ms`,
     '--fp-rise': `${RISE_PX}px`,
     '--fp-ease-out': EASE_OUT,
     '--fp-ease-in': EASE_IN,

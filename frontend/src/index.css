@@ -294,6 +294,67 @@ html.theme-ready .fp-transition {
   animation: fp-fade var(--fp-fade-ms, 150ms) ease-out var(--fp-delay, 0ms) backwards;
 }
 
+/* Coach sheet (RM-04): slides from the right from 768 px, up on a phone. The exit
+   is played from JS (CoachSheet), because the sheet has to stay mounted for it. */
+@keyframes fp-sheet-up { from { opacity: 0; transform: translateY(40px); } }
+@keyframes fp-sheet-right { from { opacity: 0; transform: translateX(48px); } }
+.fp-sheet {
+  animation: fp-sheet-up var(--fp-enter-ms, 280ms) var(--fp-ease-out, ease-out) backwards;
+}
+@media (min-width: 768px) {
+  .fp-sheet { animation-name: fp-sheet-right; }
+}
+.fp-scrim {
+  animation: fp-fade var(--fp-enter-ms, 280ms) var(--fp-ease-out, ease-out) backwards;
+}
+
+/* Typing dots (RM-05): three dots fading in turn, 900 ms loop, 150 ms apart. Static when reduced. */
+@keyframes fp-dot { 0%, 60%, 100% { opacity: 0.25; } 30% { opacity: 1; } }
+.fp-dots > span {
+  opacity: 0.6;
+  animation: fp-dot 900ms ease-in-out infinite;
+}
+.fp-dots > span:nth-child(2) { animation-delay: 150ms; }
+.fp-dots > span:nth-child(3) { animation-delay: 300ms; }
+
+/* Confirm card result crossfade (RM-06) and the Undo timer bar. */
+.fp-rise-in {
+  animation: fp-enter var(--fp-enter-ms, 280ms) var(--fp-ease-out, ease-out) backwards;
+}
+.fp-fade-fast {
+  animation: fp-fade var(--fp-fade-ms, 150ms) ease-out backwards;
+}
+@keyframes fp-toast-in { from { opacity: 0; transform: translateY(16px); } }
+.fp-toast-in {
+  animation: fp-toast-in var(--fp-enter-ms, 280ms) var(--fp-ease-out, ease-out) backwards;
+}
+@keyframes fp-toast-out { to { opacity: 0; } }
+.fp-toast-out {
+  animation: fp-toast-out var(--fp-exit-ms, 210ms) var(--fp-ease-in, ease-in) forwards;
+}
+@keyframes fp-undo { to { transform: scaleX(0); } }
+.fp-undo-bar {
+  transform-origin: 0 50%;
+  animation: fp-undo var(--fp-undo-ms, 8000ms) linear forwards;
+}
+
+/* Modal (RM-07e): backdrop fades, dialog fades and scales 0.98 -> 1, 200 ms. */
+@keyframes fp-modal-in { from { opacity: 0; transform: scale(0.98); } }
+.fp-modal-backdrop { animation: fp-fade var(--fp-modal-ms, 200ms) ease-out backwards; }
+.fp-modal-dialog { animation: fp-modal-in var(--fp-modal-ms, 200ms) var(--fp-ease-out, ease-out) backwards; }
+
+/* "Ask about this" (RM-07f): an outline in --main over the pinned card, fading out in 600 ms. */
+@keyframes fp-ask-flash { from { opacity: 1; } to { opacity: 0; } }
+.fp-ask-flash {
+  position: fixed;
+  z-index: 60;
+  pointer-events: none;
+  border-radius: 16px;
+  outline: 2px solid var(--main);
+  outline-offset: 2px;
+  animation: fp-ask-flash var(--fp-ask-flash-ms, 600ms) ease-out forwards;
+}
+
 /* Story headline highlight (StoryHeadline's <em>). */
 .fp-story em {
   font-style: normal;

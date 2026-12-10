@@ -3,6 +3,7 @@
    Last night, the journal entry point, Steps (in progress) and the Health
    monitor. Missing data gets a real empty state, never an invented number. */
 
+import { Skeleton } from '../components/Motion'
 import { useQuery } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import { CoachNotesCard } from '../components/today/CoachNotesCard'
@@ -85,9 +86,14 @@ export function Today() {
       />
 
       {summary.isLoading ? (
-        <p className="py-8 text-fg-muted" role="status">
-          Loading today's notes…
-        </p>
+        <div className="py-6">
+          <p className="sr-only" role="status">
+            Loading today's notes…
+          </p>
+          <Skeleton className="mb-3 h-9 w-full max-w-[560px]" />
+          <Skeleton className="mb-3 h-9 w-4/5 max-w-[460px]" />
+          <Skeleton className="h-5 w-full max-w-[620px]" />
+        </div>
       ) : summary.isError ? (
         <p className="py-8 text-attention-text" role="alert">
           Could not load today's data. Check that the backend is running, then reload.

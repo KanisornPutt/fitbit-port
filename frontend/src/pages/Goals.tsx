@@ -5,6 +5,7 @@ import { GoalCard } from '../components/goals/GoalCard'
 import { GoalIcon } from '../components/goals/GoalIcon'
 import { historyStats, metaFor, type HistoryStats } from '../components/goals/goalMeta'
 import { type GoalFull, fetchGoalSeries, fetchGoalsFull, saveGoalOrder } from '../components/goals/goalApi'
+import { Skeleton } from '../components/Motion'
 import { Card, EmptyState, Masthead, StoryHeadline } from '../components/ui'
 import { localDateKey } from '../lib/dates'
 import { plural } from '../lib/format'
@@ -166,7 +167,15 @@ export function Goals() {
       {data && <StoryHeadline coachPage="goals" headline={headline} lede={lede} />}
       {!data && <div className="pt-6" />}
 
-      {isLoading && <p className="text-fg-muted">Loading goals…</p>}
+      {isLoading && (
+        <div className="grid gap-5">
+          <p className="sr-only" role="status">
+            Loading goals…
+          </p>
+          <Skeleton className="h-[280px] rounded-card" />
+          <Skeleton className="h-[280px] rounded-card" />
+        </div>
+      )}
       {isError && (
         <EmptyState title="Couldn't load goals" icon="alert">
           The backend didn't answer. Check it's running, then reload.

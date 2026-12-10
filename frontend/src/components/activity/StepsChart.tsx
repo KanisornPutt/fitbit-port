@@ -5,6 +5,7 @@
 import { niceTicks } from '../../lib/chart'
 import { formatDay, formatShortDate, formatWeekday } from '../../lib/dates'
 import { formatCompact, formatNumber } from '../../lib/format'
+import { growProps, useInnerMotion } from '../../lib/motion'
 import { chartHeightFor, useElementWidth } from '../sleep/useElementWidth'
 import { barAnchor, useChartTip } from '../ChartTooltip'
 import { LegendItem } from '../ui'
@@ -12,6 +13,7 @@ import type { DayPoint } from './activityModel'
 
 export function StepsChart({ points, goal, todayKey }: { points: DayPoint[]; goal: number | null; todayKey: string }) {
   const [ref, w] = useElementWidth<HTMLDivElement>()
+  const inner = useInnerMotion()
   const h = chartHeightFor(w)
   const small = w < 560
   const l = small ? 40 : 48
@@ -98,6 +100,7 @@ export function StepsChart({ points, goal, todayKey }: { points: DayPoint[]; goa
                   ) : (
                     <>
                       <rect
+                        {...growProps(inner, i, 'y')}
                         x={cx - bw / 2}
                         y={Y(p.value)}
                         width={bw}

@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import { AskAboutThis } from '../components/coach/AskAboutThis'
+import { CountUp, Skeleton } from '../components/Motion'
 import { Card, EmptyState, Masthead, Note, StatusPill, StoryHeadline } from '../components/ui'
 import { VitalChart } from '../components/vitals/VitalChart'
 import { addDays } from '../components/vitals/chartMath'
@@ -176,7 +177,20 @@ function vitalsStory(
   }
 }
 
-function Figure({ label, value, unit, swatch }: { label: string; value: string; unit?: string; swatch?: string }) {
+function Figure({
+  label,
+  value,
+  unit,
+  swatch,
+  count,
+}: {
+  label: string
+  value: string
+  unit?: string
+  swatch?: string
+  /** A headline figure: counts up to this number (shown with `digits` decimals). */
+  count?: { value: number | null | undefined; digits: number }
+}) {
   return (
     <div className="min-w-0">
       <dt className="flex items-center gap-1.5 text-sm text-fg-muted">
@@ -184,7 +198,11 @@ function Figure({ label, value, unit, swatch }: { label: string; value: string; 
         {label}
       </dt>
       <dd className="m-0 font-heading text-lg font-bold whitespace-nowrap">
-        {value}
+        {count && count.value != null && Number.isFinite(count.value) ? (
+          <CountUp value={count.value} format={(n) => formatNumber(n, count.digits)} />
+        ) : (
+          value
+        )}
         {unit && value !== '—' && <span className="ml-1 text-sm font-normal text-fg-muted">{unit}</span>}
       </dd>
     </div>
@@ -294,8 +312,13 @@ function VitalCard({
         </div>
       </div>
       <dl className={`mb-3 grid grid-cols-2 gap-x-5 gap-y-2 ${wide ? '@[512px]:grid-cols-4 @[512px]:max-w-[40rem]' : ''}`}>
-        <Figure label={latest ? `Latest · ${formatShortDate(latest.date)}` : 'Latest'} value={fmt(latest?.value)} unit={meta.unit} />
-        <Figure label="7-day avg" value={fmt(hrvTrend ? hrvTrend.avg_7d_ms : data.avg_7d)} unit={meta.unit} />
+        <Figure label={latest ? `Latest · ${formatShortDate(latest.date)}` : 'Latest'} value={fmt(latest?.value)} unit={meta.unit} count={{ value: latest?.value, digits: meta.digits }} />
+        <Figure
+          label="7-day avg"
+          value={fmt(hrvTrend ? hrvTrend.avg_7d_ms : data.avg_7d)}
+          unit={meta.unit}
+          count={{ value: hrvTrend ? hrvTrend.avg_7d_ms : data.avg_7d, digits: meta.digits }}
+        />
         <Figure label="28-day avg" value={fmt(data.avg_28d)} unit={meta.unit} />
         <Figure
           label={hrvTrend ? 'Normal range' : 'Usual range'}
@@ -374,7 +397,16 @@ export function Vitals() {
       />
       {story && <StoryHeadline coachPage="vitals" headline={story.headline} lede={story.lede} />}
 
-      {isLoading && <p className="pt-6 text-fg-muted">Loading vitals…</p>}
+      {isLoading && (
+        <div className="grid gap-5 pt-6 @[704px]:grid-cols-2 @[704px]:gap-6">
+          <p className="sr-only" role="status">
+            Loading vitals…
+          </p>
+          <Skeleton className="h-80 @[704px]:col-span-2" />
+          <Skeleton className="h-80" />
+          <Skeleton className="h-80" />
+        </div>
+      )}
       {isError && (
         <div className="pt-6">
           <EmptyState title="Couldn't load vitals" icon="alert">

@@ -138,6 +138,33 @@ Breakpoint values and exact sizes are part of the chosen design direction and ge
 
 **Shell values (from the mockup, implemented 2026-11-29):** sidebar 232px (200px at 768–1023px); below 768px a bottom tab bar (Today, Journal, Sleep, Activity, More) with 52px targets. Main column max 1180px, 1320px at ≥2400px. Root font 16px, 17px at ≥1800px, 18px at ≥2400px. Page padding 16px (phone) / 28px (tablet) / 48px (≥1024px). Charts: aspect ~3:1, 160–300px tall. The per-page criteria above are still open until each page is restyled.
 
+## Motion (Release 0.10, option C · "Guided"; spec: requirements-motion.md)
+
+Calm motion that guides the eye on a page's first view and confirms what you just did. Everything lives in `frontend/src/lib/motion.ts` (tokens and hooks) and `frontend/src/components/Motion.tsx` (`MotionPage`, `Entrance`, `CountUp`, `Crossfade`, `Skeleton`). The keyframes are the `fp-*` classes in `index.css`, which read the tokens through `--fp-*` CSS variables.
+
+| Token | Value | Used for |
+|---|---|---|
+| `ENTER_MS` | 280 ms | card entrance, sheet open, toast in |
+| `EXIT_MS` | 210 ms | sheet close, toast out |
+| `STAGGER_MS` | 70 ms | gap between cards, at most 6 staggered |
+| `RISE_PX` | 8 px | entrance offset |
+| `FILL_MS` | 300 ms | count-ups, rings, bars, line draw |
+| `BAR_STAGGER_MS` | 30 ms | gap between bars in one chart |
+| `FADE_MS` | 150 ms | streamed words, crossfades |
+
+**Rules:**
+- **First view only.** A page's first view in an app load plays the entrance: the first card (the hero) first, the rest from 60% of its duration. Revisits, refetches and syncs render final content on the first frame. Settings and Coach have no entrance.
+- **Only `opacity`, `transform` and SVG `stroke-dashoffset` animate.** Nothing that changes layout, and no bounce, spring or looping motion. The one exception is the typing dots, which loop only while the coach is waiting.
+- **Reduced motion:** when the OS asks for it, nothing moves (the global rule in `index.css` and `useReducedMotion()`). There's no in-app setting.
+- **Where it applies:**
+  - Every `<Card>` joins the page entrance automatically. Card-like wrappers use `<Entrance>`.
+  - Headline numbers use `<CountUp>`.
+  - Bars and lines use `growProps` / `drawProps`.
+  - Recharts uses `useChartAnimation()`.
+  - Day panels use `<Crossfade k={date}>`.
+  - Loading states use static `<Skeleton>` blocks plus a visually hidden status line.
+- **Checking:** `frontend/scripts/ui-check.js` reports `layoutShift` (fail at ≥ 0.01; reload before checking a first view) and any animations still running.
+
 ## What's real vs. illustrative in the reference artifact
 
 The reference mockup's **Health Monitor** card numbers are real synced data (confirms the style works with actual values, not just placeholders). The **recovery/sleep/strain rings** and the **health notice banner** are explicitly marked as Phase 5 previews in the mockup — those visual patterns are approved, but the scores/flags behind them don't exist until the metrics layer (FR-012–FR-014) ships.

@@ -10,6 +10,8 @@ import { METRIC_COLOR } from '../../lib/chart'
 import { formatDay } from '../../lib/dates'
 import { formatDurationWords, weeklyToDaily } from '../../lib/duration'
 import { plural } from '../../lib/format'
+import { CountUp, Skeleton } from '../Motion'
+import { drawProps, useInnerMotion } from '../../lib/motion'
 import { Button, Card, Metric, ProgressRing, StatusPill } from '../ui'
 import { type GoalFull, deleteGoal, updateGoal } from './goalApi'
 import { DurationTarget } from './DurationTarget'
@@ -33,6 +35,18 @@ function MoveButton({ id, dir, label, onClick }: { id: string; dir: 'up' | 'down
         <GoalIcon name={dir === 'up' ? 'chevron-up' : 'chevron-down'} size={16} />
       </span>
     </button>
+  )
+}
+
+/** RM-07c: a check mark that draws in once the first time a goal is shown met on a page's first view. */
+function MetCheck() {
+  const draw = drawProps(useInnerMotion())
+  return (
+    <span aria-hidden="true" className="absolute -top-1 -right-1 grid h-6 w-6 place-items-center rounded-full bg-good-bg text-good-text">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round">
+        <path d="M5 12.5l4.5 4.5L19 7.5" {...draw} />
+      </svg>
+    </span>
   )
 }
 
@@ -215,16 +229,23 @@ export function GoalCard({
 
       <div className="grid grid-cols-1 items-center gap-5 @lg:grid-cols-[minmax(0,14rem)_minmax(0,1fr)] @lg:gap-7">
         <div className="flex items-center gap-4">
-          <ProgressRing
-            progress={goal.progress ?? 0}
-            size={92}
-            stroke={9}
-            color={color.fill}
-            label={<span className="text-lg">{hasData ? `${Math.round((goal.progress ?? 0) * 100)}%` : '—'}</span>}
-          />
+          <div className="relative shrink-0">
+            <ProgressRing
+              progress={goal.progress ?? 0}
+              size={92}
+              stroke={9}
+              color={color.fill}
+              label={
+                <span className="text-lg">
+                  {hasData ? <CountUp value={Math.round((goal.progress ?? 0) * 100)} format={(n) => `${Math.round(n)}%`} /> : '—'}
+                </span>
+              }
+            />
+            {hasData && goal.met && <MetCheck />}
+          </div>
           <div className="min-w-0">
             <div>
-              <Metric className="text-[2rem]">{hasData ? fmt(goal.current as number) : '—'}</Metric>
+              <Metric className="text-[2rem]">{hasData ? <CountUp value={goal.current as number} format={fmt} /> : '—'}</Metric>
               {!meta.duration && <span className="ml-1 text-sm text-fg-muted">{meta.unit}</span>}
             </div>
             <div className="mt-1 text-sm text-fg-muted">
@@ -264,13 +285,18 @@ export function GoalCard({
                 )}
               </p>
             </>
+          ) : historyLoading ? (
+            <>
+              <p className="sr-only" role="status">
+                Loading the last 14 days…
+              </p>
+              <Skeleton className="h-24 w-full" />
+            </>
           ) : (
             <p className="m-0 text-sm text-fg-muted">
-              {historyLoading
-                ? 'Loading the last 14 days…'
-                : hasData
-                  ? 'No history in the last 14 days.'
-                  : 'No synced data yet for this metric. It fills in after the next sync.'}
+              {hasData
+                ? 'No history in the last 14 days.'
+                : 'No synced data yet for this metric. It fills in after the next sync.'}
             </p>
           )}
         </div>

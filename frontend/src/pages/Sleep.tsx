@@ -6,6 +6,7 @@ import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { MonthCalendar, startOfMonth } from '../components/Calendar'
 import { Icon } from '../components/icons'
+import { Skeleton } from '../components/Motion'
 import { NightByNight } from '../components/sleep/NightByNight'
 import { NightDetail } from '../components/sleep/NightDetail'
 import { RecentSessions } from '../components/sleep/RecentSessions'
@@ -51,7 +52,20 @@ export function Sleep() {
         }
       />
 
-      {isLoading && <p className="mt-6 text-fg-muted">Loading sleep data…</p>}
+      {isLoading && (
+        <div className="mt-6 grid gap-6">
+          <p className="sr-only" role="status">
+            Loading sleep data…
+          </p>
+          <Skeleton className="h-24" />
+          <div className="grid gap-4 @[576px]:grid-cols-2 @[770px]:grid-cols-4">
+            {[0, 1, 2, 3].map((i) => (
+              <Skeleton key={i} className="h-40" />
+            ))}
+          </div>
+          <Skeleton className="h-72" />
+        </div>
+      )}
       {isError && (
         <div className="mt-6">
           <EmptyState title="Couldn't load sleep data" icon="alert">

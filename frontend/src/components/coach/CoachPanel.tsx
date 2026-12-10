@@ -5,6 +5,7 @@
 
 import { type KeyboardEvent as ReactKey, type PointerEvent as ReactPointer, useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
+import { EASE_IN, EXIT_MS, useReducedMotion } from '../../lib/motion'
 import { clampPanelWidth, DOCK_FROM, maxPanelWidth, PANEL_MIN } from '../../lib/panelPrefs'
 import { Icon, type IconName } from '../icons'
 import { useChat } from './ChatProvider'
@@ -196,6 +197,30 @@ export function CoachSheet() {
   const w = useWindowWidth()
   const ref = useRef<HTMLDivElement>(null)
   const active = sheetOpen && w < DOCK_FROM
+  const reduced = useReducedMotion()
+  const scrim = useRef<HTMLButtonElement>(null)
+
+  // RM-04: closing keeps the sheet mounted for EXIT_MS (ease-in). Focus and Escape act at once.
+  const [wasActive, setWasActive] = useState(false)
+  const [leaving, setLeaving] = useState(false)
+  if (wasActive !== active) {
+    setWasActive(active)
+    setLeaving(!active && !reduced && typeof Element !== 'undefined' && typeof Element.prototype.animate === 'function')
+  }
+  useEffect(() => {
+    if (!leaving) return
+    const wide = window.innerWidth >= 768
+    const opts: KeyframeAnimationOptions = { duration: EXIT_MS, easing: EASE_IN, fill: 'forwards' }
+    const anims = [
+      ref.current?.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: wide ? 'translateX(48px)' : 'translateY(40px)' }], opts),
+      scrim.current?.animate([{ opacity: 1 }, { opacity: 0 }], opts),
+    ].filter((a): a is Animation => !!a)
+    const done = setTimeout(() => setLeaving(false), EXIT_MS)
+    return () => {
+      clearTimeout(done)
+      anims.forEach((a) => a.cancel())
+    }
+  }, [leaving])
 
   // Widening the window past the dock breakpoint hands the conversation to the docked panel.
   useEffect(() => {
@@ -230,14 +255,16 @@ export function CoachSheet() {
     }
   }, [active, closeSheet])
 
-  if (!active) return null
+  if (!active && !leaving) return null
   return (
     <>
       <button
+        ref={scrim}
         type="button"
         aria-label="Close coach"
         tabIndex={-1}
-        className="fixed inset-0 z-[70] hidden bg-[color-mix(in_srgb,var(--shadow-c)_35%,transparent)] md:block"
+        className="fp-scrim fixed inset-0 z-[70] hidden bg-[color-mix(in_srgb,var(--shadow-c)_35%,transparent)] md:block"
+        style={leaving ? { pointerEvents: 'none' } : undefined}
         onClick={closeSheet}
       />
       <div
@@ -245,7 +272,8 @@ export function CoachSheet() {
         role="dialog"
         aria-modal="true"
         aria-label="Coach"
-        className="fixed inset-0 z-[71] flex bg-surface md:inset-y-0 md:right-0 md:left-auto md:w-[min(440px,100%)] md:border-l md:border-border md:shadow-card"
+        style={leaving ? { pointerEvents: 'none' } : undefined}
+        className="fp-sheet fixed inset-0 z-[71] flex bg-surface md:inset-y-0 md:right-0 md:left-auto md:w-[min(440px,100%)] md:border-l md:border-border md:shadow-card"
       >
         <ChatBody shape="sheet" onClose={closeSheet} />
       </div>

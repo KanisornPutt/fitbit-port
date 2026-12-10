@@ -44,3 +44,22 @@ export function CountUp({ value, format, className }: { value: number; format: (
     </span>
   )
 }
+
+/** RM-07a: when `k` changes (e.g. the selected calendar day), the content is replaced with a
+    150 ms fade instead of an instant swap. No fade on first render. Note: children remount
+    on each change of `k`. */
+export function Crossfade({ k, children, className }: { k: string | number | null | undefined; children: ReactNode; className?: string }) {
+  const [initial] = useState(k)
+  const changed = k !== initial
+  return (
+    <div key={String(k)} className={[changed ? 'fp-fade' : '', className ?? ''].join(' ').trim() || undefined}>
+      {children}
+    </div>
+  )
+}
+
+/** RM-07d: a static placeholder block (no shimmer), sized like the content it stands in for,
+    so nothing jumps when data lands. Pair with a visually hidden "Loading …" status line. */
+export function Skeleton({ className, style }: { className?: string; style?: CSSProperties }) {
+  return <div aria-hidden="true" className={`rounded-[10px] bg-surface-2 ${className ?? ''}`} style={style} />
+}

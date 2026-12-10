@@ -10,6 +10,7 @@
 import { useId, useState } from 'react'
 import type { JournalCorrelation } from '../../lib/api'
 import { formatNumber } from '../../lib/format'
+import { growProps, useInnerMotion } from '../../lib/motion'
 import { makePin } from '../../lib/pins'
 import { InfoTip } from '../InfoTip'
 import { Card, CardHead, ProgressBar } from '../ui'
@@ -74,7 +75,8 @@ function findingSentence(c: JournalCorrelation): string {
   return `After ${f.phrase}, your ${when} ${move} (${c.n_yes} nights vs ${c.n_no}).`
 }
 
-function FindingRow({ c, muted = false }: { c: Ready; muted?: boolean }) {
+function FindingRow({ c, i, muted = false }: { c: Ready; i: number; muted?: boolean }) {
+  const grow = growProps(useInnerMotion(), i, 'x')
   const half = Math.min(1, Math.abs(c.r)) * 50
   const strong = !muted && Math.abs(c.r) >= 0.3
   return (
@@ -86,8 +88,10 @@ function FindingRow({ c, muted = false }: { c: Ready; muted?: boolean }) {
       <div className="relative h-2.5 rounded-full bg-track" aria-hidden="true">
         <span className="absolute -top-1 -bottom-1 left-1/2 w-px bg-rule-strong" />
         <span
-          className="absolute top-0 bottom-0 rounded-full"
+          className={`absolute top-0 bottom-0 rounded-full ${grow.className ?? ''}`}
           style={{
+            ...grow.style,
+            transformOrigin: c.r >= 0 ? 'left center' : 'right center',
             width: `${Math.max(half, 1.5)}%`,
             left: c.r >= 0 ? '50%' : `${50 - half}%`,
             background: strong ? 'var(--ink-text)' : 'var(--rule-strong)',
@@ -161,8 +165,8 @@ export function CorrelationsCard({
       />
       {ready.length > 0 && (
         <ul className="m-0 mb-4 list-none p-0" aria-label="Findings">
-          {ready.map((c) => (
-            <FindingRow key={`${c.factor}-${c.metric}`} c={c} />
+          {ready.map((c, i) => (
+            <FindingRow key={`${c.factor}-${c.metric}`} c={c} i={i} />
           ))}
         </ul>
       )}
@@ -186,8 +190,8 @@ export function CorrelationsCard({
           </div>
           {showUnclear && (
             <ul id={unclearId} className="m-0 list-none p-0" aria-label="Patterns with no clear link">
-              {unclear.map((c) => (
-                <FindingRow key={`${c.factor}-${c.metric}`} c={c} muted />
+              {unclear.map((c, i) => (
+                <FindingRow key={`${c.factor}-${c.metric}`} c={c} i={i} muted />
               ))}
             </ul>
           )}

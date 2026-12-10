@@ -5,6 +5,7 @@
 
 import { formatDay, formatShortDate, formatWeekday } from '../../lib/dates'
 import { formatDuration } from '../../lib/duration'
+import { growProps, useInnerMotion } from '../../lib/motion'
 import { barAnchor, useChartTip } from '../ChartTooltip'
 import { LegendItem } from '../ui'
 import { STAGES } from './StageBar'
@@ -45,6 +46,7 @@ export function WeekChart({
   average: number | null
 }) {
   const [ref, w] = useElementWidth<HTMLDivElement>()
+  const inner = useInnerMotion()
   const h = chartHeightFor(w)
   const small = w < 560
   const l = small ? 38 : 46
@@ -145,6 +147,7 @@ export function WeekChart({
               let base = 0
               const mainMin = nightMinutes(night.main)
               const met = mainMin >= goal
+              const grow = growProps(inner, i, 'y')
               const rects = sessions.map((s, j) => {
                 const y0 = Y(base)
                 const y1 = Y(base + nightMinutes(s))
@@ -152,6 +155,7 @@ export function WeekChart({
                 return (
                   <g key={s.id}>
                     <rect
+                      {...grow}
                       x={cx - bw / 2}
                       y={y1}
                       width={bw}

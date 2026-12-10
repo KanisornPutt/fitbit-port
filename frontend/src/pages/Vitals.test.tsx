@@ -97,8 +97,8 @@ describe('Vitals', () => {
     expect(rhr.getByText('Above usual · 4 nights')).toBeInTheDocument()
     // Usual range = baseline ± 2 SD, rounded like the metric.
     expect(rhr.getByText('53–59', { selector: 'dd' })).toBeInTheDocument()
-    // 7/28-day figures rounded sensibly (bpm to whole numbers).
-    expect(rhr.getByText('60', { selector: 'dd' })).toBeInTheDocument()
+    // 7/28-day figures rounded sensibly (bpm to whole numbers); the 7-day figure is a CountUp span.
+    expect(rhr.getByText('60', { selector: 'dd span' })).toBeInTheDocument()
     expect(rhr.getByText('57', { selector: 'dd' })).toBeInTheDocument()
     expect(rhr.getByText(/▲ 4 nights above usual/)).toBeInTheDocument()
 

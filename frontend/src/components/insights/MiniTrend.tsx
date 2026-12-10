@@ -5,6 +5,7 @@
 import { formatDay, formatShortDate } from '../../lib/dates'
 import { niceTicks } from '../../lib/chart'
 import { formatNumber } from '../../lib/format'
+import { FILL_MS, drawProps, fadeInProps, growProps, useInnerMotion } from '../../lib/motion'
 import { useChartTip } from '../ChartTooltip'
 import { SvgText } from '../vitals/SvgText'
 import { type DatedValue, clamp, dateTicks, daysBetween, gapPath, linearFit, useMeasuredWidth } from '../vitals/chartMath'
@@ -29,6 +30,7 @@ export function MiniTrend({
   ariaLabel: string
 }) {
   const [ref, width] = useMeasuredWidth(320)
+  const inner = useInnerMotion()
   const height = Math.round(clamp(width / 3, 120, 200))
   const iw = Math.max(1, width - PAD.l - PAD.r)
   const ih = height - PAD.t - PAD.b
@@ -82,14 +84,14 @@ export function MiniTrend({
           </SvgText>
         ))}
         {kind === 'bar'
-          ? points.map((p) => (
-              <rect key={p.date} x={x(p.date) - bw / 2} y={y(p.value)} width={bw} height={Math.max(0, y(y0) - y(p.value))} rx={2} fill={color} />
+          ? points.map((p, i) => (
+              <rect key={p.date} x={x(p.date) - bw / 2} y={y(p.value)} width={bw} height={Math.max(0, y(y0) - y(p.value))} rx={2} fill={color} {...growProps(inner, i, 'y')} />
             ))
           : (
             <>
-              <path d={gapPath(points, x, y)} fill="none" stroke={color} strokeWidth={2} strokeLinejoin="round" />
+              <path d={gapPath(points, x, y)} fill="none" stroke={color} strokeWidth={2} strokeLinejoin="round" {...drawProps(inner)} />
               {points.map((p) => (
-                <circle key={p.date} cx={x(p.date)} cy={y(p.value)} r={2.8} fill="var(--surface)" stroke={color} strokeWidth={1.5} />
+                <circle key={p.date} cx={x(p.date)} cy={y(p.value)} r={2.8} fill="var(--surface)" stroke={color} strokeWidth={1.5} {...fadeInProps(inner, FILL_MS * 0.7)} />
               ))}
             </>
           )}

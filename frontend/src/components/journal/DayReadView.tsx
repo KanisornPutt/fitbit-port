@@ -7,6 +7,7 @@ import { MoodFace } from '../checkin/MoodFace'
 import { GlyphIcon } from '../checkin/icons'
 import { moodLabel } from '../checkin/logic'
 import { btnPrimary } from '../checkin/styles'
+import { Crossfade, Skeleton } from '../Motion'
 import { Card } from '../ui'
 import { FactorPills, Pill, TagPills, habitsOf, labelForHabit } from './EntryPills'
 
@@ -34,6 +35,7 @@ export function DayReadView({
   const loggedLine = entry && !loading ? formatLoggedLine(entry.date, entry.logged_at, entry.updated_at) : null
   return (
     <Card as="article" aria-live="polite" aria-label={`Journal for ${formatDay(date)}`}>
+      <Crossfade k={date}>
       <div className="mb-3.5 flex flex-wrap items-baseline justify-between gap-3">
         <span className="text-sm font-semibold tracking-[0.08em] text-fg-muted uppercase">{isToday ? 'Today' : 'Selected day'}</span>
         {isToday && <span className="inline-flex items-center rounded-full bg-ink-tint px-2.5 py-[3px] text-sm font-semibold text-ink-text">Today</span>}
@@ -42,9 +44,14 @@ export function DayReadView({
       {loggedLine && <p className="mt-1 mb-0 text-sm text-fg-muted tabular-nums">{loggedLine}</p>}
 
       {loading ? (
-        <p className="mt-3 text-fg-muted" role="status">
-          Loading…
-        </p>
+        <div className="mt-3 grid gap-3">
+          <p className="sr-only" role="status">
+            Loading…
+          </p>
+          <Skeleton className="h-[76px] w-full" />
+          <Skeleton className="h-5 w-2/3" />
+          <Skeleton className="h-5 w-1/2" />
+        </div>
       ) : !entry ? (
         <div className="mt-3 grid justify-items-start gap-3">
           <p className="m-0 text-fg-muted">
@@ -104,6 +111,7 @@ export function DayReadView({
           </div>
         </div>
       )}
+      </Crossfade>
     </Card>
   )
 }

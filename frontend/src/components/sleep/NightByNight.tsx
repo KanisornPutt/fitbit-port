@@ -5,6 +5,7 @@
 import type { KeyboardEvent } from 'react'
 import { formatDay, parseDateKey } from '../../lib/dates'
 import { formatDuration } from '../../lib/duration'
+import { growProps, useInnerMotion } from '../../lib/motion'
 import { barAnchor, useChartTip } from '../ChartTooltip'
 import { Card, CardHead } from '../ui'
 import { STAGES, StageLegend } from './StageBar'
@@ -38,6 +39,7 @@ export function NightByNight({
   onSelect: (date: string) => void
 }) {
   const [ref, measured] = useElementWidth<HTMLDivElement>()
+  const inner = useInnerMotion()
   const rows = [...dates].reverse().map((date) => {
     const n = nights[date]
     return { date, night: n, placed: n ? placeSegments(n.main.segments ?? [], n.date) : [] }
@@ -128,6 +130,7 @@ export function NightByNight({
                     <text x={PAD_L - 8} y={y0 + ROW_H / 2 + 4} fontSize="12" textAnchor="end" style={{ fill: 'var(--fg-muted)' }}>
                       {asleep !== null ? formatDuration(asleep) : '—'}
                     </text>
+                    <g {...growProps(inner, i, 'x')}>
                     {r.placed.map((s, j) => (
                       <rect
                         key={j}
@@ -140,6 +143,7 @@ export function NightByNight({
                         style={{ fill: TIMELINE_ROWS[rowIndex(s.stage)].color }}
                       />
                     ))}
+                    </g>
                   </g>
                 )
               })}

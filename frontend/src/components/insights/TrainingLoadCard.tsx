@@ -5,6 +5,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { type TrainingLoad, fetchTrend } from '../../lib/api'
 import { localDateKey } from '../../lib/dates'
+import { Skeleton } from '../Motion'
 import { Icon } from '../icons'
 import { makePin } from '../../lib/pins'
 import { Card, CardHead, EmptyState, LegendItem, StatusPill } from '../ui'
@@ -65,7 +66,16 @@ function Panel({
           ariaLabel={`${title}, last ${windowDays} days, trend ${trend}`}
         />
       ) : (
-        <p className="m-0 text-sm text-fg-muted">{data ? 'Not enough days synced to draw this yet.' : 'Loading…'}</p>
+        data ? (
+        <p className="m-0 text-sm text-fg-muted">Not enough days synced to draw this yet.</p>
+      ) : (
+        <>
+          <p className="sr-only" role="status">
+            Loading…
+          </p>
+          <Skeleton className="h-[120px] w-full" />
+        </>
+      )
       )}
     </figure>
   )

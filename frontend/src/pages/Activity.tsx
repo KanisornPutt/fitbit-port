@@ -11,6 +11,7 @@ import { activityHeadline, lastDays, weeklyGoalStatus, workoutDate } from '../co
 import { MonthCalendar, startOfMonth } from '../components/Calendar'
 import { TrendChart } from '../components/Chart'
 import { Icon } from '../components/icons'
+import { CountUp, Skeleton } from '../components/Motion'
 import { Card, CardHead, EmptyState, Masthead, Metric, ProgressBar, StatusPill, StoryHeadline } from '../components/ui'
 import { type Workout, fetchGoals, fetchTrend, fetchWorkoutTrend } from '../lib/api'
 import { activityCell } from '../lib/calendarColors'
@@ -19,6 +20,8 @@ import { formatDuration } from '../lib/duration'
 import { formatNumber } from '../lib/format'
 import { makePin, rangeOf } from '../lib/pins'
 import { AskAboutThis } from '../components/coach/AskAboutThis'
+
+const fmtN = (n: number) => formatNumber(Math.round(n))
 
 const SHADE_PCT = [8, 15, 24, 34, 44]
 
@@ -109,7 +112,19 @@ export function Activity() {
         }
       />
 
-      {isLoading && <p className="mt-6 text-fg-muted">Loading activity…</p>}
+      {isLoading && (
+        <div className="mt-6 grid gap-6">
+          <p className="sr-only" role="status">
+            Loading activity…
+          </p>
+          <Skeleton className="h-24" />
+          <Skeleton className="h-80" />
+          <div className="grid gap-6 @[512px]:grid-cols-2">
+            <Skeleton className="h-64" />
+            <Skeleton className="h-64" />
+          </div>
+        </div>
+      )}
       {isError && (
         <div className="mt-6">
           <EmptyState title="Couldn't load activity" icon="alert">
@@ -146,8 +161,12 @@ export function Activity() {
                   Steps, {range === 7 ? 'the past week' : 'the past four weeks'}
                 </h2>
                 <div className="mt-1 text-sm text-fg-muted">
-                  7-day average <Metric className="text-base text-fg">{formatNumber(steps.data.avg_7d)}</Metric> · 28-day{' '}
-                  <Metric className="text-base text-fg">{formatNumber(steps.data.avg_28d)}</Metric>
+                  7-day average <Metric className="text-base text-fg">
+                    <CountUp value={steps.data.avg_7d ?? 0} format={fmtN} />
+                  </Metric> · 28-day{' '}
+                  <Metric className="text-base text-fg">
+                    <CountUp value={steps.data.avg_28d ?? 0} format={fmtN} />
+                  </Metric>
                 </div>
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -186,7 +205,8 @@ export function Activity() {
                 )}
                 aside={
                   <>
-                    7-day avg <b className="font-heading text-fg tabular-nums">{formatNumber(azm.data?.avg_7d)}</b>
+                    7-day avg{' '}
+                    <b className="font-heading text-fg tabular-nums">{azm.data?.avg_7d != null ? <CountUp value={azm.data.avg_7d} format={fmtN} /> : formatNumber(azm.data?.avg_7d)}</b>
                   </>
                 }
               />
@@ -194,7 +214,10 @@ export function Activity() {
                 <div className="mb-3 grid gap-1.5">
                   <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-fg-muted">
                     <span>
-                      This week <b className="font-heading text-fg tabular-nums">{formatNumber(azmWeek.total)}</b> of{' '}
+                      This week{' '}
+                      <b className="font-heading text-fg tabular-nums">
+                        <CountUp value={azmWeek.total} format={fmtN} />
+                      </b> of{' '}
                       <b className="font-heading text-fg tabular-nums">{formatNumber(azmWeek.target)}</b> min
                     </span>
                     {azmWeek.met ? (
@@ -239,7 +262,8 @@ export function Activity() {
                 )}
                 aside={
                   <>
-                    7-day avg <b className="font-heading text-fg tabular-nums">{sedentary.data?.avg_7d != null ? formatDuration(sedentary.data.avg_7d) : '—'}</b>
+                    7-day avg{' '}
+                    <b className="font-heading text-fg tabular-nums">{sedentary.data?.avg_7d != null ? <CountUp value={sedentary.data.avg_7d} format={formatDuration} /> : '—'}</b>
                   </>
                 }
               />
