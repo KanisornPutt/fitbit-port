@@ -1,7 +1,8 @@
 /* A small "i" button with a tooltip in the app's card style (same look as
    WhyDisabled's). Opens on hover and on keyboard focus; the text is linked
    with aria-describedby so screen readers get it too. Closed tooltips are
-   display:none, not just transparent, so they never widen the page on phones. */
+   display:none, not just transparent, so they never widen the page on phones.
+   The text always wraps (white-space: normal), even inside a nowrap row. */
 
 import { useId, useRef, type ReactNode } from 'react'
 
@@ -79,7 +80,7 @@ export function InfoTip({ label, children, align = 'start' }: { label: string; c
         ref={tip}
         id={id}
         role="tooltip"
-        className={`pointer-events-none absolute bottom-full z-20 mb-2 hidden w-max max-w-[min(18rem,calc(100vw-3rem))] rounded-[10px] border border-border bg-surface px-3 py-2 text-left text-sm font-medium text-fg shadow-lg group-hover:block group-focus-within:block ${align === 'end' ? 'right-0' : 'left-0'}`}
+        className={`pointer-events-none absolute bottom-full z-20 mb-2 hidden w-max max-w-[min(18rem,calc(100vw-3rem))] rounded-[10px] border border-border bg-surface px-3 py-2 text-left text-sm font-medium whitespace-normal break-words text-fg shadow-lg group-hover:block group-focus-within:block ${align === 'end' ? 'right-0' : 'left-0'}`}
       >
         {children}
       </span>

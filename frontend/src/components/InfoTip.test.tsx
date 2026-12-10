@@ -58,4 +58,15 @@ describe('InfoTip edge placement', () => {
     setup(200)
     expect(screen.getByRole('button', { name: 'Details' })).toHaveAccessibleDescription('Some tip text')
   })
+
+  it('wraps its text even inside a nowrap row, so the text stays in the box', () => {
+    render(
+      <span className="whitespace-nowrap">
+        <InfoTip label="Wrap">A long tooltip sentence that must wrap inside its box.</InfoTip>
+      </span>,
+    )
+    const tip = screen.getByRole('tooltip', { hidden: true })
+    expect(tip.className).toMatch(/\bwhitespace-normal\b/)
+    expect(tip.className).toMatch(/\bbreak-words\b/)
+  })
 })
