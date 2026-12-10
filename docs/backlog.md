@@ -1,12 +1,22 @@
 # FitBit Port — Backlog (v0.1)
 
-Feedback logged for future sessions, not yet scheduled into a phase.
+## Open items (as of 2026-12-10, after 0.10.1)
+
+1. **Overnight HRV from Google Takeout (RH-05).** Waits for the user's Takeout export. Check the export read-only first: the Takeout import (0.7.0) has never run on a real export.
+2. **Google sign-in in Testing mode (R2-18).** Decided for now: stay in Testing mode (a weekly reconnect; Personal mode is documented). **Revisit during or after the deployment plan**, since a deployed app makes the weekly expiry more costly.
+3. **Other AI providers for the coach.** Later. See the section below.
+4. **Sync: per-minute summaries for steps.** 0.8.2 uses them for older heart rate, distance, energy and zone minutes; steps still sync raw. Not checked: whether Google merges phone and Fitbit steps in the summaries (the app keeps them apart for sitting time).
+5. **0.10 motion, left to see in normal use:** the saved toast, the Undo bar, the Settings dialogs and the coach's confirmation cards. Demo data can't trigger them, so they were checked in unit tests and CSS only.
+
+Planned elsewhere: deployment with Docker (its own session); 1.0 (no rush).
+
+Everything below is the history of the backlog. Sections marked ✅ are done.
 
 > **⚠ Before implementing anything from this backlog** _(user request, 2026-11-30)_: first turn the open items into a proper SDLC requirements document (requirements, acceptance criteria, open questions resolved with the user). Start with the Journal check-in (item 12) and the Appearance move (item 13). Remind the user of this when they return, and get their go-ahead on the doc before any implementation.
 >
 > **Update 2026-11-30:** the requirements doc is now **built** (R2-01…R2-17, 2026-11-30); only R2-18 (OAuth Testing-mode expiry) remains open. See its §11 build log. Drafted as [requirements-release-0.2.md](requirements/requirements-release-0.2.md), covering items 12 and 13 plus the redesign follow-ups. **Approved 2026-11-30**, with every recommendation in §7 accepted, and built per its §8 delivery plan.
 
-## History calendar refinements (from live review, 2026-11-23) — digested into FRs on 2026-11-29
+## ✅ DONE 2026-11-29 — History calendar refinements (from live review, 2026-11-23)
 
 The 4 items originally logged here on 2026-11-23 have been written into `functional-requirements.md` and `design-system.md`. No action has been taken on the implementation yet — this is documentation only. See:
 
@@ -19,7 +29,7 @@ Next step for whoever picks this up: implement FR-028a, FR-023's addition, and F
 
 **Status 2026-11-29:** all 4 shipped (calendar polish commit `71d50ba`; FR-011a in two follow-up commits).
 
-## UI/UX refinement — "generic, hard to use, no personality" (user live review, 2026-11-29)
+## ✅ DONE in 0.2 (R2-01…R2-17) — UI/UX refinement: "generic, hard to use, no personality" (user live review, 2026-11-29)
 
 Overall verdict from the user: the UI reads as a generic "Claude-made" dashboard — minimal, but not very usable and without a personality of its own. Phase 6 (AI Coach) stays paused until this is addressed. Direction is not yet decided; the user is not a designer and wants a known method/skill to drive it rather than ad-hoc tweaks.
 
@@ -166,7 +176,7 @@ The first walkthrough ran in a narrow (~1024px) browser pane. The user flagged t
 - **Layout shifts ~15px between pages.** Only scrolling pages show a scrollbar, so the cards and top-bar day strip jump sideways when switching pages. Vitals/Insights cards end at x=1888 vs 1873 elsewhere. Fix: `scrollbar-gutter: stable`.
 - All functional bugs in section C reproduce identically here (e.g. Sleep "409 min vs. 409 asleep").
 
-## Redesign build status and follow-ups (2026-11-30)
+## ✅ DONE — Redesign build status and follow-ups (2026-11-30)
 
 **Shipped (in `fitbit-port`):**
 - `0930563`: foundation (Garden tokens, Auto/Light/Dark theme, react-router URLs, responsive shell, shared components).
@@ -189,9 +199,9 @@ Combined state verified by the orchestrator: 144 frontend tests, 152 backend tes
 6. **DONE (R2-07; `004498c`, `22971a6`, `8f35d7e`, `JournalForm` removed; 375px calendar tap targets in a follow-up commit)** **Journal redesign:** JournalForm's native checkboxes, rating buttons and date field are under 44px. Fix them as part of the Journal redesign once the requirement change arrives.
 7. **DONE (R2-14, same commits)** Section C item 9 (bedtime consistency across midnight) is still open.
 
-**Open after Release 0.2:** R2-18 only: the Google OAuth app is in Testing mode, so refresh tokens expire after about 7 days. The investigation and recommendation are not yet done (see requirements-release-0.2.md).
+**Open after Release 0.2:** R2-18 only: the Google OAuth app is in Testing mode, so refresh tokens expire after about 7 days. **Decided:** stay in Testing mode for now (Personal mode documented); revisit during or after the deployment plan (see Open items).
 
-## Background service: on/off switch (user request, 2026-12-06)
+## ✅ DONE in 0.7.0 (R7-02) — Background service: on/off switch (user request, 2026-12-06)
 
 The background sync service (R3-05, `make service-install`) is opt-in and must stay optional. In normal use you start the app before chatting with the coach, and that run syncs on startup. The user wants a simple way to **turn the service on and off**, not just install it and uninstall it with `make`. A possible approach: a Settings → Sync toggle that runs `systemctl --user enable --now` / `disable --now`, with the service's state shown next to it. A `make service-on` / `service-off` pair is a cheaper first step.
 
@@ -199,7 +209,7 @@ The background sync service (R3-05, `make service-install`) is opt-in and must s
 - **Related:** the coach must not assume fresh data. `get_day` returns `last_synced` and the prompts say when data is stale (`92d6270`).
 - **When:** decide whether it joins Release 0.4 (for example alongside phase 4, when the dashboard chat makes the app the main entry point) or a later housekeeping release.
 
-## Sleep stage timeline (hypnogram) (user request, 2026-12-06) — before Release 0.4 phase 3
+## ✅ DONE (style A) — Sleep stage timeline (hypnogram) (user request, 2026-12-06)
 
 Every night is already stored with its full stage timeline: segments with start, end and type (LIGHT, DEEP, REM, AWAKE; Google sends no separate "restless" stage). The dashboard only shows proportional totals (`StageBar`, not in time order). The user wants a Google Health-style timeline showing *when* each stage happened, in three places:
 
@@ -211,7 +221,7 @@ Style chosen from 2–3 clickable mockups on real data. Scheduled before phase 3
 
 **DONE (style A, "Stepped"; `5a00b63` API segments, `616e1f8` UI):** `SleepTimeline` on the Today card and the selected night, and a "Night by night" card above "The past seven nights" (click a row to select). Not yet checked in a browser at 375px or in dark mode.
 
-## Other AI providers for the coach (user idea, 2026-12-06) — later, not in 0.4
+## OPEN, later — Other AI providers for the coach (user idea, 2026-12-06)
 
 Let the coach run on other providers, not only Claude. Two separate paths:
 
@@ -220,7 +230,7 @@ Let the coach run on other providers, not only Claude. Two separate paths:
 
 **Privacy note:** each provider receives the same compact summaries the coach sends to Anthropic today. The choice should say so.
 
-## Goals: time goals in hours and minutes (user request, 2026-12-07)
+## ✅ DONE (a9d047c) — Goals: time goals in hours and minutes (user request, 2026-12-07)
 
 The Goals page asks for time targets in raw minutes (the sleep goal shows "450"). Nobody thinks in minutes like that.
 
@@ -231,11 +241,11 @@ Not scheduled yet; small (one Sonnet session). Candidate to slot in alongside ph
 
 **DONE (`a9d047c`):** shared `DurationTarget` (hours + minutes fields) for add and edit, "7h 30m" display on cards, history and weekly progress, and a per week / per day switch for active zone minutes (per day stores daily x 7, with the other unit shown live and a daily equivalent on the card). Not yet checked in a browser at 375px or in dark mode.
 
-## Goals: reorder goals (user request, 2026-12-07)
+## ✅ DONE in 0.7.0 (R7-01) — Goals: reorder goals (user request, 2026-12-07)
 
 Let the user move goals up and down on the Goals page (e.g. small up/down buttons on each card, keyboard-accessible; drag-and-drop optional). The order is saved (a `position` column on goals) and used wherever goals are listed (Goals page, Today, the coach's `get_goals`). Small; not scheduled yet.
 
-## CI failure after the security fix (2026-12-07) — FIXED 2026-12-08
+## ✅ FIXED 2026-12-08 — CI failure after the security fix (2026-12-07)
 
 The push of `218edc0` (cross-site write guard, Takeout demo gate, scan off the event loop) failed the **backend pytest** job on GitHub CI, although `make check` passed locally (503 tests). Not yet investigated (out of time). Start by reading the failing test in the Actions log; likely suspects are an environment difference in CI (e.g. `SYNC_ENABLED`/settings defaults, a test relying on local state, or test order with the new `test_cross_site_guard.py` / Takeout demo-mode test patching `settings`).
 
@@ -254,7 +264,7 @@ Let the user pick the backup folder in Settings → Backups. The default stays `
 
 Copy only the minute-level rows out of a `fitbit-before-freeing-*` backup into the current database (a merge, not a whole-database restore), then lower `minute_detail_cutoff`. Journal, goals and notes added since the backup are kept. Not scheduled.
 
-## Motion pass: DONE in 0.10.0 (option C · Guided, 2026-12-10)
+## ✅ DONE in 0.10.0 (chat bubbles and streamed-text fix in 0.10.1) — Motion pass (option C · Guided, 2026-12-10)
 
 Spec: [requirements-motion.md](requirements/requirements-motion.md) (approved with all recommended decisions). Mockup: `design/mockups/motion/` (git-ignored, real data). Formerly R8-06. It also fixes the chart-replay item above. Release not assigned yet; 0.9.0 is out, so nothing blocks it.
 - **Core (RM-01 to RM-06):**
@@ -280,7 +290,7 @@ Spec: [requirements-motion.md](requirements/requirements-motion.md) (approved wi
   2. Sonnet workers wire the other pages, each owning its own files.
   3. UI check, with the new layout-shift measurement.
 
-## ✅ DONE in 0.8.2 (older days only; steps stay raw) — Sync: per-minute summaries from Google for the first sync (finding, 2026-12-10)
+## ✅ DONE in 0.8.2 (older days only; steps still open, see Open items) — Sync: per-minute summaries from Google for the first sync (finding, 2026-12-10)
 
 Google's API offers `POST v4/users/me/dataTypes/{type}/dataPoints:rollUp` with a `range` and a `windowSize` (e.g. `"60s"`, minimum 1 s). It returns `rollupDataPoints[]` and supports `pageSize` up to 10,000 and `dataSourceFamily`. It was tested read-only on 2026-12-10: a 1-hour window at 60 s returned 31 buckets, so minutes with no data seem to be left out.
 - **Heart rate:** each bucket has `heartRate.beatsPerMinuteAvg`, `beatsPerMinuteMin` and `beatsPerMinuteMax`. That matches `heart_rate_minutes` and needs about 12 times fewer rows than the raw readings (one about every 5 s).
@@ -290,14 +300,14 @@ Google's API offers `POST v4/users/me/dataTypes/{type}/dataPoints:rollUp` with a
 - **Idea:** use per-minute summaries for the first sync and for older backfills, and keep raw readings for the recent few-hours sync. The extra fields `sum_bpm`, `first_s` and `last_s` would need a rule for summary rows.
 - Source: https://developers.google.com/health/reference/rest/v4/users.dataTypes.dataPoints/rollUp. Not scheduled.
 
-## → 0.9 · Settings: one column on big screens (user request, 2026-12-10)
+## ✅ DONE in 0.9.0 — Settings: one column on big screens (user request, 2026-12-10)
 
 On wide screens Settings uses two columns. With so much text, that feels confusing and overwhelming. The text itself is fine; the two-column layout is the problem.
 - Use a single column at every width, like the phone layout.
 - The inside of each card may need a new layout to suit the wider column, e.g. the label and help text on one side and the controls on the other. Check every card: connection, appearance, backups, sync/History, Takeout, coach and service.
 - **Clickable mockups first:** 2–3 options on real data, compared at 1512 and 1920 (see the design-choices practice). Not scheduled.
 
-## → 0.9 · Today: Coach notes as a wide two-part panel (user request, 2026-12-10)
+## ✅ DONE in 0.9.0 — Today: Coach notes as a wide two-part panel (user request, 2026-12-10)
 
 On Today, the left and right columns drift apart in height, starting from the Coach notes card: long notes make the right column much taller than Recovery and Steps.
 - Make Coach notes a full-width panel split into two parts, like Health monitor. Ideas:
@@ -306,7 +316,7 @@ On Today, the left and right columns drift apart in height, starting from the Co
   - Any other layout that keeps the columns even.
 - **Clickable mockups first:** 2–3 options on real data at 1512 and 1920, plus 375. Not scheduled.
 
-## → 0.9 (UI bugs only) · Insights: "What moves your HRV" panel, UI bugs and noisy findings (user review, 2026-12-10, on release-0.9)
+## ✅ DONE in 0.9.0 (UI bugs; tuning as RH-06 option A) — Insights: "What moves your HRV" panel, UI bugs and noisy findings (user review, 2026-12-10, on release-0.9)
 
 UI bugs, seen at about 1700 px wide:
 - **Tooltip overflows:** the strength "i" tooltip ("Strength of the pattern: r = 0.18 over 81 nights…") runs past the card's right edge. Keep it inside the card or viewport, and wrap the text.
@@ -317,7 +327,7 @@ Tuning (look into later):
 - The journal factors (caffeine, alcohol, late meal, stress at 0 of 5 nights) take up a lot of space. Maybe collapse them into one line.
 - Owned by the 0.9 HRV work (RH-04). The UI bugs are planned for 0.9, on `release-0.9`. The tuning stays later.
 
-## → 0.9 · Charts: hover tooltips on every graph (user request, 2026-12-10)
+## ✅ DONE in 0.9.0 — Charts: hover tooltips on every graph (user request, 2026-12-10)
 
 On Today, hovering a bar or data point shows its value in a tooltip. Most graphs on the other pages (Sleep, Vitals, Activity, Insights, Goals and others) don't.
 - Give every chart the same hover tooltip as Today, using the same component and style: the value with its unit and the date or time.
@@ -325,7 +335,7 @@ On Today, hovering a bar or data point shows its value in a tooltip. Most graphs
 - Start by listing every chart and whether it has a tooltip, then reuse Today's tooltip setup.
 - Check at 375, 1512 and 1920, light and dark. Not scheduled.
 
-## Release 0.9 — UI/UX fixes added (user decision, 2026-12-10, no requirements doc yet)
+## ✅ DONE in 0.9.0 — Release 0.9 UI/UX fixes (user decision, 2026-12-10)
 
 There is no 0.8.3. These UI/UX fixes join Release 0.9. In the implementation plan they come **first**, before the 0.9 HRV features:
 1. Settings: one column on big screens (mockups first).
@@ -335,12 +345,12 @@ There is no 0.8.3. These UI/UX fixes join Release 0.9. In the implementation pla
 
 Then come the 0.9 HRV features (RH-01..RH-05, already built on `release-0.9`). Build on `release-0.9`. Next step: add these as a UI/UX section at the top of the 0.9 requirements (`docs/requirements/requirements-hrv.md`), then mockups, then build. The HRV "noise" tuning stays a later item.
 
-### 0.9 — Insights "What moves your HRV": two follow-ups (user review, 2026-12-10) → DONE in v0.9.0 (1f555f4 tooltip wraps; a5fa4ee RH-06 option A, chance findings folded)
+### ✅ DONE in v0.9.0 — Insights "What moves your HRV": two follow-ups (user review, 2026-12-10) (1f555f4 tooltip wraps; a5fa4ee RH-06 option A, chance findings folded)
 
 1. **Tooltip text still runs past the card (bug).** At the user's ~2000 px window, the "i" tooltip on a finding ("Strength of the pattern: r = −0.11 over 69 nights…") spills out of its box, past the card edge. Cause (found 2026-12-10): the tooltip box is capped and placed inside the card (UX-04 works), but its row in `components/insights/Correlations.tsx` has `whitespace-nowrap`, which the tooltip inherits, so the text doesn't wrap and overflows the box. Fix: the tooltip sets its own `whitespace-normal` (in `components/InfoTip.tsx`, so every InfoTip is safe), and the test checks the text, not only the box, stays in the card.
 2. **Too many weak correlations (tuning).** Most findings are |r| 0–0.2 ("weak", or "about the same"), which reads as noise. Options: hide findings below a strength or effect-size threshold, show only the top few, or collapse the weak ones under "N weak patterns hidden". Keep the minimum-per-side rule and the no-cause wording. Needs a short requirements note and the user's pick before building.
 
-## → 0.9.1 · Sleep: the Sleep page counts time in bed, the coach counts time asleep (user decision, 2026-12-10)
+## ✅ DONE in 0.9.1 — Sleep: the Sleep page counts time in bed, the coach counts time asleep (user decision, 2026-12-10)
 
 The same night can show different hours on the Sleep page and in the coach.
 - **Sleep page uses `duration_minutes` (time in bed):** 7-day and 28-day averages (`SleepStats`), the goal bar and goal comparison, the week chart (`WeekChart`), Recent sessions, the calendar, and the `sleepHeadline` / `avg_duration_minutes_*` fields from `/api/sleep`.
