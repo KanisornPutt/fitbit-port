@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import { AskAboutThis } from '../components/coach/AskAboutThis'
 import { CountUp, Skeleton } from '../components/Motion'
-import { Card, EmptyState, Masthead, Note, StatusPill, StoryHeadline } from '../components/ui'
+import { Card, EmptyState, Masthead, Note, StatusPill, StoryHeadline, StorySkeleton } from '../components/ui'
 import { VitalChart } from '../components/vitals/VitalChart'
 import { addDays } from '../components/vitals/chartMath'
 import { InfoTip } from '../components/InfoTip'
@@ -395,7 +395,7 @@ export function Vitals() {
           </span>
         }
       />
-      {story && <StoryHeadline coachPage="vitals" headline={story.headline} lede={story.lede} />}
+      {story ? <StoryHeadline coachPage="vitals" headline={story.headline} lede={story.lede} /> : isLoading && <StorySkeleton />}
 
       {isLoading && (
         <div className="grid gap-5 pt-6 @[704px]:grid-cols-2 @[704px]:gap-6">

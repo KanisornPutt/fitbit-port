@@ -3,7 +3,6 @@
    Last night, the journal entry point, Steps (in progress) and the Health
    monitor. Missing data gets a real empty state, never an invented number. */
 
-import { Skeleton } from '../components/Motion'
 import { useQuery } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import { CoachNotesCard } from '../components/today/CoachNotesCard'
@@ -15,7 +14,8 @@ import { RecoveryCard } from '../components/today/RecoveryCard'
 import { StepsCard } from '../components/today/StepsCard'
 import { isoWeek } from '../components/today/isoWeek'
 import { type Segment, type StoryInput, type VitalFlagInput, buildHeadline, buildLede } from '../components/today/story'
-import { Masthead, StatusPill, StoryHeadline } from '../components/ui'
+import { Masthead, StatusPill, StoryHeadline, StorySkeleton } from '../components/ui'
+import { Skeleton } from '../components/Motion'
 import { type AnomalyFlag, fetchGoals, fetchSleep, fetchSummary, fetchTrend } from '../lib/api'
 import { formatDay, localDateKey, parseDateKey } from '../lib/dates'
 import { nightMinutes } from '../components/sleep/sleepModel'
@@ -68,6 +68,9 @@ export function Today() {
     stepsToday,
   }
   const place = placeName()
+  // The story reads the summary, the sleep goal and the steps goal: show the page once all
+  // three are in (or failed), so it lands at once instead of pushing the cards down.
+  const ready = [summary, sleep, goals].every((q) => q.isFetched)
 
   return (
     <div>
@@ -85,15 +88,17 @@ export function Today() {
         }
       />
 
-      {summary.isLoading ? (
-        <div className="py-6">
+      {!ready ? (
+        <>
           <p className="sr-only" role="status">
             Loading today's notes…
           </p>
-          <Skeleton className="mb-3 h-9 w-full max-w-[560px]" />
-          <Skeleton className="mb-3 h-9 w-4/5 max-w-[460px]" />
-          <Skeleton className="h-5 w-full max-w-[620px]" />
-        </div>
+          <StorySkeleton />
+          <div aria-hidden="true" className="grid grid-cols-1 gap-6 @[770px]:grid-cols-12">
+            <Skeleton className="h-[420px] rounded-card @[770px]:col-span-5" />
+            <Skeleton className="h-[420px] rounded-card @[770px]:col-span-7" />
+          </div>
+        </>
       ) : summary.isError ? (
         <p className="py-8 text-attention-text" role="alert">
           Could not load today's data. Check that the backend is running, then reload.
@@ -105,6 +110,7 @@ export function Today() {
       {/* Wide screens: a narrow "numbers" column (Recovery, Steps) beside a wide
           "story" column (Last night, Journal). Cards keep their natural height,
           and the last card in each column stretches so both columns end level. Health monitor spans the bottom. */}
+      {ready && (
       <div className="grid grid-cols-1 gap-6">
         <div className="grid grid-cols-1 gap-6 @[770px]:grid-cols-12">
           <div className="flex min-w-0 flex-col gap-6 @[770px]:col-span-5 [&>:last-child]:flex-1">
@@ -137,6 +143,7 @@ export function Today() {
         <CoachNotesCard footer={<GoalsStrip />} />
         <HealthMonitor vitals={data?.vitals} flags={flags} />
       </div>
+      )}
     </div>
   )
 }

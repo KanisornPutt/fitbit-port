@@ -6,7 +6,7 @@ import { GoalIcon } from '../components/goals/GoalIcon'
 import { historyStats, metaFor, type HistoryStats } from '../components/goals/goalMeta'
 import { type GoalFull, fetchGoalSeries, fetchGoalsFull, saveGoalOrder } from '../components/goals/goalApi'
 import { Skeleton } from '../components/Motion'
-import { Card, EmptyState, Masthead, StoryHeadline } from '../components/ui'
+import { Card, EmptyState, Masthead, StoryHeadline, StorySkeleton } from '../components/ui'
 import { localDateKey } from '../lib/dates'
 import { plural } from '../lib/format'
 
@@ -156,18 +156,22 @@ export function Goals() {
   })
   const metCount = goals.filter((g) => g.met && !g.in_progress).length
   const { headline, lede } = story(goals, stats)
+  // The story reads the goal histories too: show the page once they're in (or failed), so
+  // the headline doesn't rewrite itself and push the cards down a moment later.
+  const ready = !!data && trends.every((t) => t.isFetched)
+  const loading = isLoading || (!!data && !ready)
 
   return (
     <div>
       <Masthead
         kicker="Field notes · Goals"
         title="Goals"
-        meta={data && goals.length > 0 ? <span>{plural(goals.length, 'goal')} · {metCount} met</span> : undefined}
+        meta={ready && goals.length > 0 ? <span>{plural(goals.length, 'goal')} · {metCount} met</span> : undefined}
       />
-      {data && <StoryHeadline coachPage="goals" headline={headline} lede={lede} />}
-      {!data && <div className="pt-6" />}
+      {ready && <StoryHeadline coachPage="goals" headline={headline} lede={lede} />}
+      {!ready && (loading ? <StorySkeleton /> : <div className="pt-6" />)}
 
-      {isLoading && (
+      {loading && (
         <div className="grid gap-5">
           <p className="sr-only" role="status">
             Loading goals…
@@ -182,7 +186,7 @@ export function Goals() {
         </EmptyState>
       )}
 
-      {data && (
+      {ready && (
         <div className="grid grid-cols-1 items-start gap-6 @[704px]:grid-cols-[minmax(0,1fr)_minmax(320px,380px)] @[1180px]:grid-cols-1">
           <div className="grid min-w-0 grid-cols-1 gap-5">
             {goals.length === 0 ? (

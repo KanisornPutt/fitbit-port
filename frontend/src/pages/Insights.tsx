@@ -7,8 +7,8 @@ import { CorrelationsCard } from '../components/insights/Correlations'
 import { SedentaryCard } from '../components/insights/SedentaryStrip'
 import { TrainingLoadCard } from '../components/insights/TrainingLoadCard'
 import { Skeleton } from '../components/Motion'
-import { EmptyState, Masthead, Note, StoryHeadline } from '../components/ui'
-import { type InsightsResponse, fetchInsights } from '../lib/api'
+import { EmptyState, Masthead, Note, StoryHeadline, StorySkeleton } from '../components/ui'
+import { type InsightsResponse, fetchCoachNotes, fetchInsights } from '../lib/api'
 import { plural } from '../lib/format'
 import { vitalStatus } from '../lib/vitalStatus'
 
@@ -68,7 +68,12 @@ function insightsStory(data: InsightsResponse): { headline: ReactNode; lede: Rea
 }
 
 export function Insights() {
-  const { data, isLoading, isError } = useQuery({ queryKey: ['insights'], queryFn: fetchInsights })
+  const { data, isLoading: insightsLoading, isError } = useQuery({ queryKey: ['insights'], queryFn: fetchInsights })
+  // The coach's card sits above the cards: wait for its notes too, so the page lands at once
+  // instead of the card growing and pushing everything down (same query as CoachInsightCard).
+  const coachNotes = useQuery({ queryKey: ['coach', 'notes', 'insights'], queryFn: () => fetchCoachNotes(100) })
+  // isFetched (not isLoading): stays true while the card refetches, so an error can't loop.
+  const isLoading = insightsLoading || !coachNotes.isFetched
   const story = data ? insightsStory(data) : null
   const flaggedVitals = data
     ? Object.entries(data.anomaly_flags)
@@ -79,8 +84,9 @@ export function Insights() {
   return (
     <div>
       <Masthead kicker="Field notes · Insights" title="Insights" meta={<span>Patterns across the last two weeks</span>} />
-      {story && <StoryHeadline coachPage="insights" headline={story.headline} lede={story.lede} />}
-      <CoachInsightCard />
+      {story && !isLoading ? <StoryHeadline coachPage="insights" headline={story.headline} lede={story.lede} /> : isLoading && <StorySkeleton />}
+      {/* After the story, so the story never pushes it down as it lands. */}
+      {!isLoading && <CoachInsightCard />}
 
       {isLoading && (
         <div className="grid gap-5 pt-6 @[704px]:grid-cols-2 @[704px]:gap-6">
@@ -100,7 +106,7 @@ export function Insights() {
         </div>
       )}
 
-      {data && (
+      {data && !isLoading && (
         <div className="grid gap-5 @[704px]:grid-cols-2 @[704px]:items-start @[704px]:gap-6">
           {flaggedVitals.length > 0 && (
             <div className="@[704px]:col-span-2">

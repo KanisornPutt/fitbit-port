@@ -5,6 +5,7 @@
    full-screen sheet below. Approved mockup: design/mockups/journal-checkin
    (variant B). */
 
+import { prefersReducedMotion } from '../../lib/motion'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useId, useLayoutEffect, useReducer, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -31,7 +32,6 @@ import { btnGhost, btnPrimary, pillBase } from './styles'
 import { useJournalOptions } from './useJournalOptions'
 
 const STEPS: StepNumber[] = [1, 2, 3, 4]
-const prefersReducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
 
 export function CheckIn({
   date,

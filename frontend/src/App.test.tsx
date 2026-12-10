@@ -38,7 +38,8 @@ describe('routing', () => {
       </QueryClientProvider>,
     )
     expect(window.location.pathname).toBe('/today')
-    expect(screen.getByText(/recovery score/i)).toBeInTheDocument()
+    // Release 0.10: Today waits for its story data, then lands at once (no layout shift).
+    expect(screen.getByText(/loading today's notes/i)).toBeInTheDocument()
   })
 
   it.each([

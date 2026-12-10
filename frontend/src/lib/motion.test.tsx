@@ -109,12 +109,12 @@ describe('CountUp', () => {
           </Card>
         </MotionPage>,
       )
-      // while counting, the final value is there for screen readers
-      expect(screen.getByText('6h 44m')).toHaveClass('sr-only')
+      // while counting, the final value holds the width (transparent) and is what screen readers get
+      expect(screen.getByText('6h 44m')).toHaveClass('opacity-0')
       await act(async () => {
         vi.advanceTimersByTime(2000)
       })
-      expect(screen.getByText('6h 44m')).not.toHaveClass('sr-only')
+      expect(screen.getByText('6h 44m')).not.toHaveClass('opacity-0')
       expect(screen.getAllByText('6h 44m')).toHaveLength(1)
     } finally {
       vi.useRealTimers()

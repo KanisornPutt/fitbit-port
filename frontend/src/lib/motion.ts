@@ -42,12 +42,24 @@ export function applyMotionTokens(root: HTMLElement = document.documentElement) 
     '--fp-ease-in': EASE_IN,
   }
   for (const [k, v] of Object.entries(vars)) root.style.setProperty(k, v)
+  if (forcedReducedMotion()) root.dataset.reducedMotion = ''
+}
+
+/** Testing aid, not a setting: localStorage `fp-reduced-motion` = "1" behaves like the OS
+    asking for reduced motion (browsers used for checks can't always emulate it). */
+const REDUCED_OVERRIDE_KEY = 'fp-reduced-motion'
+function forcedReducedMotion(): boolean {
+  try {
+    return typeof window !== 'undefined' && window.localStorage?.getItem(REDUCED_OVERRIDE_KEY) === '1'
+  } catch {
+    return false
+  }
 }
 
 const REDUCED_QUERY = '(prefers-reduced-motion: reduce)'
 
 export function prefersReducedMotion(): boolean {
-  return typeof window !== 'undefined' && !!window.matchMedia?.(REDUCED_QUERY).matches
+  return forcedReducedMotion() || (typeof window !== 'undefined' && !!window.matchMedia?.(REDUCED_QUERY).matches)
 }
 
 /** True when the OS asks for reduced motion. The single check for CSS-driven and JS-driven motion. */
@@ -56,7 +68,7 @@ export function useReducedMotion(): boolean {
   useEffect(() => {
     const mql = window.matchMedia?.(REDUCED_QUERY)
     if (!mql) return
-    const onChange = () => setReduced(mql.matches)
+    const onChange = () => setReduced(prefersReducedMotion())
     mql.addEventListener?.('change', onChange)
     return () => mql.removeEventListener?.('change', onChange)
   }, [])

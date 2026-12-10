@@ -261,6 +261,14 @@ html.theme-ready .fp-transition {
   }
 }
 
+/* Testing aid (lib/motion.ts): localStorage fp-reduced-motion=1 acts like the OS setting. */
+html[data-reduced-motion] *,
+html[data-reduced-motion] *::before,
+html[data-reduced-motion] *::after {
+  transition: none !important;
+  animation: none !important;
+}
+
 /* ---------- Motion (Release 0.10, lib/motion.ts) ----------
    Only opacity, transform and stroke-dashoffset. `backwards` holds the start
    frame during the delay; nothing stays transformed afterwards. The reduced-

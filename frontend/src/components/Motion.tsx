@@ -33,14 +33,19 @@ export function Entrance({
 
 /** A headline number that counts up from 0 on the page's first view, and from the old value
     to the new one when it changes later (e.g. after a sync). Screen readers get the final
-    value only; while counting, the moving digits are aria-hidden. */
+    value only; while counting, the moving digits are aria-hidden and the final value holds
+    the width. */
 export function CountUp({ value, format, className }: { value: number; format: (v: number) => string; className?: string }) {
   const shown = useCountUp(value)
   if (shown === value) return <span className={className}>{format(value)}</span>
+  // While counting, the final value holds the width (transparent, but still what screen
+  // readers get), so "0" growing into "1,307" never pushes the text after it.
   return (
-    <span className={className}>
-      <span aria-hidden="true">{format(shown)}</span>
-      <span className="sr-only">{format(value)}</span>
+    <span className={`inline-grid ${className ?? ''}`}>
+      <span className="opacity-0 [grid-area:1/1]">{format(value)}</span>
+      <span aria-hidden="true" className="[grid-area:1/1]">
+        {format(shown)}
+      </span>
     </span>
   )
 }

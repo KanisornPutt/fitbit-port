@@ -183,6 +183,25 @@ export function Masthead({ kicker, title, meta }: { kicker: ReactNode; title: Re
   )
 }
 
+/** RM-07d: placeholder for a StoryHeadline that's still loading. Same wrapper, type sizes
+    and line heights (two headline lines, two lede lines), so the story lands without pushing
+    the page down. */
+export function StorySkeleton() {
+  const bar = 'block rounded-[10px] bg-surface-2'
+  return (
+    <div aria-hidden="true" className="grid gap-3.5 pt-5 pb-6 md:pt-7 md:pb-8">
+      <div className="max-w-[28ch] font-heading text-[clamp(1.75rem,1.15rem+1.9vw,2.75rem)] leading-[1.16]">
+        <span className={`${bar} my-[0.08em] h-[1em] w-full`} />
+        <span className={`${bar} my-[0.08em] h-[1em] w-2/3`} />
+      </div>
+      <div className="max-w-[62ch] text-[clamp(1.0625rem,1rem+0.3vw,1.25rem)] leading-normal">
+        <span className={`${bar} my-[0.25em] h-[1em] w-full`} />
+        <span className={`${bar} my-[0.25em] h-[1em] w-1/2`} />
+      </div>
+    </div>
+  )
+}
+
 /** One-sentence, data-generated headline + lede. Wrap the key phrase in <em>
     to get the highlighter style: <StoryHeadline headline={<>You slept <em>6h 49m</em></>} />. */
 export function StoryHeadline({

@@ -18,8 +18,8 @@ import { DayReadView } from '../components/journal/DayReadView'
 import { labelForFactor } from '../components/journal/EntryPills'
 import { WeekChart } from '../components/journal/WeekChart'
 import { type Segment, buildJournalStory } from '../components/journal/story'
+import { Card, Masthead, Note, StatusPill, StoryHeadline, StorySkeleton } from '../components/ui'
 import { Skeleton } from '../components/Motion'
-import { Card, Masthead, Note, StatusPill, StoryHeadline } from '../components/ui'
 import { type JournalEntry, fetchJournalRange } from '../lib/api'
 import type { CalendarCell } from '../lib/calendarColors'
 import { formatDay, formatMonth, localDateKey, parseDateKey } from '../lib/dates'
@@ -67,6 +67,8 @@ export function Journal() {
   const todayEntry = weekEntries[todayKey]
   const mood = (r: number) => moodLabel(options, r)
 
+  // Labels come from the journal options, so wait for both before showing the story.
+  const ready = !!weekQuery.data && (!!options || optionsError)
   const story = weekQuery.data
     ? buildJournalStory(weekEntries, weekKeys, { mood, factor: (id) => labelForFactor(options, id) })
     : null
@@ -134,16 +136,19 @@ export function Journal() {
         <p className="py-8 text-attention-text" role="alert">
           Could not load the journal. Check that the backend is running, then reload.
         </p>
-      ) : story ? (
+      ) : ready && story ? (
         <StoryHeadline id="journal-story" coachPage="journal" headline={render(story.headline)} lede={render(story.lede)} />
       ) : (
-        <div className="py-8">
+        <>
           <p className="sr-only" role="status">
             Loading your notes…
           </p>
-          <Skeleton className="h-9 w-3/4 max-w-[560px]" />
-          <Skeleton className="mt-3 h-5 w-1/2 max-w-[420px]" />
-        </div>
+          <StorySkeleton />
+          <div aria-hidden="true" className="grid gap-6">
+            <Skeleton className="h-[300px] rounded-card" />
+            <Skeleton className="h-[420px] rounded-card" />
+          </div>
+        </>
       )}
 
       {optionsError && (
@@ -152,6 +157,9 @@ export function Journal() {
         </p>
       )}
 
+      {/* The story, week card and calendar land together (no push-down as data arrives). */}
+      {(ready || weekQuery.isError) && (
+      <>
       <Card as="article" aria-labelledby="week-h">
         <div className="mb-3.5 flex flex-wrap items-baseline justify-between gap-3">
           <div>
@@ -195,6 +203,8 @@ export function Journal() {
           onOpen={() => openCheckIn(selectedDate)}
         />
       </div>
+      </>
+      )}
 
       {openFor && options && (
         <CheckIn key={openFor} date={openFor} entry={entryFor(openFor)} onClose={closeCheckIn} onSaved={saved} />
