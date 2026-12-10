@@ -1,5 +1,7 @@
 import type { SleepSummary } from '../../lib/api'
+import { formatDay } from '../../lib/dates'
 import { formatDuration } from '../../lib/duration'
+import { useChartTip } from '../ChartTooltip'
 
 /** Stage order and colours (deep → light, awake last), as in the mockup. */
 export const STAGES = [
@@ -17,11 +19,21 @@ export function stageSummary(s: SleepSummary): string {
 /** Proportional stage bar (not in time order). Falls back to a plain sleep bar with no stages. */
 export function StageBar({ session, height = 22 }: { session: SleepSummary; height?: number }) {
   const total = STAGES.reduce((n, st) => n + (session.stage_minutes[st.key] ?? 0), 0)
+  const [tipRef, tip] = useChartTip([
+    {
+      anchor: { x: 0, top: 0, bottom: height, halfW: 0, flipBelow: true, centered: true },
+      content: {
+        title: formatDay(session.night_date),
+        rows: total === 0 ? [{ label: 'Asleep', value: formatDuration(session.duration_minutes) }] : STAGES.filter((st) => session.stage_minutes[st.key]).map((st) => ({ label: st.label, value: formatDuration(session.stage_minutes[st.key]) })),
+      },
+    },
+  ])
   return (
+    <div ref={tipRef} className="relative">
     <div
-      role="img"
+      {...tip.bind(0)}
       aria-label={stageSummary(session)}
-      className="flex overflow-hidden"
+      className="flex overflow-hidden outline-offset-2 focus-visible:outline-2 focus-visible:outline-ink-text"
       style={{ height, borderRadius: height > 18 ? 7 : 5, gap: height > 18 ? 2 : 1, background: 'var(--surface)' }}
     >
       {total === 0 ? (
@@ -35,11 +47,12 @@ export function StageBar({ session, height = 22 }: { session: SleepSummary; heig
               key={st.key}
               className="block h-full"
               style={{ width: `${(m / total) * 100}%`, background: st.color }}
-              title={`${st.label} ${formatDuration(m)}`}
             />
           )
         })
       )}
+    </div>
+    {tip.node}
     </div>
   )
 }

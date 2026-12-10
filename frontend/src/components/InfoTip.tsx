@@ -6,21 +6,52 @@
 import { useId, useRef, type ReactNode } from 'react'
 
 const EDGE = 8 // px kept clear of the screen edge
+const CARD_PAD = 4 // px kept clear of the card's border
 
 export function InfoTip({ label, children, align = 'start' }: { label: string; children: ReactNode; align?: 'start' | 'end' }) {
   const id = useId()
   const tip = useRef<HTMLSpanElement>(null)
-  // When it opens, nudge the tooltip sideways so it stays on screen (phones).
-  // Measured right away: hover/focus already show it (getBoundingClientRect
-  // forces layout), and rAF can be paused in background tabs.
+  // When it opens, keep the tooltip inside its card and on screen. The card is
+  // the nearest ancestor marked [data-card], a <section>/<article>, or carrying
+  // the app's card class (rounded-card); with none, only the screen limits it.
+  // If the tooltip would cross the card's right edge it lines up with the
+  // icon's right edge instead (and the other way round at the left edge); any
+  // remainder is nudged with a transform. Measured right away: hover/focus
+  // already show it (getBoundingClientRect forces layout), and rAF can be
+  // paused in background tabs.
   const place = () => {
     const el = tip.current
     if (!el) return
     el.style.transform = ''
-    const r = el.getBoundingClientRect()
+    el.style.left = ''
+    el.style.right = ''
+    let r = el.getBoundingClientRect()
     if (r.width === 0) return
     const vw = document.documentElement.clientWidth
-    const shift = r.left < EDGE ? EDGE - r.left : r.right > vw - EDGE ? vw - EDGE - r.right : 0
+    const card = el.closest('[data-card], section, article, .rounded-card')?.getBoundingClientRect()
+    const min = Math.max(EDGE, card ? card.left + CARD_PAD : EDGE)
+    const max = Math.min(vw - EDGE, card ? card.right - CARD_PAD : vw - EDGE)
+    if (align === 'start' && r.right > max) {
+      el.style.left = 'auto'
+      el.style.right = '0'
+      r = el.getBoundingClientRect()
+      if (r.left < min) {
+        // Too wide for either alignment: go back to the icon's left edge.
+        el.style.left = ''
+        el.style.right = ''
+        r = el.getBoundingClientRect()
+      }
+    } else if (align === 'end' && r.left < min) {
+      el.style.left = '0'
+      el.style.right = 'auto'
+      r = el.getBoundingClientRect()
+      if (r.right > max) {
+        el.style.left = ''
+        el.style.right = ''
+        r = el.getBoundingClientRect()
+      }
+    }
+    const shift = r.left < min ? min - r.left : r.right > max ? max - r.right : 0
     if (shift) el.style.transform = `translateX(${Math.round(shift)}px)`
   }
   return (

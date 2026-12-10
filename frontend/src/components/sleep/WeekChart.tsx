@@ -5,7 +5,9 @@
 
 import { formatDay, formatShortDate, formatWeekday } from '../../lib/dates'
 import { formatDuration } from '../../lib/duration'
+import { barAnchor, useChartTip } from '../ChartTooltip'
 import { LegendItem } from '../ui'
+import { STAGES } from './StageBar'
 import type { Night } from './sleepModel'
 import { chartHeightFor, useElementWidth } from './useElementWidth'
 
@@ -59,22 +61,39 @@ export function WeekChart({
   const bw = Math.min(64, band * 0.58)
   const narrow = band < 62
 
+  const [tipRef, tip] = useChartTip(
+    dates.map((d, i) => {
+      const night = nights[d]
+      const cx = l + band * i + band / 2
+      if (!night) return { anchor: barAnchor(cx, Y(120) - 22, Y(0), bw), content: { title: formatDay(d), rows: [{ value: 'Not synced' }] } }
+      const rows = [{ label: 'Night sleep', value: formatDuration(night.main.duration_minutes) }]
+      for (const nap of night.naps) rows.push({ label: 'Nap', value: formatDuration(nap.duration_minutes) })
+      for (const st of STAGES) {
+        const m = night.main.stage_minutes?.[st.key]
+        if (m) rows.push({ label: st.label, value: formatDuration(m) })
+      }
+      return { anchor: barAnchor(cx, Y(totals[i]) - 22, Y(0), bw), content: { title: formatDay(d), rows } }
+    }),
+  )
+
   const summary = dates
     .map((d) => (nights[d] ? `${formatDay(d)} ${formatDuration(nights[d].main.duration_minutes)}${nights[d].naps.length ? ' plus nap' : ''}` : `${formatDay(d)} not synced`))
     .join('; ')
 
   return (
     <figure className="m-0 min-w-0">
+      <div ref={tipRef} className="relative">
       <div ref={ref} className="w-full [contain:inline-size]">
         {w > 0 && (
           <svg
             width={w}
             height={h}
             viewBox={`0 0 ${w} ${h}`}
-            role="img"
+            role="group"
             aria-label={`Hours of sleep for each of the past seven nights, with an ${formatDuration(goal)} goal line. ${summary}.`}
             className="block"
           >
+            {tip.active !== null && <rect x={l + band * tip.active} y={t} width={band} height={ih} fill="var(--surface-2)" />}
             {Array.from({ length: maxHours / 2 + 1 }, (_, i) => i * 2).map((hh) => (
               <g key={hh}>
                 <line x1={l} x2={w - r} y1={Y(hh * 60)} y2={Y(hh * 60)} stroke={hh ? 'var(--border)' : 'var(--rule)'} />
@@ -192,8 +211,13 @@ export function WeekChart({
                 )}
               </>
             )}
+            {dates.map((d, i) => (
+              <rect key={d} x={l + band * i} y={t} width={band} height={ih} fill="transparent" className="outline-offset-[-2px] focus-visible:outline-2 focus-visible:outline-ink-text" {...tip.bind(i)} />
+            ))}
           </svg>
         )}
+      </div>
+      {tip.node}
       </div>
       <figcaption className="mt-2.5 flex flex-wrap gap-x-4 gap-y-1.5 text-sm text-fg-muted">
         <LegendItem color="var(--c-sleep)">Night sleep</LegendItem>

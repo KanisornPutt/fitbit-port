@@ -5,8 +5,9 @@
 import type { KeyboardEvent } from 'react'
 import { formatDay, parseDateKey } from '../../lib/dates'
 import { formatDuration } from '../../lib/duration'
+import { barAnchor, useChartTip } from '../ChartTooltip'
 import { Card, CardHead } from '../ui'
-import { StageLegend } from './StageBar'
+import { STAGES, StageLegend } from './StageBar'
 import type { Night } from './sleepModel'
 import { TIMELINE_ROWS, hourLabel, hourTicks, placeSegments, rowIndex } from './timeline'
 import { useElementWidth } from './useElementWidth'
@@ -54,10 +55,33 @@ export function NightByNight({
   }
   const X = (v: number) => (axis ? PAD_L + ((v - axis.x0) / (axis.x1 - axis.x0)) * (W - PAD_L - PAD_R) : PAD_L)
 
-  const keyHandler = (date: string) => (e: KeyboardEvent) => {
+  const [tipRef, tip] = useChartTip(
+    rows.map((r, i) => {
+      const y0 = TOP + i * ROW_H
+      const asleep = r.night ? (r.night.main.asleep_minutes ?? r.night.main.duration_minutes) : null
+      const stageRows = r.night
+        ? STAGES.flatMap((st) => {
+            const m = r.night.main.stage_minutes?.[st.key]
+            return m ? [{ label: st.label, value: formatDuration(m) }] : []
+          })
+        : []
+      return {
+        anchor: { ...barAnchor(Math.min(W / 2, PAD_L + 90), y0 + (ROW_H - BAR_H) / 2, y0 + ROW_H, 0), flipBelow: true },
+        content: {
+          title: formatDay(r.date),
+          rows: asleep === null ? [{ value: 'No sleep recorded' }] : [{ label: 'Asleep', value: formatDuration(asleep) }, ...stageRows],
+        },
+      }
+    }),
+  )
+
+  // Enter/Space select the night; the arrow keys (from the tooltip hook) move between rows.
+  const keyHandler = (date: string, i: number) => (e: KeyboardEvent) => {
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault()
       onSelect(date)
+    } else {
+      tip.bind(i).onKeyDown(e)
     }
   }
 
@@ -69,6 +93,7 @@ export function NightByNight({
       ) : (
         <>
           <div ref={ref} className="overflow-x-auto">
+            <div ref={tipRef} className="relative" style={{ width: W }}>
             <svg viewBox={`0 0 ${W} ${H}`} width={W} height={H} role="group" aria-label="Sleep stages for each of the past nights on one clock" className="block max-w-none">
               {hourTicks(axis.x0, axis.x1, W - PAD_L - PAD_R).map((t) => (
                 <g key={t} aria-hidden="true">
@@ -85,13 +110,16 @@ export function NightByNight({
                 return (
                   <g
                     key={r.date}
+                    {...tip.bind(i)}
                     role="button"
-                    tabIndex={0}
                     aria-pressed={isSel}
                     aria-label={`${formatDay(r.date)}${asleep !== null ? `, ${formatDuration(asleep)} asleep` : ', no sleep recorded'}`}
                     className="cursor-pointer outline-offset-[-2px] focus-visible:outline-2 focus-visible:outline-ink-text"
-                    onClick={() => onSelect(r.date)}
-                    onKeyDown={keyHandler(r.date)}
+                    onClick={() => {
+                      tip.bind(i).onClick()
+                      onSelect(r.date)
+                    }}
+                    onKeyDown={keyHandler(r.date, i)}
                   >
                     <rect x={0} y={y0} width={W} height={ROW_H} rx="6" style={{ fill: isSel ? 'var(--surface-2)' : 'transparent' }} />
                     <text x={6} y={y0 + ROW_H / 2 + 4} fontSize="12.5" fontWeight={isSel ? 700 : 400} style={{ fill: 'var(--fg)' }}>
@@ -116,6 +144,8 @@ export function NightByNight({
                 )
               })}
             </svg>
+            {tip.node}
+            </div>
           </div>
           <div className="mt-3">
             <StageLegend />

@@ -21,16 +21,19 @@ export const AXIS_TICK = { fontSize: 12, fill: 'var(--fg-muted)' } as const
 export const GRID = { stroke: 'var(--border)', vertical: false } as const
 export const ANIMATION_MS = 250
 
+/** The tooltip surface, shared by Recharts' tooltip and the hand-drawn charts' ChartTooltip. */
+export const TOOLTIP_STYLE = {
+  background: 'var(--surface)',
+  border: '1px solid var(--border)',
+  borderRadius: 10,
+  color: 'var(--fg)',
+  fontSize: 14,
+} as const
+
 export function tooltipProps(formatValue: (v: number) => string = (v) => formatNumber(v)) {
   return {
     cursor: { stroke: 'var(--rule)', fill: 'var(--surface-2)' },
-    contentStyle: {
-      background: 'var(--surface)',
-      border: '1px solid var(--border)',
-      borderRadius: 10,
-      color: 'var(--fg)',
-      fontSize: 14,
-    },
+    contentStyle: TOOLTIP_STYLE,
     itemStyle: { color: 'var(--fg)' },
     labelStyle: { color: 'var(--fg-muted)', fontWeight: 600 },
     labelFormatter: (label: unknown) => (typeof label === 'string' && /^\d{4}-\d{2}-\d{2}/.test(label) ? formatDay(label) : String(label)),

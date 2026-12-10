@@ -6,6 +6,7 @@ import { niceTicks } from '../../lib/chart'
 import { formatDay, formatShortDate, formatWeekday } from '../../lib/dates'
 import { formatCompact, formatNumber } from '../../lib/format'
 import { chartHeightFor, useElementWidth } from '../sleep/useElementWidth'
+import { barAnchor, useChartTip } from '../ChartTooltip'
 import { LegendItem } from '../ui'
 import type { DayPoint } from './activityModel'
 
@@ -29,21 +30,37 @@ export function StepsChart({ points, goal, todayKey }: { points: DayPoint[]; goa
   const showValues = band >= 54
   const labelEvery = week ? 1 : Math.ceil(44 / band)
 
+  const [tipRef, tip] = useChartTip(
+    points.map((p, i) => {
+      const cx = l + band * i + band / 2
+      const top = p.value === null ? Y(0) - 20 : Y(p.value) - (showValues ? 22 : 0)
+      return {
+        anchor: barAnchor(cx, top, Y(0), bw),
+        content: {
+          title: formatDay(p.date),
+          rows: [{ value: p.value === null ? 'No data' : `${formatNumber(p.value)} steps${p.date === todayKey ? ' so far' : ''}` }],
+        },
+      }
+    }),
+  )
+
   const summary = points
     .map((p) => `${formatDay(p.date)} ${p.value === null ? 'no data' : `${formatNumber(p.value)} steps`}${p.date === todayKey ? ' so far' : ''}`)
     .join('; ')
 
   return (
     <figure className="m-0 min-w-0">
+      <div ref={tipRef} className="relative">
       <div ref={ref} className="w-full [contain:inline-size]">
         {w > 0 && (
-          <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} role="img" className="block" aria-label={`Steps per day${goal ? ` against a ${formatNumber(goal)} goal` : ''}. ${summary}.`}>
+          <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} role="group" className="block" aria-label={`Steps per day${goal ? ` against a ${formatNumber(goal)} goal` : ''}. ${summary}.`}>
             <defs>
               <pattern id="steps-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
                 <rect width="6" height="6" fill="var(--band-steps)" />
                 <rect width="2.5" height="6" fill="var(--c-steps)" />
               </pattern>
             </defs>
+            {tip.active !== null && <rect x={l + band * tip.active} y={t} width={band} height={ih} fill="var(--surface-2)" />}
             {ticks.map((v) => (
               <g key={v}>
                 <line x1={l} x2={w - r} y1={Y(v)} y2={Y(v)} stroke={v ? 'var(--border)' : 'var(--rule)'} />
@@ -121,8 +138,13 @@ export function StepsChart({ points, goal, todayKey }: { points: DayPoint[]; goa
                 )}
               </>
             )}
+            {points.map((p, i) => (
+              <rect key={p.date} x={l + band * i} y={t} width={band} height={ih} fill="transparent" className="outline-offset-[-2px] focus-visible:outline-2 focus-visible:outline-ink-text" {...tip.bind(i)} />
+            ))}
           </svg>
         )}
+      </div>
+      {tip.node}
       </div>
       <figcaption className="mt-2.5 flex flex-wrap gap-x-4 gap-y-1.5 text-sm text-fg-muted">
         <LegendItem color="var(--c-steps)">Steps</LegendItem>

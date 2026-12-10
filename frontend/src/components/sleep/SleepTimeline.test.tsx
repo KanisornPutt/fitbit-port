@@ -124,6 +124,26 @@ describe('NightByNight', () => {
     expect(onSelect).toHaveBeenCalledWith('2026-12-01')
   })
 
+  it('shows the night, its asleep time and every stage in one tooltip on hover, focus and tap', () => {
+    const rich = groupNights([{ ...session('2026-12-02', segments), asleep_minutes: 290, stage_minutes: { DEEP: 30, REM: 30, LIGHT: 230, AWAKE: 10 } }])
+    render(<NightByNight dates={dates} nights={rich} selected={null} onSelect={() => {}} />)
+    const row = screen.getByRole('button', { name: /Wed, Dec 2/ })
+    fireEvent.mouseEnter(row)
+    const tip = screen.getByRole('tooltip')
+    expect(tip).toHaveTextContent('Wed, Dec 2')
+    expect(tip).toHaveTextContent('Asleep : 4h 50m')
+    expect(tip).toHaveTextContent('Deep : 30m')
+    expect(tip).toHaveTextContent('Light : 3h 50m')
+    fireEvent.mouseLeave(row)
+    expect(screen.queryByRole('tooltip')).toBeNull()
+    fireEvent.focus(screen.getByRole('button', { name: /Tue, Dec 1/ }))
+    expect(screen.getByRole('tooltip')).toHaveTextContent('No sleep recorded')
+    fireEvent.click(row)
+    expect(screen.getByRole('tooltip')).toHaveTextContent('Wed, Dec 2')
+    fireEvent.pointerDown(document.body)
+    expect(screen.queryByRole('tooltip')).toBeNull()
+  })
+
   it('says so when no night has stage data', () => {
     render(<NightByNight dates={dates} nights={{}} selected={null} onSelect={() => {}} />)
     expect(screen.getByText(/no stage data for these nights/i)).toBeInTheDocument()

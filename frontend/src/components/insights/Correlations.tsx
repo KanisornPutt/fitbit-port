@@ -151,7 +151,7 @@ export function CorrelationsCard({
         )}
       />
       {ready.length > 0 && (
-        <ul className="m-0 mb-4 max-w-[56rem] list-none p-0" aria-label="Findings">
+        <ul className="m-0 mb-4 list-none p-0" aria-label="Findings">
           {ready.map((c) => (
             <FindingRow key={`${c.factor}-${c.metric}`} c={c} />
           ))}
@@ -176,7 +176,7 @@ export function CorrelationsCard({
             </>
           )}
           {locked.length > 0 && (
-            <ul className="m-0 grid max-w-[40rem] list-none gap-2.5 p-0" aria-label="Locked findings">
+            <ul className="m-0 grid list-none gap-2.5 p-0" aria-label="Locked findings">
               {locked.map((c) => {
                 const { yesShort, have } = shortSide(c, minPerGroup)
                 return (

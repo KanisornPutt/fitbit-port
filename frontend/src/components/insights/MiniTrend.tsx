@@ -2,9 +2,10 @@
    used in pairs (load / recovery) so the training-load banner's words can be
    checked by eye. */
 
-import { formatShortDate } from '../../lib/dates'
+import { formatDay, formatShortDate } from '../../lib/dates'
 import { niceTicks } from '../../lib/chart'
 import { formatNumber } from '../../lib/format'
+import { useChartTip } from '../ChartTooltip'
 import { SvgText } from '../vitals/SvgText'
 import { type DatedValue, clamp, dateTicks, daysBetween, gapPath, linearFit, useMeasuredWidth } from '../vitals/chartMath'
 
@@ -44,9 +45,25 @@ export function MiniTrend({
   const first = points[0]
   const last = points[points.length - 1]
 
+  const bw = Math.max(3, Math.min(22, slot * 0.62))
+  const [tipRef, tip] = useChartTip(
+    points.map((p) => ({
+      anchor: { x: x(p.date), top: y(p.value) - (kind === 'line' ? 8 : 0), bottom: y(p.value) + 8, halfW: kind === 'bar' ? bw / 2 : 8, flipBelow: kind === 'line' },
+      content: { title: formatDay(p.date), rows: [{ value: `${formatNumber(p.value)} ${unit}` }] },
+    })),
+  )
+  const activePoint = tip.active !== null ? points[tip.active] : null
+
   return (
+    <div ref={tipRef} className="relative">
     <div ref={ref} className="min-w-0 overflow-hidden">
-      <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} role="img" aria-label={ariaLabel} className="block" data-chart="mini-trend">
+      <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} role="group" aria-label={ariaLabel} className="block" data-chart="mini-trend">
+        {activePoint &&
+          (kind === 'bar' ? (
+            <rect x={x(activePoint.date) - slot / 2} y={PAD.t} width={slot} height={ih} fill="var(--surface-2)" />
+          ) : (
+            <line x1={x(activePoint.date)} x2={x(activePoint.date)} y1={PAD.t} y2={PAD.t + ih} stroke="var(--rule)" />
+          ))}
         {ticks.map((t) => (
           <g key={t}>
             <line x1={PAD.l} x2={PAD.l + iw} y1={y(t)} y2={y(t)} stroke="var(--border)" />
@@ -65,21 +82,14 @@ export function MiniTrend({
           </SvgText>
         ))}
         {kind === 'bar'
-          ? points.map((p) => {
-              const bw = Math.max(3, Math.min(22, slot * 0.62))
-              return (
-                <rect key={p.date} x={x(p.date) - bw / 2} y={y(p.value)} width={bw} height={Math.max(0, y(y0) - y(p.value))} rx={2} fill={color}>
-                  <title>{`${formatShortDate(p.date)}: ${formatNumber(p.value)} ${unit}`}</title>
-                </rect>
-              )
-            })
+          ? points.map((p) => (
+              <rect key={p.date} x={x(p.date) - bw / 2} y={y(p.value)} width={bw} height={Math.max(0, y(y0) - y(p.value))} rx={2} fill={color} />
+            ))
           : (
             <>
               <path d={gapPath(points, x, y)} fill="none" stroke={color} strokeWidth={2} strokeLinejoin="round" />
               {points.map((p) => (
-                <circle key={p.date} cx={x(p.date)} cy={y(p.value)} r={2.8} fill="var(--surface)" stroke={color} strokeWidth={1.5}>
-                  <title>{`${formatShortDate(p.date)}: ${formatNumber(p.value)} ${unit}`}</title>
-                </circle>
+                <circle key={p.date} cx={x(p.date)} cy={y(p.value)} r={2.8} fill="var(--surface)" stroke={color} strokeWidth={1.5} />
               ))}
             </>
           )}
@@ -95,7 +105,12 @@ export function MiniTrend({
             data-trend=""
           />
         )}
+        {points.map((p, i) => (
+          <rect key={p.date} x={x(p.date) - slot / 2} y={PAD.t} width={slot} height={ih} fill="transparent" className="outline-offset-[-2px] focus-visible:outline-2 focus-visible:outline-ink-text" {...tip.bind(i)} />
+        ))}
       </svg>
+    </div>
+    {tip.node}
     </div>
   )
 }

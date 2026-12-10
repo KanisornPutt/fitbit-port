@@ -6,6 +6,7 @@
 import { useState } from 'react'
 import type { SleepSegment } from '../../lib/api'
 import { formatClock } from '../../lib/dates'
+import { ChartTooltip, barAnchor } from '../ChartTooltip'
 import { useElementWidth } from './useElementWidth'
 import { TIMELINE_ROWS, type PlacedSegment, hourLabel, hourTicks, placeSegments, rowIndex, segmentLabel, timelineSummary } from './timeline'
 
@@ -38,7 +39,6 @@ export function SleepTimeline({ segments, className }: { segments: SleepSegment[
   const step = placed.map((s, i) => `${i ? 'L' : 'M'}${X(s.a)},${rowMid(s.stage)}L${X(s.b)},${rowMid(s.stage)}`).join('')
   const summary = timelineSummary(segments)
   const tip = active === null ? null : placed[active]
-  const tipX = tip ? Math.min(Math.max(X((tip.a + tip.b) / 2), 90), W - 90) : 0
   const tipY = tip ? TOP + rh * rowIndex(tip.stage) + (rh - bh) / 2 : 0
 
   return (
@@ -87,13 +87,10 @@ export function SleepTimeline({ segments, className }: { segments: SleepSegment[
         </g>
       </svg>
       {tip && (
-        <div
-          role="tooltip"
-          className="pointer-events-none absolute z-10 rounded-md border border-border bg-surface px-2 py-1 text-sm whitespace-nowrap text-fg shadow-card"
-          style={{ left: tipX, top: tipY, transform: 'translate(-50%, calc(-100% - 4px))' }}
-        >
-          {segmentLabel(tip)}
-        </div>
+        <ChartTooltip
+          anchor={{ ...barAnchor(X((tip.a + tip.b) / 2), tipY, tipY + bh, Math.max(1.5, X(tip.b) - X(tip.a))), flipBelow: true }}
+          content={{ title: segmentLabel(tip), rows: [] }}
+        />
       )}
       <figcaption className="sr-only">{summary}</figcaption>
     </figure>

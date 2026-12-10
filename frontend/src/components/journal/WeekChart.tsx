@@ -51,7 +51,7 @@ export function WeekChart({
   return (
     <figure ref={ref} className="m-0 min-w-0" role="group" aria-label={`Weekly mood, ${summary}`}>
       <ResponsiveContainer width="100%" aspect={narrow ? 2.1 : 2.4} minHeight={narrow ? 140 : 220} maxHeight={320}>
-        <ComposedChart data={data} margin={{ top: 18, right: 14, bottom: 4, left: 0 }}>
+        <ComposedChart data={data} margin={{ top: 18, right: 14, bottom: 4, left: 0 }} accessibilityLayer>
           <CartesianGrid {...GRID} />
           <XAxis
             dataKey="date"

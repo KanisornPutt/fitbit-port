@@ -3,9 +3,10 @@
    ringed and labelled in words ("▲ 4 nights above usual"), so the flag never
    relies on colour alone (the RHR line is itself red). */
 
-import { formatShortDate } from '../../lib/dates'
+import { formatDay, formatShortDate } from '../../lib/dates'
 import { niceTicks } from '../../lib/chart'
 import { formatNumber } from '../../lib/format'
+import { type TipAnchor, type TipContent, useChartTip } from '../ChartTooltip'
 import { SvgText } from './SvgText'
 import { type DatedValue, clamp, dateTicks, daysBetween, gapPath, useMeasuredWidth } from './chartMath'
 
@@ -97,13 +98,33 @@ export function VitalChart({
     callout = { x: anchorEnd ? x(last.date) : x(first.date), y: yy, anchor: anchorEnd ? 'end' : 'start', text }
   }
 
+  const colW = iw / span
+  const avgByDate = new Map((trend?.avg ?? []).map((a) => [a.date, a.value]))
+  const rangeByDate = new Map((trend?.range ?? []).map((r) => [r.date, r]))
+  const [tipRef, tip] = useChartTip(
+    points.map((p): { anchor: TipAnchor; content: TipContent } => {
+      const rows: TipContent['rows'] = [{ label: trend ? 'Night' : undefined, value: `${fmt(p.value)} ${unit}`.trim() }]
+      const avg = avgByDate.get(p.date)
+      if (avg !== undefined) rows.push({ label: '7-day average', value: `${fmt(avg)} ${unit}`.trim() })
+      const rg = rangeByDate.get(p.date)
+      if (rg) rows.push({ label: 'Normal range', value: `${fmt(rg.low)} to ${fmt(rg.high)} ${unit}`.trim() })
+      if (outside.has(p.date)) rows.push({ value: `${direction === 'above' ? 'Above' : 'Below'} your usual range` })
+      return {
+        anchor: { x: x(p.date), top: y(p.value) - 8, bottom: y(p.value) + 8, halfW: 8, flipBelow: true },
+        content: { title: formatDay(p.date), rows },
+      }
+    }),
+  )
+  const activePoint = tip.active !== null ? points[tip.active] : null
+
   return (
+    <div ref={tipRef} className="relative">
     <div ref={ref} className="min-w-0 overflow-hidden">
       <svg
         width={width}
         height={height}
         viewBox={`0 0 ${width} ${height}`}
-        role="img"
+        role="group"
         aria-label={ariaLabel}
         className="block"
         data-chart="vital"
@@ -126,6 +147,7 @@ export function VitalChart({
             data-band=""
           />
         )}
+        {activePoint && <line x1={x(activePoint.date)} x2={x(activePoint.date)} y1={PAD.t} y2={PAD.t + ih} stroke="var(--rule)" />}
         {ticks.map((t) => (
           <g key={t}>
             <line x1={PAD.l} x2={PAD.l + iw} y1={y(t)} y2={y(t)} stroke="var(--border)" />
@@ -169,9 +191,7 @@ export function VitalChart({
                 fill={isOut ? markColor : 'var(--surface)'}
                 stroke={isOut ? markColor : color}
                 strokeWidth={1.5}
-              >
-                <title>{`${formatShortDate(p.date)}: ${fmt(p.value)} ${unit}${isOut ? ` (${direction} usual range)` : ''}`}</title>
-              </circle>
+              />
             </g>
           )
         })}
@@ -180,7 +200,12 @@ export function VitalChart({
             {callout.text}
           </SvgText>
         )}
+        {points.map((p, i) => (
+          <rect key={p.date} x={x(p.date) - colW / 2} y={PAD.t} width={colW} height={ih} fill="transparent" className="outline-offset-[-2px] focus-visible:outline-2 focus-visible:outline-ink-text" {...tip.bind(i)} />
+        ))}
       </svg>
+    </div>
+    {tip.node}
     </div>
   )
 }

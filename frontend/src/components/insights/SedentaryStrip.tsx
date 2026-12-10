@@ -5,10 +5,11 @@
 
 import { useQuery } from '@tanstack/react-query'
 import { type SedentaryResult, fetchTrend } from '../../lib/api'
-import { localDateKey, parseDateKey } from '../../lib/dates'
+import { formatDay, localDateKey, parseDateKey } from '../../lib/dates'
 import { formatDuration } from '../../lib/duration'
 import { plural } from '../../lib/format'
 import { makePin } from '../../lib/pins'
+import { useChartTip } from '../ChartTooltip'
 import { Card, CardHead, StatusPill } from '../ui'
 import { SvgText } from '../vitals/SvgText'
 import { addDays, clamp, daysBetween, useMeasuredWidth } from '../vitals/chartMath'
@@ -16,7 +17,7 @@ import { addDays, clamp, daysBetween, useMeasuredWidth } from '../vitals/chartMa
 const DAYS = 14
 const PAD = { l: 6, r: 6, t: 22, b: 22 }
 
-function Strip({
+export function Strip({
   days,
   threshold,
   streak,
@@ -34,10 +35,26 @@ function Strip({
   const bw = Math.min(26, slot * 0.66)
   const y = (v: number) => PAD.t + ih * (1 - v / max)
   const streakFrom = days.length - streak
+  const [tipRef, tip] = useChartTip(
+    days.map((d, i) => {
+      const over = d.value !== null && d.value >= threshold
+      return {
+        anchor: { x: PAD.l + slot * (i + 0.5), top: d.value === null ? PAD.t + ih - 24 : y(d.value) - (over ? 20 : 4), bottom: PAD.t + ih, halfW: bw / 2 },
+        content: {
+          title: formatDay(d.date),
+          rows:
+            d.value === null
+              ? [{ value: 'No data' }]
+              : [{ value: `${formatDuration(d.value)} sedentary` }, ...(over ? [{ value: 'At or above the flag line' }] : [])],
+        },
+      }
+    }),
+  )
 
   return (
+    <div ref={tipRef} className="relative">
     <div ref={ref} className="min-w-0 overflow-hidden">
-      <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} role="img" className="block" data-chart="sedentary-strip"
+      <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} role="group" className="block" data-chart="sedentary-strip"
         aria-label={`Sedentary time for the last ${days.length} completed days against the ${formatDuration(threshold)} flag line`}>
         {streak > 0 && (
           <rect
@@ -52,6 +69,7 @@ function Strip({
             strokeDasharray="4 3"
           />
         )}
+        {tip.active !== null && <rect x={PAD.l + slot * tip.active} y={PAD.t} width={slot} height={ih} fill="var(--surface-2)" />}
         {days.map((d, i) => {
           const cx = PAD.l + slot * (i + 0.5)
           const over = d.value !== null && d.value >= threshold
@@ -61,9 +79,7 @@ function Strip({
                 <rect x={cx - bw / 2} y={PAD.t + ih - 3} width={bw} height={3} rx={1.5} fill="var(--track)" />
               ) : (
                 <rect x={cx - bw / 2} y={y(d.value)} width={bw} height={PAD.t + ih - y(d.value)} rx={3}
-                  fill={over ? 'var(--warn)' : 'var(--rule-strong)'}>
-                  <title>{`${d.date}: ${formatDuration(d.value)} sedentary${over ? ' (at or above the flag line)' : ''}`}</title>
-                </rect>
+                  fill={over ? 'var(--warn)' : 'var(--rule-strong)'} />
               )}
               {over && (
                 <SvgText x={cx} y={y(d.value!) - 4} anchor="middle" color="var(--warn-text)" weight={700}>
@@ -82,7 +98,12 @@ function Strip({
         <SvgText x={PAD.l + 2} y={y(threshold) - 6} color="var(--warn-text)" weight={600} halo>
           {`flag line ${formatDuration(threshold)}`}
         </SvgText>
+        {days.map((d, i) => (
+          <rect key={d.date} x={PAD.l + slot * i} y={PAD.t} width={slot} height={ih} fill="transparent" className="outline-offset-[-2px] focus-visible:outline-2 focus-visible:outline-ink-text" {...tip.bind(i)} />
+        ))}
       </svg>
+    </div>
+    {tip.node}
     </div>
   )
 }
