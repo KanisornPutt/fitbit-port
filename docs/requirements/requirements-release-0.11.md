@@ -1,6 +1,6 @@
 # FitBit Port — Release 0.11.0 Requirements: sleep breakdown and sleep score
 
-_Status: **DRAFT 2026-12-11, waiting for approval.** Decisions D1–D10 each carry a recommendation. Also in 0.11.0: log files and a Logs card in Settings (R11-10, its own doc). UI layout is a separate design step (mockups) after approval; this doc only fixes the new values the UI must show._
+_Status: **APPROVED 2026-12-11 as recommended** (D1–D10, with D2 as updated for the Health profile). UI mockups come first (R11-11); the UI is built only after you pick a direction. Also in 0.11.0: log files and a Logs card in Settings (R11-10, its own doc, still a draft for its own approval)._
 
 ## Problem
 
@@ -101,10 +101,34 @@ The REM and deep thresholds come from lab sleep studies. A wrist tracker's stage
 - **R11-04 (score)** `compute_sleep_score(night, standards, baselines, weights)` returns the total, band and each part with its value, points, max points, the standard or usual range it was judged against, and its band (D4, D5). Standards by age group live in `metrics/config.yaml` under `sleep_standards`, with the source cited in a comment.
 - **R11-05 (health profile)** Settings → **Health profile**: birth date (optional, not in the future), stored as `app_settings.profile_birth_date`. Shown read-only beside it: the latest height and weight from Fitbit, if any, and Google's age if readable (D2). `GET/PUT /api/settings/profile`. The age group follows from the birth date (D2, D3). Nothing else is asked.
 - **R11-06 (API)** `/api/sleep` sessions gain a `quality` block (R11-02 figures plus R11-04 score) for main-sleep nights, and the response gains `avg_score_7d` and `nights_scored_7d`. `/api/summary`'s last night gains `score` and `band`.
-- **R11-07 (UI: values only, layout from mockups)** The Sleep page gets a score card for the selected night with its five parts, and the new breakdown rows: time to fall asleep, time to sound sleep, sound sleep, full awakenings, awake time, restlessness, efficiency, sleeping HR (with lowest point), HRV. The week view gains the nightly score, and Today's Last night card shows the score and band. Each figure has an **i** tooltip that names the standard or "your usual" it's judged against. The design is picked the usual way: 2–3 mockups with real data, in git-ignored `design/mockups/sleep-score/`, picked by the user before the UI is built.
+- **R11-07 (UI: values)** The new values the UI must show:
+  - **Sleep page:** a score card for the selected night with its five parts, and the new breakdown rows: time to fall asleep, time to sound sleep, sound sleep, full awakenings, awake time, restlessness, efficiency, sleeping HR (with its lowest point), HRV. The week view gains the nightly score.
+  - **Today:** the Last night card shows the score and band.
+  - **Settings:** the Health profile card (R11-05).
+
+  Each figure has an **i** tooltip naming the standard, or "your usual", it's judged against. Layout comes from R11-11.
 - **R11-08 (coach)** `get_day` gains the score, band and breakdown. `get_metric_trend` accepts `sleep_score`. The digest mentions the score in one phrase when it's notable (Low, or the best of the week). The playbook explains that the score is ours and is not Fitbit's.
 - **R11-09 (demo)** `seed_demo.py` generates short awakenings, overnight HR and a birth date, so `make demo` shows every new card.
 - **R11-10 (also in 0.11.0) — Log files and a Logs card in Settings.** Specified separately in [requirements-logging.md](requirements-logging.md) (D1–D7, RL-01..07, with its own acceptance list). It doesn't depend on the sleep work, so it can be built before, after or alongside it.
+
+- **R11-11 (UI mockups, before any UI is built)** 2–3 clickable HTML mockups with real data, in git-ignored `design/mockups/sleep-score/`, compared side by side. They cover all three places:
+  - the **Sleep page**: score card, five-part breakdown, new night rows, score in the week view
+  - **Today's sleep section**: the Last night card with score and band
+  - the **Settings → Health profile** card: birth date, plus Fitbit's height, weight and age shown read-only
+
+  Light and dark at 375 and 1512 px, in the app's palette (neutral background, one main colour, several secondary colours; "Low", not red). The user picks one direction, or a mix, and that choice is recorded here before R11-07 is built.
+
+## Release plan (0.11.0)
+
+Work happens on branch `release-0.11`. Main gets the release only when it's done.
+
+1. **R11-00** read-only API check (Profile age, height and weight, `shortAwakenings`) → write the outcome here.
+2. **R11-11 mockups** → the user picks a direction. Can run alongside step 3.
+3. **Backend:** R11-01 sync + re-fetch → R11-02 night metrics → R11-03 `sleep_nightly` + retention → R11-04 score + standards config → R11-05 profile API → R11-06 `/api/sleep` and `/api/summary`. Tests on synthetic nights only.
+4. **Frontend** (R11-07) from the chosen mockup: Sleep page, Today, Settings Health profile. Checked with `ui-check.js` at 375 / 1512 / 1920, light and dark.
+5. **Coach and demo:** R11-08, R11-09.
+6. **Logging** (R11-10), once its own doc is approved. It's independent of the sleep work, so it can go in at any step.
+7. Release: version bump, CHANGELOG, `docs/releases/v0.11.0.md`, `make check`, tag. Push only when the user says.
 
 ## Acceptance
 
