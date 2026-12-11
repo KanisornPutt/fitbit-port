@@ -1,0 +1,130 @@
+# FitBit Port — Release 0.11.0 Requirements: sleep breakdown and sleep score
+
+_Status: **DRAFT 2026-12-11, waiting for approval.** Decisions D1–D10 each carry a recommendation. UI layout is a separate design step (mockups) after approval; this doc only fixes the new values the UI must show._
+
+## Problem
+
+The Sleep page shows how long you slept, your stages, bedtime, consistency and debt. It doesn't say **how well** you slept: how long you took to settle, how broken the night was, how restless you were, or whether your body actually recovered. Google, Apple and Oura each roll this into a breakdown plus one score. We want the same from our own data: a breakdown, plus our own score built from our own formula.
+
+## What others do (research, 2026-12-11)
+
+| | Google / Fitbit (Apr 2026) | Apple (watchOS 26) | Oura |
+|---|---|---|---|
+| Parts | duration, time to sound sleep, sound sleep (calm HR), restlessness (wakes < 5 min), interruptions (awake ≥ 5 min), full awakenings | duration 50, bedtime consistency 30, interruptions 20 | total sleep, efficiency, restfulness, REM, deep, latency, timing |
+| Weights | not published ("duration is the majority") | published (50/30/20) | not published ("total sleep is the most significant") |
+| Targets | by age, sex and sleep amount (numbers not published) | not published | AASM general recommendations |
+| Heart | inside "sound sleep" / "time to sound sleep" | none | resting HR is an input |
+| Bands | 90+ Excellent · 80–89 Good · 60–79 Fair · < 60 Poor | 96+ Very High · 81–95 High · 61–80 OK · 41–60 Low · ≤ 40 Very Low | 85+ Optimal · 70–84 Good · 60–69 Fair · < 60 Pay attention |
+
+All three keep their formula private, so ours will never match their numbers. It's **our score** and is labelled that way.
+
+### Published standards we can use
+
+The **National Sleep Foundation sleep-quality consensus** (Ohayon et al., *Sleep Health* 3 (2017) 6–19) gives "good" and "not good" thresholds by **age group**: young adult 18–25, adult 26–64, older adult 65+. It has **no sex split**.
+
+| Indicator | Good | Not good |
+|---|---|---|
+| Time to fall asleep (latency) | ≤ 30 min (≤ 15 best) | > 60 min (46–60 also not good, except 65+) |
+| Awakenings > 5 min | 0–1 (0–2 for 65+) | ≥ 4 |
+| Awake time after first falling asleep (WASO) | ≤ 20 min | ≥ 41 min (18–64); ≥ 51 min (65+) |
+| Sleep efficiency (asleep ÷ in bed) | ≥ 85 % | ≤ 74 % (≤ 64 % for 18–25) |
+| REM % of sleep (adults) | 21–30 % | ≥ 41 % |
+| Deep (N3) % of sleep (adults) | 16–20 % | ≤ 5 % |
+
+**Duration** (NSF 2015, Hirshkowitz et al.): 7–9 h for 18–64 and 7–8 h for 65+.
+
+The REM and deep thresholds come from lab sleep studies. A wrist tracker's stages are rougher, so these get a small weight.
+
+**Heart rate and HRV.** There is no clinical reference range for wearable HRV. Across a large Fitbit population study (Natarajan et al., *Lancet Digital Health* 2020), RMSSD falls with age but shows **no sex difference**. Healthy people of the same age differ several-fold, so a population range can't judge one person's night. The heart parts therefore use **your own baseline**.
+
+## Data we have (checked read-only on the real DB, 90 nights)
+
+- **Stages:** start/end/type per interval in `sleep_sessions.payload_json.stages`. ✅
+- **Overnight heart rate:** `heart_rate_minutes` has min/avg/max per minute, about 28 samples a minute, with full overnight coverage. ✅ It can be freed after N years (R8-07b), so any per-night figure built from it must be saved before it goes (R11-03).
+- **Nightly HRV, resting HR, normal ranges:** already in `vitals_daily` and the baselines (FR-013, RH-02). ✅
+- **`minutesToFallAsleep`** from the API is **0 on every stored night**, so latency has to be worked out from the stages. ⚠️
+- **Short awakenings:** the Google Health API's sleep record has a `shortAwakenings` list and `outOfBedSegments`, but `client.get_sleep_sessions` keeps only `stages` and `summary`. Stored nights have a median of **1** in-night AWAKE stage, so the brief stirs that make up "restlessness" aren't stored. ❌ Needs a sync change plus a re-fetch (R11-01).
+- **Existing `interruptions`** (`api/sleep.py`) counts **every** AWAKE stage except the last, of any length. It wrongly includes the AWAKE stage at lights-out, which is really time to fall asleep, and it doesn't separate wakes of ≥ 5 min from short ones. R11-02 replaces it.
+
+## Decisions
+
+- **D1 — Standards or your own baseline?** _Recommended: both, split by kind of measure._
+  - **Sleep behaviour** (duration, latency, awakenings, WASO, efficiency, deep/REM share) is judged against the **published standards for your age group**. These don't move when you've had a bad month, which answers the worry that a bad stretch makes a poor baseline.
+  - **Body signals** (sleeping heart rate, overnight HRV) are judged against **your own normal range**, as Vitals already does. No population range can judge them. The range uses the median and spread of the last 60 nights, so a few bad nights barely move it.
+  - **Bedtime regularity** is compared with your own usual bedtime. There's no standard for when to sleep, only for keeping it steady.
+- **D2 — Profile: what to ask.** _Recommended:_ **birth year only**, in a new Settings card "About you". It picks the age group, and the group moves with your birthday year. **Sex isn't asked**: none of the standards above split by sex, so it would collect personal data for nothing. Add it later only if a standard that needs it is adopted. _Alternative:_ birth year and sex now, "for later".
+- **D3 — No birth year set.** _Recommended:_ use the adult 26–64 standards, and show "Using adult standards — set your birth year in Settings" once on the score card. The score still works.
+- **D4 — Score parts and weights** (100 points, values in `metrics/config.yaml` under `sleep_score`, NFR-016). _Recommended:_
+
+  | Part | Points | Built from | Full points | Zero points |
+  |---|---|---|---|---|
+  | **Duration** | 35 | time asleep vs target: your sleep goal if set, else the age group's lower bound (7 h) | ≥ target | ≤ target − 3 h, linear between |
+  | **Continuity** | 25 | latency 5 · awakenings ≥ 5 min 7 · WASO 8 · restlessness 5 | NSF "good" | NSF "not good", linear between |
+  | **Restoration** | 20 | sleeping HR 10 · overnight HRV 10 vs your normal range (D6) | at or better than your usual | ≥ 2 SD worse |
+  | **Depth** | 10 | deep % 5 · REM % 5 | in the NSF good band | ≤ 5 % deep / ≥ 41 % REM, or far below |
+  | **Regularity** | 10 | bedtime vs your 14-night circular median | within ± 30 min | ≥ 2 h off, linear between |
+
+  - Restlessness has no published standard. It is scored against your own 60-night median (more stirs than usual costs points), until enough nights exist (D7).
+  - A part with missing data is left out and the rest are rescaled, like the recovery score (FR-014). A night with no stages (CLASSIC) or shorter than 3 h gets no score.
+  - _Alternative:_ Apple's simpler 50/30/20 (duration, bedtime, interruptions). It's easier to explain, but it ignores the heart data, which the user asked for.
+- **D5 — Score bands.** _Recommended:_ **85+ Great · 70–84 Good · 60–69 Fair · < 60 Low**, in the app's existing colours. "Low", never red: the 0.2 review found red overused. Each part shows the same four words.
+- **D6 — Sleeping heart rate.** _Recommended:_ the average HR over asleep minutes, compared with your own 30-night sleeping-HR baseline, lower being better. We don't compare it with the day's resting HR, as Fitbit's old score did, because Fitbit's resting HR is itself largely measured during sleep, so the two move together. Also show the **lowest** 5-minute average and when it happened. An early low suggests good recovery; a low just before waking often means a late meal or alcohol. This is information only, not part of the score.
+- **D7 — Time to sound sleep and sound sleep** (Google-style, from overnight HR). _Recommended:_
+  - **Time to sound sleep:** from bedtime to the start of the first 10-minute stretch that is all non-AWAKE stages with HR ≤ that night's sleeping average + 5 bpm.
+  - **Sound sleep:** total minutes of non-AWAKE stages meeting the same calm-HR rule.
+  - Both are shown in the breakdown. Only plain **latency** (lights-out to first sleep stage) is scored, because "sound sleep" is our own definition with no standard behind it.
+- **D8 — Re-fetch history for short awakenings.** _Recommended:_ yes, one re-fetch of every stored night's sleep record after the sync change, run as part of the release (sleep records are small: 90 nights ≈ a few requests). Nights the API no longer returns keep their current data and show restlessness as "—".
+- **D9 — Recovery score.** _Recommended:_ **unchanged** in 0.11. Its sleep part stays time asleep vs baseline. Feeding the sleep score into recovery would count HRV twice, since recovery already uses HRV. Revisit after living with the score for a few weeks.
+- **D10 — Naps.** _Recommended:_ naps get no score and don't affect the night's score (the main-sleep rule, FR-015).
+
+## Requirements
+
+- **R11-00 (check, before building)** Make a one-off **read-only** API call for a few recent nights and confirm that `shortAwakenings` and `outOfBedSegments` actually come back for this account, and in what shape. If they don't, restlessness falls back to the HR-only proxy (minutes asleep where the minute's max − min HR > 15 bpm). The doc is updated with the outcome before R11-01.
+- **R11-01 (sync)** `get_sleep_sessions` and `upsert_sleep_sessions` keep `shortAwakenings` (start/end) and `outOfBedSegments` in `payload_json`. There is no schema change: the payload is JSON. A one-off re-fetch covers all stored nights (D8) and is recorded in `app_settings`, so it runs once.
+- **R11-02 (night metrics)** New `app/metrics/sleep_quality.py` works out per main-sleep night:
+  - latency (leading AWAKE before the first sleep stage)
+  - time to sound sleep and sound-sleep minutes (D7)
+  - full awakenings (in-night AWAKE ≥ 5 min, not the first or last stage) and their minutes
+  - WASO (all awake time between first sleep and final wake)
+  - restlessness (count and minutes of short awakenings plus AWAKE < 5 min)
+  - efficiency
+  - deep % and REM %
+  - sleeping HR (average, lowest 5-min and its time)
+  - overnight HRV (from `vitals_daily`)
+  - bedtime offset from the 14-night median
+
+  The old `interruptions` field becomes `full_awakenings` and leaves out the lights-out AWAKE stage. `interruptions` stays in the API for one release as an alias, for the frontend switch.
+- **R11-03 (stored per night)** The HR-based figures (sleeping HR, lowest 5-min, sound sleep, time to sound sleep) are saved per night in a new table `sleep_nightly` (night_date PK, figures, computed_at). They are worked out at sync for new nights, backfilled once for stored nights, and covered by retention's "save derived numbers before freeing" step (R8-07b). The stage-based figures are cheap and computed on request.
+- **R11-04 (score)** `compute_sleep_score(night, standards, baselines, weights)` returns the total, band and each part with its value, points, max points, the standard or usual range it was judged against, and its band (D4, D5). Standards by age group live in `metrics/config.yaml` under `sleep_standards`, with the source cited in a comment.
+- **R11-05 (profile)** Settings → **About you**: birth year (1900–current year, optional), stored as `app_settings.profile_birth_year`. `GET/PUT /api/settings/profile`. The age group follows from it (D2, D3). Nothing else is asked.
+- **R11-06 (API)** `/api/sleep` sessions gain a `quality` block (R11-02 figures plus R11-04 score) for main-sleep nights, and the response gains `avg_score_7d` and `nights_scored_7d`. `/api/summary`'s last night gains `score` and `band`.
+- **R11-07 (UI: values only, layout from mockups)** The Sleep page gets a score card for the selected night with its five parts, and the new breakdown rows: time to fall asleep, time to sound sleep, sound sleep, full awakenings, awake time, restlessness, efficiency, sleeping HR (with lowest point), HRV. The week view gains the nightly score, and Today's Last night card shows the score and band. Each figure has an **i** tooltip that names the standard or "your usual" it's judged against. The design is picked the usual way: 2–3 mockups with real data, in git-ignored `design/mockups/sleep-score/`, picked by the user before the UI is built.
+- **R11-08 (coach)** `get_day` gains the score, band and breakdown. `get_metric_trend` accepts `sleep_score`. The digest mentions the score in one phrase when it's notable (Low, or the best of the week). The playbook explains that the score is ours and is not Fitbit's.
+- **R11-09 (demo)** `seed_demo.py` generates short awakenings, overnight HR and a birth year, so `make demo` shows every new card.
+
+## Acceptance
+
+- Every main-sleep night with stages has a score from 0 to 100. Its parts add up to the total after rescaling, and each part states what it was judged against.
+- With no birth year, adult standards are used and the card says so. Setting a birth year of 65+ visibly changes the awakenings and WASO thresholds.
+- The lights-out AWAKE stage counts as latency, never as an awakening.
+- Restlessness shows real counts after the re-fetch, or "—" for nights the API didn't return.
+- Freeing minute detail (R8-07b) leaves sleeping HR and sound sleep intact for freed nights.
+- Tests use synthetic nights only (never `data/fitbit.db`). `make check` passes. The UI is checked with `ui-check.js` at 375 / 1512 / 1920, light and dark.
+
+## Out of scope
+
+- Changing the recovery score (D9).
+- Asking for sex, weight or other profile data (D2).
+- Sleep coaching plans or bedtime reminders.
+- Overnight HRV detail from Takeout (RH-05, still waiting for an export).
+- Matching Google's, Apple's or Oura's numbers.
+
+## Sources
+
+- NSF sleep-quality recommendations (Ohayon et al. 2017) — https://pubmed.ncbi.nlm.nih.gov/28346153/
+- NSF sleep-duration recommendations: Hirshkowitz et al., *Sleep Health* 1 (2015) 40–43
+- Google Health Help, Sleep Score — https://support.google.com/fitbit/answer/14236513
+- Google Health API, sleep data type — https://developers.google.com/health/data-types/sleep
+- Apple Watch User Guide, sleep score — https://support.apple.com/en-is/guide/watch/apded441a669/watchos
+- Oura, Sleep Score and Sleep Contributors — https://support.ouraring.com/hc/en-us/articles/360025445574-Sleep-Score
+- HRV in 8 million Fitbit users: Natarajan et al., *Lancet Digital Health* 2 (2020) e650–e657 (abstract only)
