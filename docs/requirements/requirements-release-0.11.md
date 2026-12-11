@@ -155,7 +155,7 @@ The REM and deep thresholds come from lab sleep studies. A wrist tracker's stage
     There's no separate "Also from this night" card.
   - **Round 3 (2026-12-12):** the ranges card gets more room for readability: 16 px names, the standard on its own 14 px line, 19 px values, a 10 px track, a divider and 12 px padding per row, and columns at least 400 px wide (two columns at 1512 px, one on a phone).
   - **Round 4 (2026-12-12):** round 3 was too big, so sizes moved to the middle: 15 px names, 13 px standard line, 17 px values, a 9 px track, 8 px row padding, and columns at least 360 px wide. That's about 740 px tall at 1512.
-  - **Round 5 (2026-12-12), final sizes:** 14.5 px names, 12.5 px standard line, 16 px values, an 8 px track, 7 px row padding, 15.5 px group headings, and columns at least 350 px wide. That's about 690 px tall at 1512.
+  - **Round 5 (2026-12-12):** a smaller step (about 690 px) was tried and rejected. **Round 4's sizes are final for the build**; they may be tweaked after seeing the real page.
 
 ## Release plan (0.11.0)
 
