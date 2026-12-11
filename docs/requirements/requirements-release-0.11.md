@@ -80,6 +80,13 @@ The REM and deep thresholds come from lab sleep studies. A wrist tracker's stage
 - **D9 — Recovery score.** _Recommended:_ **unchanged** in 0.11. Its sleep part stays time asleep vs baseline. Feeding the sleep score into recovery would count HRV twice, since recovery already uses HRV. Revisit after living with the score for a few weeks.
 - **D10 — Naps.** _Recommended:_ naps get no score and don't affect the night's score (the main-sleep rule, FR-015).
 
+- **D11 — Regularity direction (open, found while building the mockups, 2026-12-12).** As written in D4, an *earlier* bedtime than usual costs points too. On real data this gives a 23:56 night 0/10 for regularity, because the 14-night usual is around 2–3 AM, which punishes exactly the habit being built. Options:
+  - (a) both ways, as written (Apple-like)
+  - (b) **only later than usual costs points**
+  - (c) compare with a target bedtime you set
+
+  The mockups have a toggle for (a) and (b). That night scores 80 under (a) and 90 under (b). Decide when picking the mockup.
+
 ## Requirements
 
 - **R11-00 (check, before building)** Make a one-off **read-only** API call: read the Profile (is the age readable with our current permissions?) and the latest height and weight, then a few recent nights, and confirm that `shortAwakenings` and `outOfBedSegments` actually come back for this account, and in what shape. If they don't, restlessness falls back to the HR-only proxy (minutes asleep where the minute's max − min HR > 15 bpm). The doc is updated with the outcome before R11-01.
@@ -118,7 +125,7 @@ The REM and deep thresholds come from lab sleep studies. A wrist tracker's stage
 - **R11-09 (demo)** `seed_demo.py` generates short awakenings, overnight HR and a birth date, so `make demo` shows every new card.
 - **R11-10 (also in 0.11.0) — Log files and a Logs card in Settings.** Specified separately in [requirements-logging.md](requirements-logging.md) (D1–D7, RL-01..07, with its own acceptance list). It doesn't depend on the sleep work, so it can be built before, after or alongside it.
 
-- **R11-11 (UI mockups, before any UI is built)** 2–3 clickable HTML mockups with real data, in git-ignored `design/mockups/sleep-score/`, compared side by side. They cover all three places:
+- **R11-11 (UI mockups, before any UI is built)** 2–3 clickable HTML mockups with real data, in git-ignored `design/mockups/sleep-score/` (**built 2026-12-12**: A score dial, B against the standard, C night story; served by the `design-mockups` launch config at http://localhost:4173/sleep-score/), compared side by side. They cover all three places:
   - the **Sleep page**: score card, five-part breakdown, new night rows, score in the week view
   - **Today's sleep section**: the Last night card with score and band
   - the **Settings → Health profile** card: birth date, plus Fitbit's height, weight and age shown read-only
