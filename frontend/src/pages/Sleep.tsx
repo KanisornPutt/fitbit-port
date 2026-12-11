@@ -9,8 +9,11 @@ import { Icon } from '../components/icons'
 import { Skeleton } from '../components/Motion'
 import { NightByNight } from '../components/sleep/NightByNight'
 import { NightDetail } from '../components/sleep/NightDetail'
+import { HowTheNightWent } from '../components/sleep/HowTheNightWent'
 import { RecentSessions } from '../components/sleep/RecentSessions'
+import { SleepScoreCard } from '../components/sleep/SleepScoreCard'
 import { SleepStats } from '../components/sleep/SleepStats'
+import { SleepWeekCard } from '../components/sleep/SleepWeekCard'
 import { WeekChart } from '../components/sleep/WeekChart'
 import { groupNights, latestSyncedNight, nightMinutes, sleepHeadline, sleepLede, windowDates } from '../components/sleep/sleepModel'
 import { Card, CardHead, EmptyState, Masthead, StatusPill, StoryHeadline, StorySkeleton } from '../components/ui'
@@ -31,6 +34,7 @@ export function Sleep() {
   const goal = data?.goal_minutes_per_night ?? 480
   const dates = windowDates(data?.window_7d)
   const selected = picked ?? latest
+  const selectedQuality = selected ? (nights[selected]?.main.quality ?? null) : null
   const monthName = month.toLocaleDateString('en-US', { month: 'long' })
 
   return (
@@ -77,6 +81,11 @@ export function Sleep() {
       {data && (
         <>
           <Story data={data} dates={dates} nights={nights} goal={goal} />
+
+          <div className="mt-6 grid gap-6 @[1100px]:grid-cols-2">
+            <SleepScoreCard date={selected} quality={selectedQuality} />
+            <SleepWeekCard dates={dates} nights={nights} selected={selected} onSelect={setPicked} quality7d={data.quality_7d} />
+          </div>
 
           <SleepStats data={data} windowNights={dates.map((d) => nights[d]).filter(Boolean)} />
 
@@ -155,6 +164,8 @@ export function Sleep() {
               <NightDetail date={selected} night={selected ? nights[selected] : undefined} goal={goal} todayKey={todayKey} latestSynced={latest} />
             </div>
           </div>
+
+          <HowTheNightWent date={selected} quality={selectedQuality} />
 
           <RecentSessions sessions={data.sessions} nights={nights} />
         </>

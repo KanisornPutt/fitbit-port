@@ -30,7 +30,96 @@ export type SleepSummary = {
   segments: SleepSegment[]
   time_to_bed: string | null
   time_in_bed_minutes: number | null
-  interruptions: { count: number; duration_minutes: number }
+  /** @deprecated alias of full_awakenings for one release; read full_awakenings first. */
+  interruptions?: { count: number; duration_minutes: number }
+  /** Awake stretches of 5 min or more inside the night (release 0.11). */
+  full_awakenings?: { count: number; duration_minutes: number }
+  /** Our sleep score and the figures behind it; null for naps, CLASSIC nights and nights under 3 h. */
+  quality?: SleepQuality | null
+}
+
+export type SleepPartKey = 'duration' | 'continuity' | 'restoration' | 'depth' | 'regularity'
+export type SleepBand = 'Great' | 'Good' | 'Fair' | 'Low'
+export type SleepVerdict = 'Good' | 'Fair' | 'Low'
+
+export type SleepPart = {
+  key: SleepPartKey
+  /** null = no data for this part; it is left out and the rest rescaled. */
+  points: number | null
+  max: number
+}
+
+export type SleepMeasure = {
+  key: string
+  /** The scored part this belongs to; "unscored" (or missing) for the "Also from this night" group. */
+  part?: SleepPartKey | 'unscored' | null
+  label: string
+  value: number | null
+  unit?: string | null
+  source?: 'standard' | 'usual' | null
+  note?: string | null
+  good?: [number, number] | null
+  bad?: [number, number] | null
+  usual?: number | null
+  domain?: [number, number] | null
+  verdict?: SleepVerdict | null
+  extra?: string | null
+}
+
+export type SleepQuality = {
+  score: number | null
+  band: SleepBand | null
+  age_group?: string | null
+  age_group_source?: 'birth_date' | 'default' | null
+  parts: SleepPart[]
+  /** Parts that lost 2 points or more, most first, at most 2. */
+  most_lost?: SleepPartKey[]
+  bedtime_offset_minutes?: number | null
+  bedtime_note?: 'good_change' | 'before_10pm' | null
+  measures: SleepMeasure[]
+}
+
+export type SleepQuality7d = {
+  avg_score: number | null
+  nights_scored: number
+  best: { night_date: string; score: number } | null
+  /** Percent of each part's points kept over the window (0-100). */
+  part_pct: Partial<Record<SleepPartKey, number | null>>
+  weakest_part: SleepPartKey | null
+}
+
+export type HealthProfile = {
+  birth_date: string | null
+  age: number | null
+  age_group: string
+  age_group_source: 'birth_date' | 'default'
+  height: { value: number; date: string } | null
+  weight: { value: number; date: string } | null
+}
+
+export async function fetchProfile(): Promise<HealthProfile> {
+  const res = await fetch('/api/profile')
+  if (!res.ok) throw new Error('failed to load profile')
+  return res.json()
+}
+
+export async function saveProfile(birthDate: string | null): Promise<HealthProfile> {
+  const res = await fetch('/api/profile', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ birth_date: birthDate }),
+  })
+  if (!res.ok) {
+    let detail = ''
+    try {
+      const body = await res.json()
+      detail = typeof body.detail === 'string' ? body.detail : ''
+    } catch {
+      /* no body */
+    }
+    throw new Error(detail || `Couldn't save (${res.status})`)
+  }
+  return res.json()
 }
 
 /** Where "usual" sits on the 0–100 recovery scale and the word bands, from
@@ -74,6 +163,8 @@ export type SummarySleep = {
   stage_minutes: Record<string, number>
   /** Time-ordered stage timeline; empty when the night has no stage data. */
   segments: SleepSegment[]
+  /** Our sleep score for this night (release 0.11); null when it can't be scored. */
+  quality?: SleepQuality | null
 }
 
 export type SummaryResponse = {
@@ -108,6 +199,8 @@ export type SleepResponse = {
   nights_counted_28d?: number
   window_7d?: SleepWindow
   window_28d?: SleepWindow
+  /** Score summary over the same 7-night window (release 0.11). */
+  quality_7d?: SleepQuality7d | null
 }
 
 /** The nights an aggregate covers. It ends yesterday until today's night syncs. */

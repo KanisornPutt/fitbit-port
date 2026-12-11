@@ -13,6 +13,8 @@ import { Card, CardHead, EmptyState, LegendItem, Note, StatusPill } from '../ui'
 import { Icon } from '../icons'
 import { makePin } from '../../lib/pins'
 import { SleepTimeline } from '../sleep/SleepTimeline'
+import { ScoreDial } from '../sleep/ScoreDial'
+import { BAND_CLASS, mostLostLine } from '../sleep/quality'
 
 function clockLabel(minutes: number): string {
   const h = (((Math.round(minutes / 60) % 24) + 24) % 24)
@@ -139,6 +141,8 @@ export function LastNightCard({
   const night = lastNight ?? latest
   const yesterday = new Date(parseDateKey(today).getTime() - 864e5)
   const delta = night && goalMinutes ? nightMinutes(night) - goalMinutes : null
+  const quality = night?.quality && night.quality.score != null ? night.quality : null
+  const lost = quality ? mostLostLine(quality) : null
 
   return (
     <Card as="article" aria-labelledby="night-h">
@@ -160,6 +164,8 @@ export function LastNightCard({
                   rem: night.stage_minutes.REM ? formatDuration(night.stage_minutes.REM) : null,
                   light: night.stage_minutes.LIGHT ? formatDuration(night.stage_minutes.LIGHT) : null,
                   awake: night.stage_minutes.AWAKE ? formatDuration(night.stage_minutes.AWAKE) : null,
+                  sleep_score: night.quality?.score ?? null,
+                  sleep_band: night.quality?.band ?? null,
                 },
                 { metric: 'sleep', range: night.night_date },
               )
@@ -179,7 +185,8 @@ export function LastNightCard({
         </EmptyState>
       ) : (
         <>
-          <div className="mb-3 flex flex-wrap items-end gap-x-7 gap-y-3">
+          <div className="mb-3 flex flex-wrap items-center gap-x-7 gap-y-3">
+            {quality && <ScoreDial quality={quality} size={104} stroke={10} showOutOf={false} />}
             <Kv label="Asleep" big>
               <CountUp value={nightMinutes(night)} format={(n) => formatDuration(Math.round(n))} />
             </Kv>
@@ -195,6 +202,23 @@ export function LastNightCard({
               </div>
             )}
           </div>
+          {quality && lost && (
+            <p className="mt-0 mb-4 flex flex-wrap items-center gap-x-2 gap-y-1.5 text-[0.9375rem]" data-testid="last-night-score">
+              {quality.band && (
+                <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-sm font-semibold ${BAND_CLASS[quality.band]}`}>{quality.band} night</span>
+              )}
+              <span>
+                {lost.lead}
+                {lost.parts.map((p, i) => (
+                  <span key={p.key}>
+                    {i > 0 && ', and '}
+                    <b>{p.label}</b>
+                  </span>
+                ))}
+                {lost.parts.length > 0 && '.'}
+              </span>
+            </p>
+          )}
           <StageTimeline night={night} goal={goalMinutes} />
           <div className="mt-2.5 flex flex-wrap gap-x-[18px] gap-y-1.5 text-sm">
             {STAGES.filter((s) => (night.stage_minutes[s.key] ?? 0) > 0).map((s) => (

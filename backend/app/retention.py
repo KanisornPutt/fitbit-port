@@ -182,6 +182,12 @@ def derive(conn: sqlite3.Connection, cutoff: str, now: datetime | None = None) -
             stored += len(rows)
             day = end + timedelta(days=1)
 
+    # R11-03: save each night's heart-rate figures (sleeping HR, lowest 5 min, sound sleep)
+    # before the minute rows they come from are freed.
+    from app.metrics import sleep_nightly
+
+    sleep_nightly.ensure_sleep_nightly(conn, sleep_nightly.load_sessions(conn, until_end=cutoff), commit=False)
+
     # Totals the summary lacks (the interval tables are their only source).
     for table, (key, fn) in _SUMMARY_FIELDS.items():
         days = {
@@ -221,6 +227,12 @@ def derive_and_drop_days(conn: sqlite3.Connection, tables: Iterable[str], days: 
     now = now or datetime.now(_queries.TZ)
     stamp = datetime.now().astimezone().isoformat()
     days = sorted(days)
+    if "heart_rate_minutes" in tables:  # R11-03: a night ending on these days (or the next) keeps its HR figures
+        from app.metrics import sleep_nightly
+
+        wake = {d for day in days for d in (day, (date.fromisoformat(day) + timedelta(days=1)).isoformat())}
+        sessions = [s for s in sleep_nightly.load_sessions(conn) if s["end_time"][:10] in wake]
+        sleep_nightly.ensure_sleep_nightly(conn, sessions, commit=False)
     for day in days:
         value = _queries.compute_sedentary_by_date(conn, day, now, day).get(day)
         if value is not None:

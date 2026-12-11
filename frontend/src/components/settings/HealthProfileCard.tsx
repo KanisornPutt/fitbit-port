@@ -1,0 +1,144 @@
+/* Health profile (release 0.11, R11-05): your birth date, which picks the age
+   group for the sleep standards (National Sleep Foundation: 18-25, 26-64, 65+),
+   plus Fitbit's latest height and weight, read-only. Sex isn't asked: none of the
+   standards used depend on it. Self-contained: its own fetch and save. */
+
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useEffect, useId, useState } from 'react'
+import { type HealthProfile, fetchProfile, saveProfile } from '../../lib/api'
+import { formatDay, localDateKey } from '../../lib/dates'
+import { Button, Card, StatusPill } from '../ui'
+import { CARD_CONTAINER, ZoneRow } from './Zones'
+
+export const DEFAULT_AGE_LINE = 'Not set · using adult (26–64) standards'
+
+/** Whole years between a YYYY-MM-DD birth date and a YYYY-MM-DD "today". */
+export function ageOn(birth: string, today: string): number | null {
+  const b = /^(\d{4})-(\d{2})-(\d{2})$/.exec(birth)
+  const t = /^(\d{4})-(\d{2})-(\d{2})$/.exec(today)
+  if (!b || !t) return null
+  let age = +t[1] - +b[1]
+  if (+t[2] < +b[2] || (+t[2] === +b[2] && +t[3] < +b[3])) age--
+  return age
+}
+
+/** The age line under the date field, as the mockup words it. */
+export function ageGroupLine(birth: string, today: string): string {
+  if (!birth) return DEFAULT_AGE_LINE
+  const age = ageOn(birth, today)
+  if (age == null) return DEFAULT_AGE_LINE
+  if (birth > today) return 'That date is in the future.'
+  if (age > 120) return "That date doesn't look right."
+  if (age < 18) return `Age ${age} · under 18, not covered: using adult (26–64) standards`
+  const group = age <= 25 ? 'Young adult (18–25)' : age <= 64 ? 'Adult (26–64)' : 'Older adult (65+)'
+  return `Age ${age} · ${group} standards`
+}
+
+function Fact({ label, value, sub }: { label: string; value: string; sub: string }) {
+  return (
+    <div className="min-w-[150px] rounded-card-sm bg-surface-2 px-3 py-2.5">
+      <span className="block text-sm text-fg-muted">{label}</span>
+      <span className="font-heading text-[1.375rem] leading-tight font-bold tabular-nums">{value}</span>
+      <span className="block text-sm text-fg-muted">{sub}</span>
+    </div>
+  )
+}
+
+export function HealthProfileCard() {
+  const queryClient = useQueryClient()
+  const inputId = useId()
+  const today = localDateKey()
+  const { data, isError, isLoading } = useQuery({ queryKey: ['profile'], queryFn: fetchProfile })
+  const [birth, setBirth] = useState('')
+  const [loaded, setLoaded] = useState(false)
+  const [saved, setSaved] = useState(false)
+
+  useEffect(() => {
+    if (data && !loaded) {
+      setBirth(data.birth_date ?? '')
+      setLoaded(true)
+    }
+  }, [data, loaded])
+
+  const save = useMutation({
+    mutationFn: (value: string | null) => saveProfile(value),
+    onSuccess: (profile: HealthProfile) => {
+      queryClient.setQueryData(['profile'], profile)
+      setBirth(profile.birth_date ?? '')
+      setSaved(true)
+      // The score's age group may have changed.
+      void queryClient.invalidateQueries({ queryKey: ['sleep'] })
+      void queryClient.invalidateQueries({ queryKey: ['summary'] })
+    },
+  })
+
+  const unchanged = (data?.birth_date ?? '') === birth
+  const invalid = birth !== '' && (birth > today || (ageOn(birth, today) ?? 0) > 120)
+  const h = data?.height ?? null
+  const w = data?.weight ?? null
+
+  return (
+    <Card as="section" id="sec-health" aria-labelledby="settings-health" className={CARD_CONTAINER}>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <h2 id="settings-health" className="font-heading text-[1.375rem] leading-tight font-bold">
+          Health profile
+        </h2>
+        {saved && unchanged && <StatusPill status="good">Saved</StatusPill>}
+      </div>
+      <ZoneRow
+        first
+        left={
+          <>
+            <p className="m-0 max-w-[52ch] text-[0.9375rem]">
+              Your birth date picks the age group for the sleep standards (National Sleep Foundation: 18–25, 26–64, 65+). It stays on this computer.
+            </p>
+            <p className="m-0 max-w-[52ch] text-[0.9375rem] text-fg-muted">
+              Height and weight come from Fitbit. They're shown for reference and don't change your sleep score.
+            </p>
+          </>
+        }
+        right={
+          <>
+            {isError && <p className="m-0 font-semibold text-warn-text">Couldn't load your profile. Check that the backend is running.</p>}
+            <div className="grid gap-1.5">
+              <label htmlFor={inputId} className="text-sm font-semibold">
+                Birth date
+              </label>
+              <input
+                id={inputId}
+                type="date"
+                value={birth}
+                max={today}
+                disabled={isLoading || isError}
+                onChange={(e) => {
+                  setBirth(e.target.value)
+                  setSaved(false)
+                  save.reset()
+                }}
+                className="min-h-[46px] w-full max-w-[240px] rounded-xl border border-border bg-surface-2 px-3.5 py-2 font-body text-[0.9375rem] text-fg outline-none focus-visible:ring-2 focus-visible:ring-[var(--main-text)]"
+              />
+              <div className="text-sm" data-testid="age-line">
+                {ageGroupLine(birth, today)}
+              </div>
+            </div>
+            <div className="flex flex-wrap gap-3">
+              <Fact label="Height · from Fitbit" value={h ? `${h.value} cm` : '—'} sub={h ? `updated ${formatDay(h.date)}` : 'not in Fitbit'} />
+              <Fact label="Weight · from Fitbit" value={w ? `${w.value} kg` : '—'} sub={w ? `updated ${formatDay(w.date)}` : 'not in Fitbit'} />
+            </div>
+            <p className="m-0 text-sm text-fg-muted">Sex isn't asked: none of the standards used depend on it.</p>
+            {save.isError && (
+              <p role="alert" className="m-0 font-semibold text-warn-text">
+                {(save.error as Error).message}
+              </p>
+            )}
+            <div>
+              <Button type="button" disabled={unchanged || invalid || save.isPending} onClick={() => save.mutate(birth || null)}>
+                {save.isPending ? 'Saving…' : 'Save'}
+              </Button>
+            </div>
+          </>
+        }
+      />
+    </Card>
+  )
+}

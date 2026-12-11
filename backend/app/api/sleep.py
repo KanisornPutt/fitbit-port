@@ -8,6 +8,7 @@ from fastapi import APIRouter, Query
 from app.api._queries import cutoff_str, today_str
 from app.db.session import get_connection
 from app.metrics.service import effective_sleep_goal
+from app.metrics.sleep_nightly import night_qualities, quality_7d
 from app.metrics.sleep import (
     asleep_minutes,
     compute_sleep_debt,
@@ -37,12 +38,28 @@ def _minutes_of_day(iso_ts: str) -> float:
 
 def _interruptions(stages: list[dict]) -> dict:
     """Count + total duration of AWAKE intervals inside the night, excluding
-    the final wake (the last stage, when it's AWAKE, is just getting up)."""
+    the final wake (the last stage, when it's AWAKE, is just getting up).
+    Kept for one release as the alias of `full_awakenings` (R11-02), whose rule differs:
+    it also leaves out the lights-out AWAKE stage and counts only wakes of 5 min or more."""
     awake_indices = [i for i, stage in enumerate(stages) if stage["type"] == "AWAKE"]
     last_index = len(stages) - 1
     counted = [i for i in awake_indices if i != last_index]
     duration = sum(_duration_minutes(stages[i]["start"], stages[i]["end"]) for i in counted)
     return {"count": len(counted), "duration_minutes": round(duration, 1)}
+
+
+def _full_awakenings(stages: list[dict]) -> dict:
+    """In-night AWAKE of 5 min or more, not the lights-out stage (that is time to fall asleep)
+    and not the final wake (R11-02)."""
+    sleep_idx = [i for i, st in enumerate(stages) if st["type"] != "AWAKE"]
+    if not sleep_idx:
+        return {"count": 0, "duration_minutes": 0.0}
+    counted = [
+        _duration_minutes(st["start"], st["end"])
+        for st in stages[sleep_idx[0] : sleep_idx[-1] + 1]
+        if st["type"] == "AWAKE" and _duration_minutes(st["start"], st["end"]) >= 5
+    ]
+    return {"count": len(counted), "duration_minutes": round(sum(counted), 1)}
 
 
 # Aggregates always look back this far, whatever `days` the session list
@@ -60,6 +77,9 @@ def get_sleep(days: int = Query(28, ge=1, le=365)) -> dict:
             "WHERE end_time >= ? ORDER BY end_time DESC",
             (cutoff_str(max(days, _AGGREGATE_LOOKBACK_DAYS)),),
         ).fetchall()
+        # R11-06: `quality` (breakdown + our score) on every main-sleep STAGES night. Saves any
+        # missing sleep_nightly rows, so it runs on this connection.
+        quals = night_qualities(conn, cutoff_str(max(days, _AGGREGATE_LOOKBACK_DAYS)))
 
     all_sessions = []
     for sid, start, end, payload_json in rows:
@@ -79,6 +99,8 @@ def get_sleep(days: int = Query(28, ge=1, le=365)) -> dict:
                 "time_to_bed": stages[0]["start"] if stages else None,
                 "time_in_bed_minutes": _time_in_bed_minutes(stages),
                 "interruptions": _interruptions(stages),
+                "full_awakenings": _full_awakenings(stages),
+                "quality": None,
             }
         )
     sessions = [s for s in all_sessions if s["end_time"] >= list_cutoff]
@@ -87,6 +109,10 @@ def get_sleep(days: int = Query(28, ge=1, le=365)) -> dict:
     # dropped) over nights that have a synced session; missing nights are
     # skipped, not counted as 0. See app.metrics.sleep for the full rule.
     by_night = main_sleep_by_night(all_sessions)
+    for s in all_sessions:
+        entry = quals.get(s["night_date"])
+        if entry and by_night[s["night_date"]]["id"] == s["id"] == entry["session_id"]:
+            s["quality"] = entry["quality"]
     today = date.fromisoformat(today_str())
     window_7 = nightly_window(by_night, today=today, window_days=7)
     window_28 = nightly_window(by_night, today=today, window_days=28)
@@ -105,6 +131,9 @@ def get_sleep(days: int = Query(28, ge=1, le=365)) -> dict:
         "sleep_debt_minutes_7d": debt_7.debt_minutes,
         "bedtime_consistency_stddev_minutes_7d": consistency_stddev(bedtimes),
         "wake_time_consistency_stddev_minutes_7d": consistency_stddev(waketimes),
+        "quality_7d": quality_7d(
+            [{"night_date": n["night_date"], "quality": n["quality"]} for n in window_7.nights]
+        ),
         "goal_minutes_per_night": goal_minutes,
         # How many nights in each window have a synced session, and which
         # night dates the window spans, so the UI can say "6 of 7 nights".

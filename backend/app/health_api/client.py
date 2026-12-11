@@ -58,6 +58,11 @@ def _to_local(ts: str) -> datetime:
     return _parse_utc(ts).astimezone(LOCAL_TZ)
 
 
+def _segments(items: list | None) -> list[dict]:
+    """[{startTime, endTime, ...}] -> [{start, end}] as local datetimes (type is ignored)."""
+    return [{"start": _to_local(x["startTime"]), "end": _to_local(x["endTime"])} for x in items or []]
+
+
 def _civil_date(d: dict) -> date:
     return date(d["year"], d["month"], d["day"])
 
@@ -612,9 +617,48 @@ class HealthApiClient:
                         for s in sleep.get("stages", [])
                     ],
                     "summary": sleep.get("summary", {}),
+                    # R11-01: brief stirs (the "restlessness" input) and the API's own main/nap
+                    # flags. Only start/end are kept from a short awakening: its `type` is AWAKE
+                    # on older nights and LIGHT/REM on newer ones, so it is never used.
+                    "short_awakenings": _segments(sleep.get("shortAwakenings")),
+                    "main_sleep": (sleep.get("metadata") or {}).get("mainSleep"),
+                    "nap": (sleep.get("metadata") or {}).get("nap"),
+                    **(
+                        {"out_of_bed": _segments(sleep["outOfBedSegments"])}
+                        if sleep.get("outOfBedSegments")
+                        else {}
+                    ),
                 }
             )
         return out
+
+    # -- Body measures (R11-05: shown read-only on the Health profile card) ----------------
+
+    async def get_latest_body_measure(self, kind: str) -> dict | None:
+        """Newest `height` (cm) or `weight` (kg) record as {"value", "date"}, or None.
+        Both are tiny lists (a handful of records), so no date filter is needed."""
+        field = {"height": "heightMillimeters", "weight": "weightGrams"}[kind]
+        scale = {"height": 10.0, "weight": 1000.0}[kind]
+        best: tuple[str, float] | None = None
+        for p in await self._list(kind, None):
+            body = p.get(kind) or {}
+            if body.get(field) is None:
+                continue
+            when = (
+                ((body.get("sampleTime") or {}).get("physicalTime"))
+                or ((body.get("interval") or {}).get("startTime"))
+                or ""
+            )
+            try:
+                day = _to_local(when).date().isoformat() if when else ""
+            except ValueError:
+                day = ""
+            value = round(float(body[field]) / scale, 1)
+            if best is None or day >= best[0]:
+                best = (day, value)
+        if best is None:
+            return None
+        return {"value": best[1], "date": best[0] or None}
 
     # -- Rhythm -----------------------------------------------------------
 

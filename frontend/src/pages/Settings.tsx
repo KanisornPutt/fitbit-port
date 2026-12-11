@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { BackupCard } from '../components/settings/BackupCard'
 import { CoachCard } from '../components/settings/CoachCard'
 import { ConnectionCard } from '../components/settings/ConnectionCard'
+import { HealthProfileCard } from '../components/settings/HealthProfileCard'
 import { HistoryCard } from '../components/settings/HistoryCard'
 import { SyncCard } from '../components/settings/SyncCard'
 import { CARD_CONTAINER } from '../components/settings/Zones'
@@ -18,6 +19,7 @@ export const SETTINGS_SECTIONS = [
   { id: 'sec-backups', label: 'Backups' },
   { id: 'sec-sync', label: 'Sync' },
   { id: 'sec-history', label: 'History' },
+  { id: 'sec-health', label: 'Health profile' },
   { id: 'sec-coach', label: 'Coach' },
 ] as const
 
@@ -166,6 +168,12 @@ export function Settings() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- run once for the notice read on mount
   }, [authNotice])
 
+  useEffect(() => {
+    // Arriving from "set your birth date" on the Sleep page: /settings#sec-health.
+    const id = window.location.hash.slice(1)
+    if (id) document.getElementById(id)?.scrollIntoView?.({ block: 'start' })
+  }, [])
+
   const { data: syncStatus } = useQuery({
     queryKey: ['sync-status'],
     queryFn: fetchSyncStatus,
@@ -228,6 +236,7 @@ export function Settings() {
               onBackendStopping={() => setBackendStopping(true)}
             />
             <HistoryCard />
+            <HealthProfileCard />
             <CoachCard />
           </div>
         </div>

@@ -1,4 +1,4 @@
-.PHONY: dev sync mcp test eval install check demo demo-stop service-install service-uninstall service-render service-on service-off
+.PHONY: dev sync sleep-refetch mcp test eval install check demo demo-stop service-install service-uninstall service-render service-on service-off
 
 install:
 	cd backend && uv sync --all-extras
@@ -12,6 +12,11 @@ frontend:
 
 sync:
 	cd backend && uv run python -m app.sync
+
+# R11-01: force the one-off re-fetch of stored sleep records (short awakenings). Calls the real
+# Google API (GET only). The first sync after upgrading runs it by itself.
+sleep-refetch:
+	cd backend && uv run python -m app.sync.sleep_refetch
 
 mcp:
 	cd backend && uv run python -m mcp_server.server

@@ -10,6 +10,7 @@ from app.api._vital_meta import annotate_flags
 from app.db.session import get_connection
 from app.api.sleep import _asleep_minutes, _time_in_bed_minutes
 from app.metrics.sleep import night_date, stage_segments
+from app.metrics.sleep_nightly import night_qualities
 from app.metrics.service import compute_anomaly_flags, compute_recovery
 
 router = APIRouter(prefix="/api", tags=["summary"])
@@ -51,6 +52,7 @@ def _session_summary(sid: str, start: str, end: str, payload_json: str) -> dict:
         "segments": stage_segments(stages),
         "time_to_bed": stages[0]["start"] if stages else None,
         "time_in_bed_minutes": _time_in_bed_minutes(stages),
+        "quality": None,
     }
 
 
@@ -71,6 +73,10 @@ def _recent_sleep(conn) -> tuple[dict | None, dict | None]:
     if age > LATEST_SLEEP_MAX_AGE:
         return None, None
     latest = _session_summary(*row)
+    # R11-06: the same `quality` /api/sleep gives that night (None for naps, CLASSIC, < 3 h).
+    entry = night_qualities(conn, latest["night_date"]).get(latest["night_date"])
+    if entry and entry["session_id"] == latest["id"]:
+        latest["quality"] = entry["quality"]
     return (latest if age <= LAST_NIGHT_MAX_AGE else None), latest
 
 

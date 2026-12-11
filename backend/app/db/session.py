@@ -262,6 +262,20 @@ CREATE TABLE IF NOT EXISTS daily_derived (
     sedentary_minutes REAL,
     computed_at TEXT
 );
+
+-- R11-03: the heart-rate-based figures of each night, saved so they survive freeing minute
+-- detail (R8-07b). Filled by app.metrics.sleep_nightly.ensure_sleep_nightly; a row is redone
+-- when the night's session id changes.
+CREATE TABLE IF NOT EXISTS sleep_nightly (
+    night_date TEXT PRIMARY KEY,
+    session_id TEXT NOT NULL,
+    sleep_hr REAL,
+    low5_bpm REAL,
+    low5_time TEXT,
+    sound_minutes INTEGER,
+    time_to_sound_minutes REAL,
+    computed_at TEXT
+);
 """
 
 

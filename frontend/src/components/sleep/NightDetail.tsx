@@ -93,6 +93,7 @@ function NightBody({ night, goal }: { night: Night; goal: number }) {
   const asleep = s.asleep_minutes ?? s.duration_minutes
   const max = Math.max(inBed, goal)
   const delta = asleep - goal
+  const awakenings = s.full_awakenings ?? s.interruptions ?? { count: 0, duration_minutes: 0 }
   const stageTotal = STAGES.reduce((n, st) => n + (s.stage_minutes[st.key] ?? 0), 0)
   return (
     <>
@@ -109,13 +110,13 @@ function NightBody({ night, goal }: { night: Night; goal: number }) {
         <Compare label="Asleep" minutes={asleep} max={max} color="var(--c-sleep)" i={1} />
         <div className="grid grid-cols-2 gap-3">
           <Fact label="To bed">{s.time_to_bed ? formatClock(s.time_to_bed) : '—'}</Fact>
-          <Fact label="Interruptions">
-            {s.interruptions.count === 0 ? (
+          <Fact label="Wake-ups over 5 min">
+            {awakenings.count === 0 ? (
               'None'
             ) : (
               <>
-                {s.interruptions.count}{' '}
-                <span className="text-sm font-normal text-fg-muted">· {formatDuration(s.interruptions.duration_minutes)} awake</span>
+                {awakenings.count}{' '}
+                <span className="text-sm font-normal text-fg-muted">· {formatDuration(awakenings.duration_minutes)} awake</span>
               </>
             )}
           </Fact>

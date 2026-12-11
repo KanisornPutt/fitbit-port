@@ -189,6 +189,16 @@ def upsert_sleep_sessions(conn: sqlite3.Connection, records: list[dict]) -> int:
             ],
             "summary": r["summary"],
         }
+        # R11-01: kept only when the record carries them, so a night stored before 0.11 (no key)
+        # can be told apart from a night that really had no short awakenings (empty list).
+        for key in ("short_awakenings", "out_of_bed"):
+            if key in r:
+                payload[key] = [
+                    {"start": x["start"].isoformat(), "end": x["end"].isoformat()} for x in r[key] or []
+                ]
+        for key in ("main_sleep", "nap"):
+            if r.get(key) is not None:
+                payload[key] = bool(r[key])
         rows.append((r["id"], r["start"].isoformat(), r["end"].isoformat(), json.dumps(payload)))
     conn.executemany(
         """

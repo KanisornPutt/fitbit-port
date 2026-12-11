@@ -97,3 +97,70 @@ journal_correlation:
   very_active_top_fraction: 0.25     # top quarter of active zone minutes
   short_sleep_margin_minutes: 60     # asleep under usual - 60 min
   late_bedtime_margin_minutes: 60    # sleep start later than usual + 60 min
+
+# --- Sleep score (release 0.11, R11-04). Our own score, not Fitbit's: all three big
+# vendors keep their formulas private, so these weights are ours (D4). 100 points; a part
+# with missing data is left out and the rest are rescaled, like the recovery score.
+sleep_score:
+  weights:
+    duration: 35
+    continuity: {latency: 5, awakenings: 7, waso: 8, restlessness: 5}   # sums to 25
+    restoration: {sleeping_hr: 10, hrv: 10}                              # 20
+    depth: {deep: 5, rem: 5}                                             # 10
+    regularity: 10
+  # Word bands (D5): 85+ Great, 70-84 Good, 60-69 Fair, below 60 Low.
+  bands: {great_from: 85, good_from: 70, fair_from: 60}
+  min_night_minutes: 180            # less than 3 h asleep (or no stages): no score
+  duration_zero_gap_minutes: 180    # zero points at target - 3 h, linear between
+  # Heart parts and restlessness are judged against the user's own recent nights.
+  usual_window_nights: 60           # restlessness, HRV
+  sleeping_hr_window_nights: 30     # sleeping HR (D6) and the unscored HR figures
+  regularity_window_nights: 14      # bedtime vs the circular median of the previous nights
+  min_nights_usual: 10
+  min_nights_regularity: 5
+  usual_zero_sd: 2.0                # >= 2 SD worse than usual = zero points
+  usual_good_tolerance_sd: 0.25     # within this many SD of usual still counts as "Good"
+  # Smallest spread a usual-based part is measured against (same idea as recovery_score.min_sd).
+  min_sd: {sleeping_hr: 2.0, hrv_ln: 0.08, restlessness: 2.0, sound_hr: 2.0, time_to_sound: 5.0, sound_pct: 3.0}
+  regularity: {full_minutes: 30, zero_minutes: 120, note_threshold_minutes: 30}
+  # D11: falling asleep before 10 PM is not "a good change". UK Biobank, Nikbakhtian et al.,
+  # Eur Heart J Digit Health 2021 (88,026 people): 10:00-10:59 PM had the lowest heart-disease
+  # risk (association, not proof of cause).
+  healthy_bedtime_from: "22:00"
+  # Sound sleep (D7): a minute is calm when its HR is at most the night's sleeping average + this.
+  sound_hr_margin_bpm: 5
+  sound_run_minutes: 10
+
+# --- Sleep standards by age group (R11-04). Source: National Sleep Foundation sleep-quality
+# consensus, Ohayon et al., Sleep Health 3 (2017) 6-19 (https://pubmed.ncbi.nlm.nih.gov/28346153/);
+# duration: NSF 2015, Hirshkowitz et al., Sleep Health 1 (2015) 40-43 (7-9 h for 18-64, 7-8 h for
+# 65+). The NSF table has no sex split. Groups: young_adult 18-25, adult 26-64, older_adult 65+.
+# `good` = full points, `bad` = zero points, linear between. REM/deep thresholds come from lab
+# studies, so they carry a small weight (D4). Latency "good" is <= 30 min and "not good" > 60
+# for every group here (the NSF text also lists 46-60 min as not good for under-65s; we keep the
+# prototype's 30 / 60 ramp).
+sleep_standards:
+  young_adult:
+    duration_target_minutes: 420
+    latency: {good_max: 30, bad_min: 60}
+    awakenings: {good_max: 1, bad_min: 4}
+    waso: {good_max: 20, bad_min: 41}
+    efficiency: {good_min: 85, bad_max: 64}
+    rem_pct: {good_min: 21, good_max: 30, bad_min: 41, low_floor: 10}
+    deep_pct: {good_min: 16, bad_max: 5}
+  adult:
+    duration_target_minutes: 420
+    latency: {good_max: 30, bad_min: 60}
+    awakenings: {good_max: 1, bad_min: 4}
+    waso: {good_max: 20, bad_min: 41}
+    efficiency: {good_min: 85, bad_max: 74}
+    rem_pct: {good_min: 21, good_max: 30, bad_min: 41, low_floor: 10}
+    deep_pct: {good_min: 16, bad_max: 5}
+  older_adult:
+    duration_target_minutes: 420      # 7-8 h: the lower bound is the same
+    latency: {good_max: 30, bad_min: 60}
+    awakenings: {good_max: 2, bad_min: 4}      # 0-2 for 65+
+    waso: {good_max: 20, bad_min: 51}          # >= 51 min for 65+
+    efficiency: {good_min: 85, bad_max: 74}
+    rem_pct: {good_min: 21, good_max: 30, bad_min: 41, low_floor: 10}
+    deep_pct: {good_min: 16, bad_max: 5}

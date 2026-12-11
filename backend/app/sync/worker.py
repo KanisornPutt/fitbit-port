@@ -29,7 +29,7 @@ from app import app_settings
 from app.config import SYNC_DISABLED_MESSAGE, settings
 from app.db.session import get_connection
 from app.health_api.client import LOCAL_TZ, HealthApiClient
-from app.sync import store
+from app.sync import body_measures, sleep_refetch, store
 
 logger = logging.getLogger(__name__)
 
@@ -282,6 +282,8 @@ async def sync_all() -> list[dict]:
         raise RuntimeError(SYNC_DISABLED_MESSAGE)
     repair_interval_cursors()
     client = HealthApiClient()
+    # R11-01: one-off re-fetch of stored sleep records (flagged; never breaks the sync).
+    await sleep_refetch.run_if_needed(client)
     # `gather` returns results in job order whatever order the jobs finish in; the
     # semaphore keeps `sync_concurrency` jobs in flight (each already backs off on 429).
     gate = asyncio.Semaphore(max(1, settings.sync_concurrency))
@@ -290,4 +292,6 @@ async def sync_all() -> list[dict]:
         async with gate:
             return await _sync_one(job, client)
 
-    return list(await asyncio.gather(*(run(job) for job in JOBS)))
+    results = list(await asyncio.gather(*(run(job) for job in JOBS)))
+    await body_measures.sync_body_measures(client)  # R11-05: at most once a day, never raises
+    return results
