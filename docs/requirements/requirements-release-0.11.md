@@ -195,3 +195,63 @@ Work happens on branch `release-0.11`. Main gets the release only when it's done
 - Apple Watch User Guide, sleep score — https://support.apple.com/en-is/guide/watch/apded441a669/watchos
 - Oura, Sleep Score and Sleep Contributors — https://support.ouraring.com/hc/en-us/articles/360025445574-Sleep-Score
 - HRV in 8 million Fitbit users: Natarajan et al., *Lancet Digital Health* 2 (2020) e650–e657 (abstract only)
+
+## Build contract (2026-12-12)
+
+This is the API and module contract the backend and frontend are built against, so both can be built at the same time. The reference prototype (real-data formulas, read-only) is `design/mockups/sleep-score/prototype_build_data.py`. The picked UI is `design/mockups/sleep-score/index.html?dir=D`, with Today in direction A.
+
+### Backend
+
+- **Sync (R11-01):** `get_sleep_sessions` also returns `short_awakenings: [{start, end}]` (local ISO; the type is ignored), `out_of_bed: [...]` only if present, and `main_sleep`/`nap` from `metadata`. `upsert_sleep_sessions` stores them in `payload_json` as `short_awakenings`, `out_of_bed`, `main_sleep` and `nap`. One-off re-fetch of all stored nights: `app/sync/sleep_refetch.py`, run once (flag `app_settings.sleep_refetch_done`), triggered by the first sync after upgrade, with `make sleep-refetch` to force it.
+- **Body measures:** a sync job reads `height` and `weight` (latest point) and stores `app_settings.profile_height` / `profile_weight` as JSON `{"value": cm|kg, "date": "YYYY-MM-DD"}`, at most once a day.
+- **`app/metrics/sleep_quality.py`**, pure functions, no DB:
+  - `night_metrics(payload, start, end, hr_minutes)` returns the R11-02 figures.
+  - `score_night(metrics, prior_nights, *, goal_minutes, age_group, cfg)` returns `quality` (below).
+  - `age_group(birth_date, today)` returns `young_adult` (18–25) / `adult` (26–64) / `older_adult` (65+), or `adult` when unknown.
+- **`sleep_nightly` table** (night_date PK, session_id, sleep_hr, low5_bpm, low5_time, sound_minutes, time_to_sound_minutes, computed_at). `ensure_sleep_nightly(conn, sessions)` fills missing rows, or rows whose session_id changed, from `heart_rate_minutes`. It's called by `/api/sleep`, `/api/summary`, the coach reads and `retention.derive()`, before minute rows are freed.
+- **Config:** `metrics/config.yaml` gains `sleep_score` (weights per D4, `healthy_bedtime_from: "22:00"`, `regularity_window_nights: 14`, `usual_window_nights: 60`, `sleeping_hr_window_nights: 30`, min nights 10 for usual-based parts, 5 for regularity) and `sleep_standards` per age group (NSF 2017 table, cited).
+- **Profile API:** `GET /api/profile` returns `{birth_date, age, age_group, age_group_source: "birth_date"|"default", height: {value,date}|null, weight: {value,date}|null}`. `PUT /api/profile {birth_date: "YYYY-MM-DD"|null}` is validated: not in the future, age 0–120.
+
+### `quality` object
+
+It's on every main-sleep STAGES night of `/api/sleep` `sessions[]` as `quality` (null for naps, CLASSIC nights or nights under 3 h), and on `/api/summary`'s last night as `quality`.
+
+```json
+{
+  "score": 80, "band": "Good",                 // Great ≥85 · Good 70–84 · Fair 60–69 · Low <60; null if no parts
+  "age_group": "adult", "age_group_source": "default",
+  "parts": [{"key": "duration", "points": 35.0, "max": 35}, ...],   // order: duration, continuity, restoration, depth, regularity; points null = missing, rescaled out
+  "most_lost": ["regularity", "continuity"],   // parts that lost ≥ 2 points, most first, at most 2
+  "bedtime_offset_minutes": -160,               // vs the circular median of the previous 14 nights; null if < 5
+  "bedtime_note": "good_change" | "before_10pm" | null,   // D11: ≥ 30 min earlier than usual; before_10pm when bed is 12:00–21:59
+  "measures": [
+    {"key": "latency", "part": "continuity", "label": "Time to fall asleep", "value": 6, "unit": "min",
+     "source": "standard" | "usual", "note": "good ≤ 30 min",
+     "good": [0, 30] | null, "bad": [60, 90] | null, "usual": null | 15.0, "domain": [0, 90],
+     "verdict": "Good" | "Fair" | "Low" | null, "extra": null | "at 6:31 AM"}
+  ]
+}
+```
+
+Measure keys, in display order:
+- **duration:** `time_asleep`
+- **continuity:** `latency`, `full_awakenings`, `waso`, `restlessness`
+- **restoration:** `sleeping_hr`, `hrv`
+- **depth:** `deep_pct`, `rem_pct`
+- **regularity:** `bedtime` (value = minutes from the usual bedtime, `extra` = clock time)
+- **unscored:** `time_to_sound_sleep`, `sound_pct`, `lowest_hr`, `efficiency`
+
+Verdicts:
+- **Standard-based:** Good inside the good zone, Low inside the not-good zone, otherwise Fair.
+- **Usual-based:** Good when at or better than usual (within a small tolerance), Low when ≥ 2 SD worse, otherwise Fair.
+
+`/api/sleep` also gains `quality_7d: {avg_score, nights_scored, best: {night_date, score}, part_pct: {duration: 0–100, ...}, weakest_part}` over the same 7-night window as the averages.
+
+### Frontend
+
+- **Sleep page order:** headline → coach note → `SleepScoreCard` + `SleepWeekCard` (two columns ≥ 1100 px, equal height) → stat tiles → Night by night → The past seven nights → calendar and selected night → `HowTheNightWent` → Recent sessions.
+- **Sizes:** round 4.
+- **Today:** `LastNightCard` gains a five-part dial (104 px), the band chip and the "most points lost" line (direction A).
+- **Settings:** a `HealthProfileCard`.
+- **Notes:** the earlier-bedtime notes (good / warn) appear under "most points lost".
+- **Colours:** one colour per part (duration sleep, continuity steps, restoration heart, depth hrv, regularity mood). The Low band uses ink, never red.
