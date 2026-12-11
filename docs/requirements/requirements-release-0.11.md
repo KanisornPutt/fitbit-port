@@ -52,8 +52,11 @@ The REM and deep thresholds come from lab sleep studies. A wrist tracker's stage
   - **Sleep behaviour** (duration, latency, awakenings, WASO, efficiency, deep/REM share) is judged against the **published standards for your age group**. These don't move when you've had a bad month, which answers the worry that a bad stretch makes a poor baseline.
   - **Body signals** (sleeping heart rate, overnight HRV) are judged against **your own normal range**, as Vitals already does. No population range can judge them. The range uses the median and spread of the last 60 nights, so a few bad nights barely move it.
   - **Bedtime regularity** is compared with your own usual bedtime. There's no standard for when to sleep, only for keeping it steady.
-- **D2 — Profile: what to ask.** _Recommended:_ **birth year only**, in a new Settings card "About you". It picks the age group, and the group moves with your birthday year. **Sex isn't asked**: none of the standards above split by sex, so it would collect personal data for nothing. Add it later only if a standard that needs it is adopted. _Alternative:_ birth year and sex now, "for later".
-- **D3 — No birth year set.** _Recommended:_ use the adult 26–64 standards, and show "Using adult standards — set your birth year in Settings" once on the score card. The score still works.
+- **D2 — Health profile.** _Updated 2026-12-11 after the user's input._ A new Settings card, **Health profile**, stores your **birth date**, which you enter yourself. It picks your age group, which changes on your birthday. Notes on the other fields:
+  - **Google doesn't give a birth date.** The Google Health API's Profile only returns an **age in years**, and it probably needs an extra permission, to be confirmed in R11-00. The real birthday is only in the People API, which needs another permission. _Recommended:_ enter it yourself. If the Profile age is readable, use it to pre-fill a suggestion and to warn when it doesn't match the date entered.
+  - **Height and weight** are separate Google data types under the health-metrics permission we already have. _Recommended:_ show the latest values read-only on the card when Fitbit has them, but **don't use them in the score**: no sleep standard depends on them. A high BMI is a risk factor for sleep apnoea, which is information to show, not something to score.
+  - **Sex isn't asked.** Google doesn't provide it, and none of the standards above split by sex. Add it later only if a standard that needs it is adopted.
+- **D3 — No birth date set.** _Recommended:_ use the adult 26–64 standards, and show "Using adult standards — set your birth date in Settings → Health profile" once on the score card. The score still works.
 - **D4 — Score parts and weights** (100 points, values in `metrics/config.yaml` under `sleep_score`, NFR-016). _Recommended:_
 
   | Part | Points | Built from | Full points | Zero points |
@@ -79,7 +82,7 @@ The REM and deep thresholds come from lab sleep studies. A wrist tracker's stage
 
 ## Requirements
 
-- **R11-00 (check, before building)** Make a one-off **read-only** API call for a few recent nights and confirm that `shortAwakenings` and `outOfBedSegments` actually come back for this account, and in what shape. If they don't, restlessness falls back to the HR-only proxy (minutes asleep where the minute's max − min HR > 15 bpm). The doc is updated with the outcome before R11-01.
+- **R11-00 (check, before building)** Make a one-off **read-only** API call: read the Profile (is the age readable with our current permissions?) and the latest height and weight, then a few recent nights, and confirm that `shortAwakenings` and `outOfBedSegments` actually come back for this account, and in what shape. If they don't, restlessness falls back to the HR-only proxy (minutes asleep where the minute's max − min HR > 15 bpm). The doc is updated with the outcome before R11-01.
 - **R11-01 (sync)** `get_sleep_sessions` and `upsert_sleep_sessions` keep `shortAwakenings` (start/end) and `outOfBedSegments` in `payload_json`. There is no schema change: the payload is JSON. A one-off re-fetch covers all stored nights (D8) and is recorded in `app_settings`, so it runs once.
 - **R11-02 (night metrics)** New `app/metrics/sleep_quality.py` works out per main-sleep night:
   - latency (leading AWAKE before the first sleep stage)
@@ -96,17 +99,17 @@ The REM and deep thresholds come from lab sleep studies. A wrist tracker's stage
   The old `interruptions` field becomes `full_awakenings` and leaves out the lights-out AWAKE stage. `interruptions` stays in the API for one release as an alias, for the frontend switch.
 - **R11-03 (stored per night)** The HR-based figures (sleeping HR, lowest 5-min, sound sleep, time to sound sleep) are saved per night in a new table `sleep_nightly` (night_date PK, figures, computed_at). They are worked out at sync for new nights, backfilled once for stored nights, and covered by retention's "save derived numbers before freeing" step (R8-07b). The stage-based figures are cheap and computed on request.
 - **R11-04 (score)** `compute_sleep_score(night, standards, baselines, weights)` returns the total, band and each part with its value, points, max points, the standard or usual range it was judged against, and its band (D4, D5). Standards by age group live in `metrics/config.yaml` under `sleep_standards`, with the source cited in a comment.
-- **R11-05 (profile)** Settings → **About you**: birth year (1900–current year, optional), stored as `app_settings.profile_birth_year`. `GET/PUT /api/settings/profile`. The age group follows from it (D2, D3). Nothing else is asked.
+- **R11-05 (health profile)** Settings → **Health profile**: birth date (optional, not in the future), stored as `app_settings.profile_birth_date`. Shown read-only beside it: the latest height and weight from Fitbit, if any, and Google's age if readable (D2). `GET/PUT /api/settings/profile`. The age group follows from the birth date (D2, D3). Nothing else is asked.
 - **R11-06 (API)** `/api/sleep` sessions gain a `quality` block (R11-02 figures plus R11-04 score) for main-sleep nights, and the response gains `avg_score_7d` and `nights_scored_7d`. `/api/summary`'s last night gains `score` and `band`.
 - **R11-07 (UI: values only, layout from mockups)** The Sleep page gets a score card for the selected night with its five parts, and the new breakdown rows: time to fall asleep, time to sound sleep, sound sleep, full awakenings, awake time, restlessness, efficiency, sleeping HR (with lowest point), HRV. The week view gains the nightly score, and Today's Last night card shows the score and band. Each figure has an **i** tooltip that names the standard or "your usual" it's judged against. The design is picked the usual way: 2–3 mockups with real data, in git-ignored `design/mockups/sleep-score/`, picked by the user before the UI is built.
 - **R11-08 (coach)** `get_day` gains the score, band and breakdown. `get_metric_trend` accepts `sleep_score`. The digest mentions the score in one phrase when it's notable (Low, or the best of the week). The playbook explains that the score is ours and is not Fitbit's.
-- **R11-09 (demo)** `seed_demo.py` generates short awakenings, overnight HR and a birth year, so `make demo` shows every new card.
+- **R11-09 (demo)** `seed_demo.py` generates short awakenings, overnight HR and a birth date, so `make demo` shows every new card.
 - **R11-10 (also in 0.11.0) — Log files and a Logs card in Settings.** Specified separately in [requirements-logging.md](requirements-logging.md) (D1–D7, RL-01..07, with its own acceptance list). It doesn't depend on the sleep work, so it can be built before, after or alongside it.
 
 ## Acceptance
 
 - Every main-sleep night with stages has a score from 0 to 100. Its parts add up to the total after rescaling, and each part states what it was judged against.
-- With no birth year, adult standards are used and the card says so. Setting a birth year of 65+ visibly changes the awakenings and WASO thresholds.
+- With no birth date, adult standards are used and the card says so. Setting a birth date that makes you 65+ visibly changes the awakenings and WASO thresholds.
 - The lights-out AWAKE stage counts as latency, never as an awakening.
 - Restlessness shows real counts after the re-fetch, or "—" for nights the API didn't return.
 - Freeing minute detail (R8-07b) leaves sleeping HR and sound sleep intact for freed nights.
