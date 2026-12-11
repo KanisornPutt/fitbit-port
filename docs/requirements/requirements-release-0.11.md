@@ -259,6 +259,6 @@ Verdicts:
   - The 7-night scores moved under the bar chart in "The past seven nights", so the score card stands alone.
   - The calendar and the selected night are the same height.
   - Today's dial (112 px) sits in the figures row, and the goal delta sits in the band line, so the Last night card stays shorter than Recovery (the columns stay staggered).
-  - The Sleep page dial is 220 px.
+  - The Sleep page dial is 185 px.
 - **Notes:** the earlier-bedtime notes (good / warn) appear under "most points lost".
 - **Colours:** one colour per part (duration sleep, continuity steps, restoration heart, depth hrv, regularity mood). The Low band uses ink, never red.

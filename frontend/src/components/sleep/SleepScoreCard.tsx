@@ -87,7 +87,7 @@ export function SleepScoreCard({ date, quality }: { date: string | null; quality
       />
       <p className="mt-0 mb-3.5 text-sm text-fg-muted">Our own score from 5 parts. Each measure is below, against its standard.</p>
       <div className="flex flex-wrap items-center gap-x-[22px] gap-y-4">
-        <ScoreDial quality={quality} size={220} stroke={18} />
+        <ScoreDial quality={quality} size={185} stroke={15} />
         <ul className="m-0 min-w-[240px] flex-1 list-none p-0" aria-label="Points kept per part">
           {PART_META.map((_, i) => (
             <PartBar key={PART_META[i].key} quality={quality} index={i} />
