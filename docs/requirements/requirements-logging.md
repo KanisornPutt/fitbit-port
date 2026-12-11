@@ -1,0 +1,83 @@
+# FitBit Port — Requirements: log files and a Logs card in Settings
+
+_Status: **DRAFT 2026-12-11**, waiting for your approval. Release not assigned (suggested 0.11.0). · New item, from the local-dev launcher discussion (2026-12-11)._
+
+## Problem
+
+The app has no log files and doesn't set up Python logging at all.
+
+- **Where output goes today:**
+
+  | How the app runs | Where its output goes |
+  |---|---|
+  | Background service (`make service-on`) | The systemd journal (`journalctl --user -u fitbit-port`) |
+  | `make dev` | The terminal only, so it's gone when the terminal closes |
+  | `make demo` | `backend/data/demo-*.log`, through a shell redirect |
+  | `fitbit-port` launcher (outside the repo) | `~/.local/state/fitbit-port/`, through a shell redirect |
+  | Docker (planned) / desktop app (stage 5) | `docker logs` only / nowhere |
+
+- **Messages are lost.** Uvicorn sets up only its own loggers, so the app's 6 `logger.info` lines are never shown: backup written, sync skipped, digest saved, migration started, history fetch stopped. Its 25 warnings and exceptions do reach the terminal, but through Python's fallback output, with no time or logger name.
+- **No way to find logs from the app.** When something goes wrong, you can't see from the app where to look.
+
+Docker alone wouldn't fix this. It only collects what the app prints, and it doesn't help the service or the desktop app. So logging is set up in the app itself and works the same however the app runs.
+
+## Decisions
+
+- **D1 — Folder.** _Recommended:_ `backend/data/logs/`, next to the database. It's already git-ignored, and in Docker it sits on the data volume. **No setting in the app** to change it (your call, 2026-12-11). An environment variable, `LOG_DIR`, can still move it for Docker or the desktop app. _Alternative:_ `~/.local/state/fitbit-port/logs` (the Linux standard). Not recommended, because it puts the app's files in two places and needs its own Docker volume.
+- **D2 — Size limit.** _Recommended:_ rotate at **5 MB, keep 3 old files** per log, so at most about 20 MB per log. No clean-up job needed. _Alternative:_ rotate daily and keep 14 days. Not recommended, because a bad day (a sync error loop) could still grow without limit.
+- **D3 — Delete.** _Recommended:_ one **Delete all logs** button, with no options (your call, 2026-12-11) and a confirm dialog. It removes the old files and empties the files the app is writing to at that moment. Deleting those would leave the app writing to a file that no longer exists. New lines start straight after.
+- **D4 — Which processes write files.** _Recommended:_ the backend (API, scheduler, sync) writes `backend.log`, and the MCP server writes `mcp.log`. Each process has its own file, because two processes rotating one file break each other. The MCP server uses stdout to talk to Claude, so it logs only to its file and stderr, never stdout. One-off commands (`make sync`, `make eval`, scripts) print to the terminal only.
+- **D5 — Uvicorn's request log.** _Recommended:_ **not written to the file.** It adds one line per request, and the 30-minute sync and page polling would bury the useful lines. It still prints in the terminal or journal as today. Uvicorn's own warnings and errors go to the file.
+- **D6 — Level.** _Recommended:_ `INFO` by default. The `LOG_LEVEL` environment variable can change it (e.g. `DEBUG`), with no setting in the app.
+- **D7 — Show where the logs are.** _Recommended:_ the card shows the folder path with a **Copy** button, the total size, and **Show in folder**, which reuses the backups card's opener (`/api/backup/reveal`, `_opener()`). Where no opener exists (Docker, a server with no desktop), Show in folder is disabled, with the existing WhyDisabled tooltip explaining why. Copy and the path still work.
+
+## Requirements
+
+- **RL-01 (backend) — Logging setup.** One function, `setup_logging(process_name)` in `app/logging_setup.py`, is called once at backend start-up and at MCP server start-up.
+  - It sends the `app.*` and `mcp_server.*` loggers, plus uvicorn's error logger, to a rotating file in the log folder (D1, D2, D4).
+  - It also sends them to stderr, so the journal, `docker logs` and the terminal still show everything.
+  - Line format: `2026-12-11 08:30:00 INFO app.main: database backup written: …`. Times are local, to match the rest of the app.
+  - Level comes from `LOG_LEVEL` (D6). Uvicorn's access log stays off the file (D5).
+  - Running it twice adds no duplicate handlers, so `--reload` and tests are safe.
+- **RL-02 (config)** `config.py` gains `log_dir` (default `DATA_DIR / "logs"`, created on start) and `log_level` (default `INFO`). Both can be set from the environment and `.env`. The demo (`make demo`) points `LOG_DIR` at `backend/data/demo-logs` so it never mixes with the real logs.
+- **RL-03 (privacy) — Nothing personal in the logs.**
+  - A log line may contain data types, dates, counts, error codes, IDs, file paths and exception text.
+  - It must never contain health values, journal or chat text, coach answers, or tokens and other secrets.
+  - All 31 current log calls already follow this (checked 2026-12-11).
+  - A test scans the log calls in `backend/app` and `backend/mcp_server`, and fails on obviously risky arguments such as `token`, `secret`, `password`, `content`, `message`, `payload` or `note["text"]`.
+  - The rule goes in `docs/requirements/non-functional-requirements.md`.
+- **RL-04 (API)** These are new endpoints under `/api/logs`:
+  - `GET /api/logs` returns `{ path, total_bytes, files: [{ name, bytes, modified }], can_reveal }`.
+  - `POST /api/logs/reveal` opens the folder, or returns 409 with a reason if no opener exists.
+  - `POST /api/logs/delete-all` removes the old files and empties the current ones (D3), then returns the new `GET` result.
+  - The endpoints only ever touch `*.log` and `*.log.N` files inside the log folder, never anything outside it.
+- **RL-05 (Settings) — Logs card.** It goes after Coach, at the end of the page, and joins the side list.
+  - It uses the same two-zone layout as the other cards (`Zones.tsx`).
+  - It shows the folder path in monospace with a **Copy** button, which gives brief "Copied" feedback. The total size is shown as e.g. "1.2 MB in 3 files".
+  - **Show in folder** works as in D7.
+  - **Delete all logs** opens a confirm dialog (`Modal.tsx`): "Delete all log files? This can't be undone. The app keeps logging from now on." After it, a toast confirms and the size updates.
+  - With no logs yet, the card says "No logs yet" and Delete is disabled, with a WhyDisabled reason.
+- **RL-06 (docs)**
+  - The README and `docs/guides/background-service.md` say where logs are and that the journal still has them.
+  - A short "Logs" section goes in the deploy notes: in Docker, mount `/app/backend/data` and `docker logs` still works.
+  - `docs/guides/demo-mode.md` names the demo log folder.
+- **RL-07 (launcher, outside the repo)** The `fitbit-port` script in `~/.local/bin` stops saving the backend's output, because the app now writes its own file. It keeps the frontend log, and prints the app's log folder on start.
+
+## Acceptance
+
+- [ ] With the backend running, a scheduled backup writes an `INFO … database backup written` line to `backend/data/logs/backend.log`, and the same line shows in the terminal or journal.
+- [ ] Starting the MCP server writes to `mcp.log` and nothing to stdout except the protocol. An MCP client still connects.
+- [ ] A forced 5 MB rotation (small limit in a test) keeps exactly 3 old files.
+- [ ] Delete all removes the old files and empties the current ones. The next log line lands in a fresh `backend.log`. Nothing outside the log folder is touched (test with a decoy file).
+- [ ] `--reload` and repeated `setup_logging` calls don't duplicate lines.
+- [ ] The privacy test (RL-03) passes, and fails on a planted `logger.info("…%s", token)`.
+- [ ] The Logs card shows the right path and size. Copy, Show in folder, Delete and the empty state work. Unit tests cover the card's states.
+- [ ] `make check` passes. Settings is checked with `ui-check.js` at 375, 1512 and 1920, light and dark.
+- [ ] Release: version bump, a CHANGELOG entry, release notes. Push and tag only when you say so.
+
+## Out of scope
+
+- Viewing or downloading logs inside the app. A "Copy last 200 lines" button would help with bug reports; it's left for later.
+- Frontend (browser) logs, sending logs anywhere, and log-level or folder settings in the app.
+- The Claude Code process's own logs (they live under `~/.claude`).
+- Docker setup itself. That happens in the deployment session, which reuses `LOG_DIR` and the stderr output.
