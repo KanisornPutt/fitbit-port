@@ -140,7 +140,12 @@ The REM and deep thresholds come from lab sleep studies. A wrist tracker's stage
     - A's 7-night ring strip, now with "points kept per part" bars and the week's weakest part, so the card has no empty space
     - B's ranges against the standard, made compact: name and standard on one line, a thin track under it, and groups laid out in columns. At 1512 px that's about 440 px tall instead of 1,030; at phone width about 955 instead of 1,770.
 
-    Still to choose: ranges in their own card or inside the parts (tap a part), the score at the top of the page or below the tiles, and D11.
+    Still to choose: the score at the top of the page or below the tiles, and D11.
+  - **Round 2 (2026-12-12):** the ranges go in **their own card**, "How the night went". The not-scored numbers join that card as a last group, "Also from this night · not scored", drawn the same way:
+    - time to sound sleep, sound share of sleep and lowest heart rate (with its time), each against your own usual (median of the last 30 nights)
+    - efficiency, against the NSF standard (good ≥ 85 %)
+
+    There's no separate "Also from this night" card.
 
 ## Release plan (0.11.0)
 
