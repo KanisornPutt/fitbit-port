@@ -53,7 +53,7 @@ export function NightDetail({
   latestSynced: string | null
 }) {
   return (
-    <Card as="article" aria-live="polite" className="self-start">
+    <Card as="article" aria-live="polite" className="flex-1">
       <Crossfade k={date}>
       <SectionLabel className="mb-0">Selected night</SectionLabel>
       {!date ? (

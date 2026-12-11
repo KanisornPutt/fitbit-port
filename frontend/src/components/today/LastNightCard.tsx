@@ -185,40 +185,53 @@ export function LastNightCard({
         </EmptyState>
       ) : (
         <>
-          <div className="mb-3 flex flex-wrap items-center gap-x-7 gap-y-3">
-            {quality && <ScoreDial quality={quality} size={104} stroke={10} showOutOf={false} />}
-            <Kv label="Asleep" big>
-              <CountUp value={nightMinutes(night)} format={(n) => formatDuration(Math.round(n))} />
-            </Kv>
-            <Kv label="In bed">{formatDuration(night.time_in_bed_minutes ?? night.duration_minutes)}</Kv>
-            <Kv label="To bed">{formatClock(night.time_to_bed ?? night.start_time)}</Kv>
-            {delta !== null && goalMinutes && (
-              <div className="grid gap-0.5">
-                <span className="text-sm text-fg-muted">vs. {formatDuration(goalMinutes)} goal</span>
-                <b className={`flex items-center gap-1 font-heading text-xl font-bold tabular-nums ${delta < 0 ? 'text-warn-text' : 'text-good-text'}`}>
-                  <Icon name={delta < 0 ? 'down' : 'check'} size={16} />
-                  {delta < 0 ? `${formatDuration(-delta)} short` : delta === 0 ? 'on goal' : `${formatDuration(delta)} over`}
-                </b>
+          {/* The dial sits in the figures row at about their height, so the score adds one
+              line to the card and Today keeps its staggered columns. */}
+          <div>
+            <div>
+              <div className="mb-3 flex flex-wrap items-center gap-x-7 gap-y-3">
+                {quality && <ScoreDial quality={quality} size={76} stroke={8} showOutOf={false} />}
+                <Kv label="Asleep" big>
+                  <CountUp value={nightMinutes(night)} format={(n) => formatDuration(Math.round(n))} />
+                </Kv>
+                <Kv label="In bed">{formatDuration(night.time_in_bed_minutes ?? night.duration_minutes)}</Kv>
+                <Kv label="To bed">{formatClock(night.time_to_bed ?? night.start_time)}</Kv>
+                {!(quality && lost) && delta !== null && goalMinutes && (
+                  <div className="grid gap-0.5">
+                    <span className="text-sm text-fg-muted">vs. {formatDuration(goalMinutes)} goal</span>
+                    <b className={`flex items-center gap-1 font-heading text-xl font-bold tabular-nums ${delta < 0 ? 'text-warn-text' : 'text-good-text'}`}>
+                      <Icon name={delta < 0 ? 'down' : 'check'} size={16} />
+                      {delta < 0 ? `${formatDuration(-delta)} short` : delta === 0 ? 'on goal' : `${formatDuration(delta)} over`}
+                    </b>
+                  </div>
+                )}
               </div>
-            )}
-          </div>
-          {quality && lost && (
-            <p className="mt-0 mb-4 flex flex-wrap items-center gap-x-2 gap-y-1.5 text-[0.9375rem]" data-testid="last-night-score">
-              {quality.band && (
-                <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-sm font-semibold ${BAND_CLASS[quality.band]}`}>{quality.band} night</span>
-              )}
-              <span>
-                {lost.lead}
-                {lost.parts.map((p, i) => (
-                  <span key={p.key}>
-                    {i > 0 && ', and '}
-                    <b>{p.label}</b>
+              {quality && lost && (
+                <p className="mt-0 mb-3.5 flex flex-wrap items-center gap-x-2 gap-y-1.5 text-[0.9375rem]" data-testid="last-night-score">
+                  {quality.band && (
+                    <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-sm font-semibold ${BAND_CLASS[quality.band]}`}>{quality.band} night</span>
+                  )}
+                  {delta !== null && goalMinutes && (
+                    <span className={`inline-flex items-center gap-1 font-semibold tabular-nums ${delta < 0 ? 'text-warn-text' : 'text-good-text'}`}>
+                      <Icon name={delta < 0 ? 'down' : 'check'} size={14} />
+                      {delta < 0 ? `${formatDuration(-delta)} short of ${formatDuration(goalMinutes)}` : delta === 0 ? `on the ${formatDuration(goalMinutes)} goal` : `${formatDuration(delta)} over ${formatDuration(goalMinutes)}`}
+                      <span aria-hidden="true" className="ml-1 text-fg-muted">·</span>
+                    </span>
+                  )}
+                  <span>
+                    {lost.lead}
+                    {lost.parts.map((p, i) => (
+                      <span key={p.key}>
+                        {i > 0 && ', and '}
+                        <b>{p.label}</b>
+                      </span>
+                    ))}
+                    {lost.parts.length > 0 && '.'}
                   </span>
-                ))}
-                {lost.parts.length > 0 && '.'}
-              </span>
-            </p>
-          )}
+                </p>
+              )}
+            </div>
+          </div>
           <StageTimeline night={night} goal={goalMinutes} />
           <div className="mt-2.5 flex flex-wrap gap-x-[18px] gap-y-1.5 text-sm">
             {STAGES.filter((s) => (night.stage_minutes[s.key] ?? 0) > 0).map((s) => (

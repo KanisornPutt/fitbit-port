@@ -82,7 +82,7 @@ export function Sleep() {
         <>
           <Story data={data} dates={dates} nights={nights} goal={goal} />
 
-          <div className="mt-6">
+          <div className="my-6">
             <SleepScoreCard date={selected} quality={selectedQuality} />
           </div>
 
@@ -110,8 +110,8 @@ export function Sleep() {
             <SleepWeekCard bare dates={dates} nights={nights} selected={selected} onSelect={setPicked} quality7d={data.quality_7d} />
           </Card>
 
-          <div className="my-6 grid items-start gap-6 @[770px]:grid-cols-[minmax(0,640px)_minmax(300px,1fr)]">
-            <Card as="article" className="px-1.5 md:px-6">
+          <div className="my-6 grid items-stretch gap-6 @[770px]:grid-cols-[minmax(0,640px)_minmax(300px,1fr)]">
+            <Card as="article" className="h-full px-1.5 md:px-6">
               <MonthCalendar
                 month={month}
                 onMonthChange={setMonth}
@@ -160,7 +160,7 @@ export function Sleep() {
                 }
               />
             </Card>
-            <div className="@[770px]:max-w-none max-w-[616px]">
+            <div className="flex max-w-[616px] flex-col @[770px]:max-w-none">
               <NightDetail date={selected} night={selected ? nights[selected] : undefined} goal={goal} todayKey={todayKey} latestSynced={latest} />
             </div>
           </div>

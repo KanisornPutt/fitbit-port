@@ -23,7 +23,7 @@ const props = { goalMinutes: 480, today: '2026-12-12' }
 describe('LastNightCard score (release 0.11)', () => {
   it('shows the five-part dial, the band chip and what cost the most points', () => {
     render(<LastNightCard lastNight={night(makeQuality())} latest={null} {...props} />)
-    expect(screen.getByRole('img', { name: /sleep score 80 of 100, good/i })).toHaveAttribute('width', '104')
+    expect(screen.getByRole('img', { name: /sleep score 80 of 100, good/i })).toHaveAttribute('width', '76')
     const line = screen.getByTestId('last-night-score')
     expect(line).toHaveTextContent('Good night')
     expect(line).toHaveTextContent('Most points lost: regularity, and continuity.')
