@@ -80,7 +80,7 @@ The REM and deep thresholds come from lab sleep studies. A wrist tracker's stage
 - **D9 — Recovery score.** _Recommended:_ **unchanged** in 0.11. Its sleep part stays time asleep vs baseline. Feeding the sleep score into recovery would count HRV twice, since recovery already uses HRV. Revisit after living with the score for a few weeks.
 - **D10 — Naps.** _Recommended:_ naps get no score and don't affect the night's score (the main-sleep rule, FR-015).
 
-- **D11 — Regularity direction (open, found while building the mockups, 2026-12-12).** As written in D4, an *earlier* bedtime than usual costs points too. On real data this gives a 23:56 night 0/10 for regularity, because the 14-night usual is around 2–3 AM, which punishes exactly the habit being built. Options:
+- **D11 — Regularity direction (open, found while building the mockups, 2026-12-12).** As written in D4, an *earlier* bedtime than usual costs points too. For someone whose usual bedtime is very late, a night in bed before midnight can score 0/10 for regularity, which punishes exactly the habit being built. Options:
   - (a) both ways, as written (Apple-like)
   - (b) **only later than usual costs points**
   - (c) compare with a target bedtime you set
