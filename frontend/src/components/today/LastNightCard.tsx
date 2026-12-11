@@ -190,7 +190,7 @@ export function LastNightCard({
           <div>
             <div>
               <div className="mb-3 flex flex-wrap items-center gap-x-7 gap-y-3">
-                {quality && <ScoreDial quality={quality} size={76} stroke={8} showOutOf={false} />}
+                {quality && <ScoreDial quality={quality} size={112} stroke={11} showOutOf={false} />}
                 <Kv label="Asleep" big>
                   <CountUp value={nightMinutes(night)} format={(n) => formatDuration(Math.round(n))} />
                 </Kv>

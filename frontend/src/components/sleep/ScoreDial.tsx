@@ -42,7 +42,7 @@ export function ScoreDial({ quality, size = 150, stroke = 13, showOutOf = true }
         {quality.score ?? '—'}
       </text>
       {showOutOf && (
-        <text x="50%" y="50%" dy="1.7em" textAnchor="middle" aria-hidden="true" style={{ fontSize: 13, fill: 'var(--fg-muted)' }}>
+        <text x="50%" y="50%" dy="1.7em" textAnchor="middle" aria-hidden="true" style={{ fontSize: Math.max(13, Math.round(size * 0.075)), fill: 'var(--fg-muted)' }}>
           of 100
         </text>
       )}

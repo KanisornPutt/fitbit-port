@@ -165,7 +165,7 @@ Work happens on branch `release-0.11`. Main gets the release only when it's done
 2. **R11-11 mockups** → the user picks a direction. Can run alongside step 3.
 3. **Backend:** R11-01 sync + re-fetch → R11-02 night metrics → R11-03 `sleep_nightly` + retention → R11-04 score + standards config → R11-05 profile API → R11-06 `/api/sleep` and `/api/summary`. Tests on synthetic nights only.
 4. **Frontend** (R11-07) from the chosen mockup: Sleep page, Today, Settings Health profile. Checked with `ui-check.js` at 375 / 1512 / 1920, light and dark.
-5. **Coach and demo:** R11-08, R11-09.
+5. **Coach and demo:** R11-08, R11-09. **Deferred (user, 2026-12-12): do later.** Steps 1–4 are built on `release-0.11` (commits d91b6a4…). The coach doesn't see the score yet, and `make demo` shows no scores. Until then, `get_day` still reports `interruptions` and the coach can't mention the score.
 6. **Logging** (R11-10), once its own doc is approved. It's independent of the sleep work, so it can go in at any step.
 7. Release: version bump, CHANGELOG, `docs/releases/v0.11.0.md`, `make check`, tag. Push only when the user says.
 
@@ -253,5 +253,12 @@ Verdicts:
 - **Sizes:** round 4.
 - **Today:** `LastNightCard` gains a five-part dial (104 px), the band chip and the "most points lost" line (direction A).
 - **Settings:** a `HealthProfileCard`.
+- **Build tweaks after the first look (2026-12-12):**
+  - Settings order: Health profile, Connection, Appearance, Coach, Sync, History, Backups.
+  - The ranges card is renamed "Against the standard / usual", with 18 px section heads and 32 px between sections.
+  - The 7-night scores moved under the bar chart in "The past seven nights", so the score card stands alone.
+  - The calendar and the selected night are the same height.
+  - Today's dial (112 px) sits in the figures row, and the goal delta sits in the band line, so the Last night card stays shorter than Recovery (the columns stay staggered).
+  - The Sleep page dial is 220 px.
 - **Notes:** the earlier-bedtime notes (good / warn) appear under "most points lost".
 - **Colours:** one colour per part (duration sleep, continuity steps, restoration heart, depth hrv, regularity mood). The Low band uses ink, never red.
