@@ -89,6 +89,10 @@ The REM and deep thresholds come from lab sleep studies. A wrist tracker's stage
   - **Decided 2026-12-12: (a) both ways.** A big change in bedtime does affect sleep, even an earlier one. But an earlier bedtime is never presented as a failure:
     - When regularity loses points because bed was ≥ 30 min **earlier** than usual, the score card's "most points lost" line adds a positive note in the good colour: "Going to bed earlier is a good change. Regularity drops while your usual is still later; it catches up as earlier nights become your usual."
     - The coach does the same (R11-08).
+    - **Earliest sensible bedtime: 10 PM** (`sleep_score.healthy_bedtime_from: "22:00"`). In UK Biobank (Nikbakhtian et al., *Eur Heart J – Digital Health* 2021, 88,026 people), falling asleep at 10:00–10:59 PM went with the lowest heart-disease risk. Before 10 PM went with about 24 % higher risk, and midnight or later with about 25 % higher. This is an association, not proof of cause.
+      - So the "good change" note appears only when the earlier bedtime is at or after 10 PM, or still after midnight (moving toward the window).
+      - A bedtime between noon and 9:59 PM gets a neutral note instead, in the warn colour: "Earlier than 10 PM. Falling asleep between 10 and 11 PM is linked with the lowest heart risk; much earlier isn't better."
+      - The coach follows the same limit.
 
 ## Requirements
 
@@ -143,13 +147,14 @@ The REM and deep thresholds come from lab sleep studies. A wrist tracker's stage
     - A's 7-night ring strip, now with "points kept per part" bars and the week's weakest part, so the card has no empty space
     - B's ranges against the standard, made compact: name and standard on one line, a thin track under it, and groups laid out in columns. At 1512 px that's about 440 px tall instead of 1,030; at phone width about 955 instead of 1,770.
 
-    Still to choose: the score at the top of the page or below the tiles.
+    - **Page order (decided):** headline → coach note → **score card + 7 nights** → the four stat tiles → Night by night → The past seven nights → calendar and selected night → **How the night went** → Recent sessions. The order can still be adjusted while building.
   - **Round 2 (2026-12-12):** the ranges go in **their own card**, "How the night went". The not-scored numbers join that card as a last group, "Also from this night · not scored", drawn the same way:
     - time to sound sleep, sound share of sleep and lowest heart rate (with its time), each against your own usual (median of the last 30 nights)
     - efficiency, against the NSF standard (good ≥ 85 %)
 
     There's no separate "Also from this night" card.
   - **Round 3 (2026-12-12):** the ranges card gets more room for readability: 16 px names, the standard on its own 14 px line, 19 px values, a 10 px track, a divider and 12 px padding per row, and columns at least 400 px wide (two columns at 1512 px, one on a phone).
+  - **Round 4 (2026-12-12):** round 3 was too big, so sizes moved to the middle: 15 px names, 13 px standard line, 17 px values, a 9 px track, 8 px row padding, and columns at least 360 px wide. That's about 740 px tall at 1512.
 
 ## Release plan (0.11.0)
 
