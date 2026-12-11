@@ -132,6 +132,16 @@ The REM and deep thresholds come from lab sleep studies. A wrist tracker's stage
 
   Light and dark at 375 and 1512 px, in the app's palette (neutral background, one main colour, several secondary colours; "Low", not red). The user picks one direction, or a mix, and that choice is recorded here before R11-07 is built.
 
+- **R11-11 picks (2026-12-12, round 1).**
+  - **Settings:** the Health profile card as mocked: approved.
+  - **Today:** direction A: a small five-part dial, the band, and one line on what cost the most points.
+  - **Sleep page:** a mix ("D" in the mockup) of three pieces:
+    - A's score dial with the five part bars
+    - A's 7-night ring strip, now with "points kept per part" bars and the week's weakest part, so the card has no empty space
+    - B's ranges against the standard, made compact: name and standard on one line, a thin track under it, and groups laid out in columns. At 1512 px that's about 440 px tall instead of 1,030; at phone width about 955 instead of 1,770.
+
+    Still to choose: ranges in their own card or inside the parts (tap a part), the score at the top of the page or below the tiles, and D11.
+
 ## Release plan (0.11.0)
 
 Work happens on branch `release-0.11`. Main gets the release only when it's done.
