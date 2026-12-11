@@ -1,6 +1,6 @@
 # FitBit Port — Release 0.11.0 Requirements: sleep breakdown and sleep score
 
-_Status: **DRAFT 2026-12-11, waiting for approval.** Decisions D1–D10 each carry a recommendation. UI layout is a separate design step (mockups) after approval; this doc only fixes the new values the UI must show._
+_Status: **DRAFT 2026-12-11, waiting for approval.** Decisions D1–D10 each carry a recommendation. Also in 0.11.0: log files and a Logs card in Settings (R11-10, its own doc). UI layout is a separate design step (mockups) after approval; this doc only fixes the new values the UI must show._
 
 ## Problem
 
@@ -101,6 +101,7 @@ The REM and deep thresholds come from lab sleep studies. A wrist tracker's stage
 - **R11-07 (UI: values only, layout from mockups)** The Sleep page gets a score card for the selected night with its five parts, and the new breakdown rows: time to fall asleep, time to sound sleep, sound sleep, full awakenings, awake time, restlessness, efficiency, sleeping HR (with lowest point), HRV. The week view gains the nightly score, and Today's Last night card shows the score and band. Each figure has an **i** tooltip that names the standard or "your usual" it's judged against. The design is picked the usual way: 2–3 mockups with real data, in git-ignored `design/mockups/sleep-score/`, picked by the user before the UI is built.
 - **R11-08 (coach)** `get_day` gains the score, band and breakdown. `get_metric_trend` accepts `sleep_score`. The digest mentions the score in one phrase when it's notable (Low, or the best of the week). The playbook explains that the score is ours and is not Fitbit's.
 - **R11-09 (demo)** `seed_demo.py` generates short awakenings, overnight HR and a birth year, so `make demo` shows every new card.
+- **R11-10 (also in 0.11.0) — Log files and a Logs card in Settings.** Specified separately in [requirements-logging.md](requirements-logging.md) (D1–D7, RL-01..07, with its own acceptance list). It doesn't depend on the sleep work, so it can be built before, after or alongside it.
 
 ## Acceptance
 

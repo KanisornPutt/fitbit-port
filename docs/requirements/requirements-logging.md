@@ -1,6 +1,6 @@
 # FitBit Port — Requirements: log files and a Logs card in Settings
 
-_Status: **DRAFT 2026-12-11**, waiting for your approval. Release not assigned (suggested 0.11.0). · New item, from the local-dev launcher discussion (2026-12-11)._
+_Status: **DRAFT 2026-12-11**, waiting for your approval. Planned for **0.11.0** (R11-10 in [requirements-release-0.11.md](requirements-release-0.11.md)), added 2026-12-11. · New item, from the local-dev launcher discussion (2026-12-11)._
 
 ## Problem
 

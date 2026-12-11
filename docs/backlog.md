@@ -6,7 +6,7 @@
 2. **Google sign-in in Testing mode (R2-18).** Decided for now: stay in Testing mode (a weekly reconnect; Personal mode is documented). **Revisit during or after the deployment plan**, since a deployed app makes the weekly expiry more costly.
 3. **Other AI providers for the coach.** Later. See the section below.
 4. **Sync: per-minute summaries for steps.** 0.8.2 uses them for older heart rate, distance, energy and zone minutes; steps still sync raw. Not checked: whether Google merges phone and Fitbit steps in the summaries (the app keeps them apart for sitting time).
-5. **Log files and a Logs card in Settings.** Drafted 2026-12-11 in [requirements-logging.md](requirements/requirements-logging.md), waiting for approval. Was suggested for 0.11.0; 0.11.0 is now the sleep score, so logging rides along or moves to 0.11.x (user's call).
+5. **Log files and a Logs card in Settings.** Drafted 2026-12-11 in [requirements-logging.md](requirements/requirements-logging.md), waiting for approval. **Planned for 0.11.0** alongside the sleep score (R11-10, user's call 2026-12-11); the user starts it later.
 6. **0.10 motion, left to see in normal use:** the saved toast, the Undo bar, the Settings dialogs and the coach's confirmation cards. Demo data can't trigger them, so they were checked in unit tests and CSS only.
 7. **Sleep breakdown and our own sleep score (0.11.0).** Drafted 2026-12-11 in [requirements-release-0.11.md](requirements/requirements-release-0.11.md), waiting for approval (D1–D10). Includes keeping the API's short awakenings, a birth-year setting, and the NSF age-group standards. UI is picked from mockups after approval.
 
