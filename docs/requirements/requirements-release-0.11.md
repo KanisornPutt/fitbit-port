@@ -86,6 +86,9 @@ The REM and deep thresholds come from lab sleep studies. A wrist tracker's stage
   - (c) compare with a target bedtime you set
 
   The mockups have a toggle for (a) and (b). That night scores 80 under (a) and 90 under (b). Decide when picking the mockup.
+  - **Decided 2026-12-12: (a) both ways.** A big change in bedtime does affect sleep, even an earlier one. But an earlier bedtime is never presented as a failure:
+    - When regularity loses points because bed was ≥ 30 min **earlier** than usual, the score card's "most points lost" line adds a positive note in the good colour: "Going to bed earlier is a good change. Regularity drops while your usual is still later; it catches up as earlier nights become your usual."
+    - The coach does the same (R11-08).
 
 ## Requirements
 
@@ -121,7 +124,7 @@ The REM and deep thresholds come from lab sleep studies. A wrist tracker's stage
   - **Settings:** the Health profile card (R11-05).
 
   Each figure has an **i** tooltip naming the standard, or "your usual", it's judged against. Layout comes from R11-11.
-- **R11-08 (coach)** `get_day` gains the score, band and breakdown. `get_metric_trend` accepts `sleep_score`. The digest mentions the score in one phrase when it's notable (Low, or the best of the week). The playbook explains that the score is ours and is not Fitbit's.
+- **R11-08 (coach)** `get_day` gains the score, band and breakdown, plus the bedtime offset and its direction. When regularity lost points because bed was earlier than usual, the coach calls it progress toward an earlier bedtime, not a slip (D11). The playbook carries this rule. `get_metric_trend` accepts `sleep_score`. The digest mentions the score in one phrase when it's notable (Low, or the best of the week). The playbook explains that the score is ours and is not Fitbit's.
 - **R11-09 (demo)** `seed_demo.py` generates short awakenings, overnight HR and a birth date, so `make demo` shows every new card.
 - **R11-10 (also in 0.11.0) — Log files and a Logs card in Settings.** Specified separately in [requirements-logging.md](requirements-logging.md) (D1–D7, RL-01..07, with its own acceptance list). It doesn't depend on the sleep work, so it can be built before, after or alongside it.
 
@@ -140,12 +143,13 @@ The REM and deep thresholds come from lab sleep studies. A wrist tracker's stage
     - A's 7-night ring strip, now with "points kept per part" bars and the week's weakest part, so the card has no empty space
     - B's ranges against the standard, made compact: name and standard on one line, a thin track under it, and groups laid out in columns. At 1512 px that's about 440 px tall instead of 1,030; at phone width about 955 instead of 1,770.
 
-    Still to choose: the score at the top of the page or below the tiles, and D11.
+    Still to choose: the score at the top of the page or below the tiles.
   - **Round 2 (2026-12-12):** the ranges go in **their own card**, "How the night went". The not-scored numbers join that card as a last group, "Also from this night · not scored", drawn the same way:
     - time to sound sleep, sound share of sleep and lowest heart rate (with its time), each against your own usual (median of the last 30 nights)
     - efficiency, against the NSF standard (good ≥ 85 %)
 
     There's no separate "Also from this night" card.
+  - **Round 3 (2026-12-12):** the ranges card gets more room for readability: 16 px names, the standard on its own 14 px line, 19 px values, a 10 px track, a divider and 12 px padding per row, and columns at least 400 px wide (two columns at 1512 px, one on a phone).
 
 ## Release plan (0.11.0)
 
