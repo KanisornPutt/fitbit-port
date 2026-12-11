@@ -1,4 +1,4 @@
-/* "How the night went" (release 0.11, direction D, round-4 sizes): every
+/* "Against the standard / usual" (was "How the night went") (release 0.11, direction D, round-4 sizes): every
    measure of the selected night against its standard (good zone, not-good
    zone) or against your own usual, grouped by score part, with a last group
    "Also from this night · not scored". Groups flow in columns at least 360px
@@ -71,13 +71,13 @@ function Row({ m }: { m: SleepMeasure }) {
 function Group({ title, swatch, points, note, measures }: { title: string; swatch: string; points?: string; note?: string; measures: SleepMeasure[] }) {
   if (!measures.length) return null
   return (
-    <section className="mb-[18px] break-inside-avoid" aria-label={title}>
+    <section className="mb-8 break-inside-avoid" aria-label={title}>
       <div className="flex items-baseline justify-between border-b-2 border-rule pb-1">
-        <h3 className="m-0 font-heading text-base font-bold">
+        <h3 className="m-0 font-heading text-lg font-bold">
           <i aria-hidden="true" className="mr-[7px] inline-block h-2.5 w-2.5 rounded-[3px]" style={{ background: swatch }} />
           {title}
         </h3>
-        {points && <span className="font-heading text-[0.9375rem] font-bold tabular-nums">{points}</span>}
+        {points && <span className="font-heading text-base font-bold tabular-nums">{points}</span>}
         {note && <span className="text-sm text-fg-muted">{note}</span>}
       </div>
       {measures.map((m) => (
@@ -94,7 +94,7 @@ export function HowTheNightWent({ date, quality }: { date: string | null; qualit
     <Card as="article" aria-labelledby="night-went-h" className="mb-6">
       <CardHead
         id="night-went-h"
-        title="How the night went"
+        title="Against the standard / usual"
         aside={
           <span className="flex flex-wrap gap-x-3.5 gap-y-1 text-[0.8125rem]">
             <span className="inline-flex items-center gap-1.5">

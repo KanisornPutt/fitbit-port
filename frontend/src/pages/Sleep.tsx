@@ -82,9 +82,8 @@ export function Sleep() {
         <>
           <Story data={data} dates={dates} nights={nights} goal={goal} />
 
-          <div className="mt-6 grid gap-6 @[1100px]:grid-cols-2">
+          <div className="mt-6">
             <SleepScoreCard date={selected} quality={selectedQuality} />
-            <SleepWeekCard dates={dates} nights={nights} selected={selected} onSelect={setPicked} quality7d={data.quality_7d} />
           </div>
 
           <SleepStats data={data} windowNights={dates.map((d) => nights[d]).filter(Boolean)} />
@@ -108,6 +107,7 @@ export function Sleep() {
               )}
             />
             <WeekChart dates={dates} nights={nights} goal={goal} average={data.avg_asleep_minutes_7d} />
+            <SleepWeekCard bare dates={dates} nights={nights} selected={selected} onSelect={setPicked} quality7d={data.quality_7d} />
           </Card>
 
           <div className="my-6 grid items-start gap-6 @[770px]:grid-cols-[minmax(0,640px)_minmax(300px,1fr)]">

@@ -14,13 +14,13 @@ import { fetchSyncStatus, triggerSync } from '../lib/api'
 
 /** The cards in page order (the phone order, at every width). The ids are on the cards. */
 export const SETTINGS_SECTIONS = [
+  { id: 'sec-health', label: 'Health profile' },
   { id: 'sec-connection', label: 'Connection' },
   { id: 'sec-appearance', label: 'Appearance' },
-  { id: 'sec-backups', label: 'Backups' },
+  { id: 'sec-coach', label: 'Coach' },
   { id: 'sec-sync', label: 'Sync' },
   { id: 'sec-history', label: 'History' },
-  { id: 'sec-health', label: 'Health profile' },
-  { id: 'sec-coach', label: 'Coach' },
+  { id: 'sec-backups', label: 'Backups' },
 ] as const
 
 /** Sticky list of the cards beside the column (wide pages only). The link for the card in view is highlighted. */
@@ -222,11 +222,12 @@ export function Settings() {
         <div className="grid items-start gap-x-9 @[940px]:grid-cols-[190px_minmax(0,1fr)]">
           <SectionList />
           <div id="settings-cards" className="mx-auto grid w-full min-w-0 max-w-[1040px] gap-6 @[940px]:mx-0">
+            <HealthProfileCard />
             <ConnectionCard state={state} loading={auth.isLoading} />
             <Card as="section" id="sec-appearance" aria-label="Appearance" className={`${CARD_CONTAINER} ${APPEARANCE_ZONES}`}>
               <ThemeSwitch />
             </Card>
-            <BackupCard />
+            <CoachCard />
             <SyncCard
               status={syncStatus}
               syncing={triggering || !!syncStatus?.syncing}
@@ -236,8 +237,7 @@ export function Settings() {
               onBackendStopping={() => setBackendStopping(true)}
             />
             <HistoryCard />
-            <HealthProfileCard />
-            <CoachCard />
+            <BackupCard />
           </div>
         </div>
       </div>

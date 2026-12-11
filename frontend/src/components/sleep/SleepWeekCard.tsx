@@ -3,6 +3,7 @@
    average and best, how many points each part kept over the week, and the
    weakest part. Nights without a score show an empty ring. */
 
+import type { ReactNode } from 'react'
 import type { SleepPartKey, SleepQuality7d } from '../../lib/api'
 import { formatDay, parseDateKey } from '../../lib/dates'
 import { growProps, useInnerMotion } from '../../lib/motion'
@@ -30,6 +31,7 @@ export function SleepWeekCard({
   selected,
   onSelect,
   quality7d,
+  bare = false,
 }: {
   /** Oldest first. */
   dates: string[]
@@ -37,6 +39,8 @@ export function SleepWeekCard({
   selected: string | null
   onSelect: (date: string) => void
   quality7d: SleepQuality7d | null | undefined
+  /** Render inside another card ("The past seven nights") under a rule, not as its own card. */
+  bare?: boolean
 }) {
   const scoreOf = (d: string) => nights[d]?.main.quality?.score ?? null
   const q = quality7d
@@ -44,10 +48,29 @@ export function SleepWeekCard({
   const weakest = q?.weakest_part ? partMeta(q.weakest_part) : undefined
   const weakestPct = weakest ? (q?.part_pct?.[weakest.key as SleepPartKey] ?? null) : null
   const any = dates.some((d) => scoreOf(d) != null)
+  // A plain function, not a component, so switching wrappers never remounts the rings.
+  const wrap = (children: ReactNode) =>
+    bare ? (
+      <section aria-labelledby="week-score-h">{children}</section>
+    ) : (
+      <Card as="article" aria-labelledby="week-score-h" className="flex h-full flex-col">
+        {children}
+      </Card>
+    )
 
   return (
-    <Card as="article" aria-labelledby="week-score-h" className="flex h-full flex-col">
-      <CardHead id="week-score-h" title="Last 7 nights" aside="Tap a night to open it" />
+    wrap(
+      <>
+      {bare ? (
+        <div className="mt-6 mb-3 flex flex-wrap items-baseline justify-between gap-x-3 border-t border-border pt-5">
+          <h3 id="week-score-h" className="m-0 font-heading text-lg font-bold">
+            Sleep scores
+          </h3>
+          <span className="text-sm text-fg-muted">Tap a night to open it</span>
+        </div>
+      ) : (
+        <CardHead id="week-score-h" title="Last 7 nights" aside="Tap a night to open it" />
+      )}
       <div className="grid gap-0.5 text-center sm:gap-2" style={{ gridTemplateColumns: `repeat(${Math.max(1, dates.length)}, minmax(0, 1fr))` }}>
         {dates.map((d) => {
           const s = scoreOf(d)
@@ -98,6 +121,7 @@ export function SleepWeekCard({
           )}
         </>
       )}
-    </Card>
+      </>,
+    )
   )
 }
