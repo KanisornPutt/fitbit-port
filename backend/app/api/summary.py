@@ -56,19 +56,35 @@ def _session_summary(sid: str, start: str, end: str, payload_json: str) -> dict:
     }
 
 
+def _is_nap_only(payload_json: str) -> bool:
+    """The API flags each sleep as main sleep and/or nap; one marked nap and not main is a nap."""
+    payload = json.loads(payload_json)
+    return bool(payload.get("nap")) and not payload.get("main_sleep")
+
+
 def _recent_sleep(conn) -> tuple[dict | None, dict | None]:
-    """(last_night, latest): `latest` is the most recent completed session
-    within LATEST_SLEEP_MAX_AGE; `last_night` is that same session only if it
-    ended within LAST_NIGHT_MAX_AGE. A stale session is never mislabeled as
-    last night, but the Today card can still show it, dated, instead of
-    claiming there's no sleep data at all."""
+    """(last_night, latest): `latest` is the main sleep of the newest synced night within
+    LATEST_SLEEP_MAX_AGE; `last_night` is that same session only if it ended within
+    LAST_NIGHT_MAX_AGE. A stale session is never mislabeled as last night, but the Today
+    card can still show it, dated, instead of claiming there's no sleep data at all.
+
+    A nap is never "last night": the newest night is the newest wake date of a session the
+    API doesn't flag as a nap, and its main sleep is that date's longest session, the same
+    rule /api/sleep and the coach use (main_sleep_by_night)."""
     now = datetime.now(TZ)
-    row = conn.execute(
+    rows = conn.execute(
         "SELECT id, start_time, end_time, payload_json FROM sleep_sessions "
-        "ORDER BY end_time DESC LIMIT 1"
-    ).fetchone()
-    if not row:
+        "WHERE end_time >= ? ORDER BY end_time DESC",
+        ((now - LATEST_SLEEP_MAX_AGE).isoformat(),),
+    ).fetchall()
+    if not rows:
         return None, None
+    newest = next((r for r in rows if not _is_nap_only(r[3])), rows[0])
+    day = night_date(newest[2])
+    row = max(
+        (r for r in rows if night_date(r[2]) == day),
+        key=lambda r: datetime.fromisoformat(r[2]) - datetime.fromisoformat(r[1]),
+    )
     age = now - datetime.fromisoformat(row[2])
     if age > LATEST_SLEEP_MAX_AGE:
         return None, None

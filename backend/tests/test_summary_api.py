@@ -219,3 +219,35 @@ def test_summary_sleep_entry_segments_match_api_sleep(tmp_db):
 
     assert night["segments"] == [{"start": a, "end": c, "stage": "LIGHT"}, {"start": c, "end": d, "stage": "DEEP"}]
     assert night["segments"] == detail["segments"]
+
+
+def _insert_span(tmp_db, sid: str, start: datetime, end: datetime, **flags) -> None:
+    tmp_db.execute(
+        "INSERT INTO sleep_sessions (id, start_time, end_time, payload_json) VALUES (?, ?, ?, ?)",
+        (sid, start.isoformat(), end.isoformat(), json.dumps({"type": "STAGES", "stages": [], **flags})),
+    )
+    tmp_db.commit()
+
+
+def test_summary_an_afternoon_nap_is_not_last_night(tmp_db):
+    # Regression: a 5 PM nap ended after the night's sleep, so "newest session" made the
+    # Today card call a 22-minute nap last night. The night's longest session wins.
+    day = (datetime.now(TZ) - timedelta(days=1)).replace(second=0, microsecond=0)
+    at = lambda h, m: day.replace(hour=h, minute=m)
+    _insert_span(tmp_db, "night", at(2, 28), at(8, 14), main_sleep=True)
+    _insert_span(tmp_db, "nap", at(17, 4), at(17, 36))  # unflagged: still shorter
+
+    body = TestClient(app).get("/api/summary").json()
+
+    assert body["latest_sleep"]["id"] == "night"
+
+
+def test_summary_a_flagged_nap_past_midnight_is_not_last_night(tmp_db):
+    # A nap the API flags, ending on a later wake date than the last main sleep, is skipped.
+    now = datetime.now(TZ)
+    _insert_span(tmp_db, "night", now - timedelta(hours=17), now - timedelta(hours=10), main_sleep=True)
+    _insert_span(tmp_db, "nap", now - timedelta(hours=1.5), now - timedelta(hours=1), nap=True)
+
+    body = TestClient(app).get("/api/summary").json()
+
+    assert body["last_night_sleep"]["id"] == "night"
