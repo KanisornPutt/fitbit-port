@@ -3,26 +3,40 @@
    input, and goes out only with a message the user sends. */
 
 import type { PinnedItem } from '../../lib/chatApi'
-import { prefersReducedMotion } from '../../lib/motion'
+import { ASK_FLASH_MS, prefersReducedMotion } from '../../lib/motion'
 import { Icon } from '../icons'
 import { useChat } from './ChatProvider'
 
 export type AskPin = PinnedItem
 
-/** RM-07f: an outline in --main over the card, fading out over 600 ms. A fixed overlay, so
-    nothing in the layout changes. The CSS animation is off under reduced motion (no flash). */
+/** RM-07f: an outline in --main around the card, fading out over 600 ms. It is drawn on the
+    card itself (an outline takes no space, so nothing in the layout changes), which keeps it in
+    place when opening the coach panel pushes the page sideways. It starts two frames after the
+    click, once the panel has opened, and if that push left the Ask button out of view, the
+    button scrolls back in first. Under reduced motion: no flash, and the scroll is instant. */
+const FLASH_CLASS = 'fp-ask-flash'
+
+function afterLayout(fn: () => void) {
+  if (typeof requestAnimationFrame !== 'function') return void setTimeout(fn, 0)
+  requestAnimationFrame(() => requestAnimationFrame(fn))
+}
+
 function flashCard(from: HTMLElement) {
   const card = from.closest<HTMLElement>('.rounded-card, article, section')
-  if (!card || prefersReducedMotion()) return
-  const r = card.getBoundingClientRect()
-  const el = document.createElement('div')
-  el.className = 'fp-ask-flash'
-  el.setAttribute('aria-hidden', 'true')
-  Object.assign(el.style, { top: `${r.top}px`, left: `${r.left}px`, width: `${r.width}px`, height: `${r.height}px` })
-  document.body.appendChild(el)
-  const remove = () => el.remove()
-  el.addEventListener('animationend', remove)
-  setTimeout(remove, 800)
+  if (!card) return
+  const reduced = prefersReducedMotion()
+  afterLayout(() => {
+    const r = from.getBoundingClientRect()
+    if (r.bottom < 0 || r.top > window.innerHeight)
+      from.scrollIntoView?.({ block: 'nearest', behavior: reduced ? 'auto' : 'smooth' })
+    if (reduced) return
+    card.classList.remove(FLASH_CLASS)
+    void card.offsetWidth // restart the animation on a quick second click
+    card.classList.add(FLASH_CLASS)
+    const done = () => card.classList.remove(FLASH_CLASS)
+    card.addEventListener('animationend', (e) => e.animationName === 'fp-ask-flash' && done(), { once: true })
+    setTimeout(done, ASK_FLASH_MS + 200)
+  })
 }
 
 export function AskAboutThis({ pin }: { pin: AskPin }) {

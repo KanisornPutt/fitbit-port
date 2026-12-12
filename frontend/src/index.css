@@ -352,15 +352,13 @@ html[data-reduced-motion] *::after {
 .fp-modal-dialog { animation: fp-modal-in var(--fp-modal-ms, 200ms) var(--fp-ease-out, ease-out) backwards; }
 
 /* "Ask about this" (RM-07f): an outline in --main over the pinned card, fading out in 600 ms. */
-@keyframes fp-ask-flash { from { opacity: 1; } to { opacity: 0; } }
+/* On the card itself, so it follows the card when the coach panel pushes the layout. An outline
+   takes no space and isn't clipped by the card's own overflow. Fading its colour is paint-only. */
+@keyframes fp-ask-flash { from { outline-color: var(--main); } to { outline-color: transparent; } }
 .fp-ask-flash {
-  position: fixed;
-  z-index: 60;
-  pointer-events: none;
-  border-radius: 16px;
-  outline: 2px solid var(--main);
+  outline: 2px solid transparent;
   outline-offset: 2px;
-  animation: fp-ask-flash var(--fp-ask-flash-ms, 600ms) ease-out forwards;
+  animation: fp-ask-flash var(--fp-ask-flash-ms, 600ms) ease-out;
 }
 
 /* Story headline highlight (StoryHeadline's <em>). */

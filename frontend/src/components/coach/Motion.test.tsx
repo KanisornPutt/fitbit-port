@@ -20,7 +20,6 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllGlobals()
   window.innerWidth = 1024
-  document.querySelectorAll('.fp-ask-flash').forEach((e) => e.remove())
 })
 
 function Harness() {
@@ -65,25 +64,33 @@ describe('coach sheet exit (RM-04)', () => {
 })
 
 describe('Ask about this outline (RM-07f)', () => {
-  it('shows an overlay, but not under reduced motion', () => {
+  const pin = { label: 'Sleep', metric: 'sleep', range: 'week', items: [] } as never
+
+  it('outlines the card itself after layout settles, so it moves with the card', async () => {
     mockReduced(false)
-    const { unmount } = renderWithChat(
-      <section>
-        <AskAboutThis pin={{ label: 'Sleep', metric: 'sleep', range: 'week', items: [] } as never} />
+    renderWithChat(
+      <section data-testid="card">
+        <AskAboutThis pin={pin} />
       </section>,
     )
     fireEvent.click(screen.getByRole('button', { name: /Ask about this/ }))
-    expect(document.querySelector('.fp-ask-flash')).toBeInTheDocument()
-    document.querySelector('.fp-ask-flash')?.remove()
-    unmount()
+    // Not at once: it waits for the coach panel to open and the layout to move.
+    expect(screen.getByTestId('card')).not.toHaveClass('fp-ask-flash')
+    await waitFor(() => expect(screen.getByTestId('card')).toHaveClass('fp-ask-flash'))
+    // No separate overlay that could be left behind when the layout shifts.
+    expect(document.body.querySelectorAll(':scope > .fp-ask-flash')).toHaveLength(0)
+  })
+
+  it('does not flash under reduced motion', async () => {
     mockReduced(true)
     renderWithChat(
-      <section>
-        <AskAboutThis pin={{ label: 'Sleep', metric: 'sleep', range: 'week', items: [] } as never} />
+      <section data-testid="card">
+        <AskAboutThis pin={pin} />
       </section>,
     )
     fireEvent.click(screen.getByRole('button', { name: /Ask about this/ }))
-    expect(document.querySelector('.fp-ask-flash')).not.toBeInTheDocument()
+    await new Promise((r) => setTimeout(r, 60))
+    expect(screen.getByTestId('card')).not.toHaveClass('fp-ask-flash')
   })
 })
 
