@@ -1,92 +1,146 @@
-# Google Cloud / OAuth setup (do this yourself)
+# Set up your own Google OAuth client
 
-These steps need your own Google login, so they're not something I can do
-for you. Follow them once, then drop the resulting values into
-`backend/.env` (copy from `.env.example`).
+FitBit Port reads your data from the Google Health API. To do that it needs
+an **OAuth client**: a client ID and secret from a Google Cloud project. The
+repo ships with none (`GOOGLE_CLIENT_ID` is empty in `.env.example`), so you
+have two choices:
 
-## 1. Link your Fitbit Air in the Google Health app
-Before any API call will work, your account must be linked on your phone:
-1. Install/open the **Google Health** mobile app.
-2. Link your Fitbit Air / Google account there and confirm it's syncing.
-3. If you skip this, every API call later fails with `ACCOUNT_NOT_LINKED`.
+| | Use someone else's client | Create your own (this guide) |
+|---|---|---|
+| Setup | Paste the ID and secret you were given into `backend/.env` | About 15 minutes in Google Cloud Console |
+| Consent screen | Shows *their* app name and an "unverified app" warning | Shows your own app name |
+| Who controls it | The owner can delete it, rotate the secret or drop you as a test user at any time | You do |
+| Test-user slot | The owner must add your Google account as a test user | You add yourself |
+| Token expiry | Whatever mode the owner chose (Testing = about 7 days) | Your choice (see step 4) |
+
+Either way, your data and tokens stay on your own machine: the app talks to
+Google directly and keeps tokens in your OS keyring (or an encrypted file).
+The client owner never sees your data. But if you'd rather not depend on
+someone else's unverified project, follow the steps below. You need a Google
+account and nothing else. Google Cloud doesn't charge for this.
+
+## 1. Link your Fitbit in the Google Health app
+
+Do this before any API call, on your phone:
+
+1. Install or open the **Google Health** mobile app.
+2. Link your Fitbit device and Google account there and check that it syncs.
+
+If you skip this, every API call fails with `ACCOUNT_NOT_LINKED`.
 
 ## 2. Create a Google Cloud project
-1. Go to https://console.cloud.google.com/projectcreate
-2. Name it something like `fitbit-port` and create it.
-3. Make sure the new project is selected in the top project picker.
 
-## 3. Enable the Google Health API
+1. Go to https://console.cloud.google.com/projectcreate
+2. Give it any name (for example `fitbit-port`) and create it.
+3. Check that the new project is selected in the project picker at the top.
+
+## 3. Turn on the Google Health API
+
 1. Go to https://console.cloud.google.com/apis/library
 2. Search for **Google Health API** and click **Enable**.
-   (If it doesn't appear in the library by name, it may be under a
-   restricted/allowlisted API — check Google's current Health Connect /
-   Health API docs for the exact enablement path, since this is a newer API
-   as of late 2026.)
+
+   If it doesn't show up by name, check Google's current Health API docs
+   (https://developers.google.com/health) for how to enable it. It's a newer
+   API and the console path has changed before.
 
 ## 4. Configure the OAuth consent screen
+
 1. Go to https://console.cloud.google.com/apis/credentials/consent
 2. User type: **External**.
-3. App name: anything (e.g. "FitBit Port — personal").
-4. Support email: your email.
-5. Scopes: on the **Data Access** tab, add the Google Health API scopes
-   this app uses (matching `app/config.py`):
-   - `.../auth/googlehealth.activity_and_fitness.readonly`
-   - `.../auth/googlehealth.health_metrics_and_measurements.readonly`
-   - `.../auth/googlehealth.sleep.readonly`
-   - `.../auth/googlehealth.irn.readonly`
+3. App name: anything you like (for example "FitBit Port (personal)").
+4. Support email and developer contact: your own email.
+5. On the **Data Access** tab, add the four scopes the app uses. They must
+   match `google_oauth_scopes` in `backend/app/config.py`:
+   - `https://www.googleapis.com/auth/googlehealth.activity_and_fitness.readonly`
+   - `https://www.googleapis.com/auth/googlehealth.health_metrics_and_measurements.readonly`
+   - `https://www.googleapis.com/auth/googlehealth.sleep.readonly`
+   - `https://www.googleapis.com/auth/googlehealth.irn.readonly`
 
-   The console also offers `nutrition`, `reproductive_health`,
-   `logged_symptoms`, `mindfulness`, `ecg`, and `location` — skip those
-   unless you plan to use them (keep to "request only what you use").
-   All are "Restricted" scopes.
-6. **Publishing status: leave it in "Testing"** — do not submit for
-   verification. Verification is a slow process meant for apps with real
-   external users; Testing mode is intended for exactly this personal-use
-   case.
-7. Under **Test users**, add your own Google account email
-   (`kanisornputta@gmail.com`). Testing mode allows up to 100 test users.
+   The console also lists `nutrition`, `reproductive_health`,
+   `logged_symptoms`, `mindfulness`, `ecg` and `location`. Leave those out:
+   the app doesn't use them. All Health scopes are "Restricted".
+6. **Publishing status: leave it in "Testing".** Don't submit the app for
+   verification. Verification is meant for apps with public users and
+   includes a paid security assessment. Testing mode is made for personal use.
+7. Under **Test users**, add **your own Google account**: the one linked to
+   your Fitbit in step 1. Only listed test users can sign in. Testing mode
+   allows up to 100.
 
-**Gotcha:** in Testing mode, refresh tokens expire after ~7 days. The
-app's Settings page will show a "reconnect" warning once a token is
-getting old — just hit the reconnect link and go through consent again.
+**Token expiry:** in Testing mode, Google expires the sign-in about 7 days
+after consent. The dashboard warns you before that, and **Settings → Connect**
+signs you in again and resyncs. To avoid the weekly reconnect, see
+[oauth-testing-mode.md](oauth-testing-mode.md) for the Personal mode and
+In production options, and their trade-offs.
 
-## 5. Create an OAuth client ID
+## 5. Create the OAuth client ID
+
 1. Go to https://console.cloud.google.com/apis/credentials
-2. **Create credentials → OAuth client ID**.
+2. Click **Create credentials → OAuth client ID**.
 3. Application type: **Web application**.
 4. Name: anything.
-5. Authorized redirect URIs: add exactly
+5. Under **Authorized redirect URIs**, add exactly:
    `http://localhost:8000/auth/callback`
-6. Create it, then copy the **Client ID** and **Client secret**.
+
+   If you run the backend on another host or port, use that address instead
+   and set the same value as `GOOGLE_OAUTH_REDIRECT_URI` in step 6. The two
+   must match character for character, or Google rejects the sign-in with
+   `redirect_uri_mismatch`.
+6. Click **Create**, then copy the **Client ID** and **Client secret**.
+
+Treat the client secret like a password: don't commit it or paste it into
+issues or chats.
 
 ## 6. Fill in backend/.env
+
 ```bash
 cp .env.example backend/.env
 ```
+
 Then edit `backend/.env`:
+
 ```
-GOOGLE_CLIENT_ID=<client id from step 5>
+GOOGLE_CLIENT_ID=<client ID from step 5>
 GOOGLE_CLIENT_SECRET=<client secret from step 5>
 GOOGLE_OAUTH_REDIRECT_URI=http://localhost:8000/auth/callback
 ```
 
-## 7. First call: verify with OAuth Playground (optional but recommended)
-Before wiring up the full app, sanity-check that your project/scopes/linking
-actually work:
+`backend/.env` is git-ignored. On a machine without an OS keyring (for
+example headless Linux), also set `TOKEN_ENCRYPTION_KEY`; `.env.example`
+shows how to generate one.
+
+## 7. Optional: test with OAuth Playground
+
+To check the project, scopes and Fitbit link before running the app:
+
 1. Go to https://developers.google.com/oauthplayground
-2. Gear icon → check **"Use your own OAuth credentials"** → paste your
-   client ID/secret from step 5.
-3. In the left panel, manually enter the Health API scope(s) you enabled,
-   authorize, exchange for tokens, then make a test API call (e.g.
-   `GET https://health.googleapis.com/v4/users/me/identity`) using the
-   access token.
-4. If you get a real response (not `ACCOUNT_NOT_LINKED` or a 403), you're
-   good to run the actual app.
+2. Click the gear icon, tick **Use your own OAuth credentials** and paste
+   the client ID and secret from step 5.
+3. In the left panel, type in the Health scopes from step 4, authorize,
+   exchange the code for tokens, then call
+   `GET https://health.googleapis.com/v4/users/me/identity` with the access
+   token.
+4. A real response (not `ACCOUNT_NOT_LINKED` or a 403) means you're ready.
+
+Playground uses its own redirect URI. If it complains, add
+`https://developers.google.com/oauthplayground` to the client's
+**Authorized redirect URIs** too, or skip this step.
 
 ## 8. Run the app and connect
+
 ```bash
-make dev        # starts the FastAPI backend on :8000
+make dev       # FastAPI backend on :8000
+make frontend  # React dashboard on :5173
 ```
-Then open `http://localhost:8000/auth/login` in a browser (or use the
-Settings page once the frontend is running) to go through the real consent
-flow. On success you'll get `{"status": "connected"}`.
+
+Open the dashboard, go to **Settings → Connect** and sign in with the test
+user from step 4. Google returns you to Settings and the first sync starts.
+
+## Troubleshooting
+
+| Error | Likely cause |
+|---|---|
+| `access_denied` / "app has not completed the Google verification process" | Your account isn't on the **Test users** list (step 4.7) |
+| `redirect_uri_mismatch` | The redirect URI in the client (step 5.5) and in `backend/.env` differ |
+| `ACCOUNT_NOT_LINKED` | The Fitbit isn't linked in the Google Health app (step 1) |
+| 403 on API calls | The Google Health API isn't enabled (step 3), or a scope is missing (step 4.5) |
+| Asked to reconnect every week | Expected in Testing mode; see [oauth-testing-mode.md](oauth-testing-mode.md) |

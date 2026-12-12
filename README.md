@@ -111,7 +111,7 @@ Full-page screenshots in the order of the tabs (demo data, dark theme, 1440 px w
 ## One-time setup
 
 1. Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and [pnpm](https://pnpm.io/installation).
-2. Follow [docs/guides/google-oauth-setup.md](docs/guides/google-oauth-setup.md) to create your Google Cloud project, the OAuth client and `backend/.env`.
+2. Follow [docs/guides/google-oauth-setup.md](docs/guides/google-oauth-setup.md) to create your own Google OAuth client and `backend/.env`.
 3. Install dependencies:
    ```bash
    make install

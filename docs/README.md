@@ -12,7 +12,7 @@
 | | [requirements/requirements-hrv.md](requirements/requirements-hrv.md) | Release 0.9 spec: UI/UX fixes (UX-01..05) and the HRV method (RH-01..06) |
 | Design | [design/design-system.md](design/design-system.md) | "Field Notes" + Garden palette: tokens, type, theme, responsive rules, patterns |
 | | [design/inspiration-and-credits.md](design/inspiration-and-credits.md) | Projects and references the design builds on |
-| Guides | [guides/google-oauth-setup.md](guides/google-oauth-setup.md) | Create the Google Cloud project, OAuth client and `.env` |
+| Guides | [guides/google-oauth-setup.md](guides/google-oauth-setup.md) | Set up your own Google OAuth client and `.env`: steps, trade-offs, troubleshooting |
 | | [guides/mcp-server-setup.md](guides/mcp-server-setup.md) | Register the MCP server in Claude Desktop or Claude Code |
 | | [guides/oauth-testing-mode.md](guides/oauth-testing-mode.md) | Why the sign-in expires weekly, and the options (Personal mode etc.) |
 | | [guides/release-process.md](guides/release-process.md) | Cut a release: version bump, changelog, tag, push and GitHub Release |
