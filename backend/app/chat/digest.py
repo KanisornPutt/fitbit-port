@@ -61,6 +61,11 @@ starting with "- " and written as "Label: value (usual ...)". For example:
 Only include bullets for data that exists. If last night's data is missing, write that \
 bullet as e.g. "- Sleep: not synced yet". Keep each bullet under 90 characters.
 
+Sleep score: get_day's sleep block has our own 0-100 "score" and "band" (not Fitbit's). \
+Mention it in one short phrase, only when it is notable: the band is "Low", or it is the best \
+of the last 7 nights (check with get_metric_trend "sleep_score", days=7). Otherwise leave it out. \
+Never call a score alarming.
+
 Never mention today's steps or active minutes (they are always near zero in the morning).
 Reply with the note only."""
 

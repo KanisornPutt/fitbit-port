@@ -39,6 +39,7 @@ from app.metrics.sleep import (
     stage_minutes,
     time_in_bed_minutes,
 )
+from app.metrics.sleep_nightly import night_qualities
 
 MAX_TREND_DAYS = 90
 MIN_TREND_DAYS = 1
@@ -65,6 +66,7 @@ TREND_METRICS: dict[str, tuple[str, str]] = {
     "steps": ("steps", "daily step total"),
     "azm": ("minutes", "daily active zone minutes"),
     "recovery": ("score 0-100", "locally computed recovery score (HRV, RHR, sleep vs baseline); about 70 is a normal day"),
+    "sleep_score": ("score 0-100", "our own nightly sleep score (not Fitbit's): duration, continuity, restoration, depth, regularity; null for unscored nights"),
     "felt_rating": ("1-5", "how the day felt, from the journal (1 unpleasant .. 5 pleasant)"),
 }
 # Cumulative-through-the-day metrics: today's value is partial.
@@ -120,6 +122,38 @@ def _main_sleep(conn: sqlite3.Connection, day: str) -> dict | None:
             }
         )
     return main_sleep_by_night(sessions).get(day)
+
+
+def _sleep_score_block(entry: dict | None) -> dict:
+    """The score fields of get_day's sleep block from `night_qualities` (the same figures
+    /api/sleep shows): score, band, parts as "points/max", what lost most, bedtime vs usual
+    and the full awakenings. Compact: no ranges, only the worst few measures."""
+    if entry is None:
+        return {}
+    metrics, q = entry["metrics"], entry["quality"]
+    out: dict = {}
+    if metrics:
+        awake = {"count": metrics["full_awakenings"], "min": round(metrics["full_awakening_min"])}
+        out["full_awakenings"] = awake
+        out["interruptions"] = awake  # alias, kept for one release
+    if not q:
+        return out
+    out.update(
+        score=q["score"],
+        band=q["band"],
+        parts={
+            p["key"]: None if p["points"] is None else f"{round(p['points'])}/{p['max']}" for p in q["parts"]
+        },
+        most_lost=q["most_lost"],
+        bedtime_offset_min=q["bedtime_offset_minutes"],
+        bedtime_note=q["bedtime_note"],
+    )
+    worst = [m for m in q["measures"] if m["verdict"] in ("Low", "Fair") and m["part"]]
+    worst.sort(key=lambda m: m["verdict"] != "Low")
+    out["worst_measures"] = [
+        {"key": m["key"], "value": m["value"], "unit": m["unit"], "verdict": m["verdict"]} for m in worst[:3]
+    ]
+    return out
 
 
 def _asleep_hours_by_night(conn: sqlite3.Connection, lookback_days: int) -> dict[str, float]:
@@ -268,6 +302,9 @@ def get_day(date: str = "today") -> dict:  # noqa: A002 - public parameter name 
         workouts = _workouts(conn, day)
         recovery = recovery_by_day(conn, [day], cfg)[day]
         synced_row = conn.execute("SELECT MAX(last_synced_at) FROM sync_state").fetchone()
+        # Our sleep score for that night (same computation as /api/sleep); saves any
+        # missing sleep_nightly rows first.
+        score_entry = night_qualities(conn, day, today).get(day) if session is not None else None
 
     sleep = None
     if session is None:
@@ -280,6 +317,7 @@ def get_day(date: str = "today") -> dict:  # noqa: A002 - public parameter name 
             "stages_min": {k.lower(): round(v) for k, v in stage_minutes(stages).items()},
             "bed": _clock(stages[0]["start"]) if stages else _clock(session["start_time"]),
             "wake": _clock(session["end_time"]),
+            **_sleep_score_block(score_entry),
         }
         if not stages:
             miss("sleep.stages")
@@ -348,6 +386,12 @@ def _daily_values(conn, metric: str, dates: list[str]) -> dict[str, float]:
         return dict(get_metric_series(conn, "active_zone_minutes_total", lookback))
     if metric == "sleep":
         return _asleep_hours_by_night(conn, lookback)
+    if metric == "sleep_score":
+        return {
+            n: e["quality"]["score"]
+            for n, e in night_qualities(conn, dates[0], _today()).items()
+            if e["quality"] and e["quality"]["score"] is not None
+        }
     if metric == "recovery":
         return {d: v for d, v in recovery_by_day(conn, dates).items() if v is not None}
     # felt_rating

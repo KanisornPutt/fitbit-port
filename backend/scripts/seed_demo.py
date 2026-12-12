@@ -14,6 +14,7 @@ data/fitbit.db or any file called fitbit.db.
 """
 
 import argparse
+import json
 import math
 import os
 import random
@@ -94,6 +95,49 @@ def make_night(rng: random.Random, wake_day: date) -> dict:
         },
         "duration_h": dur / 60,
     }
+
+
+def add_short_awakenings(rng: random.Random, night: dict, extra: float) -> None:
+    """10-30 short awakenings (mostly 1-4 min) inside the sleep stages, more on short/late nights."""
+    sleep_stages = [(st["start"], st["end"]) for st in night["stages"] if st["type"] != "AWAKE"]
+    n = round(_clip(rng.gauss(17, 4) + extra, 10, 30))
+    taken: list[tuple[datetime, datetime]] = []
+    for _ in range(n * 3):
+        if len(taken) >= n:
+            break
+        s0, e0 = rng.choice(sleep_stages)
+        length = rng.choices([1, 2, 3, 4, 5, 6], weights=[30, 30, 20, 12, 5, 3])[0]
+        room = (e0 - s0).total_seconds() / 60 - length - 2
+        if room < 1:
+            continue
+        a = s0 + timedelta(minutes=1 + rng.randint(0, int(room) - 1 if room >= 2 else 0))
+        b = a + timedelta(minutes=length)
+        if any(a < y + timedelta(minutes=2) and b > x - timedelta(minutes=2) for x, y in taken):
+            continue
+        taken.append((a, b))
+    night["short_awakenings"] = [{"start": a, "end": b} for a, b in sorted(taken)]
+
+
+def night_hr(rng: random.Random, night: dict, base: float) -> dict[datetime, int]:
+    """Per-minute overnight bpm: deep below the calm baseline, REM/awake above, settling at bedtime."""
+    offset = {"DEEP": -3.5, "LIGHT": 0.0, "REM": 3.5, "AWAKE": 11.0}
+    out: dict[datetime, float] = {}
+    for st in night["stages"]:
+        t = st["start"]
+        while t < st["end"]:
+            out[t] = offset[st["type"]]
+            t += timedelta(minutes=1)
+    for sa in night["short_awakenings"]:
+        t = sa["start"]
+        while t < sa["end"]:
+            out[t] = 9.0
+            t += timedelta(minutes=1)
+    series, drift = {}, 0.0
+    for t in sorted(out):
+        drift = 0.85 * drift + rng.gauss(0, 0.7)  # slow wobble
+        settle = 9.0 * math.exp(-(t - night["start"]).total_seconds() / 60 / 22)  # winding down after lights-out
+        series[t] = round(base + out[t] + drift + settle + rng.gauss(0, 0.9))
+    return series
 
 
 # -- Steps / heart rate ------------------------------------------------------
@@ -238,16 +282,33 @@ def main(argv: list[str] | None = None) -> None:
         }
 
     nights = {d: make_night(rng, d) for d in days if d != missing_night}
+    # Short awakenings and overnight HR use their own generator, so the rest of the seed is unchanged.
+    rng_sleep = random.Random(SEED + 1)
+    for d, n in nights.items():
+        late = n["start"].hour < 12 or n["start"].hour * 60 + n["start"].minute >= 24 * 60 - 25  # past ~23:35 / after midnight
+        extra = (4 if n["duration_h"] < 6.6 else 0) + (3 if late else 0) + (3 if habits.get(d - timedelta(days=1), {}).get("alcohol") else 0)
+        add_short_awakenings(rng_sleep, n, extra)
+        n["main_sleep"] = True
 
     init_db()
 
     with get_connection() as conn:
         # Sleep sessions
         store.upsert_sleep_sessions(conn, [{k: v for k, v in n.items() if k != "duration_h"} for n in nights.values()])
+        # Profile (D2): an adult birth date, plus the height/weight Fitbit would have synced.
+        conn.executemany(
+            "INSERT INTO app_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            [
+                ("profile_birth_date", "1996-04-18"),
+                ("profile_height", json.dumps({"value": 176.0, "date": (today - timedelta(days=200)).isoformat()})),
+                ("profile_weight", json.dumps({"value": 72.4, "date": (today - timedelta(days=3)).isoformat()})),
+            ],
+        )
 
         # Overnight vitals, keyed by wake date
         rhr, hrv, spo2, resp, skin, skin_base = [], [], [], [], [], []
         baseline_t = 34.1
+        night_base: dict[date, float] = {}
         for i, d in enumerate(days):
             if d not in nights:
                 continue
@@ -271,6 +332,7 @@ def main(argv: list[str] | None = None) -> None:
                 h += (11.0 if back % 2 else -11.0) * (1.0 if back else 0.0)
             if d == today:  # a good night to end on, so the demo's recovery card isn't a downer
                 r, h = r - 1.5, h + 4.0
+            night_base[d] = r - 4.0  # calm sleeping baseline, a little under the resting rate
             rhr.append({"date": d, "bpm": round(r)})
             hrv.append({"date": d, "milliseconds": round(_clip(h, 28, 70), 1)})
             spo2.append({"date": d, "average_percentage": round(_clip(rng.gauss(96.6, 0.5), 94.5, 98.2), 1)})
@@ -339,10 +401,14 @@ def main(argv: list[str] | None = None) -> None:
             store.upsert_heart_rate(
                 conn,
                 [{"timestamp": m, "bpm": b, "motion_context": None} for m, b in sorted(hr.items())]
-                + [
-                    {"timestamp": nights[d]["start"] + timedelta(minutes=10 * j), "bpm": round(rng.gauss(55, 3)), "motion_context": None}
-                    for j in range(int(nights[d]["duration_h"] * 6) if d in nights else 0)
-                ],
+                + (
+                    [
+                        {"timestamp": t, "bpm": b, "motion_context": None}
+                        for t, b in sorted(night_hr(rng_sleep, nights[d], night_base[d]).items())
+                    ]
+                    if d in nights
+                    else []
+                ),
             )
             total = sum(steps.values())
             wo = workouts.get(d)

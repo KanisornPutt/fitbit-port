@@ -165,7 +165,7 @@ Work happens on branch `release-0.11`. Main gets the release only when it's done
 2. **R11-11 mockups** → the user picks a direction. Can run alongside step 3.
 3. **Backend:** R11-01 sync + re-fetch → R11-02 night metrics → R11-03 `sleep_nightly` + retention → R11-04 score + standards config → R11-05 profile API → R11-06 `/api/sleep` and `/api/summary`. Tests on synthetic nights only.
 4. **Frontend** (R11-07) from the chosen mockup: Sleep page, Today, Settings Health profile. Checked with `ui-check.js` at 375 / 1512 / 1920, light and dark.
-5. **Coach and demo:** R11-08, R11-09. **Deferred (user, 2026-12-12): do later.** Steps 1–4 are built on `release-0.11` (commits d91b6a4…). The coach doesn't see the score yet, and `make demo` shows no scores. Until then, `get_day` still reports `interruptions` and the coach can't mention the score.
+5. **Coach and demo:** R11-08, R11-09. **Built 2026-12-12.** `get_day`'s sleep block has the score, band, parts, most_lost, bedtime offset/note, and the worst measures. `get_metric_trend("sleep_score")` works. The digest mentions the score only when the band is Low or it's the best of the week. The playbook has the sleep score rules, including the earlier-bedtime framing (D11). The demo seeds short awakenings, overnight per-minute HR, a birth date, height and weight.
 6. **Logging** (R11-10), once its own doc is approved. It's independent of the sleep work, so it can go in at any step.
 7. Release: version bump, CHANGELOG, `docs/releases/v0.11.0.md`, `make check`, tag. Push only when the user says.
 

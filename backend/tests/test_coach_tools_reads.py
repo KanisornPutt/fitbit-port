@@ -376,3 +376,57 @@ def test_recovery_by_day_matches_the_dashboard_score_when_the_latest_day_is_toda
     _typical_day(tmp_db, target)
 
     assert get_day(target)["recovery"] == compute_recovery(tmp_db)["score"]
+
+
+# -- sleep score (R11-08) ---------------------------------------------------------------
+
+
+def _scored_nights(conn, n: int = 12) -> None:
+    """n synthetic staged nights ending 07:00, with a deep/REM mix so the score computes."""
+    for i in range(n):
+        wake = datetime.fromisoformat(f"{_day(i)}T07:00:00+07:00")
+        t = wake - timedelta(minutes=480)
+        stages = []
+        for kind, mins in [("AWAKE", 10), ("LIGHT", 200), ("DEEP", 80), ("REM", 100), ("LIGHT", 90)]:
+            stages.append({"start": t.isoformat(), "end": (t + timedelta(minutes=mins)).isoformat(), "type": kind})
+            t += timedelta(minutes=mins)
+        start = wake - timedelta(minutes=480)
+        conn.execute(
+            "INSERT INTO sleep_sessions VALUES (?, ?, ?, ?)",
+            (f"s{i}", start.isoformat(), wake.isoformat(), json.dumps({"type": "STAGES", "stages": stages, "short_awakenings": []})),
+        )
+    conn.commit()
+
+
+def test_get_day_sleep_block_has_score_and_breakdown(tmp_db):
+    _scored_nights(tmp_db)
+
+    sleep = get_day(_day(0))["sleep"]
+
+    assert 0 <= sleep["score"] <= 100 and sleep["band"] in ("Great", "Good", "Fair", "Low")
+    assert set(sleep["parts"]) == {"duration", "continuity", "restoration", "depth", "regularity"}
+    assert all(v is None or "/" in v for v in sleep["parts"].values())
+    assert {"most_lost", "bedtime_offset_min", "bedtime_note", "worst_measures"} <= set(sleep)
+    assert sleep["full_awakenings"] == sleep["interruptions"] == {"count": 0, "min": 0}
+    assert len(sleep["worst_measures"]) <= 3
+
+
+def test_get_day_matches_the_api_score(tmp_db):
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+
+    _scored_nights(tmp_db)
+    api = TestClient(app).get("/api/sleep").json()["sessions"][0]["quality"]
+    assert get_day(_day(0))["sleep"]["score"] == api["score"]
+
+
+def test_trend_sleep_score_is_per_night_with_gaps_null(tmp_db):
+    _scored_nights(tmp_db)
+
+    trend = get_metric_trend("sleep_score", 14)
+
+    assert trend["unit"] == "score 0-100" and len(trend["values"]) == 14
+    assert trend["values"][_day(0)] is not None
+    assert trend["values"][_day(13)] is None
+    assert trend["days_with_data"] == 12

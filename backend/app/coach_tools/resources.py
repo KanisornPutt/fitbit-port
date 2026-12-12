@@ -80,6 +80,10 @@ def _week_line(day: dict) -> str:
     minutes = sleep["asleep_min"] if sleep else None
     parts = [
         f"sleep {hm(minutes)}" if minutes is not None else f"sleep {_reason(day, 'sleep')}",
+    ]
+    if sleep and sleep.get("score") is not None:
+        parts[0] += f" (score {sleep['score']})"
+    parts += [
         f"recovery {round(day['recovery'])}" if day["recovery"] is not None else f"recovery {_reason(day, 'recovery')}",
     ]
     if day["steps"] is not None:

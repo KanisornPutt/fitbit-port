@@ -86,7 +86,11 @@ or unparseable dates are an error). About 0.7 KB for a typical day.
 
 ```json
 {"date": "2026-12-05",
- "sleep": {"asleep_min": 416, "in_bed_min": 436, "stages_min": {"awake": 20, "light": 220, "deep": 76, "rem": 120}, "bed": "00:22", "wake": "07:38"},
+ "sleep": {"asleep_min": 416, "in_bed_min": 436, "stages_min": {"awake": 20, "light": 220, "deep": 76, "rem": 120}, "bed": "00:22", "wake": "07:38",
+           "score": 80, "band": "Good", "parts": {"duration": "33/35", "continuity": "22/25", "restoration": "17/20", "depth": "9/10", "regularity": "0/10"},
+           "most_lost": ["regularity"], "bedtime_offset_min": -160, "bedtime_note": "good_change",
+           "worst_measures": [{"key": "bedtime", "value": -160, "unit": "min", "verdict": "Low"}],
+           "full_awakenings": {"count": 1, "min": 12}, "interruptions": {"count": 1, "min": 12}},
  "vitals": {"rhr": {"value": 56.0, "usual": [54.6, 60.0]}, "hrv": {...}, "spo2": {...}, "breathing_rate": {...}, "skin_temp": {...}},
  "steps": 7087, "azm_min": 37,
  "workouts": [{"type": "RUNNING", "name": "Run", "start": "18:21", "minutes": 40, "avg_hr": 155}],
@@ -122,6 +126,7 @@ included). `days` is 1-90 (default 14; out-of-range values are clamped, with a
 | `skin_temp` | celsius | nightly skin temperature |
 | `steps` | steps | daily step total |
 | `azm` | minutes | daily active zone minutes |
+| `sleep_score` | 0-100 | our own nightly sleep score (not Fitbit's); null for unscored nights |
 | `recovery` | 0-100 | local recovery score (HRV, RHR, sleep vs baseline); about 70 is a normal day |
 | `felt_rating` | 1-5 | the journal's "how the day felt" |
 
