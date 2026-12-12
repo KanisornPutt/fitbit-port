@@ -61,6 +61,10 @@ Docker alone wouldn't fix this. It only collects what the app prints, and it doe
   - The README and `docs/guides/background-service.md` say where logs are and that the journal still has them.
   - A short "Logs" section goes in the deploy notes: in Docker, mount `/app/backend/data` and `docker logs` still works.
   - `docs/guides/demo-mode.md` names the demo log folder.
+- **RL-08 (added 2026-12-12, your request) — Success lines, not only failures.**
+  - Each finished sync writes one line, e.g. `sync done in 12.3s: 13 of 14 data types ok, failed: sleep; 436 rows stored (heart_rate 340, steps 96)`. "Rows stored" includes the overlap that is re-fetched every time.
+  - Each coach run writes one line, e.g. `coach chat answered in 8.2s (opus, 3 turns, 2 tools)`, or `failed after …: timeout`, `stopped after …`, `refused: busy`. This covers chat, digest and page notes.
+  - Neither line includes the question, the answer or any health value.
 - **RL-07 (launcher, outside the repo)** The `fitbit-port` script in `~/.local/bin` stops saving the backend's output, because the app now writes its own file. It keeps the frontend log, and prints the app's log folder on start.
 
 ## Acceptance
@@ -104,3 +108,4 @@ Docker alone wouldn't fix this. It only collects what the app prints, and it doe
   - On the demo stack, the log file reads `2026-12-12 19:05:54 WARNING app.main: sync disabled (demo mode): …`, and no request lines were written (about 900 requests). Delete-all emptied it, and the card then showed "No logs yet" with Delete off and its reason.
   - The demo check frontend on :5175 gets a 403 on POST, because the cross-site guard doesn't list that port. Delete was checked through the API instead; on :5173 it goes through.
   - A live MCP server started on the new code created `data/logs/mcp.log`.
+- **2026-12-12, RL-08 added after the build.** `describe_sync()` in `sync/worker.py` and `describe_run()` in `chat/service.py`, with format tests. An end-to-end test runs a fake coach with a secret question and answer, and checks that the timing line lands in the log file without either. `make check` passes (731 backend, 561 frontend).

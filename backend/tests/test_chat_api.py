@@ -287,3 +287,18 @@ def test_usage_endpoint():
 def test_usage_endpoint_works_while_disabled(monkeypatch):
     monkeypatch.setattr(settings, "coach_enabled", False)
     assert TestClient(app).get("/api/chat/usage").json()["entries"] == []
+
+
+def test_coach_timing_line_lands_in_the_log_file_without_the_text():
+    """RL-08: one timing line per message; the question and the answer never reach the log."""
+    import logging
+
+    from app.logging_setup import setup_logging
+
+    path = setup_logging("backend")
+    use(FakeEngine()).post("/api/chat", json={"message": SECRET})
+    for h in logging.getLogger("app").handlers:
+        h.flush()
+    text = path.read_text()
+    assert "coach chat answered in" in text and "(opus, 2 turns, 1 tool)" in text
+    assert SECRET not in text and ANSWER not in text

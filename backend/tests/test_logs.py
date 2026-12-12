@@ -161,3 +161,42 @@ def test_reveal_refused_in_demo_mode(log_dir, monkeypatch):
     monkeypatch.setattr(settings, "sync_enabled", False)
     assert api.post("/api/logs/reveal").status_code == 501
     assert api.get("/api/logs").json()["can_reveal"] is False
+
+
+# --- RL-08: sync summary and coach timing lines -------------------------------------------
+
+def test_sync_summary_line():
+    from app.sync.worker import describe_sync
+
+    results = [
+        {"data_type": "steps", "status": "ok", "count": 96},
+        {"data_type": "heart_rate", "status": "ok", "count": 340},
+        {"data_type": "weight", "status": "ok", "count": 0},
+        {"data_type": "sleep", "status": "error", "error": "HTTP 500"},
+    ]
+    assert describe_sync(results, 12.34) == (
+        "sync done in 12.3s: 3 of 4 data types ok, failed: sleep; 436 rows stored (heart_rate 340, steps 96)"
+    )
+    assert describe_sync([{"data_type": "steps", "status": "ok", "count": 0}], 1) == (
+        "sync done in 1.0s: 1 of 1 data types ok; 0 rows stored"
+    )
+
+
+def _rec(**kw):
+    from app.chat.usage import UsageRecord
+
+    return UsageRecord(started_at="2026-12-12T00:00:00+00:00", model="opus", **kw)
+
+
+def test_coach_timing_lines():
+    from app.chat.service import describe_run
+
+    assert describe_run(_rec(duration_ms=8240, num_turns=3, tools=["get_day", "get_goals"])) == (
+        "coach chat answered in 8.2s (opus, 3 turns, 2 tools)"
+    )
+    assert describe_run(_rec(duration_ms=90000, error_code="timeout", run_kind="page_note")) == (
+        "coach page_note failed after 90.0s: timeout (opus, 0 tools)"
+    )
+    assert describe_run(_rec(duration_ms=3100, aborted=True, num_turns=1)) == "coach chat stopped after 3.1s (opus, 1 turn, 0 tools)"
+    assert describe_run(_rec(error_code="busy")) == "coach chat refused: busy (opus)"
+    assert "turn cap reached" in describe_run(_rec(duration_ms=1, num_turns=6, cap_reached=True))

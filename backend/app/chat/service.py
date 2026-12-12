@@ -67,6 +67,27 @@ async def stream_chat(
             _safely(history.finish_turn, conv_id, reply_id, turn)
 
 
+def describe_run(rec: usage.UsageRecord) -> str:
+    """One log line per coach run: kind, outcome, time, model, turns and tools. Never the
+    question or the answer (RL-03)."""
+    secs = (rec.duration_ms or 0) / 1000
+    if rec.error_code == "busy":
+        return f"coach {rec.run_kind} refused: busy ({rec.model})"
+    if rec.aborted:
+        outcome = f"stopped after {secs:.1f}s"
+    elif rec.error_code:
+        outcome = f"failed after {secs:.1f}s: {rec.error_code}"
+    else:
+        outcome = f"answered in {secs:.1f}s"
+    parts = [rec.model]
+    if rec.num_turns is not None:
+        parts.append(f"{rec.num_turns} turn{'' if rec.num_turns == 1 else 's'}")
+    parts.append(f"{len(rec.tools)} tool{'' if len(rec.tools) == 1 else 's'}")
+    if rec.cap_reached:
+        parts.append("turn cap reached")
+    return f"coach {rec.run_kind} {outcome} ({', '.join(parts)})"
+
+
 def _safely(fn, *args) -> bool:
     """History must never break the chat itself."""
     try:
@@ -98,6 +119,7 @@ async def run_logged(
         err = ErrorEvent("busy", "The coach is answering other messages. Try again in a moment.")
         rec.error_code = "busy"
         usage.log_usage(rec)
+        logger.info("%s", describe_run(rec))
         yield err, None
         return
 
@@ -164,3 +186,4 @@ async def run_logged(
             usage.log_usage(rec)
         except Exception:
             logger.exception("could not write the chat usage log")
+        logger.info("%s", describe_run(rec))

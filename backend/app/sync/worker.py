@@ -20,6 +20,7 @@ Jobs run concurrently, `settings.sync_concurrency` at a time (R8-02).
 import asyncio
 import logging
 import threading
+import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -277,9 +278,26 @@ def repair_interval_cursors() -> bool:
     return True
 
 
+def describe_sync(results: list[dict], seconds: float) -> str:
+    """One log line for a finished sync (counts and type names only, RL-03). `count` is the
+    rows stored, which includes the overlap re-fetched every time, not only new data."""
+    ok = [r for r in results if r.get("status") == "ok"]
+    failed = [r["data_type"] for r in results if r.get("status") != "ok"]
+    stored = sorted(((r["data_type"], r.get("count", 0)) for r in ok if r.get("count")), key=lambda x: -x[1])
+    total = sum(n for _, n in stored)
+    line = f"sync done in {seconds:.1f}s: {len(ok)} of {len(results)} data types ok"
+    if failed:
+        line += f", failed: {', '.join(failed)}"
+    line += f"; {total} rows stored"
+    if stored:
+        line += " (" + ", ".join(f"{name} {n}" for name, n in stored) + ")"
+    return line
+
+
 async def sync_all() -> list[dict]:
     if not settings.sync_enabled:
         raise RuntimeError(SYNC_DISABLED_MESSAGE)
+    t0 = time.monotonic()
     repair_interval_cursors()
     client = HealthApiClient()
     # R11-01: one-off re-fetch of stored sleep records (flagged; never breaks the sync).
@@ -294,4 +312,5 @@ async def sync_all() -> list[dict]:
 
     results = list(await asyncio.gather(*(run(job) for job in JOBS)))
     await body_measures.sync_body_measures(client)  # R11-05: at most once a day, never raises
+    logger.info("%s", describe_sync(results, time.monotonic() - t0))
     return results
