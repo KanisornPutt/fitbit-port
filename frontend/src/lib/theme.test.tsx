@@ -1,6 +1,6 @@
 /// <reference types="node" />
 import { readFileSync } from 'node:fs'
-import { act, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ThemeSwitch } from '../components/ThemeSwitch'
 import { ThemeProvider } from './theme'
@@ -8,8 +8,12 @@ import {
   AUTO_RECHECK_MS,
   DARK_START_HOUR,
   LIGHT_START_HOUR,
+  THEME_SCHEDULE_KEY,
   THEME_STORAGE_KEY,
   autoThemeAt,
+  parseSchedule,
+  readStoredSchedule,
+  storeSchedule,
   describeMode,
   readStoredMode,
   resolveTheme,
@@ -144,5 +148,94 @@ describe('ThemeProvider + ThemeSwitch', () => {
     act(() => screen.getByRole('radio', { name: /auto/i }).click())
     expect(localStorage.getItem(THEME_STORAGE_KEY)).toBeNull()
     expect(root.dataset.theme).toBe('dark')
+  })
+})
+
+describe('Auto switch times you set (R11-12)', () => {
+  beforeEach(() => localStorage.clear())
+  afterEach(() => vi.useRealTimers())
+
+  const evening = { dark: 21 * 60 + 30, light: 6 * 60 + 45 }
+
+  it('follows the times to the minute, wrapping past midnight', () => {
+    expect(resolveTheme('auto', at(21, 29), evening)).toBe('light')
+    expect(resolveTheme('auto', at(21, 30), evening)).toBe('dark')
+    expect(resolveTheme('auto', at(3, 0), evening)).toBe('dark')
+    expect(resolveTheme('auto', at(6, 44), evening)).toBe('dark')
+    expect(resolveTheme('auto', at(6, 45), evening)).toBe('light')
+    expect(describeMode('auto', at(12), evening)).toBe('Auto · light until 9:30 PM')
+    expect(describeMode('auto', at(23), evening)).toBe('Auto · dark until 6:45 AM')
+  })
+
+  it('works when dark comes before light on the same day', () => {
+    const night = { dark: 60, light: 6 * 60 }
+    expect(resolveTheme('auto', at(0, 59), night)).toBe('light')
+    expect(resolveTheme('auto', at(1, 0), night)).toBe('dark')
+    expect(resolveTheme('auto', at(5, 59), night)).toBe('dark')
+    expect(resolveTheme('auto', at(6, 0), night)).toBe('light')
+    expect(resolveTheme('auto', at(23, 0), night)).toBe('light')
+  })
+
+  it('stores the times, and removes the key at the defaults', () => {
+    storeSchedule(evening, localStorage)
+    expect(JSON.parse(localStorage.getItem(THEME_SCHEDULE_KEY)!)).toEqual({ dark: '21:30', light: '06:45' })
+    expect(readStoredSchedule(localStorage)).toEqual(evening)
+    storeSchedule({ dark: 19 * 60, light: 7 * 60 }, localStorage)
+    expect(localStorage.getItem(THEME_SCHEDULE_KEY)).toBeNull()
+  })
+
+  it('falls back to the defaults for junk or equal times', () => {
+    const defaults = { dark: DARK_START_HOUR * 60, light: LIGHT_START_HOUR * 60 }
+    expect(parseSchedule('nope')).toEqual(defaults)
+    expect(parseSchedule(JSON.stringify({ dark: '25:00', light: '07:00' }))).toEqual(defaults)
+    expect(parseSchedule(JSON.stringify({ dark: '08:00', light: '08:00' }))).toEqual(defaults)
+    expect(parseSchedule(null)).toEqual(defaults)
+  })
+
+  it('boot script uses the stored times', () => {
+    delete document.documentElement.dataset.theme
+    storeSchedule(evening, localStorage)
+    vi.useFakeTimers({ now: at(20) })
+    new Function(themeBootScript())()
+    expect(document.documentElement.dataset.theme).toBe('light')
+    vi.setSystemTime(at(21, 30))
+    new Function(themeBootScript())()
+    expect(document.documentElement.dataset.theme).toBe('dark')
+  })
+
+  it('boot script ignores a broken stored schedule', () => {
+    localStorage.setItem(THEME_SCHEDULE_KEY, '{oops')
+    vi.useFakeTimers({ now: at(20) })
+    new Function(themeBootScript())()
+    expect(document.documentElement.dataset.theme).toBe('dark')
+  })
+
+  it('the inputs change Auto, refuse equal times, and dim outside Auto', () => {
+    vi.useFakeTimers({ now: at(20) })
+    render(
+      <ThemeProvider>
+        <ThemeSwitch />
+      </ThemeProvider>,
+    )
+    const root = document.documentElement
+    const dark = screen.getByLabelText('Switch to dark mode at') as HTMLInputElement
+    const light = screen.getByLabelText('Switch to light mode at') as HTMLInputElement
+    expect(dark.value).toBe('19:00')
+    expect(light.value).toBe('07:00')
+    expect(root.dataset.theme).toBe('dark')
+
+    fireEvent.change(dark, { target: { value: '21:30' } })
+    expect(root.dataset.theme).toBe('light')
+    expect(screen.getByText(/light until 9:30 PM/)).toBeInTheDocument()
+    expect(JSON.parse(localStorage.getItem(THEME_SCHEDULE_KEY)!)).toEqual({ dark: '21:30', light: '07:00' })
+
+    fireEvent.change(light, { target: { value: '21:30' } })
+    expect(screen.getByRole('alert')).toHaveTextContent(/different times/)
+    expect(light.value).toBe('07:00')
+
+    act(() => screen.getByRole('radio', { name: /dark/i }).click())
+    expect(dark).toHaveAttribute('readonly')
+    fireEvent.change(dark, { target: { value: '22:00' } })
+    expect(JSON.parse(localStorage.getItem(THEME_SCHEDULE_KEY)!).dark).toBe('21:30')
   })
 })

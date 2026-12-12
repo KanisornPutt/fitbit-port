@@ -1,17 +1,21 @@
 /* Theme state for React: Auto / Light / Dark (docs/design/design-system.md, "Theme").
    The inline boot script in index.html (themeBootScript) has already set
    html[data-theme] before first paint; this provider takes over from there,
-   re-checks Auto every minute and persists explicit choices. */
+   re-checks Auto every minute and persists explicit choices and Auto's
+   switch times. */
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import {
   AUTO_RECHECK_MS,
   type Theme,
   type ThemeMode,
+  type ThemeSchedule,
   describeMode,
   readStoredMode,
+  readStoredSchedule,
   resolveTheme,
   storeMode,
+  storeSchedule,
 } from './themeConfig'
 
 type ThemeState = {
@@ -20,6 +24,9 @@ type ThemeState = {
   /** e.g. "Auto · light until 7:00 PM" */
   description: string
   setMode: (mode: ThemeMode) => void
+  /** Auto's switch times (R11-12). */
+  schedule: ThemeSchedule
+  setSchedule: (schedule: ThemeSchedule) => void
 }
 
 const ThemeContext = createContext<ThemeState | null>(null)
@@ -39,6 +46,7 @@ export function applyTheme(theme: Theme, mode: ThemeMode, root: HTMLElement = do
 
 export function ThemeProvider({ children, now = () => new Date() }: { children: ReactNode; now?: () => Date }) {
   const [mode, setModeState] = useState<ThemeMode>(() => readStoredMode(storage()))
+  const [schedule, setScheduleState] = useState<ThemeSchedule>(() => readStoredSchedule(storage()))
   const [clock, setClock] = useState(() => now())
 
   // Auto follows the local clock: re-evaluate every minute, no reload needed.
@@ -47,7 +55,7 @@ export function ThemeProvider({ children, now = () => new Date() }: { children: 
     return () => window.clearInterval(id)
   }, [now])
 
-  const theme = resolveTheme(mode, clock)
+  const theme = resolveTheme(mode, clock, schedule)
 
   useEffect(() => {
     applyTheme(theme, mode)
@@ -70,9 +78,19 @@ export function ThemeProvider({ children, now = () => new Date() }: { children: 
     [now],
   )
 
+  const setSchedule = useCallback(
+    (next: ThemeSchedule) => {
+      if (next.dark === next.light) return
+      storeSchedule(next, storage())
+      setScheduleState(next)
+      setClock(now())
+    },
+    [now],
+  )
+
   const value = useMemo(
-    () => ({ mode, theme, description: describeMode(mode, clock), setMode }),
-    [mode, theme, clock, setMode],
+    () => ({ mode, theme, description: describeMode(mode, clock, schedule), setMode, schedule, setSchedule }),
+    [mode, theme, clock, schedule, setMode, setSchedule],
   )
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>
 }

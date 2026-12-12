@@ -9,6 +9,7 @@
 5. **Log files and a Logs card in Settings.** Drafted 2026-12-11 in [requirements-logging.md](requirements/requirements-logging.md), waiting for approval. **Planned for 0.11.0** alongside the sleep score (R11-10, user's call 2026-12-11); the user starts it later.
 6. **0.10 motion, left to see in normal use:** the saved toast, the Undo bar, the Settings dialogs and the coach's confirmation cards. Demo data can't trigger them, so they were checked in unit tests and CSS only.
 7. **Sleep breakdown and our own sleep score (0.11.0).** Spec APPROVED 2026-12-11 ([requirements-release-0.11.md](requirements/requirements-release-0.11.md)). **Built 2026-12-12 on `release-0.11`** (backend, Sleep page, Today, Health profile; live in the local app, not pushed). Coach + demo (R11-08, R11-09) built 2026-12-12. **Left:** logging (R11-10, once approved), then the release steps.
+8. **Question: Auto theme from local sunset/sunrise (user idea, 2026-12-12).** Not a requirement yet. 0.11 adds set-by-you switch times (R11-12); this would let Auto follow the sun instead. Possible: the browser's location API (works on localhost and over HTTPS; on desktop Chrome it asks Google's location service using nearby Wi-Fi) or a city / latitude typed once, then sunrise and sunset worked out on this computer with no network call.
 
 Planned elsewhere: deployment with Docker (its own session); 1.0 (no rush).
 

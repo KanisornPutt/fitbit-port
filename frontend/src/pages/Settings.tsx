@@ -5,6 +5,7 @@ import { CoachCard } from '../components/settings/CoachCard'
 import { ConnectionCard } from '../components/settings/ConnectionCard'
 import { HealthProfileCard } from '../components/settings/HealthProfileCard'
 import { HistoryCard } from '../components/settings/HistoryCard'
+import { LogsCard } from '../components/settings/LogsCard'
 import { SyncCard } from '../components/settings/SyncCard'
 import { CARD_CONTAINER } from '../components/settings/Zones'
 import { type AuthStatus, type ConnectionState, connectionState } from '../components/settings/settingsLogic'
@@ -21,6 +22,7 @@ export const SETTINGS_SECTIONS = [
   { id: 'sec-sync', label: 'Sync' },
   { id: 'sec-history', label: 'History' },
   { id: 'sec-backups', label: 'Backups' },
+  { id: 'sec-logs', label: 'Logs' },
 ] as const
 
 /** Sticky list of the cards beside the column (wide pages only). The link for the card in view is highlighted. */
@@ -78,7 +80,8 @@ const APPEARANCE_ZONES =
   '@[640px]:[&>div]:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] @[640px]:[&>div]:gap-x-10 @[640px]:[&>div]:gap-y-3 ' +
   '@[640px]:[&>div>:nth-child(1)]:col-start-1 @[640px]:[&>div>:nth-child(1)]:row-start-1 ' +
   '@[640px]:[&>div>:nth-child(2)]:col-start-2 @[640px]:[&>div>:nth-child(2)]:row-start-1 @[640px]:[&>div>:nth-child(2)]:max-w-[340px] ' +
-  '@[640px]:[&>div>:nth-child(3)]:col-start-2 @[640px]:[&>div>:nth-child(3)]:row-start-2'
+  '@[640px]:[&>div>:nth-child(3)]:col-start-2 @[640px]:[&>div>:nth-child(3)]:row-start-2 ' +
+  '@[640px]:[&>div>:nth-child(4)]:col-start-2 @[640px]:[&>div>:nth-child(4)]:row-start-3 @[640px]:[&>div>:nth-child(4)]:max-w-[340px]'
 
 type AuthNotice = { ok: boolean; text: string }
 
@@ -238,6 +241,7 @@ export function Settings() {
             />
             <HistoryCard />
             <BackupCard />
+            <LogsCard />
           </div>
         </div>
       </div>

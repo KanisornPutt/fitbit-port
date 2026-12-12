@@ -157,6 +157,12 @@ The REM and deep thresholds come from lab sleep studies. A wrist tracker's stage
   - **Round 4 (2026-12-12):** round 3 was too big, so sizes moved to the middle: 15 px names, 13 px standard line, 17 px values, a 9 px track, 8 px row padding, and columns at least 360 px wide. That's about 740 px tall at 1512.
   - **Round 5 (2026-12-12):** a smaller step (about 690 px) was tried and rejected. **Round 4's sizes are final for the build**; they may be tweaked after seeing the real page.
 
+- **R11-12 (added 2026-12-12, user request) — Auto theme times you can set.** Settings → Appearance gets two time inputs under the Auto · Light · Dark switch: **Switch to dark mode at** (default 19:00) and **Switch to light mode at** (default 07:00). Auto follows them instead of the fixed hours.
+  - Minute precision. Either order works: dark 19:00 / light 07:00 wraps past midnight; dark 01:00 / light 06:00 is also fine. The two times can't be equal (the change is refused with a short message and the old time stays).
+  - Stored in the browser (`localStorage` key `fp-theme-schedule`) like the Light/Dark choice, so the boot script still sets the right theme before first paint. Back at the defaults, the key is removed.
+  - The inputs are always shown; while Light or Dark is chosen they are dimmed with a WhyDisabled reason ("These times are for Auto. Choose Auto to use them."). The status line follows the times ("Auto · light until 7:30 PM").
+  - Out of scope: sunset/sunrise from your location (logged as a question in the backlog).
+
 ## Release plan (0.11.0)
 
 Work happens on branch `release-0.11`. Main gets the release only when it's done.

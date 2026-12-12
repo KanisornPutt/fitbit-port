@@ -115,6 +115,8 @@ The palette went through two rounds:
 
 Implemented 2026-11-29 (UI foundation): `frontend/src/lib/themeConfig.ts` holds `DARK_START_HOUR`/`LIGHT_START_HOUR`; Vite inlines a boot script and background style into `<head>` from it; the switch is `components/ThemeSwitch.tsx`, rendered only in Settings → Appearance (removed from the shell by R2-10, 2026-11-30). Verified with tests (boundaries, persistence, boot script) and in the browser at 375–2560px.
 
+**Switch times you set (R11-12, 0.11):** Settings → Appearance has "Switch to dark mode at" / "Switch to light mode at" time inputs under the switch (defaults 19:00 / 07:00, minute precision, may wrap past midnight, can't be equal). Stored in `localStorage` `fp-theme-schedule` and read by the boot script, so there is still no flash. Dimmed with a WhyDisabled reason while Light or Dark is chosen.
+
 ## Responsive layout (required for the UI/UX redesign, added 2026-11-29)
 
 The redesign must work on both large and small screens, not just whatever window it happened to be built in. Today it breaks in both directions. In a ~1024px window, content cramps and stacks. In the user's real 1920×1057 window, content stretches to a ~1,600px column, which causes most of the "strange proportions" (measured in backlog.md, "Re-walk in the user's real Chrome window"):
