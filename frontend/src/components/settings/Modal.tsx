@@ -1,8 +1,11 @@
 /* A modal dialog shell for the backup dialogs (R8-08/R8-09): role=dialog, aria-modal, a title
    that takes focus (or `initialFocusRef`), a focus trap, and Esc / backdrop click / ✕ to close.
-   While `busy`, closing is ignored. */
+   While `busy`, closing is ignored.
+   Rendered into document.body: every Settings card is a CSS container (Zones.tsx), and a container
+   traps `position: fixed`, so a dialog left inside a card was boxed into the card. */
 
 import { useEffect, useId, useRef } from 'react'
+import { createPortal } from 'react-dom'
 
 const FOCUSABLE = 'button:not([disabled]), input:not([disabled]), select:not([disabled]), a[href]'
 
@@ -52,9 +55,9 @@ export function Modal({
     }
   }
 
-  return (
+  return createPortal(
     <div
-      className="fp-modal-backdrop fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+      className="fp-modal-backdrop fixed inset-0 z-50 flex items-center justify-center bg-[color-mix(in_srgb,#000_50%,transparent)] p-4"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) close()
       }}
@@ -88,6 +91,7 @@ export function Modal({
         </div>
         {children}
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }

@@ -361,7 +361,10 @@ def main() -> None:
     # migrations here too; otherwise new columns (e.g. coach_notes.source)
     # would be missing and writes would fail.
     from app.db.session import init_db
+    from app.logging_setup import setup_logging
 
+    # RL-01/D4: its own file, plus stderr. Never stdout, which carries the MCP protocol.
+    setup_logging("mcp")
     init_db()
     mcp.run(transport="stdio")
 

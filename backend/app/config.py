@@ -80,6 +80,13 @@ class Settings(BaseSettings):
     coach_claude_path: str = ""
     """Path of the `claude` binary; empty = look it up on PATH, then ~/.local/bin."""
 
+    log_dir: Path = DATA_DIR / "logs"
+    """Where the app writes its log files (env `LOG_DIR`; relative paths resolve against the
+    backend dir). No setting in the app (requirements-logging D1). `make demo` points it at
+    `data/demo-logs` so the demo never mixes with the real logs."""
+    log_level: str = "INFO"
+    """Level for the app's own loggers (env `LOG_LEVEL`, e.g. DEBUG)."""
+
     token_encryption_key: str = ""
     """Fernet key for encrypting the token row when the OS keyring is unavailable.
     Generate with: python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
@@ -98,4 +105,10 @@ def database_path(url: str | None = None) -> Path:
     if not url.startswith(prefix):
         raise ValueError(f"unsupported database_url {url!r}: expected {prefix}<path>")
     path = Path(url[len(prefix):]).expanduser()
+    return path if path.is_absolute() else (BACKEND_DIR / path).resolve()
+
+
+def log_dir_path() -> Path:
+    """The log folder `log_dir` points at, resolved against the backend dir."""
+    path = Path(settings.log_dir).expanduser()
     return path if path.is_absolute() else (BACKEND_DIR / path).resolve()

@@ -1,6 +1,6 @@
 # FitBit Port — Release 0.11.0 Requirements: sleep breakdown and sleep score
 
-_Status: **APPROVED 2026-12-11 as recommended** (D1–D10, with D2 as updated for the Health profile). UI mockups come first (R11-11); the UI is built only after you pick a direction. Also in 0.11.0: log files and a Logs card in Settings (R11-10, its own doc, still a draft for its own approval)._
+_Status: **APPROVED 2026-12-11 as recommended** (D1–D10, with D2 as updated for the Health profile). UI mockups come first (R11-11); the UI is built only after you pick a direction. Also in 0.11.0: log files and a Logs card in Settings (R11-10, its own doc, approved and built 2026-12-12)._
 
 ## Problem
 
@@ -172,7 +172,7 @@ Work happens on branch `release-0.11`. Main gets the release only when it's done
 3. **Backend:** R11-01 sync + re-fetch → R11-02 night metrics → R11-03 `sleep_nightly` + retention → R11-04 score + standards config → R11-05 profile API → R11-06 `/api/sleep` and `/api/summary`. Tests on synthetic nights only.
 4. **Frontend** (R11-07) from the chosen mockup: Sleep page, Today, Settings Health profile. Checked with `ui-check.js` at 375 / 1512 / 1920, light and dark.
 5. **Coach and demo:** R11-08, R11-09. **Built 2026-12-12.** `get_day`'s sleep block has the score, band, parts, most_lost, bedtime offset/note, and the worst measures. `get_metric_trend("sleep_score")` works. The digest mentions the score only when the band is Low or it's the best of the week. The playbook has the sleep score rules, including the earlier-bedtime framing (D11). The demo seeds short awakenings, overnight per-minute HR, a birth date, height and weight.
-6. **Logging** (R11-10), once its own doc is approved. It's independent of the sleep work, so it can go in at any step.
+6. **Logging** (R11-10): built 2026-12-12; see the build log in requirements-logging.md.
 7. Release: version bump, CHANGELOG, `docs/releases/v0.11.0.md`, `make check`, tag. Push only when the user says.
 
 ## Acceptance

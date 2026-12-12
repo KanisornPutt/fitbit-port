@@ -128,6 +128,12 @@ To connect your Google Health account, open the dashboard's **Settings → Conne
 
 > The OAuth app runs in Google's **Testing** mode, so the sign-in expires after about 7 days and the dashboard asks you to reconnect. See [docs/guides/oauth-testing-mode.md](docs/guides/oauth-testing-mode.md) for the options.
 
+### Logs
+
+The backend writes `backend/data/logs/backend.log` and the MCP server writes `mcp.log` next to it. Each file rolls over at 5 MB and keeps 3 old files. Everything also still prints to the terminal (or the journal, for the background service). **Settings → Logs** shows the folder, its size, Show in folder and Delete all logs. Logs never contain health values, journal or chat text, or tokens.
+
+Set `LOG_LEVEL=DEBUG` for more detail, or `LOG_DIR` to move the folder (for example onto a Docker volume; `docker logs` still shows the same lines).
+
 ## Journal from Claude (MCP)
 
 ```bash

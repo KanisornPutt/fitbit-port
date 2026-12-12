@@ -52,6 +52,8 @@ def _never_the_real_database(tmp_path, monkeypatch):
     from app.config import settings
 
     monkeypatch.setattr(settings, "backup_dir", tmp_path / "unconfigured-backups")
+    # And logs: a test that runs the lifespan must never write into the real backend/data/logs.
+    monkeypatch.setattr(settings, "log_dir", tmp_path / "logs")
 
 
 @pytest.fixture

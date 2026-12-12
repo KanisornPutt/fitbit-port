@@ -1,6 +1,6 @@
 # FitBit Port — Requirements: log files and a Logs card in Settings
 
-_Status: **DRAFT 2026-12-11**, waiting for your approval. Planned for **0.11.0** (R11-10 in [requirements-release-0.11.md](requirements-release-0.11.md)), added 2026-12-11. · New item, from the local-dev launcher discussion (2026-12-11)._
+_Status: **APPROVED 2026-12-12** as recommended (D1–D7), with the card moved to the end and the call count updated. Planned for **0.11.0** (R11-10 in [requirements-release-0.11.md](requirements-release-0.11.md)), added 2026-12-11. · New item, from the local-dev launcher discussion (2026-12-11)._
 
 ## Problem
 
@@ -43,7 +43,7 @@ Docker alone wouldn't fix this. It only collects what the app prints, and it doe
 - **RL-03 (privacy) — Nothing personal in the logs.**
   - A log line may contain data types, dates, counts, error codes, IDs, file paths and exception text.
   - It must never contain health values, journal or chat text, coach answers, or tokens and other secrets.
-  - All 31 current log calls already follow this (checked 2026-12-11).
+  - All 34 current log calls already follow this (31 checked 2026-12-11; the 3 added in 0.11 checked 2026-12-12).
   - A test scans the log calls in `backend/app` and `backend/mcp_server`, and fails on obviously risky arguments such as `token`, `secret`, `password`, `content`, `message`, `payload` or `note["text"]`.
   - The rule goes in `docs/requirements/non-functional-requirements.md`.
 - **RL-04 (API)** These are new endpoints under `/api/logs`:
@@ -51,7 +51,7 @@ Docker alone wouldn't fix this. It only collects what the app prints, and it doe
   - `POST /api/logs/reveal` opens the folder, or returns 409 with a reason if no opener exists.
   - `POST /api/logs/delete-all` removes the old files and empties the current ones (D3), then returns the new `GET` result.
   - The endpoints only ever touch `*.log` and `*.log.N` files inside the log folder, never anything outside it.
-- **RL-05 (Settings) — Logs card.** It goes after Coach, at the end of the page, and joins the side list.
+- **RL-05 (Settings) — Logs card.** It goes after Backups, at the end of the page (Settings was reordered in 0.11), and joins the side list.
   - It uses the same two-zone layout as the other cards (`Zones.tsx`).
   - It shows the folder path in monospace with a **Copy** button, which gives brief "Copied" feedback. The total size is shown as e.g. "1.2 MB in 3 files".
   - **Show in folder** works as in D7.
@@ -65,15 +65,15 @@ Docker alone wouldn't fix this. It only collects what the app prints, and it doe
 
 ## Acceptance
 
-- [ ] With the backend running, a scheduled backup writes an `INFO … database backup written` line to `backend/data/logs/backend.log`, and the same line shows in the terminal or journal.
-- [ ] Starting the MCP server writes to `mcp.log` and nothing to stdout except the protocol. An MCP client still connects.
-- [ ] A forced 5 MB rotation (small limit in a test) keeps exactly 3 old files.
-- [ ] Delete all removes the old files and empties the current ones. The next log line lands in a fresh `backend.log`. Nothing outside the log folder is touched (test with a decoy file).
-- [ ] `--reload` and repeated `setup_logging` calls don't duplicate lines.
-- [ ] The privacy test (RL-03) passes, and fails on a planted `logger.info("…%s", token)`.
-- [ ] The Logs card shows the right path and size. Copy, Show in folder, Delete and the empty state work. Unit tests cover the card's states.
-- [ ] `make check` passes. Settings is checked with `ui-check.js` at 375, 1512 and 1920, light and dark.
-- [ ] Release: version bump, a CHANGELOG entry, release notes. Push and tag only when you say so.
+- [x] With the backend running, a scheduled backup writes an `INFO … database backup written` line to `backend/data/logs/backend.log`, and the same line shows in the terminal or journal.
+- [x] Starting the MCP server writes to `mcp.log` and nothing to stdout except the protocol. An MCP client still connects.
+- [x] A forced 5 MB rotation (small limit in a test) keeps exactly 3 old files.
+- [x] Delete all removes the old files and empties the current ones. The next log line lands in a fresh `backend.log`. Nothing outside the log folder is touched (test with a decoy file).
+- [x] `--reload` and repeated `setup_logging` calls don't duplicate lines.
+- [x] The privacy test (RL-03) passes, and fails on a planted `logger.info("…%s", token)`.
+- [x] The Logs card shows the right path and size. Copy, Show in folder, Delete and the empty state work. Unit tests cover the card's states.
+- [x] `make check` passes. Settings is checked with `ui-check.js` at 375, 1512 and 1920, light and dark.
+- [x] Release: version bump, a CHANGELOG entry, release notes. Push and tag only when you say so.
 
 ## Out of scope
 
@@ -81,3 +81,26 @@ Docker alone wouldn't fix this. It only collects what the app prints, and it doe
 - Frontend (browser) logs, sending logs anywhere, and log-level or folder settings in the app.
 - The Claude Code process's own logs (they live under `~/.claude`).
 - Docker setup itself. That happens in the deployment session, which reuses `LOG_DIR` and the stderr output.
+
+## Build log
+
+- **2026-12-12, built on `release-0.11`.** RL-01..07 as specified.
+  - **Backend:** `app/logging_setup.py` (`setup_logging("backend")` at the start of the lifespan, `setup_logging("mcp")` in the MCP server's `main()`). `config.py` gains `log_dir`, `log_level` and `log_dir_path()`. `app/api/logs.py` has `GET /api/logs`, `POST /api/logs/reveal` and `POST /api/logs/delete-all`. The test fixture points `log_dir` at a temp folder, so tests never write the real logs.
+  - **Frontend:** `components/settings/LogsCard.tsx` comes after Backups, and Logs joins the side list.
+  - **Docs and demo:** README "Logs", background-service guide, demo guide, NFR-023. `make demo` and the `backend-demo-check` preview set `LOG_DIR` to `data/demo-logs`. The launcher no longer saves the backend's output.
+- **Small differences from the spec:**
+  - When Show in folder can't open a folder, it answers **501**, not 409, to match the backups card's reveal. It's also off in demo mode, like that one.
+  - The delete confirmation is a "Logs deleted" status pill in the card header, not a toast. Settings has no toast; its other cards confirm with pills.
+  - There are no separate deploy notes yet, so the Docker note (`LOG_DIR`, `docker logs`) is in the README's Logs section.
+- **Fixed on the way (affects every Settings dialog):**
+  - `Modal` now renders into `document.body`. Every Settings card is a CSS container, which traps `position: fixed`, so the backup dialogs were boxed inside their card and ran off its edge.
+  - The backdrop used `bg-black/50`, but the theme clears Tailwind's colours, so there was no dim at all. It now uses an explicit `#000` at 50%.
+  - The "Free up space" dialog in `MinuteDetailSection` had its own copy of both bugs, and got the same fixes.
+- **Checks:**
+  - `make check` passes (728 backend, 561 frontend; 16 new backend tests, 10 new frontend tests).
+  - `ui-check.js` on Settings at 375, 1512 and 1920, light and dark: no overflow, contrast or small-text issues.
+  - Two small tap targets were flagged on other cards' labels ("Birth date", "Look back (days)"); they were already there.
+  - A layout shift of 0.11 on first load comes from the side list and the Appearance card at the top. It's already there and isn't from this card.
+  - On the demo stack, the log file reads `2026-12-12 19:05:54 WARNING app.main: sync disabled (demo mode): …`, and no request lines were written (about 900 requests). Delete-all emptied it, and the card then showed "No logs yet" with Delete off and its reason.
+  - The demo check frontend on :5175 gets a 403 on POST, because the cross-site guard doesn't list that port. Delete was checked through the API instead; on :5173 it goes through.
+  - A live MCP server started on the new code created `data/logs/mcp.log`.

@@ -62,6 +62,8 @@ Scope note: this is a **local-only, single-user, laptop-hosted** application. NF
 
 **NFR-021 — Scope-minimized consent screen.** The Google OAuth consent screen shall request only the scopes enumerated in FR-001/NFR-001, kept in Testing mode with the user's own account added as a test user, consistent with personal (non-commercial) use of restricted health scopes.
 
+**NFR-023 — Nothing personal in the logs.** Log lines may carry data types, dates, counts, error codes, IDs, file paths and exception text. They shall never carry health values, journal or chat text, coach answers, or tokens and other secrets, so a log file can be shared for a bug report. `backend/tests/test_log_privacy.py` scans every logger call to keep it so. *(requirements-logging RL-03)*
+
 ## 7. Risks flagged, not yet validated
 
 **NFR-022 — Subscription-driven chat rate limits (unvalidated).** The planned approach for FR-033 (spawning a headless Claude Code process to drive the in-dashboard chat on the Pro/Max subscription rather than a paid API key) has not been tested under real chat volume. [harsh7z/fitbit-air-coach](https://github.com/harsh7z/fitbit-air-coach) (see docs/design/inspiration-and-credits.md) notes in its own config docs that authenticating this way is rate-limited, separately from an API key. Before Phase 6 is considered complete, this shall be validated with realistic usage (not just a smoke test); if the rate limit makes the chat unusable, the fallback is the paid-API approach originally considered and rejected for cost, or reducing chat frequency expectations. *(flags a risk against FR-033; does not change NFR-012's accepted latency tradeoff, which is a separate concern.)*

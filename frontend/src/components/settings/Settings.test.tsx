@@ -113,7 +113,7 @@ describe('Settings page', () => {
 })
 
 describe('Settings layout (UX-01)', () => {
-  const ORDER = ['sec-health', 'sec-connection', 'sec-appearance', 'sec-coach', 'sec-sync', 'sec-history', 'sec-backups']
+  const ORDER = ['sec-health', 'sec-connection', 'sec-appearance', 'sec-coach', 'sec-sync', 'sec-history', 'sec-backups', 'sec-logs']
 
   it('shows the cards in one column, in the phone order, with no two-column grid', async () => {
     mockApi({ connected: true, expired: false, age_days: 2.4, reconnect_recommended: false }, idleSync())
@@ -134,7 +134,7 @@ describe('Settings layout (UX-01)', () => {
     await screen.findByText('Connected')
     const nav = screen.getByRole('navigation', { name: 'Settings sections' })
     const links = within(nav).getAllByRole('link')
-    expect(links.map((a) => a.textContent)).toEqual(['Health profile', 'Connection', 'Appearance', 'Coach', 'Sync', 'History', 'Backups'])
+    expect(links.map((a) => a.textContent)).toEqual(['Health profile', 'Connection', 'Appearance', 'Coach', 'Sync', 'History', 'Backups', 'Logs'])
     expect(links.map((a) => a.getAttribute('href'))).toEqual(ORDER.map((id) => `#${id}`))
     for (const a of links) expect(document.getElementById(a.getAttribute('href')!.slice(1))).not.toBeNull()
     expect(links[0]).toHaveAttribute('aria-current', 'true')

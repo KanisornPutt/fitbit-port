@@ -5,6 +5,7 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useId, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Button, WhyDisabled } from '../ui'
 import { formatBytes } from './BackupCard'
 import { Modal } from './Modal'
@@ -346,9 +347,10 @@ function ConfirmDialog({
     }
   }
 
-  return (
+  // Portal: the Settings card is a CSS container, which would trap `position: fixed` (see Modal.tsx).
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[color-mix(in_srgb,#000_50%,transparent)] p-4"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget && !running) onCancel()
       }}
@@ -451,7 +453,8 @@ function ConfirmDialog({
           </>
         )}
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }
 

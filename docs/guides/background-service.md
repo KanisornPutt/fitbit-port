@@ -51,6 +51,8 @@ systemctl --user status fitbit-port
 journalctl --user -u fitbit-port -f
 ```
 
+The same lines also go to `backend/data/logs/backend.log` (5 MB per file, 3 old files kept). Settings → Logs shows the folder and can delete the files. The journal keeps its own copy.
+
 Settings shows "Last synced" and highlights it when the last sync is over 2 hours old, which usually means the backend wasn't running.
 
 ## Before publishing

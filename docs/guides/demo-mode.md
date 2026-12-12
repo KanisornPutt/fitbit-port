@@ -11,7 +11,7 @@ make demo-stop   # stop it
 
 - Dashboard: http://localhost:5174. API: http://localhost:8001.
 - The normal stack (`make dev` on :8000, `make frontend` on :5173) is untouched and can run at the same time. `make demo-stop` stops only what `make demo` started.
-- Logs: `backend/data/demo-backend.log` and `backend/data/demo-frontend.log`.
+- Logs: the app's own log files go to `backend/data/demo-logs/` (never the real `backend/data/logs/`). The terminal output is in `backend/data/demo-backend.log` and `backend/data/demo-frontend.log`.
 - `backend/data/` is git-ignored, so the demo database never gets committed.
 
 ## What it generates

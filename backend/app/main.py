@@ -15,6 +15,7 @@ from app.api import profile as profile_router
 from app.api import goals as goals_router
 from app.api import insights as insights_router
 from app.api import journal as journal_router
+from app.api import logs as logs_router
 from app.api import sleep as sleep_router
 from app.api import summary as summary_router
 from app.api import sync as sync_router
@@ -26,6 +27,7 @@ from app import backup_schedule
 from app.config import SYNC_DISABLED_MESSAGE, settings
 from app.chat import digest, warm
 from app.db.session import init_db
+from app.logging_setup import setup_logging
 from app.sync import status as sync_status
 from app.sync import migrate_hr
 from app.sync.worker import sync_all
@@ -63,6 +65,7 @@ async def _scheduled_backup() -> None:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    setup_logging("backend")  # RL-01: after uvicorn has set up its own loggers
     init_db()
     warm_sweeper = asyncio.create_task(warm.sweeper())  # R8-05: closes idle warm coaches
     try:
@@ -128,6 +131,7 @@ async def reject_cross_site_writes(request, call_next):
 
 app.include_router(auth_router.router)
 app.include_router(backup_router.router)
+app.include_router(logs_router.router)
 app.include_router(sync_router.router)
 app.include_router(takeout_router.router)
 app.include_router(service_router.router)
