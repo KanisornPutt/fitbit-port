@@ -19,6 +19,13 @@
 14. **Weekly review (idea, 2026-12-13; user: add it if it isn't already there).** It isn't: Insights shows patterns over the last two weeks (what moves your HRV, and so on), and the coach digest is one morning note a day. A weekly review would compare this week with last week: sleep score trend, active zone minutes against the goal, steps, best and worst nights, and journal highlights. It could be a coach-written note once a week (like the digest, Sonnet) and/or a card on Insights, with an optional browser notification. Not a requirement yet.
 15. **Moved to the deployment plan (user, 2026-12-13):** a login for the app and the Add to Home Screen manifest. Both are for phone access (stage 2.5). Not now.
 
+16. **Nap detail, and the coach noticing naps (user request, 2026-12-13).** Not a requirement yet. Today naps are synced (with Google's main/nap flag) and appear only on the Sleep page: a ring on the calendar, "Plus a 25m nap at 14:10" under the selected night, stacked on the seven-night chart, and tagged in Recent sessions. Fitbit does record short naps (a 22-minute nap was recorded). What you want:
+    - **Sleep page:** a nap's own stage timeline and HRV curve, like the "Through the night" card (for example, by picking the nap).
+    - **Sleep score:** unchanged. Naps stay out of the score, totals, goal and averages.
+    - **Today:** nothing, or at most a small mention with no detail.
+    - **Coach:** notices naps and links them to short sleep or low recovery (for example, a nap after a short night or a low recovery morning), in the digest and in chat.
+    - **Open questions for the doc:** whether short naps come with sleep stages or only the simpler asleep/restless/awake levels (check the stored payload of a real nap, read-only); whether a nap has enough overnight-style HRV readings to draw a curve; how the coach's tools should expose naps (for example a `naps` list in `get_day` plus a pattern in `get_insights`).
+
 **Declined (user, 2026-12-13):** exporting your data as CSV or JSON (the sources are already the Google API and Takeout), and personal experiments with a before/after comparison (overlaps coach notes, tries and the journal for now).
 
 **0.12.0 scope (user, 2026-12-13):** account switch ([requirements-account-switch.md](requirements/requirements-account-switch.md), APPROVED), in-app backup restore (item 11) and the new Takeout importer (item 10). All three built on `release-0.12` 2026-12-13 (not released): [requirements-takeout-import.md](requirements/requirements-takeout-import.md) (item 10) and [requirements-backup-restore.md](requirements/requirements-backup-restore.md) (item 11).
