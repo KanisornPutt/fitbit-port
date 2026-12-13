@@ -1,6 +1,6 @@
 # FitBit Port — Requirements: release 0.12.2 (early-warning signal, automatic weekly review)
 
-_Status: **DRAFT 2026-12-14**, awaiting your approval (build planned 2026-12-15). Follows 0.12.1 on its own branch `release-0.12.2`. · Backlog items 13 and 14._
+_Status: **DRAFT 2026-12-14; your answers recorded 2026-12-14** (see Open questions), build planned 2026-12-15. Follows 0.12.1 on its own branch `release-0.12.2`. · Backlog items 13 and 14._
 
 Two parts:
 
@@ -94,11 +94,11 @@ They share nothing except the release, so either can be built or dropped on its 
 
 ### Decisions (recommended)
 
-- **D-B1 — Runs by itself once a week.**
-  - It runs on **Monday**, after that morning's sleep sync, using the same trigger as the digest (`maybe_run_digest` → a weekly check).
-  - It covers the 7 days Monday–Sunday that just ended, against the week before.
-  - If the computer is off on Monday, it runs at the first sync later that week, for the same week. It never runs twice for a week.
-  - Settings → Coach gets an on/off switch, on by default, like the digest.
+- **D-B1 — Runs by itself once a week, and whenever you ask (your call, 2026-12-14).**
+  - **Automatic:** on the review day, **Sunday by default**, after that morning's sleep sync, using the same trigger as the digest (`maybe_run_digest` → a weekly check). It covers the **7 days ending yesterday** (Sunday–Saturday for a Sunday run), against the 7 days before.
+  - If the computer is off on the review day, it runs at the first sync later that week, for the same 7 days. It never runs twice automatically for the same week.
+  - **Any time:** "Run now" (on the Insights card and in Settings → Coach) writes a fresh review of the 7 days ending yesterday. It replaces any review for those same 7 days, and keeps reviews for other periods. The next automatic run still happens on the review day.
+  - **Settings → Coach → Weekly review:** an on/off switch for the automatic run (on by default), and the **review day** (Sunday by default; any day of the week).
 - **D-B2 — What it writes.**
   - A short recap of up to 90 words, plus up to 6 bullets covering:
     - sleep (average, best and worst night, score trend),
@@ -110,54 +110,63 @@ They share nothing except the release, so either can be built or dropped on its 
   - It ends with one suggestion for the coming week.
   - It reuses the existing weekly review prompt's data steps, trimmed to fit the digest's turn cap.
 - **D-B3 — Where it's kept.**
-  - It's saved as a coach note with `kind = "review"` and `source = "weekly"`, and `for_date` set to the week's Monday.
+  - It's saved as a coach note with `kind = "review"` and `source = "weekly"`, and `for_date` set to the **last day it covers**.
+  - A new run for the same 7 days replaces the old note.
   - No new table: notes already have kind and source.
   - The insight offer (D-B5) stays chat-only.
 - **D-B4 — Where it shows.**
-  - **Insights:** a "Week in review" card at the top, above the Coach's view. It shows the latest review with its week dates and a "previous weeks" toggle listing up to 8 earlier reviews, collapsed.
-  - **Today:** on Monday, one line under the coach's morning note: "Your weekly review is ready", linking to Insights. Other days show nothing.
+  - **Insights:** a "Week in review" card at the top, above the Coach's view. It shows the latest review with its dates, "Run now", and a "previous weeks" toggle listing up to 8 earlier reviews, collapsed.
+  - **Today:** on the review day, one line under the coach's morning note, "Your weekly review is ready", linking to Insights, once the review has been written. Other days show nothing.
   - No browser notification. The backlog note suggested one as an option; it's left for the phone-access work (backlog 15), where notifications make more sense.
 - **D-B5 — No automatic insight notes.** The automatic review never saves an `insight` note by itself, because saving one needs your yes. Its last bullet may suggest one, and "Discuss in chat" on the card opens the chat with the review, where the normal offer happens.
 - **D-B6 — Model and cost.**
   - Sonnet by default, following the digest's model setting (Settings → Coach). One run a week, logged in `chat_usage` as `run_kind = weekly`.
-  - Up to 3 attempts in a week if it fails, like the digest's daily cap.
+  - The automatic run makes up to 3 attempts in a week if it fails, like the digest's daily cap.
+  - "Run now" is limited to 3 runs a day, so a stuck button can't run up usage.
 
 ### Requirements
 
 - **RWR-01 (backend run).** A new `app/chat/weekly.py` modelled on `digest.py`:
-  - `eligible()` checks that it's on, the week isn't done yet, last night's sleep has synced and attempts are under the cap.
+  - `eligible()` checks that it's on, today is the review day or later in that week, this week's automatic review isn't done yet, last night's sleep has synced and attempts are under the cap.
   - `maybe_run_weekly()` is called from the same sync hook as the digest, after it, and never runs at the same time as the digest.
-  - It uses `run_logged` with the read-only tools, then `save_coach_note(kind="review", source="weekly", for_date=<Monday>)`.
-  - Its state lives in `app_settings` keys (`weekly_last_week`, `weekly_attempts`, `weekly_last_status`).
+  - It uses `run_logged` with the read-only tools, then saves the note (`kind="review"`, `source="weekly"`, `for_date` = the last day covered), replacing a review for the same 7 days.
+  - Its state lives in `app_settings` keys (`weekly_enabled`, `weekly_day`, `weekly_last_period`, `weekly_attempts`, `weekly_manual_runs`, `weekly_last_status`).
 - **RWR-02 (prompt).** `weekly_auto_prompt(week_start)` in `coach_tools/prompts.py` shares the data steps with `weekly_review`. It's written for a saved note, not a chat: no questions back, no offers to save. Output is checked and trimmed like `format_digest`.
 - **RWR-03 (notes).** `kind = "review"` is accepted by the notes API and store, and excluded from the Today coach-notes list and from `get_coach_notes` by default (the coach can ask for it). `source = "weekly"` gets a label.
 - **RWR-04 (API).**
   - `GET /api/coach/weekly` returns the latest review, up to 8 earlier ones, and the switch state.
-  - `PUT /api/coach/weekly/settings` turns it on or off.
-  - `POST /api/coach/weekly/run` runs it now for the last finished week, from Settings → Coach "Run now". This is for trying it out; it still counts toward the week's cap.
-- **RWR-05 (Insights card).** "Week in review", described in D-B4. It shows the week range ("Dec 7 – 13"), the recap and the bullets, "Discuss in chat", and a "Previous weeks" disclosure. With no review yet, it says the first one arrives on Monday and offers "Run now".
-- **RWR-06 (Today line).** On a Monday with a review for the week just ended, one muted line under the morning note, linking to Insights.
-- **RWR-07 (Settings).** The Coach section gets a "Weekly review" switch and "Run now", next to the digest switch, with a status line (last run, or the last error) like the digest's.
-- **RWR-08 (demo).** The demo seeds two saved reviews (last week and the week before), written as fixed text, since the coach is off in the demo.
+  - `PUT /api/coach/weekly/settings` sets the switch and the review day (`0`–`6`, Sunday first).
+  - `POST /api/coach/weekly/run` runs it now for the 7 days ending yesterday (D-B1), at most 3 times a day. It returns at once, and the card shows "Writing…" until the note arrives.
+- **RWR-05 (Insights card).** "Week in review", described in D-B4. It shows:
+  - the range ("Dec 6 – 12"), the recap and the bullets;
+  - "Run now", which shows "Writing…" while it runs;
+  - "Discuss in chat";
+  - a "Previous weeks" disclosure.
+
+  With no review yet, it names the next review day and offers "Run now".
+- **RWR-06 (Today line).** On the review day, once that week's review is written, one muted line under the morning note, linking to Insights.
+- **RWR-07 (Settings).** The Coach section gets a "Weekly review" group next to the digest switch: the on/off switch, a review-day picker (Sunday–Saturday), and "Run now", with a status line (last run, or the last error) like the digest's.
+- **RWR-08 (demo).** The demo seeds two saved reviews (the last two Sunday runs), written as fixed text, since the coach is off in the demo.
 - **RWR-09 (tests).**
   - Backend:
-    - it's due on Monday after the sleep sync, catches up later in the week, never runs twice for a week, stops at the cap and is off when switched off;
+    - it's due on the review day after the sleep sync, follows a changed review day, catches up later in the week, never runs twice automatically for a week, stops at the cap and is off when switched off;
+    - "Run now" works on any day, replaces the review for the same 7 days, keeps other reviews, and stops after 3 runs a day;
     - it saves `kind = review`, which stays out of the default notes list;
     - it never runs at the same time as the digest.
   - Frontend:
-    - the card shows the latest review and previous weeks, with the empty state and "Run now";
-    - the Today line shows on Mondays only;
-    - the Settings switch works.
+    - the card shows the latest review and previous weeks, with the empty state and "Run now" (with "Writing…");
+    - the Today line shows on the review day only;
+    - the Settings switch and review-day picker work.
 
 ---
 
-## Open questions (my recommendation in bold)
+## Open questions — answered 2026-12-14
 
-1. **A — Thresholds.** **1.5 SD, 2 measures, 2 nights** (about once every two months on your data), or the looser 1 SD (about 4% of nights)?
-2. **A — Include SpO₂?** **Yes, as one of the five**: it is the least sensitive, but costs nothing. Alternatively, leave it out of the signal and keep it only as its own flag.
-3. **B — Review day.** **Monday morning**, covering Monday–Sunday, or Sunday evening for the week so far?
-4. **B — Keep the manual review?** **Yes**: Coach → "Do my weekly review" stays for a conversation, any week, with the insight offer. The automatic one is the written record.
-5. **Both — One release or two?** **One (0.12.2)**, as you asked. Part A is smaller and could ship first if Part B runs long.
+1. **A — Thresholds.** You had no preference, so it uses the recommended **1.5 SD, 2 measures, 2 nights** (about once every two months on your data). All three numbers are in `config.yaml` (`early_warning:`), so it can be loosened later if it stays too quiet.
+2. **A — Include SpO₂?** **Yes**, as one of the five.
+3. **B — Review day.** **Sunday morning**, covering the 7 days ending Saturday. You can run it any time with "Run now", and Settings → Coach has the switch and the review day (D-B1, RWR-07).
+4. **B — Keep the manual review in chat?** **Yes.**
+5. **Both — One release or two?** **One release, 0.12.2.**
 
 ## Checks
 
