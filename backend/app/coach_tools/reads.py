@@ -22,7 +22,7 @@ import json
 import sqlite3
 from datetime import date, datetime, timedelta
 
-from app.api._queries import VITALS_METRICS, get_metric_series, today_str
+from app.api._queries import VITALS_METRICS, get_metric_series, hrv_quality, today_str
 from app.api._vital_meta import annotate_flags
 from app.coach_tools.journal import MOODS, factors_for_dates, mood_tags_for_dates
 from app.db.session import get_connection
@@ -298,6 +298,7 @@ def get_day(date: str = "today") -> dict:  # noqa: A002 - public parameter name 
             )
         }
         vitals, flags = _vitals_block(conn, day, flags_now, latest_dates)
+        hrv_q = hrv_quality(conn, day)
         summary_row = conn.execute("SELECT payload_json FROM daily_summary WHERE date = ?", (day,)).fetchone()
         workouts = _workouts(conn, day)
         recovery = recovery_by_day(conn, [day], cfg)[day]
@@ -322,8 +323,16 @@ def get_day(date: str = "today") -> dict:  # noqa: A002 - public parameter name 
         if not stages:
             miss("sleep.stages")
 
+    # RH-05: overnight HRV coverage; a low-quality reading is left out like everywhere else.
+    if "hrv" in vitals:
+        vitals["hrv"]["coverage"] = hrv_q["coverage"] if hrv_q else None
+        vitals["hrv"]["low_quality"] = bool(hrv_q and hrv_q["low_quality"])
+        if vitals["hrv"]["low_quality"]:
+            vitals["hrv"]["value"] = None
+            miss("hrv", "low-quality reading (covered only part of the night)")
+            flags = [f for f in flags if f["metric"] != "hrv"]
     for key, entry in vitals.items():
-        if entry["value"] is None:
+        if entry["value"] is None and not (key == "hrv" and entry.get("low_quality")):
             miss(key)
 
     payload = json.loads(summary_row[0]) if summary_row else {}

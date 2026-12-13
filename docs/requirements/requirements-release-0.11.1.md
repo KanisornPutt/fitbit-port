@@ -33,3 +33,8 @@ Your real database has nothing from the importer: its three tables are empty and
 ## Out of scope
 
 - A new importer for the Google Health CSV format (D-A1).
+
+## Build log
+
+- **2026-12-13, built on `release-0.11.1`.** RA-01–RA-04 as specified (83c161c). The cross-site guard tests now use `POST /sync/history/stop` and `GET /sync/history`. On a copy of the real database, start-up drops the three tables and leaves everything else. `grep -ri takeout backend/app frontend/src` finds only the `DROP TABLE` lines and their comment.
+

@@ -167,6 +167,9 @@ export type SummarySleep = {
   quality?: SleepQuality | null
 }
 
+/** RH-05: a night's overnight HRV coverage; a low-quality reading is left out of the score. */
+export type HrvQuality = { night: string; coverage: number | null; low_quality: boolean }
+
 export type SummaryResponse = {
   date: string
   /** Most recent session, only if it ended recently enough to be "last night". */
@@ -177,6 +180,7 @@ export type SummaryResponse = {
   today_activity: { steps: number | null; active_energy_kcal: number | null }
   recovery: RecoveryScore
   anomaly_flags: Record<string, AnomalyFlag>
+  hrv_quality?: HrvQuality | null
 }
 
 export async function fetchSummary(): Promise<SummaryResponse> {
@@ -249,6 +253,7 @@ export type VitalsResponse = {
   metrics: Record<string, MetricSummary>
   anomaly_flags: Record<string, AnomalyFlag>
   hrv_trend?: HrvTrend
+  hrv_quality?: HrvQuality | null
 }
 
 export async function fetchVitals(days = 28): Promise<VitalsResponse> {

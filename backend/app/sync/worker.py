@@ -117,6 +117,14 @@ JOBS: list[SyncJob] = [
         store.upsert_daily_resting_heart_rate,
     ),
     SyncJob(
+        "heart-rate-variability",  # RH-05: overnight 5-minute readings
+        "get_heart_rate_variability",
+        store.upsert_hrv_samples,
+        backfill_if_empty="hrv_samples",
+        intraday=True,
+        last_stored_sql="SELECT MAX(time) FROM hrv_samples",
+    ),
+    SyncJob(
         "daily-heart-rate-variability",
         "get_daily_heart_rate_variability",
         store.upsert_daily_heart_rate_variability,

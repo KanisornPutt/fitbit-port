@@ -146,6 +146,8 @@ There is no 0.8.3. These fixes, from the user's review on 2026-12-10, join Relea
 
 ## RH-05 (S, conditional) — Overnight HRV detail from Takeout
 
+> **2026-12-13:** the readings come from the API instead, no Takeout needed. Approved and built in 0.11.1: see [requirements-rh05-overnight-hrv.md](requirements-rh05-overnight-hrv.md).
+
 Only if the user's Takeout export has it. Check it read-only first (this is the pending Takeout follow-up).
 - [ ] If the "Heart rate variability details" files hold 5-minute RMSSD with a coverage value, import a nightly **coverage** figure. Nights with low coverage (threshold set after seeing the data) are marked "low-quality reading" and left out of the score's HRV part and the trend.
 - [ ] Optional: an overnight HRV curve on the Sleep page for nights that have detail.

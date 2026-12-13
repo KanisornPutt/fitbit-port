@@ -6,7 +6,8 @@
 import { Skeleton } from '../Motion'
 import { CountUp } from '../Motion'
 import { drawProps, growProps, useCountUp, useInnerMotion } from '../../lib/motion'
-import type { RecoveryScale, RecoveryScore } from '../../lib/api'
+import type { HrvQuality, RecoveryScale, RecoveryScore } from '../../lib/api'
+import { HrvQualityNote } from '../HrvQualityNote'
 import { Card, CardHead, EmptyState, SectionLabel } from '../ui'
 import { Icon } from '../icons'
 import { InfoTip } from '../InfoTip'
@@ -98,10 +99,12 @@ export function RecoveryCard({
   recovery,
   ctx,
   loading = false,
+  hrvQuality,
 }: {
   recovery: RecoveryScore | undefined
   ctx: RecoveryContext
   loading?: boolean
+  hrvQuality?: HrvQuality | null
 }) {
   const ready = recovery && recovery.status !== 'insufficient_data' && recovery.score !== null
   const weakest = ready ? weakestSubscore(recovery.subscores, recovery.scale) : null
@@ -184,6 +187,7 @@ export function RecoveryCard({
                         {hrvBuiltFrom(recovery.hrv_parts)}
                       </small>
                     )}
+                    {key === 'hrv' && <HrvQualityNote quality={hrvQuality} className="mt-0.5 font-normal" />}
                   </div>
                   <div
                     className="relative h-2.5 overflow-hidden rounded-full bg-track"

@@ -6,7 +6,8 @@ import { Card, EmptyState, Masthead, Note, StatusPill, StoryHeadline, StorySkele
 import { VitalChart } from '../components/vitals/VitalChart'
 import { addDays } from '../components/vitals/chartMath'
 import { InfoTip } from '../components/InfoTip'
-import { type AnomalyFlag, type HrvTrend, type MetricSummary, fetchVitals } from '../lib/api'
+import { type AnomalyFlag, type HrvQuality, type HrvTrend, type MetricSummary, fetchVitals } from '../lib/api'
+import { HrvQualityNote } from '../components/HrvQualityNote'
 import { formatShortDate, localDateKey } from '../lib/dates'
 import { formatNumber, plural } from '../lib/format'
 import { makePin, vitalValues } from '../lib/pins'
@@ -250,6 +251,7 @@ function VitalCard({
   end,
   wide,
   hrvTrend,
+  hrvQuality,
 }: {
   metricKey: string
   data: MetricSummary
@@ -258,6 +260,7 @@ function VitalCard({
   end: string
   wide: boolean
   hrvTrend?: HrvTrend | null
+  hrvQuality?: HrvQuality | null
 }) {
   const meta = metaFor(metricKey)
   const status = vitalStatus(flag)
@@ -337,6 +340,7 @@ function VitalCard({
           <HrvSteadiness s={hrvTrend.steadiness} />
         </div>
       )}
+      {hrvTrend && <HrvQualityNote quality={hrvQuality} className="mb-3" />}
       {points.length === 0 ? (
         <EmptyState title="No nights synced yet">This chart fills in after your tracker's next sync.</EmptyState>
       ) : (
@@ -427,6 +431,7 @@ export function Vitals() {
               end={end}
               // An odd count would leave an orphan in the 2-column grid: the lead card spans both.
               hrvTrend={k === 'heart_rate_variability_ms' ? data.hrv_trend : null}
+              hrvQuality={k === 'heart_rate_variability_ms' ? data.hrv_quality : null}
               wide={sorted.length % 2 === 1 && i === 0}
             />
           ))}

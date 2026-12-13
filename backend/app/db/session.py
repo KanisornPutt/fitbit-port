@@ -229,6 +229,14 @@ CREATE TABLE IF NOT EXISTS app_settings (
     value TEXT
 );
 
+-- RH-05 (0.11.1): overnight HRV readings (5-minute RMSSD) from the API's
+-- heart-rate-variability samples. Local-offset ISO time, kept forever (not minute
+-- detail: about 75 rows a night). Used for a night's coverage and the overnight curve.
+CREATE TABLE IF NOT EXISTS hrv_samples (
+    time TEXT PRIMARY KEY,
+    rmssd_ms REAL NOT NULL
+);
+
 -- 0.11.1: the Takeout importer (R7-03) was removed; drop its tables (they were only
 -- ever bookkeeping for that importer).
 DROP TABLE IF EXISTS takeout_import_state;

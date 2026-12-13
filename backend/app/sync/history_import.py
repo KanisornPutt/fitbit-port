@@ -76,6 +76,7 @@ LABELS = {
     "time-in-heart-rate-zone": "time in heart-rate zones", "total-calories": "total calories",
     "workouts": "workouts", "sleep": "sleep",
     "daily-resting-heart-rate": "resting heart rate", "daily-heart-rate-variability": "heart rate variability",
+    "heart-rate-variability": "overnight HRV readings",
     "daily-heart-rate-zones": "heart-rate zones", "daily-oxygen-saturation": "blood oxygen",
     "daily-respiratory-rate": "breathing rate", "daily-sleep-temperature-derivations": "skin temperature",
 }
@@ -88,6 +89,7 @@ _EARLIEST_SQL: dict[str, tuple[str, tuple]] = {
     "workouts": ("SELECT MIN(start_time) FROM workouts", ()),
     "daily-resting-heart-rate": ("SELECT MIN(date) FROM vitals_daily WHERE metric = ?", ("resting_heart_rate_bpm",)),
     "daily-heart-rate-variability": ("SELECT MIN(date) FROM vitals_daily WHERE metric = ?", ("heart_rate_variability_ms",)),
+    "heart-rate-variability": ("SELECT MIN(time) FROM hrv_samples", ()),
     "daily-heart-rate-zones": ("SELECT MIN(date) FROM vitals_daily WHERE metric LIKE ?", ("heart_rate_zone_%",)),
     "daily-oxygen-saturation": ("SELECT MIN(date) FROM vitals_daily WHERE metric = ?", ("oxygen_saturation_avg_pct",)),
     "daily-respiratory-rate": ("SELECT MIN(date) FROM vitals_daily WHERE metric = ?", ("respiratory_rate_breaths_per_min",)),

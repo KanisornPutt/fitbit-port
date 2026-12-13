@@ -157,6 +157,65 @@ def _sedentary_by_date(
     return out
 
 
+def hrv_coverage_by_night(conn: sqlite3.Connection, cutoff: str) -> dict[str, float | None]:
+    """RH-05: each night's overnight HRV coverage since `cutoff` (night = wake date, main
+    sleep only): readings inside the session x sample minutes / time asleep, capped at 1.
+    None when the night has no readings at all (not synced, or before RH-05)."""
+    from app.metrics.sleep import main_sleep_by_night, night_date, night_sleep_minutes
+
+    step = load_config()["hrv_quality"]["sample_minutes"]
+    lo = (date.fromisoformat(cutoff[:10]) - timedelta(days=1)).isoformat()
+    sessions = [
+        {
+            "night_date": night_date(end),
+            "start": start, "end": end,
+            "duration_minutes": (datetime.fromisoformat(end) - datetime.fromisoformat(start)).total_seconds() / 60,
+            "stages": json.loads(payload).get("stages", []),
+        }
+        for start, end, payload in conn.execute(
+            "SELECT start_time, end_time, payload_json FROM sleep_sessions WHERE end_time >= ?", (lo,)
+        )
+    ]
+    out: dict[str, float | None] = {}
+    for night, s in main_sleep_by_night(sessions).items():
+        if night < cutoff[:10]:
+            continue
+        start, end = datetime.fromisoformat(s["start"]), datetime.fromisoformat(s["end"])
+        n = sum(
+            1 for (t,) in conn.execute(
+                "SELECT time FROM hrv_samples WHERE time >= ? AND time < ?",
+                ((start - timedelta(hours=14)).isoformat()[:10], (end + timedelta(days=1)).isoformat()[:10]),
+            )
+            if start <= datetime.fromisoformat(t) < end
+        )
+        asleep = night_sleep_minutes(s)
+        out[night] = None if n == 0 or not asleep else min(1.0, n * step / asleep)
+    return out
+
+
+def low_quality_hrv_nights(conn: sqlite3.Connection, cutoff: str) -> set[str]:
+    """Nights whose HRV reading covered too little of the night (RH-05, D-B4)."""
+    threshold = load_config()["hrv_quality"]["low_quality_coverage"]
+    return {n for n, c in hrv_coverage_by_night(conn, cutoff).items() if c is not None and c < threshold}
+
+
+def hrv_quality(conn: sqlite3.Connection, night: str | None = None) -> dict | None:
+    """RH-05: {night, coverage, low_quality} for `night` (default: the latest night with a
+    main sleep). None when there is no such night. `coverage` is None with no readings."""
+    lookback = (date.fromisoformat(night) - timedelta(days=1)).isoformat() if night else cutoff_str(14)
+    cov = hrv_coverage_by_night(conn, lookback)
+    if night is None:
+        if not cov:
+            return None
+        night = max(cov)
+    if night not in cov:
+        return None
+    c = cov[night]
+    threshold = load_config()["hrv_quality"]["low_quality_coverage"]
+    return {"night": night, "coverage": None if c is None else round(c, 3),
+            "low_quality": c is not None and c < threshold}
+
+
 def get_metric_series(
     conn: sqlite3.Connection, metric: str, days: int
 ) -> list[tuple[str, float]]:
@@ -171,7 +230,11 @@ def get_metric_series(
             "SELECT date, value FROM vitals_daily WHERE metric = ? AND date >= ? ORDER BY date",
             (metric, cutoff),
         ).fetchall()
-        return [(r[0], r[1]) for r in rows if r[1] is not None]
+        series = [(r[0], r[1]) for r in rows if r[1] is not None]
+        if metric == "heart_rate_variability_ms":  # RH-05: low-quality readings are left out
+            low = low_quality_hrv_nights(conn, cutoff)
+            series = [(d, v) for d, v in series if d not in low]
+        return series
 
     rows = conn.execute(
         "SELECT date, payload_json FROM daily_summary WHERE date >= ? ORDER BY date",

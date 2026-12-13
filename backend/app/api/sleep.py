@@ -5,8 +5,9 @@ from datetime import date, datetime
 
 from fastapi import APIRouter, Query
 
-from app.api._queries import cutoff_str, today_str
+from app.api._queries import cutoff_str, hrv_coverage_by_night, today_str
 from app.db.session import get_connection
+from app.metrics.config import load_config
 from app.metrics.service import effective_sleep_goal
 from app.metrics.sleep_nightly import night_qualities, quality_7d
 from app.metrics.sleep import (
@@ -80,6 +81,11 @@ def get_sleep(days: int = Query(28, ge=1, le=365)) -> dict:
         # R11-06: `quality` (breakdown + our score) on every main-sleep STAGES night. Saves any
         # missing sleep_nightly rows, so it runs on this connection.
         quals = night_qualities(conn, cutoff_str(max(days, _AGGREGATE_LOOKBACK_DAYS)))
+        # RH-05: overnight HRV readings and coverage for the listed nights.
+        hrv_cov = hrv_coverage_by_night(conn, list_cutoff)
+        hrv_rows = conn.execute(
+            "SELECT time, rmssd_ms FROM hrv_samples WHERE time >= ? ORDER BY time", (list_cutoff[:10],)
+        ).fetchall()
 
     all_sessions = []
     for sid, start, end, payload_json in rows:
@@ -101,6 +107,7 @@ def get_sleep(days: int = Query(28, ge=1, le=365)) -> dict:
                 "interruptions": _interruptions(stages),
                 "full_awakenings": _full_awakenings(stages),
                 "quality": None,
+                "hrv": None,
             }
         )
     sessions = [s for s in all_sessions if s["end_time"] >= list_cutoff]
@@ -113,6 +120,16 @@ def get_sleep(days: int = Query(28, ge=1, le=365)) -> dict:
         entry = quals.get(s["night_date"])
         if entry and by_night[s["night_date"]]["id"] == s["id"] == entry["session_id"]:
             s["quality"] = entry["quality"]
+    threshold = load_config()["hrv_quality"]["low_quality_coverage"]
+    for s in sessions:
+        if by_night[s["night_date"]]["id"] != s["id"] or s["night_date"] not in hrv_cov:
+            continue
+        c = hrv_cov[s["night_date"]]
+        s["hrv"] = {
+            "coverage": None if c is None else round(c, 3),
+            "low_quality": c is not None and c < threshold,
+            "samples": [[t, round(v, 1)] for t, v in hrv_rows if s["start_time"] <= t < s["end_time"]],
+        }
     today = date.fromisoformat(today_str())
     window_7 = nightly_window(by_night, today=today, window_days=7)
     window_28 = nightly_window(by_night, today=today, window_days=28)

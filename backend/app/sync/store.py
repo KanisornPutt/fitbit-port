@@ -148,6 +148,18 @@ def write_minutes(conn: sqlite3.Connection, groups: dict[str, MinuteRow]) -> Non
     )
 
 
+def upsert_hrv_samples(conn: sqlite3.Connection, records: list[dict]) -> int:
+    """RH-05: overnight 5-minute HRV readings ({timestamp, milliseconds}). Idempotent by time."""
+    rows = [(r["timestamp"].isoformat(), float(r["milliseconds"])) for r in records
+            if r.get("milliseconds") is not None]
+    conn.executemany(
+        "INSERT INTO hrv_samples (time, rmssd_ms) VALUES (?, ?)"
+        " ON CONFLICT(time) DO UPDATE SET rmssd_ms = excluded.rmssd_ms",
+        rows,
+    )
+    return len(rows)
+
+
 def upsert_heart_rate(conn: sqlite3.Connection, records: list[dict]) -> int:
     """Store readings as per-minute aggregates; returns the number of readings."""
     cutoff = retention.stored_cutoff(conn)

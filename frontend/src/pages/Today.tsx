@@ -117,6 +117,7 @@ export function Today() {
             <RecoveryCard
               loading={summary.isLoading}
               recovery={data?.recovery}
+              hrvQuality={data?.hrv_quality}
               ctx={{
                 sleepAsleepMinutes: night ? nightMinutes(night) : null,
                 hrvLatest: hrv?.latest ?? null,

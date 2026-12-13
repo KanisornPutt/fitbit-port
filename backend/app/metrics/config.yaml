@@ -164,3 +164,11 @@ sleep_standards:
     efficiency: {good_min: 85, bad_max: 74}
     rem_pct: {good_min: 21, good_max: 30, bad_min: 41, low_floor: 10}
     deep_pct: {good_min: 16, bad_max: 5}
+
+# RH-05 (0.11.1): a night's HRV coverage = overnight readings x 5 min / time asleep
+# (main sleep, capped at 1). Below this, the night's HRV is a low-quality reading and
+# left out of everything built on nightly HRV. Nights with no readings are unknown
+# and kept.
+hrv_quality:
+  sample_minutes: 5
+  low_quality_coverage: 0.5

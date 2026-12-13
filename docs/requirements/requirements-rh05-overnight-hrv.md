@@ -41,3 +41,10 @@ So the coverage filter would change about one night so far. Most of RH-05's visi
 - [ ] `make check` passes.
 - [ ] On a copy of the real database, run History fetch for HRV samples, then compare coverage per night with this doc's figures and confirm only the expected night is flagged.
 - [ ] UI check (`ui-check.js`) on Today, Vitals and Sleep at 375, 1512 and 1920, light and dark.
+
+## Build log
+
+- **2026-12-13, built on `release-0.11.1` (everything but the curve, D-B6).** RB-01: table `hrv_samples`, `store.upsert_hrv_samples`, sync job `heart-rate-variability` (intraday look-back, backfills when the table is empty, so the first sync fills every stored night), History fetch label and earliest-date query. Paging checked first: 30 days over 10 pages returned the same readings as day by day (one source, the Fitbit). RB-02: `_queries.hrv_coverage_by_night`, `low_quality_hrv_nights`, `hrv_quality`; threshold and sample length in `metrics/config.yaml` (`hrv_quality`). The filter sits in `get_metric_series` for `heart_rate_variability_ms`, which every nightly-HRV reader goes through (score, trend, range, steadiness, Insights, anomaly flags, training load, coach trends, charts). RB-03: `hrv_quality` on `/api/summary` and `/api/vitals`; `hrv` (coverage, low_quality, samples) on main-sleep sessions in `/api/sleep`; `get_day` adds `vitals.hrv.coverage` / `low_quality` and reports a flagged night's HRV as missing ("low-quality reading"). RB-04 (note): `HrvQualityNote` on Today's recovery card (under the HRV row) and the Vitals HRV card. RB-05: `test_hrv_quality.py` (7) and `HrvQualityNote.test.tsx` (2).
+- **Check on a copy of the real database:** all readings since the first night fetched and stored; 85 nights, 3 with no readings (unknown, kept), median coverage 97%. Exactly **1 night flagged**, and it had a nightly HRV value, so the nightly series drops 1 of 82 nights, as the doc predicted.
+- **Not done yet:** the overnight curve on the Sleep page (D-B6), which waits for your pick from mockups; the browser UI check.
+

@@ -5,7 +5,7 @@ from datetime import datetime, timedelta
 
 from fastapi import APIRouter
 
-from app.api._queries import TZ, metric_summary, today_str
+from app.api._queries import TZ, hrv_quality, metric_summary, today_str
 from app.api._vital_meta import annotate_flags
 from app.db.session import get_connection
 from app.api.sleep import _asleep_minutes, _time_in_bed_minutes
@@ -115,6 +115,7 @@ def get_summary() -> dict:
         vitals = {metric: metric_summary(conn, metric, 28) for metric in VITALS_FOR_SUMMARY}
         today_activity = _today_activity(conn, today)
         recovery = compute_recovery(conn)
+        hrv_q = hrv_quality(conn)
         # Same FR-013 flags the Vitals page shows, so a metric flagged there
         # is never shown as in range on Today.
         all_flags = compute_anomaly_flags(conn)
@@ -125,5 +126,7 @@ def get_summary() -> dict:
         "vitals": vitals,
         "today_activity": today_activity,
         "recovery": recovery,
+        # RH-05: last night's overnight HRV coverage; a low-quality reading is left out.
+        "hrv_quality": hrv_q,
         "anomaly_flags": annotate_flags({m: all_flags[m] for m in VITALS_FOR_SUMMARY if m in all_flags}),
     }
