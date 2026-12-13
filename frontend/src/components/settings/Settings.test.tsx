@@ -156,6 +156,10 @@ describe('Settings layout (UX-01)', () => {
   })
 
   it('jumps to a card on click and highlights the card in view', async () => {
+    // A page taller than the window, scrolled part way (jsdom's scrollHeight is 0, which reads as the bottom,
+    // and its scrollY is 0, which reads as the top).
+    vi.spyOn(document.documentElement, 'scrollHeight', 'get').mockReturnValue(5000)
+    vi.spyOn(window, 'scrollY', 'get').mockReturnValue(800)
     const scrollIntoView = vi.fn()
     Element.prototype.scrollIntoView = scrollIntoView
     let callback: IntersectionObserverCallback = () => {}
@@ -177,9 +181,58 @@ describe('Settings layout (UX-01)', () => {
     fireEvent.click(within(nav).getByRole('link', { name: 'Sync' }))
     expect(scrollIntoView).toHaveBeenCalled()
     expect(within(nav).getByRole('link', { name: 'Sync' })).toHaveAttribute('aria-current', 'true')
-    act(() => callback([{ isIntersecting: true, target: document.getElementById('sec-history')! } as unknown as IntersectionObserverEntry], {} as IntersectionObserver))
+    const passing = (id: string) =>
+      act(() => callback([{ isIntersecting: true, target: document.getElementById(id)! } as unknown as IntersectionObserverEntry], {} as IntersectionObserver))
+    // Cards the click's smooth scroll passes don't take the highlight...
+    passing('sec-history')
+    expect(within(nav).getByRole('link', { name: 'Sync' })).toHaveAttribute('aria-current', 'true')
+    // ...until the scroll ends; then the card in view does.
+    act(() => void window.dispatchEvent(new Event('scrollend')))
+    passing('sec-history')
     expect(within(nav).getByRole('link', { name: 'History' })).toHaveAttribute('aria-current', 'true')
     expect(within(nav).getByRole('link', { name: 'Sync' })).not.toHaveAttribute('aria-current')
+  })
+
+  it('keeps Wipe data highlighted after its click, though the page bottoms out with Backups at the top', async () => {
+    Element.prototype.scrollIntoView = vi.fn()
+    let callback: IntersectionObserverCallback = () => {}
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        constructor(cb: IntersectionObserverCallback) {
+          callback = cb
+        }
+        observe() {}
+        disconnect() {}
+        unobserve() {}
+      },
+    )
+    mockApi({ connected: true, expired: false, age_days: 2.4, reconnect_recommended: false }, idleSync())
+    renderSettings()
+    await screen.findByText('Connected')
+    const nav = screen.getByRole('navigation', { name: 'Settings sections' })
+    fireEvent.click(within(nav).getByRole('link', { name: 'Wipe data' }))
+    for (const id of ['sec-history', 'sec-backups']) {
+      act(() => callback([{ isIntersecting: true, target: document.getElementById(id)! } as unknown as IntersectionObserverEntry], {} as IntersectionObserver))
+    }
+    act(() => void window.dispatchEvent(new Event('scrollend')))
+    expect(within(nav).getByRole('link', { name: 'Wipe data' })).toHaveAttribute('aria-current', 'true')
+  })
+
+  it('highlights the last card at the bottom of the page and the first at the top', async () => {
+    vi.stubGlobal('IntersectionObserver', undefined)
+    mockApi({ connected: true, expired: false, age_days: 2.4, reconnect_recommended: false }, idleSync())
+    renderSettings()
+    await screen.findByText('Connected')
+    const nav = screen.getByRole('navigation', { name: 'Settings sections' })
+    // jsdom: scrollHeight 0 and innerHeight 768, so any scroll away from the top counts as the bottom.
+    vi.spyOn(window, 'scrollY', 'get').mockReturnValue(400)
+    act(() => void window.dispatchEvent(new Event('scroll')))
+    expect(within(nav).getByRole('link', { name: 'Wipe data' })).toHaveAttribute('aria-current', 'true')
+    // Back at the top, the first card again.
+    vi.spyOn(window, 'scrollY', 'get').mockReturnValue(0)
+    act(() => void window.dispatchEvent(new Event('scroll')))
+    expect(within(nav).getByRole('link', { name: 'Health profile' })).toHaveAttribute('aria-current', 'true')
   })
 })
 
