@@ -39,7 +39,7 @@ async def test_intraday_window_starts_hours_before_the_cursor(tmp_db, monkeypatc
     _only(monkeypatch, "distance")
     now = datetime.now(UTC)
     _cursor(tmp_db, "distance", now - timedelta(minutes=30))
-    seen = _fake_client(monkeypatch, "get_distance")
+    seen = _fake_client(monkeypatch, "get_distance_rollup")
     await worker.sync_all()
     expected = now - timedelta(minutes=30, hours=settings.sync_intraday_overlap_hours)
     assert abs((seen[0][0] - expected).total_seconds()) < 65
@@ -53,7 +53,7 @@ async def test_intraday_window_starts_from_last_stored_reading_when_older_than_c
     last = (now - timedelta(hours=10)).astimezone(LOCAL_TZ)
     store.upsert_distance(tmp_db, [{"start": last, "end": last + timedelta(minutes=1), "millimeters": 5}])
     tmp_db.commit()
-    seen = _fake_client(monkeypatch, "get_distance")
+    seen = _fake_client(monkeypatch, "get_distance_rollup")
     await worker.sync_all()
     expected = last - timedelta(hours=settings.sync_intraday_overlap_hours)
     assert abs((seen[0][0] - expected).total_seconds()) < 65
@@ -66,7 +66,7 @@ async def test_intraday_window_never_reaches_past_the_daily_overlap(tmp_db, monk
     old = (now - timedelta(days=9)).astimezone(LOCAL_TZ)
     store.upsert_distance(tmp_db, [{"start": old, "end": old + timedelta(minutes=1), "millimeters": 5}])
     tmp_db.commit()
-    seen = _fake_client(monkeypatch, "get_distance")
+    seen = _fake_client(monkeypatch, "get_distance_rollup")
     await worker.sync_all()
     expected = now - timedelta(days=settings.sync_overlap_days)
     assert abs((seen[0][0] - expected).total_seconds()) < 65
@@ -102,7 +102,7 @@ async def test_late_intraday_data_inside_the_window_is_counted(tmp_db, monkeypat
     store.upsert_steps(tmp_db, [_step(early, 100), _step(first, 10)])
     _cursor(tmp_db, "steps", now - timedelta(minutes=10))
     late = now - timedelta(hours=2)
-    seen = _fake_client(monkeypatch, "get_steps", [_step(first, 10), _step(late, 25)])
+    seen = _fake_client(monkeypatch, "get_steps_rollup", [_step(first, 10), _step(late, 25)])
     await worker.sync_all()
 
     assert seen[0][0] <= late

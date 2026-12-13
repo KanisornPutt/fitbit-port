@@ -72,3 +72,17 @@ def _no_real_coach(monkeypatch):
     from app.config import settings
 
     monkeypatch.setattr(settings, "coach_enabled", False)
+
+
+@pytest.fixture(autouse=True)
+def _no_steps_distance_repair(request, monkeypatch):
+    """The one-off steps/distance re-check (backlog item 9) stays out of sync tests that fake
+    only some client methods; its own tests opt in with @pytest.mark.real_repair."""
+    if request.node.get_closest_marker("real_repair"):
+        return
+    from app.sync import steps_distance_repair
+
+    async def _skip(client=None):
+        return None
+
+    monkeypatch.setattr(steps_distance_repair, "run_if_needed", _skip)

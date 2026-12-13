@@ -39,6 +39,7 @@ class FakeClient:
         self.calls: list[tuple[datetime, datetime]] = []
         self.hr_calls: list[tuple[datetime, datetime]] = []
         self.step_calls: list[tuple[datetime, datetime]] = []
+        self.step_rollup_calls: list[tuple[datetime, datetime]] = []
         self.fail_on = fail_on
         self.fail_heart_rate = fail_heart_rate
         self.earliest = earliest
@@ -73,6 +74,14 @@ class FakeClient:
 
     async def get_steps(self, start, end):
         self.step_calls.append((start, end))
+        out, d = [], start.date()
+        while d < end.date():
+            out.append(_step(d, 9, 20))
+            d += timedelta(days=1)
+        return out
+
+    async def get_steps_rollup(self, start, end):
+        self.step_rollup_calls.append((start, end))
         out, d = [], start.date()
         while d < end.date():
             out.append(_step(d, 9, 20))
@@ -284,6 +293,7 @@ async def test_minute_detail_cutoff_days_keep_totals_only(tmp_db, monkeypatch):
     assert totals["2026-07-25"] == 20  # old day without a total: kept as a daily total only
     assert "2026-08-01" not in totals  # the cutoff day itself is skipped
     assert totals["2026-08-05"] == 20
+    assert client.step_calls == [] and client.step_rollup_calls  # steps go through rollUp
 
 
 # -- API --------------------------------------------------------------------------------------

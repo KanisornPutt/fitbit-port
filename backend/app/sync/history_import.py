@@ -31,6 +31,7 @@ from app.config import SYNC_DISABLED_MESSAGE, settings
 from app.db.session import get_connection
 from app.health_api.client import LOCAL_TZ, HealthApiClient
 from app.sync import store
+from app.sync import steps_distance_repair
 from app.sync.worker import _WRITE_LOCK, JOBS, SyncJob
 
 logger = logging.getLogger(__name__)
@@ -54,6 +55,7 @@ _SKIPPED = frozenset({"irregular-rhythm-notification"})
 
 # Minute-level types fetched as per-minute rollUp summaries: data_type -> (client method, store).
 ROLLUP: dict[str, tuple[str, Callable]] = {
+    "steps": ("get_steps_rollup", store.upsert_steps),
     "heart-rate": ("get_heart_rate_rollup", store.upsert_heart_rate_summaries),
     "distance": ("get_distance_rollup", store.upsert_distance),
     "active-energy-burned": ("get_active_energy_burned_rollup", store.upsert_active_energy_burned),
@@ -570,4 +572,5 @@ def progress() -> dict:
         "last_result": last_result,
         "last_fetch": last_fetch,
         "data_from": data_from,
+        "steps_repair": steps_distance_repair.result(),  # backlog item 9, one-off
     }

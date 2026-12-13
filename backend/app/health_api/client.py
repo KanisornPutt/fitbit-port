@@ -305,6 +305,19 @@ class HealthApiClient:
             )
         return out
 
+    async def get_steps_rollup(self, start: datetime, end: datetime) -> list[dict]:
+        """Same record shape as `get_steps`, one record per minute, zero minutes kept.
+
+        Google merges sources per minute: the Fitbit's count where it recorded the minute,
+        otherwise the phone's (checked live 2026-12-13). It refuses a source filter, so every
+        minute is labelled FITBIT; a later raw fetch of the same minute replaces it."""
+        return [
+            {"start": _to_local(p["startTime"]), "end": _to_local(p["endTime"]),
+             "count": int(p["steps"].get("countSum", 0)), "source": "FITBIT"}
+            for p in await self._minute_rollup("steps", start, end)
+            if "steps" in p
+        ]
+
     async def get_distance_rollup(self, start: datetime, end: datetime) -> list[dict]:
         """Same record shape as `get_distance`; empty (zero) minutes are dropped."""
         return [
@@ -369,6 +382,8 @@ class HealthApiClient:
     # -- Activity (24/7) --------------------------------------------------
 
     async def get_steps(self, start: datetime, end: datetime) -> list[dict]:
+        """Raw step records, sources kept apart. Not used by the sync: Google drops records
+        when this list needs more than one page (backlog item 9). Use `get_steps_rollup`."""
         raw = await self._list("steps", _interval_filter("steps", start, end))
         return [
             {
@@ -408,6 +423,8 @@ class HealthApiClient:
         ]
 
     async def get_distance(self, start: datetime, end: datetime) -> list[dict]:
+        """Raw distance records. Not used by the sync: paging drops records and phone and
+        Fitbit records overlap (backlog item 9). Use `get_distance_rollup`."""
         raw = await self._list("distance", _interval_filter("distance", start, end))
         return [
             {

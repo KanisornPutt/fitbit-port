@@ -43,6 +43,8 @@ export type SyncHistory = {
   last_fetch: { target: string; finished_at: string; outcome: string | null } | null
   /** The oldest stored day: minute-level data, and everything else. */
   data_from: { minute: string | null; daily: string | null }
+  /** Backlog item 9: the one-off steps and distance re-check, once it has run. */
+  steps_repair?: { days: number; finished_at: string } | null
 }
 
 async function readError(res: Response, fallback: string): Promise<Error> {
@@ -111,6 +113,13 @@ export function allDays(earliest: string | null, today: Date = new Date()): numb
 const inputClass = 'min-h-11 w-28 rounded-[10px] border border-border bg-surface px-3 text-fg'
 const chipClass =
   'min-h-11 rounded-full border border-rule-strong bg-surface px-4 text-sm font-semibold text-fg hover:bg-surface-2 aria-disabled:opacity-60'
+
+/** The re-check note shows for a week after it ran (a one-off note, not a lasting line). */
+export function recentRepair(r: { days: number; finished_at: string } | null | undefined, now = Date.now()): boolean {
+  if (!r || r.days <= 0) return false
+  const at = new Date(r.finished_at).getTime()
+  return Number.isFinite(at) && now - at < 7 * 24 * 60 * 60 * 1000
+}
 
 export function HistoryCard() {
   const client = useQueryClient()
@@ -380,6 +389,12 @@ export function HistoryCard() {
                   </li>
                 )}
               </>
+            )}
+            {recentRepair(data.steps_repair) && (
+              <li className="py-1 text-fg-muted">
+                Steps and distance re-checked for {data.steps_repair!.days} days, on{' '}
+                {formatShortDate(new Date(data.steps_repair!.finished_at))}
+              </li>
             )}
             {data.last_fetch && (
               <li className="py-1 text-fg-muted">

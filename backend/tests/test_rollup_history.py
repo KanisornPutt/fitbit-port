@@ -230,3 +230,37 @@ def test_types_with_a_known_start_ignore_the_steps_earliest_date(tmp_db):
         conn.execute("INSERT OR REPLACE INTO app_settings (key, value) VALUES (?, ?)",
                      (hi.EARLIEST_KEY, steps_start.isoformat()))
         assert hi.account_earliest(conn) == min(hi.EARLIEST_AVAILABLE.values())
+
+
+# -- steps (backlog item 4): Google merges sources per minute, rows stored as FITBIT -------------
+
+
+def _steps(i: int, n) -> dict:
+    return _bucket(i, steps={"countSum": str(n)})
+
+
+@respx.mock
+async def test_steps_rollup_keeps_zero_minutes_as_fitbit(client: HealthApiClient):
+    route = respx.post(f"{BASE_URL}/users/me/dataTypes/steps/dataPoints:rollUp").mock(
+        return_value=httpx.Response(200, json={"rollupDataPoints": [_steps(0, 12), _steps(1, 0), _steps(2, 7)]}))
+    out = await client.get_steps_rollup(START, START + timedelta(days=100))
+    assert route.call_count == 2  # 90-day chunks
+    assert [(o["count"], o["source"]) for o in out[:3]] == [(12, "FITBIT"), (0, "FITBIT"), (7, "FITBIT")]
+    assert out[0]["end"] - out[0]["start"] == timedelta(minutes=1)
+    assert out[0]["start"].isoformat() == "2026-01-01T07:00:00+07:00"
+
+
+def _minute(m: int, n: int) -> dict:
+    t = datetime(2026, 1, 1, 9, m, tzinfo=LOCAL_TZ)
+    return {"start": t, "end": t + timedelta(minutes=1), "count": n, "source": "FITBIT"}
+
+
+def test_steps_summary_rows_total_and_are_replaced_by_raw(tmp_db):
+    store.upsert_steps(tmp_db, [_minute(0, 30), _minute(1, 0), _minute(2, 15)], respect_cutoff=False)
+    total = lambda: json.loads(tmp_db.execute(
+        "SELECT payload_json FROM daily_summary WHERE date = '2026-01-01'").fetchone()[0])["steps"]
+    assert total() == 45
+    # A later raw fetch of the same minute overwrites the summary row: no double count.
+    store.upsert_steps(tmp_db, [_minute(0, 25)], respect_cutoff=False)
+    assert tmp_db.execute("SELECT COUNT(*) FROM steps_intervals").fetchone()[0] == 3
+    assert total() == 40

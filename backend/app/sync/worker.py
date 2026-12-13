@@ -30,7 +30,7 @@ from app import app_settings
 from app.config import SYNC_DISABLED_MESSAGE, settings
 from app.db.session import get_connection
 from app.health_api.client import LOCAL_TZ, HealthApiClient
-from app.sync import body_measures, sleep_refetch, store
+from app.sync import body_measures, sleep_refetch, steps_distance_repair, store
 
 logger = logging.getLogger(__name__)
 
@@ -68,7 +68,7 @@ class SyncJob:
 JOBS: list[SyncJob] = [
     SyncJob(
         "steps",
-        "get_steps",
+        "get_steps_rollup",  # backlog item 9: raw list paging drops step records
         store.upsert_steps,
         backfill_if_empty="steps_intervals",
         intraday=True,
@@ -90,7 +90,7 @@ JOBS: list[SyncJob] = [
     ),
     SyncJob(
         "distance",
-        "get_distance",
+        "get_distance_rollup",  # backlog item 9: paging drops records; raw double-counts the phone
         store.upsert_distance,
         intraday=True,
         last_stored_sql="SELECT MAX(start_time) FROM distance_intervals",
@@ -302,6 +302,8 @@ async def sync_all() -> list[dict]:
     client = HealthApiClient()
     # R11-01: one-off re-fetch of stored sleep records (flagged; never breaks the sync).
     await sleep_refetch.run_if_needed(client)
+    # Backlog item 9: one-off re-fetch of steps and distance through the summaries (flagged).
+    await steps_distance_repair.run_if_needed(client)
     # `gather` returns results in job order whatever order the jobs finish in; the
     # semaphore keeps `sync_concurrency` jobs in flight (each already backs off on 429).
     gate = asyncio.Semaphore(max(1, settings.sync_concurrency))

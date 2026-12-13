@@ -20,7 +20,7 @@ async def test_first_sync_backfills_from_configured_window(tmp_db, monkeypatch):
         seen_ranges.append((start, end))
         return []
 
-    monkeypatch.setattr(worker.HealthApiClient, "get_steps", fake_fetch)
+    monkeypatch.setattr(worker.HealthApiClient, "get_steps_rollup", fake_fetch)
     monkeypatch.setattr(worker.HealthApiClient, "__init__", lambda self: None)
 
     await worker.sync_all()
@@ -54,7 +54,7 @@ async def test_incremental_sync_uses_cursor_with_overlap(tmp_db, monkeypatch):
         seen_ranges.append((start, end))
         return []
 
-    monkeypatch.setattr(worker.HealthApiClient, "get_steps", fake_fetch)
+    monkeypatch.setattr(worker.HealthApiClient, "get_steps_rollup", fake_fetch)
     monkeypatch.setattr(worker.HealthApiClient, "__init__", lambda self: None)
 
     await worker.sync_all()
@@ -79,7 +79,7 @@ async def test_steps_rebackfills_when_intraday_table_is_empty(tmp_db, monkeypatc
         seen_ranges.append((start, end))
         return []
 
-    monkeypatch.setattr(worker.HealthApiClient, "get_steps", fake_fetch)
+    monkeypatch.setattr(worker.HealthApiClient, "get_steps_rollup", fake_fetch)
     monkeypatch.setattr(worker.HealthApiClient, "__init__", lambda self: None)
 
     await worker.sync_all()
@@ -98,8 +98,8 @@ async def test_one_data_type_failing_does_not_block_others(tmp_db, monkeypatch):
     async def ok_fetch(client, start, end):
         return [{"start": datetime.now(UTC), "end": datetime.now(UTC), "millimeters": 100}]
 
-    monkeypatch.setattr(worker.HealthApiClient, "get_steps", failing_fetch)
-    monkeypatch.setattr(worker.HealthApiClient, "get_distance", ok_fetch)
+    monkeypatch.setattr(worker.HealthApiClient, "get_steps_rollup", failing_fetch)
+    monkeypatch.setattr(worker.HealthApiClient, "get_distance_rollup", ok_fetch)
     monkeypatch.setattr(worker.HealthApiClient, "__init__", lambda self: None)
 
     results = await worker.sync_all()
@@ -116,7 +116,7 @@ async def test_failed_data_type_does_not_advance_its_cursor(tmp_db, monkeypatch)
     async def failing_fetch(client, start, end):
         raise RuntimeError("boom")
 
-    monkeypatch.setattr(worker.HealthApiClient, "get_steps", failing_fetch)
+    monkeypatch.setattr(worker.HealthApiClient, "get_steps_rollup", failing_fetch)
     monkeypatch.setattr(worker.HealthApiClient, "__init__", lambda self: None)
 
     await worker.sync_all()
@@ -133,7 +133,7 @@ async def test_rerunning_sync_now_gives_same_row_count(tmp_db, monkeypatch):
         day = datetime(2026, 11, 22, 1, 0, tzinfo=UTC)
         return [{"start": day, "end": day, "count": 42}]
 
-    monkeypatch.setattr(worker.HealthApiClient, "get_steps", fake_fetch)
+    monkeypatch.setattr(worker.HealthApiClient, "get_steps_rollup", fake_fetch)
     monkeypatch.setattr(worker.HealthApiClient, "__init__", lambda self: None)
 
     await worker.sync_all()

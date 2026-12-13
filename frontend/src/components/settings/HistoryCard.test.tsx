@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { HistoryCard, allDays, lookbackStart, parseLookback, type SyncHistory } from './HistoryCard'
+import { HistoryCard, allDays, lookbackStart, parseLookback, recentRepair, type SyncHistory } from './HistoryCard'
 
 const idle: SyncHistory = {
   lookback_days: 90,
@@ -179,6 +179,21 @@ describe('HistoryCard', () => {
     expect(screen.getByText(/Last fetch aimed for Sep 11, 2026/)).toBeInTheDocument()
     expect(screen.queryByText(/Just updated/)).toBeNull()
     expect(screen.queryByText('1 day of heart rate')).toBeNull()
+  })
+
+  it('notes the steps and distance re-check for a week after it ran', async () => {
+    const finished_at = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString()
+    setup({ ...idle, data_from: { minute: '2026-09-19', daily: '2026-09-19' }, steps_repair: { days: 86, finished_at } })
+    expect(await screen.findByText(/Steps and distance re-checked for 86 days/)).toBeInTheDocument()
+  })
+
+  it('hides the re-check note when it is old, empty or missing', () => {
+    const now = Date.parse('2026-12-20T12:00:00Z')
+    expect(recentRepair({ days: 86, finished_at: '2026-12-15T12:00:00Z' }, now)).toBe(true)
+    expect(recentRepair({ days: 86, finished_at: '2026-12-12T12:00:00Z' }, now)).toBe(false)
+    expect(recentRepair({ days: 0, finished_at: '2026-12-19T12:00:00Z' }, now)).toBe(false)
+    expect(recentRepair(null, now)).toBe(false)
+    expect(recentRepair(undefined, now)).toBe(false)
   })
 
   it('shows one line when minute and daily data start the same day', async () => {
