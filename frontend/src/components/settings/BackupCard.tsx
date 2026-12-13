@@ -3,10 +3,12 @@
    no props. */
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useRef, useState } from 'react'
 import { plural } from '../../lib/format'
 import { Button, Card, StatusPill } from '../ui'
 import { BackupScheduleSection, type BackupSchedule, describeSchedule } from './BackupScheduleSection'
 import { BackupFolderRow } from './BackupFolderRow'
+import { RestoreDialog } from './RestoreDialog'
 import { MinuteDetailSection } from './MinuteDetailSection'
 import { CARD_CONTAINER, ZoneRow } from './Zones'
 import { formatStamp, relativeTime } from './settingsLogic'
@@ -41,7 +43,9 @@ export function formatBytes(n: number): string {
   return `${(n / (1024 * 1024)).toFixed(1)} MB`
 }
 
-export function BackupCard(_props: { onGoToWipe?: () => void } = {}) {
+export function BackupCard({ onGoToWipe }: { onGoToWipe?: () => void } = {}) {
+  const [restoreOpen, setRestoreOpen] = useState(false)
+  const restoreOpener = useRef<HTMLButtonElement>(null)
   const client = useQueryClient()
   const status = useQuery({ queryKey: ['backup-status'], queryFn: fetchBackupStatus })
   const backup = useMutation({
@@ -111,6 +115,33 @@ export function BackupCard(_props: { onGoToWipe?: () => void } = {}) {
         <p role="alert" className="m-0 mt-2 text-sm font-semibold text-warn-text">
           {backup.error.message}
         </p>
+      )}
+      <div className="mt-4">
+        <button
+          ref={restoreOpener}
+          type="button"
+          onClick={() => setRestoreOpen(true)}
+          className="min-h-11 rounded-full border border-rule-strong px-[18px] font-semibold hover:bg-surface-2"
+        >
+          Restore…
+        </button>
+        <span className="ml-3 text-sm text-fg-muted">Replace the current data with a backup.</span>
+      </div>
+      {restoreOpen && (
+        <RestoreDialog
+          onGoToWipe={
+            onGoToWipe
+              ? () => {
+                  setRestoreOpen(false)
+                  onGoToWipe()
+                }
+              : undefined
+          }
+          onClose={() => {
+            setRestoreOpen(false)
+            queueMicrotask(() => restoreOpener.current?.focus())
+          }}
+        />
       )}
       <MinuteDetailSection />
     </Card>
