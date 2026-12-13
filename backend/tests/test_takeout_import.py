@@ -85,7 +85,8 @@ def test_superseded_sleep_versions_keep_only_the_newest(conn, zip_path):
     start, end, payload = one(conn, "SELECT start_time, end_time, payload_json FROM sleep_sessions WHERE id = ?", NIGHT_NEW)
     assert (start, end) == ("2026-11-09T22:50:00+07:00", "2026-11-10T07:10:00+07:00")
     p = json.loads(payload)
-    assert set(p) == {"type", "stages", "summary"}  # as the API's payload, minus fields the export lacks
+    assert set(p) == {"type", "stages", "summary", "main_sleep", "nap"}  # as the API's payload, minus fields the export lacks
+    assert p["main_sleep"] is True and p["nap"] is False
     assert p["type"] == "STAGES"
     assert [s["type"] for s in p["stages"]] == ["LIGHT", "DEEP", "REM"]
     assert p["stages"][0] == {"start": "2026-11-09T22:50:00+07:00", "end": "2026-11-10T01:00:00+07:00", "type": "LIGHT"}
@@ -368,3 +369,27 @@ def test_no_profile_and_no_saved_id_falls_back_to_the_data(conn, tmp_path):
     z = make_zip(tmp_path / "noprofile.zip", skip=("User Profile",))
     app_settings.set_settings({app_settings.ACCOUNT_LEGACY_KEY: "TESTID01"})
     assert _check(conn, str(z))["how"] == "nothing_to_compare"
+
+
+def test_imported_sleeps_get_main_sleep_and_nap_flags(conn, zip_path):
+    # The export has no flags; the longest sleep ending on a date is that night's main sleep.
+    run_import(zip_path)
+    import json as _json
+
+    rows = [(r[0], _json.loads(r[1])) for r in conn.execute("SELECT end_time, payload_json FROM sleep_sessions")]
+    assert rows and all("main_sleep" in p and "nap" in p for _, p in rows)
+    mains = [end[:10] for end, p in rows if p["main_sleep"]]
+    assert len(mains) == len(set(mains))  # at most one main sleep per night
+    assert all(p["nap"] is (not p["main_sleep"]) for _, p in rows)
+
+
+def test_an_imported_shorter_sleep_next_to_a_stored_night_is_a_nap(conn, zip_path):
+    import json as _json
+
+    conn.execute("INSERT INTO sleep_sessions (id, start_time, end_time, payload_json) VALUES ('mine', ?, ?, '{}')",
+                 ("2026-11-09T12:00:00+07:00", "2026-11-10T11:59:00+07:00"))
+    conn.commit()
+    run_import(zip_path)
+    for end, p in conn.execute("SELECT end_time, payload_json FROM sleep_sessions WHERE id != 'mine'"):
+        if end[:10] == "2026-11-10":
+            assert _json.loads(p)["nap"] is True

@@ -492,10 +492,20 @@ def sleep_batches(ctx: Ctx) -> Iterator[Batch]:
                     continue
     if not chosen:
         return
+    # The export has no main-sleep/nap flags; mark them by the app's own rule (the longest sleep
+    # ending on a date is that night's main sleep, see metrics.sleep.main_sleep_by_night), with
+    # sleeps already stored counted too, so an imported nap never becomes "last night".
+    longest: dict = {}
+    for _, a, b in _stored_sleeps(ctx.conn):
+        longest[b.date()] = max(longest.get(b.date(), timedelta(0)), b - a)
+    for s in chosen:
+        longest[s["end"].date()] = max(longest.get(s["end"].date(), timedelta(0)), s["end"] - s["start"])
     recs = []
     for s in chosen:
+        main = s["end"] - s["start"] >= longest[s["end"].date()]
         recs.append({"id": s["id"], "start": s["start"], "end": s["end"], "type": s["type"],
-                     "stages": sorted(stages.get(s["id"], []), key=lambda x: x["start"]), "summary": s["summary"]})
+                     "stages": sorted(stages.get(s["id"], []), key=lambda x: x["start"]), "summary": s["summary"],
+                     "main_sleep": main, "nap": not main})
     stat.new_items += len(recs)
     stat.new_days += len({r["end"].date() for r in recs})
     first = min(r["end"] for r in recs).date().isoformat()
