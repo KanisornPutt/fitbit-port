@@ -25,6 +25,8 @@ So for this account the history that exists beyond the normal 90-day sync is sma
 ## API limits observed
 
 - Requests are paged at 1000 points; heart-rate and steps at 1-minute resolution are the heavy types.
+- Steps, heart rate, distance, active energy and active zone minutes are fetched as per-minute summaries (`dataPoints:rollUp`, 60-second windows, 10,000 per page). For steps, Google merges sources per minute: the Fitbit's count where it recorded the minute, otherwise the phone's; every steps summary row is stored as source FITBIT, and a later raw fetch of the same minute replaces it (checked live 2026-12-13, [requirements-steps-summaries.md](../requirements/requirements-steps-summaries.md)).
+- **Raw list paging drops records for steps and distance** (found 2026-12-13): a `steps` or `distance` list that spans more than one page returns fewer records than the same range fetched in single-page pieces, with no duplicates and no error. Heart-rate samples, active energy, zone minutes, time in zone and rollUp summaries page correctly. Fixed by backlog item 9: the sync uses rollUp for both.
 - No 429 responses occurred at this volume. The client's existing backoff (`Retry-After`, up to 5 attempts) applies to the import as well.
 - Filters must stay within each type's rules (sleep filters on `civil_end_time`, exercise on `civil_start_time`); the import reuses the same fetch methods, so it inherits them.
 - No limit on how far back a request may start was hit: windows at -730 and -1100 days return normally (empty).

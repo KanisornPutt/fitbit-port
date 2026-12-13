@@ -4,6 +4,12 @@ All notable changes to FitBit Port. The format follows [Keep a Changelog](https:
 
 ## [Unreleased]
 
+### Fixed
+- **Steps were missing on some days, and distance was counted twice (backlog item 9).** Google's list of step and distance records quietly drops records when a range needs more than one page, which happened whenever the sync caught up after the laptop was off or asleep (about 4 in 10 days were more than 5% low). Daily distance also added the phone's records to the Fitbit's. The sync now reads Google's per-minute summaries for both, which merge sources per minute (the Fitbit's count, or the phone's where the Fitbit has none), and the first sync after the update re-checks every stored day once, after a backup. Settings → History notes it for a week. Requirements: [requirements-steps-distance-fix.md](docs/requirements/requirements-steps-distance-fix.md).
+
+### Changed
+- History fetch reads older steps as per-minute summaries too (backlog item 4, [requirements-steps-summaries.md](docs/requirements/requirements-steps-summaries.md)).
+
 ## [0.10.1] — 2026-12-10
 
 Coach chat motion. Release notes: [docs/releases/v0.10.1.md](docs/releases/v0.10.1.md). Requirements: [requirements-motion.md](docs/requirements/requirements-motion.md) (RM-05).

@@ -1,5 +1,7 @@
 # Import older Fitbit history from Google Takeout (R7-03)
 
+> **Checked against a real export 2026-12-13: this importer does not read Google Health's current export.** Exports made after the move to Google Health contain `Takeout/Google Health/…` CSV files (for example `Physical Activity_GoogleData/Steps/steps_YYYY-MM-DD.csv` with `timestamp, steps, data source`, `Health Fitness Data_GoogleData/UserSleeps_*.csv`), not the Fitbit JSON files below. The importer recognises none of them, so an import writes nothing. For the account checked, the export starts on the same day as the API's data, so there was no older history to import anyway. See backlog item 1.
+
 The Google Health API holds this account's device data only from 2026-09-18 (see [history-import.md](history-import.md)). Older history lives in Fitbit's own export, which you can request through Google Takeout. Settings, History import, "Import a Fitbit export (Google Takeout)" reads that export and fills the gaps.
 
 ## 1. Request the export
