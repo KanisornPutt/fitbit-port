@@ -1,6 +1,6 @@
 # FitBit Port — Requirements: restore a backup from Settings
 
-_Status: **DRAFT 2026-12-13**, waiting for your approval (D-B1–D-B9, RB-01–RB-08). Ships in **0.12.0** with the account switch ([requirements-account-switch.md](requirements-account-switch.md)) and the new Takeout importer ([requirements-takeout-import.md](requirements-takeout-import.md)). Backlog item 11._
+_Status: **APPROVED 2026-12-13** as recommended (D-B1–D-B9, RB-01–RB-08). Building on `release-0.12`. Ships in **0.12.0** with the account switch ([requirements-account-switch.md](requirements-account-switch.md)) and the new Takeout importer ([requirements-takeout-import.md](requirements-takeout-import.md)). Backlog item 11._
 
 ## The problem today
 

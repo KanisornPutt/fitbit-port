@@ -1,6 +1,6 @@
 # FitBit Port — Requirements: import a Google Health Takeout export
 
-_Status: **DRAFT 2026-12-13**, waiting for your approval (D-T1–D-T10, RT-01–RT-09). Ships in **0.12.0** with the account switch ([requirements-account-switch.md](requirements-account-switch.md)) and backup restore ([requirements-backup-restore.md](requirements-backup-restore.md)). Backlog item 10. It carries out RA-10 of the account-switch doc._
+_Status: **APPROVED 2026-12-13** as recommended (D-T1–D-T10, RT-01–RT-09). Building on `release-0.12`. Ships in **0.12.0** with the account switch ([requirements-account-switch.md](requirements-account-switch.md)) and backup restore ([requirements-backup-restore.md](requirements-backup-restore.md)). Backlog item 10. It carries out RA-10 of the account-switch doc._
 
 ## Why, and what it adds for you today
 
