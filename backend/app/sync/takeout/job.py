@@ -197,6 +197,15 @@ def stop() -> str:
     return "idle"
 
 
+def forget() -> None:
+    """Drop the last import's outcome (after a wipe or restore it describes data that's gone)."""
+    global _outcome, _error, _result, _files_done, _files_total, _current, _phase
+    if _running:
+        return
+    _outcome = _error = _result = _current = _phase = None
+    _files_done = _files_total = 0
+
+
 def status() -> dict:
     total = _files_total
     fraction = (_files_done / total) if total else 0.0

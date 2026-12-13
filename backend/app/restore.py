@@ -24,6 +24,7 @@ from app import backup, backup_check, maintenance
 from app.app_settings import ACCOUNT_HEALTH_KEY, ACCOUNT_LEGACY_KEY
 from app.db import session as db_session
 from app.sync import history_import
+from app.sync.takeout import job as takeout_job
 from app.sync import status as sync_status
 
 logger = logging.getLogger(__name__)
@@ -369,6 +370,7 @@ async def restore(path: str | Path, accept_warning: bool = False) -> dict:
             logger.exception("restore failed")
             raise RestoreError(f"Nothing was restored ({exc}).") from exc
         history_import.forget()
+        takeout_job.forget()
         sync_status.reset()
         logger.info("restored backup %s (safety backup %s)", src.name, safety.name)
         return {

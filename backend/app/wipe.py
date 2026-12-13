@@ -17,6 +17,7 @@ from app.auth import oauth, token_store
 from app.db import session as db_session
 from app.sync import history_import
 from app.sync import status as sync_status
+from app.sync.takeout import job as takeout_job
 
 logger = logging.getLogger(__name__)
 
@@ -114,6 +115,7 @@ async def wipe_all() -> dict:
         except Exception:
             logger.warning("deleting the stored token after wipe failed", exc_info=True)
         history_import.forget()
+        takeout_job.forget()
         sync_status.reset()
         logger.info("data wiped (backup %s)", Path(path).name)
         return {"backup": Path(path).name, "backup_path": str(Path(path).resolve()),
