@@ -546,6 +546,8 @@ def read_exercises(ex: Export, tick: Callable[[], None] = lambda: None) -> list[
         for row in ex.rows(member, m.EXERCISE_COLUMNS):
             if row["deletion_reason"] not in ("", "UNSPECIFIED"):
                 continue
+            if row.get("autodetected_confirmed", "").lower() == "false":  # a suggestion never confirmed
+                continue
             try:
                 start, end = m.to_local(row["exercise_start"]), m.to_local(row["exercise_end"])
             except ValueError:
@@ -580,8 +582,14 @@ def workout_batches(ctx: Ctx) -> Iterator[Batch]:
     rows = read_exercises(ctx.ex, lambda: ctx.tick("workouts"))
     for r in rows:
         stat.seen(r["start"].date().isoformat())
-    stored = {r[0] for r in ctx.conn.execute("SELECT id FROM workouts")}
-    new = [{k: v for k, v in r.items() if k != "updated"} for r in rows if r["id"] not in stored]
+    # Skip stored IDs, and anything overlapping a stored workout: on the real export (2026-12-13)
+    # every manual log the database lacked overlapped a stored workout the API returns under
+    # another ID, so importing it would double the session.
+    stored = [(i, datetime.fromisoformat(a), datetime.fromisoformat(b))
+              for i, a, b in ctx.conn.execute("SELECT id, start_time, end_time FROM workouts")]
+    ids = {i for i, _, _ in stored}
+    new = [{k: v for k, v in r.items() if k != "updated"} for r in rows
+           if r["id"] not in ids and not any(a < r["end"] and r["start"] < b for _, a, b in stored)]
     if not new:
         return
     stat.new_items += len(new)

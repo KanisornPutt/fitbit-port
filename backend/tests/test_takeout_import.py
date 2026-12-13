@@ -393,3 +393,39 @@ def test_an_imported_shorter_sleep_next_to_a_stored_night_is_a_nap(conn, zip_pat
     for end, p in conn.execute("SELECT end_time, payload_json FROM sleep_sessions WHERE id != 'mine'"):
         if end[:10] == "2026-11-10":
             assert _json.loads(p)["nap"] is True
+
+
+def test_a_workout_overlapping_a_stored_one_is_skipped(conn, zip_path):
+    # The API can return the same session under another ID (seen with manual logs on the real export).
+    conn.execute("INSERT INTO workouts (id, start_time, end_time, payload_json) VALUES ('api-walk', ?, ?, '{}')",
+                 ("2026-11-10T16:55:00+07:00", "2026-11-10T17:20:00+07:00"))
+    conn.commit()
+    run_import(zip_path)
+    ids = {r[0] for r in conn.execute("SELECT id FROM workouts")}
+    assert "api-walk" in ids and WALK not in ids
+    assert GYM in ids
+
+
+def test_unconfirmed_auto_detected_workouts_are_skipped(tmp_path):
+    import csv as _csv
+    import io as _io
+
+    from app.sync.takeout import plan as _plan
+    from app.sync.takeout.reader import Export as _Export
+
+    src = next(FIXTURE.rglob("UserExercises_*.csv"))
+    rows = list(_csv.DictReader(_io.StringIO(src.read_text())))
+    assert rows
+    rows[0]["autodetected_confirmed"] = "false"
+    out = _io.StringIO()
+    w = _csv.DictWriter(out, fieldnames=list(rows[0].keys()))
+    w.writeheader()
+    w.writerows(rows)
+    import zipfile as _zip
+
+    z = tmp_path / "t.zip"
+    with _zip.ZipFile(z, "w") as zf:
+        zf.writestr(src.relative_to(FIXTURE).as_posix(), out.getvalue())
+    with job._open([str(z)]) as ex:
+        got = {r["id"] for r in _plan.read_exercises(ex)}
+    assert rows[0]["exercise_id"] not in got and len(got) == len(rows) - 1
