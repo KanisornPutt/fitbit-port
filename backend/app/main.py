@@ -10,6 +10,7 @@ from app.api import auth as auth_router
 from app.api import backup as backup_router
 from app.api import chat as chat_router
 from app.api import coach as coach_router
+from app.api import data as data_router
 from app.api import page_notes as page_notes_router
 from app.api import profile as profile_router
 from app.api import goals as goals_router
@@ -22,7 +23,7 @@ from app.api import sync as sync_router
 from app.api import service as service_router
 from app.api import trends as trends_router
 from app.api import vitals as vitals_router
-from app import backup_schedule
+from app import backup_schedule, maintenance
 from app.config import SYNC_DISABLED_MESSAGE, settings
 from app.chat import digest, warm
 from app.db.session import init_db
@@ -54,6 +55,8 @@ async def _scheduled_sync() -> None:
 
 async def _scheduled_backup() -> None:
     """Back up if one is due (see backup_schedule). Never raises."""
+    if maintenance.is_busy():  # never back up a half-wiped or half-restored database
+        return
     try:
         path = await asyncio.to_thread(backup_schedule.check_and_run)
         if path:
@@ -128,7 +131,14 @@ async def reject_cross_site_writes(request, call_next):
             return JSONResponse({"detail": "Cross-site request refused."}, status_code=403)
     return await call_next(request)
 
+@app.middleware("http")
+async def hold_writes_during_maintenance(request, call_next):
+    # While the maintenance pause is on (wipe, later restore/import), writes get 503.
+    return maintenance.busy_response(request.method) or await call_next(request)
+
+
 app.include_router(auth_router.router)
+app.include_router(data_router.router)
 app.include_router(backup_router.router)
 app.include_router(logs_router.router)
 app.include_router(sync_router.router)

@@ -78,3 +78,16 @@ def load_token() -> StoredToken | None:
             return None
         decrypted = _fernet().decrypt(row[0])
         return StoredToken(**json.loads(decrypted))
+
+
+def delete_token() -> None:
+    """Remove the stored token from the keyring and from the database fallback."""
+    try:
+        keyring.delete_password(KEYRING_SERVICE, KEYRING_USERNAME)
+    except Exception:
+        pass
+    from app.db.session import get_connection
+
+    with get_connection() as conn:
+        conn.execute("DELETE FROM tokens")
+        conn.commit()

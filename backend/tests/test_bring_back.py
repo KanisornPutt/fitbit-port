@@ -17,6 +17,7 @@ from app.db import session as db_session
 from tests.test_retention import TABLES, TODAY, _counts, _seed
 
 REAL_RUN_BACKUP = backup.run_backup
+ACCOUNT = "1000000000000000001"
 
 
 @pytest.fixture
@@ -26,6 +27,7 @@ def env(tmp_path, monkeypatch):
     db_session.init_db()
     monkeypatch.setattr(settings, "backup_dir", tmp_path / "bk")
     monkeypatch.setattr(settings, "sync_enabled", True)
+    app_settings.set_settings({app_settings.ACCOUNT_HEALTH_KEY: ACCOUNT})  # D-08: bring-back needs a saved account
     return tmp_path
 
 
@@ -221,3 +223,56 @@ def test_api_restorable_list_and_bring_back(env):
     assert r.status_code == 200 and sum(r.json()["added"].values()) > 0
     bad = api.post("/api/backup/minute-detail/bring-back", json={"path": str(env / "nope.db.gz")})
     assert bad.status_code == 500 and bad.json()["detail"].startswith("Nothing was changed:")
+
+
+def _set_backup_account(path, value):
+    """Rewrite the account in a backup made by `free` (None removes it)."""
+    raw = path.with_suffix("")
+    with gzip.open(path, "rb") as f, open(raw, "wb") as out:
+        shutil.copyfileobj(f, out)
+    conn = sqlite3.connect(raw)
+    if value is None:
+        conn.execute("DELETE FROM app_settings WHERE key = ?", (app_settings.ACCOUNT_HEALTH_KEY,))
+    else:
+        conn.execute("UPDATE app_settings SET value = ? WHERE key = ?", (value, app_settings.ACCOUNT_HEALTH_KEY))
+    conn.commit()
+    conn.close()
+    return raw
+
+
+def test_backup_from_the_same_account_has_no_warning(env):
+    _, kept = _free_and_keep(env)
+    assert retention.bring_back(kept)["warning"] is None
+
+
+def test_backup_from_a_different_account_is_refused(env):
+    from pathlib import Path
+
+    _, kept = _free_and_keep(env)
+    other = _set_backup_account(Path(kept), "2000000000000000002")
+    with db_session.get_connection() as conn:
+        before = _counts(conn)
+    with pytest.raises(retention.BringBackError, match="different Google account"):
+        retention.bring_back(other)
+    with db_session.get_connection() as conn:
+        assert _counts(conn) == before
+        assert retention.stored_cutoff(conn) is not None
+
+
+def test_backup_without_an_account_merges_with_a_warning(env):
+    from pathlib import Path
+
+    _, kept = _free_and_keep(env)
+    plain = _set_backup_account(Path(kept), None)
+    res = retention.bring_back(plain)
+    assert sum(res["added"].values()) > 0
+    assert "doesn't record which account" in res["warning"]
+
+
+def test_no_saved_account_refuses_bring_back(env):
+    _, kept = _free_and_keep(env)
+    with db_session.get_connection() as conn:
+        conn.execute("DELETE FROM app_settings WHERE key = ?", (app_settings.ACCOUNT_HEALTH_KEY,))
+        conn.commit()
+    with pytest.raises(retention.BringBackError, match="No account is connected"):
+        retention.bring_back(kept)

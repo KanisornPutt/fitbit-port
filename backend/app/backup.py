@@ -18,7 +18,9 @@ _NAME_RE = re.compile(r"^fitbit-(\d{8})-(\d{6})\.db(\.gz)?$")
 # Kept-forever backups taken before freeing minute detail (R8-07b). Never matched by _NAME_RE,
 # so prune/status/list_backups ignore them.
 BEFORE_FREEING_PREFIX = "fitbit-before-freeing"
-_KEPT_RE = re.compile(r"^fitbit-before-freeing-(\d{8})-(\d{6})\.db\.gz$")
+# Same for the backup made before wiping the data (account switch): never pruned.
+BEFORE_WIPE_PREFIX = "fitbit-before-wipe"
+_KEPT_RE = re.compile(r"^fitbit-before-(?:freeing|wipe)-(\d{8})-(\d{6})\.db\.gz$")
 
 
 BACKUP_DIR_KEY = "backup_dir"

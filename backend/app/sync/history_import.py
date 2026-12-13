@@ -511,6 +511,12 @@ def stop() -> str:
     return "idle"
 
 
+def forget() -> None:
+    """After a data wipe: drop what this process remembers about the last run."""
+    global _last_outcome, _last_error, _last_result
+    _last_outcome = _last_error = _last_result = None
+
+
 def progress() -> dict:
     with get_connection() as conn:
         lookback = app_settings.get_lookback_days(conn)

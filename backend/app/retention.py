@@ -23,6 +23,7 @@ from collections.abc import Iterable
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
+from app.app_settings import ACCOUNT_HEALTH_KEY
 from app.db import session as db_session
 
 logger = logging.getLogger(__name__)
@@ -336,6 +337,31 @@ def _check_backup_file(tmp: Path) -> str | None:
         raise BringBackError(f"{_NOT_A_BACKUP} ({exc})") from exc
 
 
+def _check_account(tmp: Path) -> str | None:
+    """D-08: refuse a backup from another account, or when no account is saved here. Returns a
+    warning for a backup that carries no account (made before the account check existed)."""
+    with db_session.get_connection() as live:
+        current = _get(live, ACCOUNT_HEALTH_KEY)
+    if not current:
+        raise BringBackError(
+            "No account is connected to this data, so there is nothing to merge a backup into. "
+            "Connect your Google account first."
+        )
+    src = sqlite3.connect(f"{tmp.as_uri()}?mode=ro", uri=True)
+    try:
+        theirs = _get(src, ACCOUNT_HEALTH_KEY)
+    finally:
+        src.close()
+    if theirs and theirs != current:
+        raise BringBackError(
+            "That backup is from a different Google account than the one connected now. "
+            "FitBit Port keeps one account's data, so it can't be merged."
+        )
+    if not theirs:
+        return "That backup doesn't record which account it came from (it was made before accounts were checked). It was merged anyway."
+    return None
+
+
 def bring_back(source_path: str | Path) -> dict:
     """Merge the minute detail of a backup (`.db.gz` or `.db`, nightly or kept-forever) back into
     the live database: `INSERT OR IGNORE` of the five minute tables' rows before the current
@@ -359,6 +385,7 @@ def bring_back(source_path: str | Path) -> dict:
             os.close(fd)
             _unpack(source, tmp)
             source_cutoff = _check_backup_file(tmp)
+            warning = _check_account(tmp)
             with db_session.get_connection() as probe:
                 current = stored_cutoff(probe)
             if not current:
@@ -370,6 +397,7 @@ def bring_back(source_path: str | Path) -> dict:
             return {
                 "added": added,
                 "nothing_to_bring_back": False,
+                "warning": warning,
                 "new_cutoff": new_cutoff,
                 "backup": str(Path(safety).resolve()),
                 "bytes_before": size_before,

@@ -55,3 +55,9 @@ def set_lookback_days(days: int) -> None:
     if not LOOKBACK_MIN <= days <= LOOKBACK_MAX:
         raise ValueError(f"days must be {LOOKBACK_MIN}-{LOOKBACK_MAX}")
     set_settings({LOOKBACK_KEY: str(days)})
+
+
+# -- The one account this database belongs to (account switch) ---------------------------------
+
+ACCOUNT_HEALTH_KEY = "account_health_user_id"  # Google Health `healthUserId`: checked at sign-in and in backups
+ACCOUNT_LEGACY_KEY = "account_legacy_user_id"  # old Fitbit `legacyUserId`: the only ID a Takeout export carries
