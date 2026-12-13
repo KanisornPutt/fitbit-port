@@ -261,8 +261,8 @@ export function Settings() {
               backendStopping={backendStopping}
               onBackendStopping={() => setBackendStopping(true)}
             />
-            <HistoryCard />
-            <BackupCard />
+            <HistoryCard onGoToWipe={goToWipe} />
+            <BackupCard onGoToWipe={goToWipe} />
             <LogsCard />
             <WipeCard highlighted={wipeHighlighted} />
           </div>

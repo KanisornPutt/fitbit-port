@@ -41,7 +41,7 @@ export function formatBytes(n: number): string {
   return `${(n / (1024 * 1024)).toFixed(1)} MB`
 }
 
-export function BackupCard() {
+export function BackupCard(_props: { onGoToWipe?: () => void } = {}) {
   const client = useQueryClient()
   const status = useQuery({ queryKey: ['backup-status'], queryFn: fetchBackupStatus })
   const backup = useMutation({

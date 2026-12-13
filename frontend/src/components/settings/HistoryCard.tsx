@@ -120,7 +120,7 @@ export function recentRepair(r: { days: number; finished_at: string } | null | u
   return Number.isFinite(at) && now - at < 7 * 24 * 60 * 60 * 1000
 }
 
-export function HistoryCard() {
+export function HistoryCard(_props: { onGoToWipe?: () => void } = {}) {
   const client = useQueryClient()
   const inputId = useId()
   const helpId = useId()
