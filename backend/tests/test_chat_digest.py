@@ -307,3 +307,49 @@ def test_digest_model_rejects_unknown_and_bad_stored_value_falls_back():
 
     app_settings.set_settings({digest.MODEL_KEY: "garbage"})
     assert digest.get_model() == "sonnet"
+
+
+# --- RN-03 (naps): yesterday's naps reach the next morning's digest ---
+
+def _seed_nap(day: str, start: str = "14:10", minutes: int = 22) -> None:
+    s = f"{day}T{start}:00+07:00"
+    h, m = map(int, start.split(":"))
+    e = f"{day}T{h + (m + minutes) // 60:02d}:{(m + minutes) % 60:02d}:00+07:00"
+    with db_session.get_connection() as conn:
+        conn.execute(
+            "INSERT INTO sleep_sessions (id, start_time, end_time, payload_json) VALUES (?, ?, ?, ?)",
+            (f"nap-{day}-{start}", s, e, json.dumps({"type": "STAGES", "stages": [{"start": s, "end": e, "type": "LIGHT"}]})),
+        )
+        conn.commit()
+
+
+def _yesterday() -> str:
+    from datetime import date, timedelta
+
+    return (date.fromisoformat(today_str()) - timedelta(days=1)).isoformat()
+
+
+def test_prompt_without_a_nap_yesterday_is_the_plain_prompt():
+    assert digest.digest_prompt() == digest.DIGEST_PROMPT
+
+
+def test_prompt_lists_yesterdays_nap_and_the_rule():
+    seed_sleep(_yesterday())
+    _seed_nap(_yesterday())
+    p = digest.digest_prompt()
+    assert p.startswith(digest.DIGEST_PROMPT)
+    assert "Naps yesterday" in p and "22m asleep at 14:10" in p
+    assert "at most once" in p and "possibility" in p and 'get_day "yesterday"' in p
+
+
+def test_a_nap_today_is_not_yesterdays():
+    _seed_nap(today_str(), start="05:00", minutes=20)
+    assert digest.digest_prompt() == digest.DIGEST_PROMPT
+
+
+async def test_digest_run_sends_the_nap_prompt():
+    seed_sleep(_yesterday())
+    _seed_nap(_yesterday())
+    engine = FakeEngine()
+    await run_once(engine)
+    assert "Naps yesterday" in engine.requests[0].message

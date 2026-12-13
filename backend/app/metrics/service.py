@@ -487,9 +487,67 @@ def compute_journal_correlations(conn: sqlite3.Connection, cfg: dict | None = No
     return results
 
 
+NAP_LOOKBACK_DAYS = 180
+# RN-04: what a nap day is compared on. All three belong to the nap's own date D: the night
+# that ended on the morning of D (time asleep, sleep score) and D's recovery.
+NAP_METRICS = ("asleep_minutes", "sleep_score", "recovery")
+
+
+def compute_nap_patterns(conn: sqlite3.Connection, cfg: dict | None = None) -> dict:
+    """RN-04 (naps): days with a nap against days without, on the night before the nap and
+    that day's recovery, with the RH-06 "clear" rule. A nap is any session that isn't its
+    day's main sleep (D-N6). Only days with a main sleep count. Naps never enter the figures
+    compared (D-N4)."""
+    cfg = cfg or load_config()
+    jc = cfg["journal_correlation"]
+    clear_rule = {"significance_z": jc["significance_z"], "min_rel_diff": jc["min_rel_diff"]}
+    start = (date.fromisoformat(today_str()) - timedelta(days=NAP_LOOKBACK_DAYS)).isoformat()
+    rows = conn.execute(
+        "SELECT start_time, end_time, payload_json FROM sleep_sessions WHERE end_time >= ?", (start,)
+    ).fetchall()
+    sessions = [
+        {
+            "night_date": night_date(end),
+            "duration_minutes": (datetime.fromisoformat(end) - datetime.fromisoformat(st)).total_seconds() / 60,
+            "start_time": st,
+            "end_time": end,
+            "stages": json.loads(pj).get("stages", []),
+        }
+        for st, end, pj in rows
+    ]
+    mains = main_sleep_by_night(sessions)
+    days = sorted(mains)
+    nap_count: dict[str, int] = {}
+    for s in sessions:
+        m = mains.get(s["night_date"])
+        if m is not None and (s["start_time"], s["end_time"]) != (m["start_time"], m["end_time"]):
+            nap_count[s["night_date"]] = nap_count.get(s["night_date"], 0) + 1
+    from app.metrics.sleep_nightly import night_qualities  # imports this module
+
+    values: dict[str, dict[str, float]] = {
+        "asleep_minutes": {d: night_sleep_minutes(mains[d]) for d in days},
+        "sleep_score": {
+            n: e["quality"]["score"]
+            for n, e in (night_qualities(conn, days[0]) if days else {}).items()
+            if e["quality"] and e["quality"]["score"] is not None
+        },
+        "recovery": {d: v for d, v in recovery_by_day(conn, days, cfg).items() if v is not None} if days else {},
+    }
+    flags = [d in nap_count for d in days]
+    out_rows = []
+    for metric in NAP_METRICS:
+        result = correlate_journal_factor(
+            flags, [values[metric].get(d) for d in days], factor="nap", metric=metric,
+            min_sample_size=jc["min_sample_size"], min_per_group=jc["min_per_group"],
+        )
+        out_rows.append(_row(result, "auto", **clear_rule))
+    return {"nap_days": len(nap_count), "days": len(days), "rows": out_rows}
+
+
 def compute_insights(conn: sqlite3.Connection, cfg: dict | None = None) -> dict:
     cfg = cfg or load_config()
     return {
+        "naps": compute_nap_patterns(conn, cfg),
         "recovery": compute_recovery(conn, cfg),
         "anomaly_flags": compute_anomaly_flags(conn, cfg),
         "training_load": compute_training_load(conn, cfg),

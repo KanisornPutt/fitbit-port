@@ -271,6 +271,43 @@ def _journal_block(day: str) -> dict | None:
     return block
 
 
+def _naps(conn: sqlite3.Connection, day: str) -> list[dict]:
+    """RN-02 (naps): the naps that belong to `day` (wake date `day`, not its main sleep;
+    the same rule as the Sleep page, D-N6), oldest first. Minutes per stage only: no
+    stage timeline or per-minute heart rate leaves this module."""
+    rows = conn.execute(
+        "SELECT start_time, end_time, payload_json FROM sleep_sessions "
+        "WHERE substr(end_time, 1, 10) = ? ORDER BY start_time",
+        (day,),
+    ).fetchall()
+    sessions = [
+        {
+            "night_date": night_date(end),
+            "duration_minutes": duration_minutes(start, end),
+            "start_time": start,
+            "end_time": end,
+            "stages": json.loads(payload_json).get("stages", []),
+        }
+        for start, end, payload_json in rows
+    ]
+    main = main_sleep_by_night(sessions).get(day)
+    out = []
+    for s in sessions:
+        if main is not None and s["start_time"] == main["start_time"] and s["end_time"] == main["end_time"]:
+            continue
+        stages = s["stages"]
+        out.append(
+            {
+                "start": _clock(s["start_time"]),
+                "end": _clock(s["end_time"]),
+                "asleep_min": round(asleep_minutes(stages)) if stages else round(s["duration_minutes"]),
+                # STAGES naps: deep/light/rem/awake; CLASSIC naps: asleep/restless/awake.
+                "stages_min": {k.lower(): round(v) for k, v in stage_minutes(stages).items()},
+            }
+        )
+    return out
+
+
 def get_day(date: str = "today") -> dict:  # noqa: A002 - public parameter name per FR-029
     """One local day's compact snapshot. See the module docstring for the
     conventions; the shape is documented in docs/guides/mcp-server-setup.md.
@@ -290,6 +327,7 @@ def get_day(date: str = "today") -> dict:  # noqa: A002 - public parameter name 
     cfg = load_config()
     with get_connection() as conn:
         session = _main_sleep(conn, day)
+        naps = _naps(conn, day)
         flags_now = annotate_flags(compute_anomaly_flags(conn, cfg), cfg)
         latest_dates = {
             m: d
@@ -353,6 +391,8 @@ def get_day(date: str = "today") -> dict:  # noqa: A002 - public parameter name 
     out = {
         "date": day,
         "sleep": sleep,
+        # Naps aren't part of `sleep` or any sleep figure (D-N4); empty when there were none.
+        "naps": naps,
         "vitals": vitals,
         "steps": steps,
         "azm_min": _round(azm),

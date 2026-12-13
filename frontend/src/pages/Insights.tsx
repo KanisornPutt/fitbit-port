@@ -5,6 +5,7 @@ import { CoachInsightCard } from '../components/insights/CoachInsightCard'
 import { PeriodComparison } from '../components/PeriodComparison'
 import { CorrelationsCard } from '../components/insights/Correlations'
 import { SedentaryCard } from '../components/insights/SedentaryStrip'
+import { NapsCard } from '../components/insights/NapsCard'
 import { TrainingLoadCard } from '../components/insights/TrainingLoadCard'
 import { Skeleton } from '../components/Motion'
 import { EmptyState, Masthead, Note, StoryHeadline, StorySkeleton } from '../components/ui'
@@ -123,6 +124,7 @@ export function Insights() {
           <TrainingLoadCard load={data.training_load} windowDays={data.thresholds.training_lookback_days} />
           <SedentaryCard sedentary={data.sedentary} minStreak={data.thresholds.sedentary_min_streak_days} />
           <PeriodComparison />
+          <NapsCard naps={data.naps} />
           <CorrelationsCard
             correlations={data.journal_correlations}
             minEntries={data.thresholds.correlation_min_entries}

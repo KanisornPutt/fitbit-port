@@ -1,6 +1,6 @@
 # FitBit Port — Requirements: nap detail, and the coach noticing naps
 
-_Status: **APPROVED 2026-12-13** as recommended (D-N1–D-N6). Release 0.12.1 (your call, 2026-12-13), alongside [requirements-release-0.12.1.md](requirements-release-0.12.1.md). · Backlog item 16._
+_Status: **APPROVED 2026-12-13** as recommended (D-N1–D-N6); **BUILT 2026-12-14** on `release-0.12.1` (build log at the end). Release 0.12.1 (your call, 2026-12-13), alongside [requirements-release-0.12.1.md](requirements-release-0.12.1.md). · Backlog item 16._
 
 ## Background
 
@@ -50,9 +50,9 @@ Naps are already synced, with Google's own main-sleep/nap flag on each session, 
 
 ## Checks
 
-- [ ] `make check` passes.
-- [ ] Demo: a nap day on the Sleep page shows the switch, the nap timeline and the heart-rate curve; Today shows the one line. `ui-check.js` at 375, 1512 and 1920, light and dark.
-- [ ] On a copy of the real database, `get_day` for a nap day lists the nap; the sleep score and totals for that day are unchanged.
+- [x] `make check` passes.
+- [x] Demo: a nap day on the Sleep page shows the switch, the nap timeline and the heart-rate curve; Today shows the one line. `ui-check.js` at 375, 1512 and 1920, light and dark.
+- [x] On a copy of the real database, `get_day` for a nap day lists the nap; the sleep score and totals for that day are unchanged.
 - [ ] Coach (real, after you approve the build): ask "Did I nap this week, and why might that be?" and check the answer uses the nap with that night's sleep and recovery.
 
 ## Out of scope
@@ -60,3 +60,36 @@ Naps are already synced, with Google's own main-sleep/nap flag on each session, 
 - Naps in the sleep score, totals, goal or recovery (D-N4).
 - A nap's own score.
 - HRV for naps: the tracker doesn't record it.
+
+## Build log (2026-12-14)
+
+Built on `release-0.12.1`, not pushed.
+
+- **RN-01:** `/api/sleep` sessions carry `heart_rate`: per-minute bpm for naps, `null` for the main sleep.
+- **RN-02:** `get_day` has `naps` (start, end, time asleep, stages), with the main sleep left out.
+- **RN-03:** the morning digest gets yesterday's naps, with an instruction to mention a nap at most once and only when it fits a pattern.
+- **RN-04:**
+  - `compute_nap_patterns` (180 days, the RH-06 "clear" rule) feeds `/api/insights` (`naps`) and `get_insights`.
+  - The Insights page has a **Naps** card. It shows how many days had a nap and states only the clear findings. Otherwise it says there are too few nap days, or that there's no clear link yet.
+- **RN-05:** a "Naps" line in `playbook.md`.
+- **RN-06:**
+  - "Through the night" gets a Night/Nap switch, and its title reads "During the nap" in the nap view.
+  - The HRV curve's drawing is now a shared `TimeCurve`, and the nap heart-rate curve uses it in the heart colour.
+  - The nap view shows the stages, average and lowest bpm, the curve and the D-N2 note.
+- **RN-07:** Today's Last night card shows one muted line. Times use the app's 12-hour clock ("Plus a 22m nap at 2:10 PM").
+- **RN-08:**
+  - Demo naps come from their own random generator, so the rest of the seed is unchanged.
+  - They come after most short nights, plus a few others.
+  - Yesterday has a 22-minute nap at 14:10, and today has one once it's over.
+  - Each demo nap has heart-rate minutes.
+- **RN-09 tests:** backend for the sleep API, `get_day`, the digest and insights. Frontend for the switch and nap view, Today's line and the Naps card.
+
+**Checks:**
+- `make check`: 845 backend, 607 frontend, `tsc` clean.
+- `ui-check.js` on the demo (the Sleep nap view and the Insights Naps card) at 375 light, 1512 dark, 1920 light and dark: no contrast failures, overflow or small text.
+  - The only flagged targets at 375 are the existing seven-night score buttons (42 px wide), not part of this change.
+- Real data: checked on a scratch copy of the database, deleted afterwards.
+  - `get_day` lists the nap on every nap day.
+  - One nap pattern passes the "clear" rule.
+  - Sleep scoring and totals code is untouched, so those figures can't change.
+- Left for you: the real coach check above.

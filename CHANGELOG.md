@@ -17,11 +17,13 @@ One Google account per database, wiping and restoring data from Settings, and a 
 
 ## [0.12.1] — not released (built on `release-0.12.1`, to follow 0.12.0)
 
-Allowed addresses from `.env`, and a dev-only page to see the motion that demo data can't set off. Requirements: [requirements-release-0.12.1.md](docs/requirements/requirements-release-0.12.1.md).
+Allowed addresses from `.env`, a dev-only page to see the motion that demo data can't set off, and nap detail. Requirements: [requirements-release-0.12.1.md](docs/requirements/requirements-release-0.12.1.md), [requirements-naps.md](docs/requirements/requirements-naps.md).
 
 ### Added
 - **`ALLOWED_ORIGINS` in `.env`.** The web pages allowed to change data are no longer hard-coded. Blank keeps the default list (now including the demo-check page on :5175, whose saves used to be refused); a list replaces it; `FRONTEND_URL` is always allowed; mistyped entries are skipped with a warning.
 - **Motion preview (`/dev/motion`, dev builds only).** The saved toast, the Undo bar, the Settings dialogs and the coach's confirmation cards, each with buttons to set them off, using the real components and no API writes. A production build leaves the page out.
+- **Nap detail.** On the Sleep page, a day with a nap gets a Night/Nap switch on the "Through the night" card. The nap view shows the nap's stages and a heart-rate curve: the tracker takes no HRV during naps. Today's Last night card adds one line, such as "Plus a 22m nap at 2:10 PM". Insights has a Naps card that compares nap days with days without, on the night before and that morning's recovery. It states only the clear patterns. Naps still never count toward the sleep score, totals, goal or recovery.
+- **The coach notices naps.** `get_day` lists a day's naps, `get_insights` adds the nap pattern, and the morning digest mentions yesterday's nap when it fits a pattern, such as after a short night. The demo seeds a few naps.
 
 ### Fixed
 - **The Undo bar on a coach try ran along the bottom of the whole Coach notes card** instead of the try you answered. Found with the new preview page.

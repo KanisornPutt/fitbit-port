@@ -153,6 +153,34 @@ def _hrv_lines(trend: dict) -> list[str]:
     return lines
 
 
+_NAP_METRIC_WORDS = {  # metric: (what, when, unit)
+    "asleep_minutes": ("time asleep", "the night before", "min"),
+    "sleep_score": ("sleep score", "the night before", "points"),
+    "recovery": ("recovery", "that morning", "points"),
+}
+
+
+def _nap_lines(naps: dict) -> list[str]:
+    """RN-04: naps against the night before and that morning's recovery, clear findings only."""
+    head = f"Naps: {naps['nap_days']} days with a nap out of {naps['days']} recent days with sleep data (naps are never counted in sleep figures)."
+    clear = [r for r in naps["rows"] if r.get("clear")]
+    if not clear:
+        if any(r["sufficient"] for r in naps["rows"]):
+            return [head, "- No clear link yet between naps and the night before or recovery (don't present one)."]
+        return [head, "- Not enough nap days yet to compare (needs at least 5 nap days and 5 without)."]
+    lines = [head]
+    for r in clear:
+        what, when, unit = _NAP_METRIC_WORDS[r["metric"]]
+        size = abs(r["diff"])
+        lower = r["diff"] < 0
+        lines.append(
+            f"- On nap days, {what} {when} tends to be {size:.0f} {unit} {'lower' if lower else 'higher'} "
+            f"({r['n_yes']} nap days vs {r['n_no']} without): a nap may be catching up."
+        )
+    lines.append("- A pattern in their own data, not proof of cause; a single nap is not a problem.")
+    return lines
+
+
 def _training_line(load: dict) -> str:
     if not load["valid"]:
         return "Training load vs recovery: not enough data yet."
@@ -180,6 +208,7 @@ def get_insights() -> dict:
     lines = _hrv_lines(hrv_trend)
     lines.append("What moves HRV and resting HR (habits and routines from their own data):")
     lines += _correlation_lines(data["journal_correlations"], jc["min_sample_size"], jc["min_per_group"])
+    lines += _nap_lines(data["naps"])
     lines.append(_sedentary_line(data["sedentary"]))
     lines.append(_training_line(data["training_load"]))
     lines.append("This week vs last week (daily averages):")

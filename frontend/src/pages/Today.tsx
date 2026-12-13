@@ -10,6 +10,7 @@ import { GoalsStrip } from '../components/today/GoalsStrip'
 import { JournalCard } from '../components/today/JournalCard'
 import { HealthMonitor } from '../components/today/HealthMonitor'
 import { LastNightCard } from '../components/today/LastNightCard'
+import { groupNights } from '../components/sleep/sleepModel'
 import { RecoveryCard } from '../components/today/RecoveryCard'
 import { StepsCard } from '../components/today/StepsCard'
 import { isoWeek } from '../components/today/isoWeek'
@@ -51,6 +52,8 @@ export function Today() {
   const today = data?.date ?? localDateKey()
   const night = data?.last_night_sleep ?? data?.latest_sleep ?? null
   const sleepGoal = sleep.data?.goal_minutes_per_night ?? null
+  // RN-07 (naps): today's naps (filed under today's date, not the main sleep), for one line on Last night.
+  const todaysNaps = groupNights(sleep.data?.sessions ?? [])[today]?.naps ?? []
   const stepsGoal = goals.data?.goals.find((g) => g.metric === 'steps')?.target ?? null
   const stepsToday = data?.today_activity.steps ?? null
   const rhr = data?.vitals.resting_heart_rate_bpm
@@ -134,6 +137,7 @@ export function Today() {
               latest={data?.latest_sleep ?? null}
               goalMinutes={sleepGoal}
               today={today}
+              naps={todaysNaps}
             />
             {/* Journal: the emotional centre. The shared CheckIn opens from this card. */}
             <JournalCard today={today} />

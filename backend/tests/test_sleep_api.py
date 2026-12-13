@@ -410,3 +410,44 @@ def test_sleep_averages_and_debt_use_time_asleep_with_fallback(tmp_db):
     assert body["avg_asleep_minutes_7d"] == 375.0  # (390 + 360) / 2
     assert "avg_duration_minutes_7d" not in body
     assert body["sleep_debt_minutes_7d"] == (480 - 390) + (480 - 360)
+
+
+def _insert_hr_minutes(tmp_db, start: datetime, minutes: int, bpm: float = 60.0) -> None:
+    for i in range(minutes):
+        m = (start + timedelta(minutes=i)).strftime("%Y-%m-%dT%H:%M")
+        tmp_db.execute(
+            "INSERT INTO heart_rate_minutes (minute, min_bpm, avg_bpm, max_bpm, samples, sum_bpm, first_s, last_s) "
+            "VALUES (?, ?, ?, ?, 1, ?, 0, 0)",
+            (m, int(bpm), bpm + i, int(bpm) + 5, int(bpm)),
+        )
+
+
+def test_nap_gets_its_heart_rate_and_main_sleep_does_not(tmp_db):
+    """RN-01 (naps): a nap carries its per-minute heart rate; the main sleep's stays None."""
+    day = (datetime.now(TZ) - timedelta(days=2)).replace(hour=7, minute=0, second=0, microsecond=0)
+    _insert_session(tmp_db, "night", day - timedelta(hours=8), day)
+    nap_start = day.replace(hour=14, minute=10)
+    _insert_session(tmp_db, "nap", nap_start, nap_start + timedelta(minutes=22))
+    _insert_hr_minutes(tmp_db, nap_start - timedelta(minutes=5), 35)  # also covers minutes either side
+    _insert_hr_minutes(tmp_db, day - timedelta(hours=1), 10)
+    tmp_db.commit()
+
+    sessions = {s["id"]: s for s in TestClient(app).get("/api/sleep").json()["sessions"]}
+
+    assert sessions["night"]["heart_rate"] is None
+    hr = sessions["nap"]["heart_rate"]
+    assert len(hr) == 22
+    assert hr[0][0] == nap_start.strftime("%Y-%m-%dT%H:%M")
+    assert hr[0][1] == 65.0
+    assert sessions["nap"]["hrv"] is None
+
+
+def test_nap_without_heart_rate_gets_an_empty_list(tmp_db):
+    day = (datetime.now(TZ) - timedelta(days=2)).replace(hour=7, minute=0, second=0, microsecond=0)
+    _insert_session(tmp_db, "night", day - timedelta(hours=8), day)
+    _insert_session(tmp_db, "nap", day.replace(hour=14), day.replace(hour=14, minute=30))
+    tmp_db.commit()
+
+    sessions = {s["id"]: s for s in TestClient(app).get("/api/sleep").json()["sessions"]}
+
+    assert sessions["nap"]["heart_rate"] == []

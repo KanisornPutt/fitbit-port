@@ -196,6 +196,41 @@ def test_get_day_uses_main_sleep_not_nap(tmp_db):
     assert get_day(target)["sleep"]["in_bed_min"] == 420
 
 
+def test_get_day_lists_the_days_naps_staged_and_classic(tmp_db):
+    """RN-02 (naps): `naps` holds each nap's clock times, time asleep and minutes per stage."""
+    target = _day(2)
+    _sleep(tmp_db, target, hours=7.0)
+    a0, a1, a2 = (f"{target}T{t}:00+07:00" for t in ("14:10", "14:15", "14:32"))
+    b0, b1, b2 = (f"{target}T{t}:00+07:00" for t in ("17:00", "17:20", "17:30"))
+    tmp_db.execute(
+        "INSERT INTO sleep_sessions VALUES (?, ?, ?, ?)",
+        ("nap-a", a0, a2, json.dumps({"type": "STAGES", "stages": [
+            {"start": a0, "end": a1, "type": "AWAKE"}, {"start": a1, "end": a2, "type": "LIGHT"}]})),
+    )
+    tmp_db.execute(
+        "INSERT INTO sleep_sessions VALUES (?, ?, ?, ?)",
+        ("nap-b", b0, b2, json.dumps({"type": "CLASSIC", "stages": [
+            {"start": b0, "end": b1, "type": "ASLEEP"}, {"start": b1, "end": b2, "type": "RESTLESS"}]})),
+    )
+    tmp_db.commit()
+
+    day = get_day(target)
+
+    assert day["naps"] == [
+        {"start": "14:10", "end": "14:32", "asleep_min": 17, "stages_min": {"awake": 5, "light": 17}},
+        {"start": "17:00", "end": "17:30", "asleep_min": 30, "stages_min": {"asleep": 20, "restless": 10}},
+    ]
+    assert day["sleep"]["in_bed_min"] == 420  # naps stay out of the night's figures (D-N4)
+
+
+def test_get_day_naps_is_empty_without_a_nap(tmp_db):
+    target = _day(2)
+    _sleep(tmp_db, target, hours=7.0)
+    tmp_db.commit()
+
+    assert get_day(target)["naps"] == []
+
+
 def test_get_day_flags_a_vital_outside_its_usual_range(tmp_db):
     target = _day(2)
     _typical_day(tmp_db, target)

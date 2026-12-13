@@ -4,7 +4,7 @@
 
 import { CountUp } from '../Motion'
 import { growProps, useInnerMotion } from '../../lib/motion'
-import type { SummarySleep } from '../../lib/api'
+import type { SleepSummary, SummarySleep } from '../../lib/api'
 import { formatClock, formatDay, formatWeekday, parseDateKey } from '../../lib/dates'
 import { nightMinutes } from '../sleep/sleepModel'
 import { STAGES, minutesFrom } from './sleepAxis'
@@ -126,17 +126,28 @@ function Kv({ label, children, big }: { label: string; children: React.ReactNode
   )
 }
 
+/** RN-07 (naps): "Plus a 22m nap at 2:10 PM", or "Plus 2 naps, 1h 5m in all"; null without naps. */
+export function napLine(naps: SleepSummary[]): string | null {
+  if (!naps.length) return null
+  if (naps.length === 1) return `Plus a ${formatDuration(naps[0].duration_minutes)} nap at ${formatClock(naps[0].start_time)}.`
+  const total = naps.reduce((n, s) => n + s.duration_minutes, 0)
+  return `Plus ${naps.length} naps, ${formatDuration(total)} in all.`
+}
+
 export function LastNightCard({
   lastNight,
   latest,
   goalMinutes,
   today,
+  naps = [],
 }: {
   lastNight: SummarySleep | null
   latest: SummarySleep | null
   goalMinutes: number | null
   /** Today's date key (YYYY-MM-DD), for the "hasn't synced" note. */
   today: string
+  /** Naps since last night's wake-up (today's date, not the main sleep): one muted line, no detail (D-N3). */
+  naps?: SleepSummary[]
 }) {
   const night = lastNight ?? latest
   const yesterday = new Date(parseDateKey(today).getTime() - 864e5)
@@ -244,6 +255,11 @@ export function LastNightCard({
             <div className="mb-1.5 text-sm font-semibold tracking-[0.08em] text-fg-muted uppercase">Through the night</div>
             <SleepTimeline segments={night.segments} />
           </div>
+          {lastNight && napLine(naps) && (
+            <p className="m-0 mt-3 text-sm text-fg-muted" data-testid="last-night-naps">
+              {napLine(naps)}
+            </p>
+          )}
           {!lastNight && (
             <div className="mt-3">
               <Note>

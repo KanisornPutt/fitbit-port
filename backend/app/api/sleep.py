@@ -113,6 +113,8 @@ def get_sleep(days: int = Query(28, ge=1, le=365)) -> dict:
                 "full_awakenings": _full_awakenings(stages),
                 "quality": None,
                 "hrv": None,
+                # RN-01 (naps): per-minute heart rate for naps only; None for main sleeps.
+                "heart_rate": None,
             }
         )
     sessions = [s for s in all_sessions if s["end_time"] >= list_cutoff]
@@ -141,6 +143,20 @@ def get_sleep(days: int = Query(28, ge=1, le=365)) -> dict:
                 if s["night_date"] in hrv_range else None
             ),
         }
+    # RN-01 (naps): HRV isn't measured during naps, so a nap's curve is its per-minute heart rate.
+    # A nap is any session that isn't its day's main sleep (D-N6, the same rule as the Sleep page).
+    naps = [s for s in sessions if by_night[s["night_date"]]["id"] != s["id"]]
+    if naps:
+        with get_connection() as conn:
+            for s in naps:
+                # heart_rate_minutes keys are local "YYYY-MM-DDTHH:MM", like the first 16 characters here.
+                s["heart_rate"] = [
+                    [m, round(v, 1)]
+                    for m, v in conn.execute(
+                        "SELECT minute, avg_bpm FROM heart_rate_minutes WHERE minute >= ? AND minute < ? ORDER BY minute",
+                        (s["start_time"][:16], s["end_time"][:16]),
+                    )
+                ]
     today = date.fromisoformat(today_str())
     window_7 = nightly_window(by_night, today=today, window_days=7)
     window_28 = nightly_window(by_night, today=today, window_days=28)

@@ -1,8 +1,8 @@
 import { render, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
-import type { SummarySleep } from '../../lib/api'
+import type { SleepSummary, SummarySleep } from '../../lib/api'
 import { makeQuality } from '../sleep/qualityFixtures'
-import { LastNightCard } from './LastNightCard'
+import { LastNightCard, napLine } from './LastNightCard'
 
 const night = (quality: SummarySleep['quality']): SummarySleep => ({
   id: 'n',
@@ -41,5 +41,27 @@ describe('LastNightCard score (release 0.11)', () => {
     delete n.quality
     render(<LastNightCard lastNight={n} latest={null} {...props} />)
     expect(screen.queryByTestId('last-night-score')).not.toBeInTheDocument()
+  })
+})
+
+describe('LastNightCard naps (RN-07)', () => {
+  const nap = (start: string, minutes: number) =>
+    ({ ...night(null), id: `nap-${start}`, start_time: `2026-12-12T${start}:00+07:00`, duration_minutes: minutes }) as unknown as SleepSummary
+
+  it('adds one muted line for a nap, and none without', () => {
+    const { rerender } = render(<LastNightCard lastNight={night(null)} latest={null} {...props} />)
+    expect(screen.queryByTestId('last-night-naps')).toBeNull()
+    rerender(<LastNightCard lastNight={night(null)} latest={null} {...props} naps={[nap('14:10', 22)]} />)
+    expect(screen.getByTestId('last-night-naps')).toHaveTextContent('Plus a 22m nap at 2:10 PM.')
+  })
+
+  it('sums several naps', () => {
+    expect(napLine([nap('14:10', 22), nap('17:00', 43)])).toBe('Plus 2 naps, 1h 5m in all.')
+    expect(napLine([])).toBeNull()
+  })
+
+  it('says nothing about naps when only an older night is shown', () => {
+    render(<LastNightCard lastNight={null} latest={night(null)} {...props} naps={[nap('14:10', 22)]} />)
+    expect(screen.queryByTestId('last-night-naps')).toBeNull()
   })
 })

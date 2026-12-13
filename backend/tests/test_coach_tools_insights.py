@@ -76,3 +76,60 @@ def test_short_history_does_not_compare(tmp_db):
 
 def test_summary_is_json_serialisable(tmp_db):
     json.dumps(insights.get_insights())
+
+
+# --- RN-04 (naps): nap days against the night before and that morning's recovery ---
+
+from app.metrics.service import compute_nap_patterns  # noqa: E402
+
+
+def _nap(conn, day: str, minutes: int = 22) -> None:
+    s = f"{day}T14:10:00+07:00"
+    e = f"{day}T14:{10 + minutes:02d}:00+07:00"
+    conn.execute(
+        "INSERT INTO sleep_sessions VALUES (?, ?, ?, ?)",
+        (f"nap-{day}", s, e, json.dumps({"type": "STAGES", "stages": [{"start": s, "end": e, "type": "LIGHT"}]})),
+    )
+
+
+def test_nap_pattern_is_clear_when_naps_follow_short_nights(tmp_db):
+    for i in range(1, 25):
+        d = _day(i)
+        napped = i % 4 == 0  # 6 nap days
+        _sleep(tmp_db, d, hours=5.5 + (i % 3) * 0.1 if napped else 7.8 + (i % 3) * 0.1, awake_min=10)
+        if napped:
+            _nap(tmp_db, d)
+    tmp_db.commit()
+
+    naps = compute_nap_patterns(tmp_db)
+    asleep = next(r for r in naps["rows"] if r["metric"] == "asleep_minutes")
+
+    assert naps["nap_days"] == 6 and naps["days"] == 24
+    assert asleep["clear"] and asleep["diff"] < 0 and asleep["n_yes"] == 6
+    summary = get_insights()["summary"]
+    assert "Naps: 6 days with a nap" in summary
+    assert "time asleep the night before tends to be" in summary and "lower" in summary
+
+
+def test_nap_pattern_with_too_few_naps_says_not_enough(tmp_db):
+    for i in range(1, 20):
+        _sleep(tmp_db, _day(i), hours=7.5)
+    _nap(tmp_db, _day(3))
+    tmp_db.commit()
+
+    naps = compute_nap_patterns(tmp_db)
+
+    assert naps["nap_days"] == 1
+    assert not any(r["sufficient"] for r in naps["rows"])
+    assert "Not enough nap days yet" in get_insights()["summary"]
+
+
+def test_nap_figures_never_include_the_nap(tmp_db):
+    """D-N4: the night's time asleep compared is the main sleep's, not main sleep + nap."""
+    d = _day(2)
+    _sleep(tmp_db, d, hours=7.0, awake_min=0)
+    _nap(tmp_db, d, minutes=30)
+    tmp_db.commit()
+    from app.coach_tools import get_day
+
+    assert get_day(d)["sleep"]["asleep_min"] == 420

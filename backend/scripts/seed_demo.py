@@ -140,6 +140,46 @@ def night_hr(rng: random.Random, night: dict, base: float) -> dict[datetime, int
     return series
 
 
+def make_nap(rng: random.Random, day: date, start_minute: int, minutes: int) -> dict:
+    """RN-08 (naps): an afternoon nap on `day` with light/deep stages (a short REM spell on longer
+    naps), flagged as a nap the way Google does."""
+    start = at(day, start_minute)
+    end = start + timedelta(minutes=minutes)
+    plan = [("AWAKE", 3), ("LIGHT", round(minutes * 0.45)), ("DEEP", round(minutes * 0.25))]
+    if minutes >= 40:
+        plan.append(("REM", round(minutes * 0.12)))
+    stages, cur = [], start
+    for kind, m in plan:
+        if m >= 1 and cur + timedelta(minutes=m) < end:
+            stages.append({"start": cur, "end": cur + timedelta(minutes=m), "type": kind})
+            cur += timedelta(minutes=m)
+    stages.append({"start": cur, "end": end, "type": "LIGHT"})
+    return {
+        "id": f"demo-nap-{day:%Y%m%d}",
+        "start": start,
+        "end": end,
+        "type": "STAGES",
+        "stages": stages,
+        "summary": {"minutesInSleepPeriod": str(minutes)},
+        "short_awakenings": [],
+        "main_sleep": False,
+        "nap": True,
+    }
+
+
+def nap_hr(rng: random.Random, nap: dict, base: float) -> dict[datetime, int]:
+    """Per-minute bpm through a nap: settling from daytime levels, lower in deep sleep."""
+    offset = {"DEEP": -4.0, "LIGHT": 0.0, "REM": 3.0, "AWAKE": 8.0}
+    series = {}
+    for st in nap["stages"]:
+        t = st["start"]
+        while t < st["end"]:
+            settle = 10.0 * math.exp(-(t - nap["start"]).total_seconds() / 60 / 8)
+            series[t] = round(base + 4 + offset[st["type"]] + settle + rng.gauss(0, 1.0))
+            t += timedelta(minutes=1)
+    return series
+
+
 # -- Steps / heart rate ------------------------------------------------------
 
 WORKOUT_KINDS = [
@@ -290,11 +330,28 @@ def main(argv: list[str] | None = None) -> None:
         add_short_awakenings(rng_sleep, n, extra)
         n["main_sleep"] = True
 
+    # RN-08 (naps): afternoon naps, mostly after short nights, plus one yesterday (and one today
+    # once it's over) so the Sleep page's nap view and Today's nap line show. Own generator, so
+    # the rest of the seed is unchanged.
+    rng_nap = random.Random(SEED + 2)
+    naps: dict[date, dict] = {}
+    for d, n in nights.items():
+        if d >= today - timedelta(days=1):
+            continue
+        if n["duration_h"] < 6.8 and rng_nap.random() < 0.7 or rng_nap.random() < 0.06:
+            naps[d] = make_nap(rng_nap, d, 13 * 60 + rng_nap.randint(20, 150), rng_nap.choice((22, 25, 31, 38, 46, 58)))
+    if today - timedelta(days=1) in nights:
+        naps[today - timedelta(days=1)] = make_nap(rng_nap, today - timedelta(days=1), 14 * 60 + 10, 22)
+    today_nap = make_nap(rng_nap, today, 13 * 60 + 20, 31)
+    if today in nights and now_local >= today_nap["end"]:
+        naps[today] = today_nap
+
     init_db()
 
     with get_connection() as conn:
         # Sleep sessions
         store.upsert_sleep_sessions(conn, [{k: v for k, v in n.items() if k != "duration_h"} for n in nights.values()])
+        store.upsert_sleep_sessions(conn, list(naps.values()))
         # Profile (D2): an adult birth date, plus the height/weight Fitbit would have synced.
         conn.executemany(
             "INSERT INTO app_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
@@ -429,6 +486,11 @@ def main(argv: list[str] | None = None) -> None:
                     else []
                 ),
             )
+            if d in naps:
+                store.upsert_heart_rate(
+                    conn,
+                    [{"timestamp": t, "bpm": b, "motion_context": None} for t, b in sorted(nap_hr(rng_nap, naps[d], night_base.get(d, 58)).items())],
+                )
             total = sum(steps.values())
             wo = workouts.get(d)
             walk_active = round(total / 190) + (wo["minutes"] if wo else 0) // 3

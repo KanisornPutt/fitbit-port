@@ -26,8 +26,8 @@ const GAP_MINUTES = 11
 
 type Point = { m: number; v: number; time: string }
 
-function points(hrv: NightHrv, dayKey: string): Point[] {
-  return hrv.samples.map(([time, v]) => ({ m: minutesFrom(dayKey, time), v, time }))
+function toPoints(samples: [string, number][], dayKey: string): Point[] {
+  return samples.map(([time, v]) => ({ m: minutesFrom(dayKey, time), v, time }))
 }
 
 export function hrvFigures(hrv: NightHrv) {
@@ -41,29 +41,47 @@ function linePath(pts: Point[], X: (m: number) => number, Y: (v: number) => numb
   return pts.map((p, i) => `${i && p.m - pts[i - 1].m <= GAP_MINUTES ? 'L' : 'M'}${X(p.m).toFixed(1)},${Y(p.v).toFixed(1)}`).join('')
 }
 
-function yRange(hrv: NightHrv, pts: Point[]): [number, number] {
-  const v = pts.map((p) => p.v).concat(hrv.range ? [hrv.range.low, hrv.range.high] : [])
+function yRange(pts: Point[], band: { low: number; high: number } | null): [number, number] {
+  const v = pts.map((p) => p.v).concat(band ? [band.low, band.high] : [])
   return [Math.max(0, Math.floor(Math.min(...v) / 10) * 10 - 5), Math.ceil(Math.max(...v) / 10) * 10 + 5]
 }
 
-/** The curve, aligned to the stage timeline above it (same `segments` span). */
-export function HrvCurve({ hrv, segments, height = 160 }: { hrv: NightHrv; segments: SleepSegment[]; height?: number }) {
-  const showAxis = true
+/** A value-over-time line aligned to the stage timeline above it (same `segments` span):
+ *  the overnight HRV curve, or a nap's heart rate (RN-06). */
+function TimeCurve({
+  samples,
+  segments,
+  band = null,
+  refLine = null,
+  color,
+  unit,
+  label,
+  height = 160,
+}: {
+  samples: [string, number][]
+  segments: SleepSegment[]
+  band?: { low: number; high: number } | null
+  refLine?: number | null
+  color: string
+  unit: string
+  label: string
+  height?: number
+}) {
   const padL = PAD_L
   const padR = PAD_R
   const [ref, measured] = useElementWidth<HTMLDivElement>()
   const [active, setActive] = useState<number | null>(null)
-  if (!hrv.samples.length || !segments.length) return null
+  if (!samples.length || !segments.length) return null
   const W = measured > 0 ? measured : FALLBACK_WIDTH
   const dayKey = segments[0].start
   const x0 = minutesFrom(dayKey, segments[0].start)
   const x1 = minutesFrom(dayKey, segments[segments.length - 1].end)
-  const pts = points(hrv, dayKey)
-  const [lo, hi] = yRange(hrv, pts)
+  const pts = toPoints(samples, dayKey)
+  const [lo, hi] = yRange(pts, band)
   const plotW = W - padL - padR
   const top = 6
-  const plotH = height - top - (showAxis ? AXIS : 4)
-  const X = (m: number) => padL + ((m - x0) / (x1 - x0)) * plotW
+  const plotH = height - top - AXIS
+  const X = (m: number) => padL + ((m - x0) / (x1 - x0 || 1)) * plotW
   const Y = (v: number) => top + plotH - ((v - lo) / (hi - lo)) * plotH
   const tip = active === null ? null : pts[active]
 
@@ -84,44 +102,54 @@ export function HrvCurve({ hrv, segments, height = 160 }: { hrv: NightHrv; segme
         width={W}
         height={height}
         role="img"
-        aria-label={`Overnight HRV, ${Math.round(Math.min(...pts.map((p) => p.v)))} to ${Math.round(Math.max(...pts.map((p) => p.v)))} ms, ${pts.length} readings`}
+        aria-label={`${label}, ${Math.round(Math.min(...pts.map((p) => p.v)))} to ${Math.round(Math.max(...pts.map((p) => p.v)))} ${unit}, ${pts.length} readings`}
         className="block max-w-full"
         onMouseMove={onMove}
         onMouseLeave={() => setActive(null)}
       >
-        {hrv.range && (
-          <rect x={padL} y={Y(hrv.range.high)} width={plotW} height={Math.max(0, Y(hrv.range.low) - Y(hrv.range.high))} style={{ fill: 'var(--band-hrv)' }} />
+        {band && (
+          <rect x={padL} y={Y(band.high)} width={plotW} height={Math.max(0, Y(band.low) - Y(band.high))} style={{ fill: 'var(--band-hrv)' }} />
         )}
-        {showAxis && <g aria-hidden="true">
+        <g aria-hidden="true">
           {[lo, Math.round((lo + hi) / 2), hi].map((v) => (
             <text key={v} x={PAD_L - 8} y={Y(v) + 4} fontSize="12" textAnchor="end" style={{ fill: 'var(--fg-muted)' }}>
               {v}
             </text>
           ))}
-        </g>}
-        {hrv.nightly_ms !== null && (
-          <line x1={padL} x2={W - padR} y1={Y(hrv.nightly_ms)} y2={Y(hrv.nightly_ms)} strokeDasharray="4 4" strokeWidth="1" style={{ stroke: 'var(--fg-muted)' }} />
+        </g>
+        {refLine !== null && (
+          <line x1={padL} x2={W - padR} y1={Y(refLine)} y2={Y(refLine)} strokeDasharray="4 4" strokeWidth="1" style={{ stroke: 'var(--fg-muted)' }} />
         )}
-        <path d={linePath(pts, X, Y)} fill="none" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" style={{ stroke: 'var(--c-hrv)' }} />
-        {tip && <circle cx={X(tip.m)} cy={Y(tip.v)} r="4" style={{ fill: 'var(--c-hrv)', stroke: 'var(--surface)' }} strokeWidth="2" />}
-        {showAxis && (
-          <g aria-hidden="true">
-            {hourTicks(x0, x1, plotW).map((t) => (
-              <text key={t} x={X(t)} y={height - 5} fontSize="12" textAnchor="middle" style={{ fill: 'var(--fg-muted)' }}>
-                {hourLabel(t)}
-              </text>
-            ))}
-          </g>
-        )}
+        <path d={linePath(pts, X, Y)} fill="none" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" style={{ stroke: color }} />
+        {tip && <circle cx={X(tip.m)} cy={Y(tip.v)} r="4" style={{ fill: color, stroke: 'var(--surface)' }} strokeWidth="2" />}
+        <g aria-hidden="true">
+          {hourTicks(x0, x1, plotW).map((t) => (
+            <text key={t} x={X(t)} y={height - 5} fontSize="12" textAnchor="middle" style={{ fill: 'var(--fg-muted)' }}>
+              {hourLabel(t)}
+            </text>
+          ))}
+        </g>
       </svg>
       {tip && (
         <ChartTooltip
           anchor={{ x: X(tip.m), top: Y(tip.v) - 4, bottom: Y(tip.v) + 4, halfW: 4 }}
-          content={{ title: formatClock(tip.time), rows: [{ value: `${Math.round(tip.v)} ms` }] }}
+          content={{ title: formatClock(tip.time), rows: [{ value: `${Math.round(tip.v)} ${unit}` }] }}
         />
       )}
     </figure>
   )
+}
+
+/** The overnight HRV curve, aligned to the stage timeline above it (same `segments` span). */
+export function HrvCurve({ hrv, segments, height = 160 }: { hrv: NightHrv; segments: SleepSegment[]; height?: number }) {
+  return (
+    <TimeCurve samples={hrv.samples} segments={segments} band={hrv.range} refLine={hrv.nightly_ms} color="var(--c-hrv)" unit="ms" label="Overnight HRV" height={height} />
+  )
+}
+
+/** RN-06 (naps): a nap's per-minute heart rate, on the nap's stage-timeline axis. */
+export function NapHeartRateCurve({ samples, segments }: { samples: [string, number][]; segments: SleepSegment[] }) {
+  return <TimeCurve samples={samples} segments={segments} color="var(--c-heart)" unit="bpm" label="Heart rate during the nap" />
 }
 
 function Figure({ label, value, unit }: { label: string; value: string; unit?: string }) {
@@ -161,33 +189,95 @@ export function HrvNightNote({ hrv }: { hrv: NightHrv }) {
 
 const SUB = 'mb-2 text-sm font-semibold tracking-[0.08em] text-fg-muted uppercase'
 
+/** RN-06 (naps): Night / Nap 14:10 switch, shown only when the day has naps. */
+function NapSwitch({ night, view, onPick }: { night: Night; view: string; onPick: (id: string) => void }) {
+  const options = [{ id: 'night', label: 'Night' }, ...[...night.naps].sort((a, b) => a.start_time.localeCompare(b.start_time)).map((n) => ({ id: n.id, label: `Nap ${formatClock(n.start_time)}` }))]
+  return (
+    <div role="group" aria-label="Show the night or a nap" className="mb-4 inline-flex flex-wrap gap-1 rounded-full border border-border p-1">
+      {options.map((o) => {
+        const on = o.id === view
+        return (
+          <button
+            key={o.id}
+            type="button"
+            aria-pressed={on}
+            onClick={() => onPick(o.id)}
+            className={`min-h-11 rounded-full px-4 text-sm font-semibold ${on ? 'bg-main-text text-on-main' : 'text-fg hover:bg-surface-2'}`}
+          >
+            {o.label}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+function NapView({ nap }: { nap: Night['naps'][number] }) {
+  const hr = nap.heart_rate ?? []
+  const avg = hr.length ? hr.reduce((a, [, v]) => a + v, 0) / hr.length : null
+  const low = hr.length ? Math.min(...hr.map(([, v]) => v)) : null
+  return (
+    <div className="grid gap-5" data-testid="nap-view">
+      <div>
+        <div className={SUB}>Sleep stages</div>
+        <SleepTimeline segments={nap.segments} />
+      </div>
+      <div data-testid="nap-heart-rate">
+        <div className={SUB}>Heart rate</div>
+        {hr.length > 0 ? (
+          <>
+            <div className="mb-2 flex flex-wrap gap-x-6 gap-y-2">
+              <Figure label="Average" value={String(Math.round(avg!))} unit="bpm" />
+              <Figure label="Lowest" value={String(Math.round(low!))} unit="bpm" />
+            </div>
+            <NapHeartRateCurve samples={hr} segments={nap.segments} />
+          </>
+        ) : (
+          <p className="m-0 text-sm text-fg-muted">No heart-rate readings for this nap.</p>
+        )}
+        <p className="m-0 mt-1.5 text-sm text-fg-muted">HRV isn't measured during naps, so this shows heart rate.</p>
+      </div>
+    </div>
+  )
+}
+
 /** "Through the night": the stage timeline and, when the night has readings, the overnight
- *  HRV curve under it. Rendered only for a synced night. */
+ *  HRV curve under it. Rendered only for a synced night. On a day with naps, a switch shows
+ *  a nap instead (RN-06): its stage timeline and heart rate. */
 export function ThroughTheNight({ night }: { night: Night | undefined }) {
+  // The pick belongs to one day: choosing another day goes back to the night.
+  const [pick, setPick] = useState<{ date: string; id: string } | null>(null)
   if (!night) return null
+  const view = pick && pick.date === night.date && night.naps.some((n) => n.id === pick.id) ? pick.id : 'night'
+  const nap = view === 'night' ? undefined : night.naps.find((n) => n.id === view)
   const s = night.main
   const hrv = s.hrv && s.hrv.samples.length > 0 ? s.hrv : null
   return (
     <Card as="section" aria-labelledby="ttn-h" className="mb-6" data-testid="through-the-night">
-      <CardHead id="ttn-h" title="Through the night" aside={formatDay(night.date)} />
-      <div className="grid gap-5">
-        <div>
-          <div className={SUB}>Sleep stages</div>
-          <SleepTimeline segments={s.segments} />
-        </div>
-        {hrv && (
-          <div data-testid="overnight-hrv">
-            <div className={SUB}>Overnight HRV</div>
-            <div className="mb-2">
-              <HrvFigures hrv={hrv} />
-            </div>
-            <HrvCurve hrv={hrv} segments={s.segments} />
-            <div className="mt-1.5">
-              <HrvNightNote hrv={hrv} />
-            </div>
+      <CardHead id="ttn-h" title={nap ? 'During the nap' : 'Through the night'} aside={formatDay(night.date)} />
+      {night.naps.length > 0 && <NapSwitch night={night} view={view} onPick={(id) => setPick({ date: night.date, id })} />}
+      {nap ? (
+        <NapView nap={nap} />
+      ) : (
+        <div className="grid gap-5">
+          <div>
+            <div className={SUB}>Sleep stages</div>
+            <SleepTimeline segments={s.segments} />
           </div>
-        )}
-      </div>
+          {hrv && (
+            <div data-testid="overnight-hrv">
+              <div className={SUB}>Overnight HRV</div>
+              <div className="mb-2">
+                <HrvFigures hrv={hrv} />
+              </div>
+              <HrvCurve hrv={hrv} segments={s.segments} />
+              <div className="mt-1.5">
+                <HrvNightNote hrv={hrv} />
+              </div>
+            </div>
+          )}
+        </div>
+      )}
     </Card>
   )
 }

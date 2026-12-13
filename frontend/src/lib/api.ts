@@ -38,6 +38,8 @@ export type SleepSummary = {
   quality?: SleepQuality | null
   /** RH-05: overnight HRV for the main sleep; null for naps and nights before RH-05. */
   hrv?: NightHrv | null
+  /** RN-01 (naps): per-minute heart rate ([local minute, bpm]) for naps; null for main sleeps. */
+  heart_rate?: [string, number][] | null
 }
 
 /** RH-05: a night's 5-minute HRV readings ([time, ms]), coverage, own HRV and the normal range then. */
@@ -406,7 +408,11 @@ export type InsightsResponse = {
   training_load: TrainingLoad
   sedentary: SedentaryResult
   journal_correlations: JournalCorrelation[]
+  /** RN-04 (naps): nap days vs days without; optional for an older API. */
+  naps?: NapPatterns
 }
+
+export type NapPatterns = { nap_days: number; days: number; rows: JournalCorrelation[] }
 
 export async function fetchInsights(): Promise<InsightsResponse> {
   const res = await fetch('/api/insights')

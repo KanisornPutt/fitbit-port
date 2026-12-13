@@ -10,7 +10,7 @@ On by default; Settings -> Coach turns it off (`coach_digest_enabled`).
 import asyncio
 import logging
 import re
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, timedelta
 
 from app import app_settings
 from app.api._queries import today_str
@@ -18,7 +18,7 @@ from app.chat import page_notes
 from app.chat.engine import ChatEngine, ChatRequest, DoneEvent, ErrorEvent, TokenEvent
 from app.chat.service import run_logged
 from app.coach_tools.notes import save_coach_note
-from app.coach_tools.reads import _main_sleep
+from app.coach_tools.reads import _main_sleep, _naps
 from app.config import settings
 from app.db.session import get_connection
 
@@ -68,6 +68,34 @@ Never call a score alarming.
 
 Never mention today's steps or active minutes (they are always near zero in the morning).
 Reply with the note only."""
+
+# RN-03 (naps): an afternoon nap happens after that morning's digest, so the next morning's
+# digest is the first to see it. Added to the prompt only on mornings after a nap.
+NAP_PROMPT = """\
+
+Naps yesterday (not part of any sleep figure): {naps}. Mention a nap at most once in the \
+recap, and only if it fits a pattern: yesterday's night was short or its sleep score was Low, \
+or yesterday's recovery was low (check get_day "yesterday"). Say it as a possibility, e.g. \
+"You napped yesterday after a short night; your body may have been catching up." A single nap \
+is not a problem: never sound worried about it. If you mention it, you may add one bullet such \
+as "- Nap yesterday: 22m at 14:10"; otherwise leave naps out."""
+
+
+def _nap_text(nap: dict) -> str:
+    m = nap["asleep_min"]
+    length = f"{m // 60}h {m % 60}m" if m >= 60 else f"{m}m"
+    return f"{length} asleep at {nap['start']}"
+
+
+def digest_prompt() -> str:
+    """DIGEST_PROMPT, plus yesterday's naps when there were any (RN-03)."""
+    yesterday = (date.fromisoformat(today_str()) - timedelta(days=1)).isoformat()
+    with get_connection() as conn:
+        naps = _naps(conn, yesterday)
+    if not naps:
+        return DIGEST_PROMPT
+    return DIGEST_PROMPT + NAP_PROMPT.format(naps="; ".join(_nap_text(n) for n in naps))
+
 
 _task: asyncio.Task | None = None
 
@@ -213,7 +241,7 @@ async def _run(engine: ChatEngine) -> None:
         text = ""
         ok = False
         async for ev, _ in run_logged(
-            engine, ChatRequest(message=DIGEST_PROMPT, model=get_model()), run_kind="digest"
+            engine, ChatRequest(message=digest_prompt(), model=get_model()), run_kind="digest"
         ):
             if isinstance(ev, TokenEvent):
                 text += ev.text

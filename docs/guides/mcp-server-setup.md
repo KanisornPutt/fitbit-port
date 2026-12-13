@@ -91,6 +91,7 @@ or unparseable dates are an error). About 0.7 KB for a typical day.
            "most_lost": ["regularity"], "bedtime_offset_min": -160, "bedtime_note": "good_change",
            "worst_measures": [{"key": "bedtime", "value": -160, "unit": "min", "verdict": "Low"}],
            "full_awakenings": {"count": 1, "min": 12}, "interruptions": {"count": 1, "min": 12}},
+ "naps": [{"start": "14:10", "end": "14:32", "asleep_min": 19, "stages_min": {"awake": 3, "light": 13, "deep": 6}}],
  "vitals": {"rhr": {"value": 56.0, "usual": [54.6, 60.0]}, "hrv": {...}, "spo2": {...}, "breathing_rate": {...}, "skin_temp": {...}},
  "steps": 7087, "azm_min": 37,
  "workouts": [{"type": "RUNNING", "name": "Run", "start": "18:21", "minutes": 40, "avg_hr": 155}],
@@ -104,7 +105,8 @@ or unparseable dates are an error). About 0.7 KB for a typical day.
   range, current as of now); `flags` lists vitals outside it on the worse side.
   Flags mean "worth paying attention to", not a diagnosis.
 - `habits` lists the habits logged as *yes* for the day; `sleep` is the main
-  sleep of the night (naps are ignored).
+  sleep of the night; `naps` lists that day's other sleeps (never counted in
+  sleep figures; `[]` when none).
 - `missing` gives a reason per null field: `not synced yet` (today and
   yesterday), `not recorded` (older days) or `not logged` (journal). Today also
   carries `"in_progress": true` because steps and active zone minutes are
