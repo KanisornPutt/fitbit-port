@@ -157,3 +157,24 @@ On the **History** card in Settings, an **Import from Google Takeout** section. 
 - Types the app doesn't store (D-T4's "not imported" list).
 - Letting the export overwrite API data (D-T3).
 - Importing exports from other people or other apps (Apple Health, Garmin).
+
+## Build log
+
+- **2026-12-13, built on `release-0.12`** (8a26208 backend, e0a97b0 frontend, then review fixes). D-T1–D-T10 and RT-01–RT-07 as recommended. The export was read in place. A worker's first listing printed the header line of every CSV, location files included (no values). The importer itself never opens those files, and a test proves it.
+- **D-T5 source rules, confirmed against the API on the real export** (percentages only; wiped copy of the real database, then import, compared with the API's daily figures):
+
+  | Type | Rule | Days within 5% of the API |
+  |---|---|---|
+  | Steps | watch only | 99% |
+  | Distance | watch only | 100% |
+  | Active energy | **every source** (their sum is the API's figure; the app's source alone matched 16%) | 100% |
+  | Calories | **per day:** the Google Health app's figure when it has the day, else other non-phone sources | 91% |
+  | Active zone minutes | watch | 100% (±1 min) |
+
+  Sleeps: the same count as stored, with the API's IDs, and never more than one main sleep per night. Heart-rate minutes, overnight HRV and daily vitals came in at the stored counts (vitals exclude Google's zone limits, which aren't mapped).
+- **Review fixes:**
+  - Imported sleeps get `main_sleep`/`nap` flags by the app's longest-sleep rule. Without them, an imported nap could have shown as last night on Today.
+  - A workout that overlaps a stored one is skipped. On the real export, all 10 manual logs missing from the database overlapped workouts the API lists under other IDs, so importing them would have doubled the sessions.
+  - The `autodetected_confirmed` flag isn't used: most workouts the API returns are marked unconfirmed.
+- **Copy of the real database:** the account check matched on shared IDs (no account is saved until your next reconnect). The import added three things: today's calorie total (overwritten by the next sync), the one sleep older than the database, and one short auto-detected workout. No existing row changed.
+- **Checks:** `make check` passes. UI check on Settings → History at 375, 1512 and 1920, light and dark (demo data). `POST /api/takeout/stop` is exempt from the maintenance 503, so Stop works during the import.

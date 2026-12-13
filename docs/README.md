@@ -7,9 +7,12 @@
 | | [requirements/requirements-release-0.2.md](requirements/requirements-release-0.2.md) | Release 0.2 spec: decisions, acceptance criteria, build log |
 | | [requirements/requirements-release-0.3.md](requirements/requirements-release-0.3.md) | Release 0.3 spec (housekeeping): decisions, build log |
 | | [requirements/requirements-release-0.4.md](requirements/requirements-release-0.4.md) | Release 0.4 spec (AI Coach, six phases): phase 1 approved, decisions open |
-| | [requirements/requirements-release-0.7.md](requirements/requirements-release-0.7.md) | Release 0.7 spec: reorder goals, background-service switch, Google Takeout import (removed in 0.11.1) |
+| | [requirements/requirements-release-0.7.md](requirements/requirements-release-0.7.md) | Release 0.7 spec: reorder goals, background-service switch, Google Takeout import (removed in 0.11.1; a new one for the CSV export came in 0.12.0) |
 | | [requirements/requirements-release-0.8.md](requirements/requirements-release-0.8.md) | Release 0.8 spec: faster sync, warm coach, motion pass (before 1.0) |
 | | [requirements/requirements-hrv.md](requirements/requirements-hrv.md) | Release 0.9 spec: UI/UX fixes (UX-01..05) and the HRV method (RH-01..06) |
+| | [requirements/requirements-account-switch.md](requirements/requirements-account-switch.md) | 0.12.0: one account per database, Disconnect, Wipe data |
+| | [requirements/requirements-backup-restore.md](requirements/requirements-backup-restore.md) | 0.12.0: restore a backup from Settings |
+| | [requirements/requirements-takeout-import.md](requirements/requirements-takeout-import.md) | 0.12.0: import a Google Health Takeout export, with the real export's findings |
 | Design | [design/design-system.md](design/design-system.md) | "Field Notes" + Garden palette: tokens, type, theme, responsive rules, patterns |
 | | [design/inspiration-and-credits.md](design/inspiration-and-credits.md) | Projects and references the design builds on |
 | Guides | [guides/google-oauth-setup.md](guides/google-oauth-setup.md) | Set up your own Google OAuth client and `.env`: steps, trade-offs, troubleshooting |
@@ -17,6 +20,7 @@
 | | [guides/oauth-testing-mode.md](guides/oauth-testing-mode.md) | Why the sign-in expires weekly, and the options (Personal mode etc.) |
 | | [guides/release-process.md](guides/release-process.md) | Cut a release: version bump, changelog, tag, push and GitHub Release |
 | | [guides/backup-restore.md](guides/backup-restore.md) | Local SQLite backups, the schedule, and how to restore one |
+| | [guides/takeout-import.md](guides/takeout-import.md) | Import a Google Health Takeout export: what's read, what's skipped, privacy |
 | | [guides/background-service.md](guides/background-service.md) | Run the backend as a background user service so sync continues |
 | | [guides/demo-mode.md](guides/demo-mode.md) | `make demo`: the app on synthetic data with sync off, for screenshots and demos |
 | Releases | [releases/v0.9.0.md](releases/v0.9.0.md) | Release notes for 0.9.0: the UI/UX pass and the HRV method |

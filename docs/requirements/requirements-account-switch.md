@@ -86,3 +86,9 @@ To switch accounts on purpose: **Wipe data** (backup first) → **Connect** with
 - Several accounts or profiles in one install.
 - Restore from backup inside the app: in 0.12.0, but specified in its own doc (backlog item 11).
 - Exporting data before a wipe in any other form than the usual backup.
+
+## Build log
+
+- **2026-12-13, built on `release-0.12`** (f83a001 backend, dd52f60 frontend, then review fixes). D-01–D-08 and RA-01–RA-08 as recommended. The maintenance pause (RB-01) is `app/maintenance.py`: `async with maintenance.paused(reason)` holds the sync lock, stops the History fetch, waits for the write locks and closes the warm coach. A middleware answers non-GET requests with 503 "Busy" while it runs. The wipe lists are `wipe.PERSON_TABLES` (26 tables), `APP_TABLES` (`app_settings`) and `PERSON_SETTING_KEYS`; a test checks that every schema table is classed.
+- **Review change:** D-08 said bring-back is refused when no account is saved. That would have blocked existing installs until their first reconnect. Now it's refused only with no account **and** no data (fresh or wiped). Existing data without a saved account merges with a warning.
+- **Checks:** `make check` passes (826 backend, 591 frontend tests, tsc, build). UI check on Settings at 375, 1512 and 1920, light and dark, on demo data: no overflow, no contrast failures; the only flags are two older input labels under 44 px. The real sign-in check (account saved, unchanged on a second reconnect) waits for your next reconnect. No second Google account is available, so the refusal is covered by tests only.

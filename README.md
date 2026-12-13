@@ -31,7 +31,7 @@ A local-only, single-user health dashboard for Fitbit Air data. It syncs from th
 - **Insights:** trends across weeks, training load vs. recovery, and which habits go with better or worse recovery.
 - **Journal and Goals:** a daily check-in (mood, feelings, factors, habits) and goals you can track and reorder.
 - **Coach:** chat about your own data, a morning digest and short notes on each page.
-- **Settings:** health profile, connection, appearance (with Auto theme switch times), the coach, sync and history, backups and logs.
+- **Settings:** health profile, connection (with Disconnect, and a check that refuses a different Google account), appearance (with Auto theme switch times), the coach, sync and history (with Import from Google Takeout), backups (with Restore), logs and Wipe data.
 - Light, dark and auto themes, and a layout that works from phone width up.
 
 ## Pages
@@ -102,6 +102,7 @@ Full-page screenshots in the order of the tabs (demo data, dark theme, 1440 px w
 - [Coach chat engine](docs/guides/coach-chat-engine.md): how the dashboard coach runs on your local Claude Code, the digest, page notes, what's logged and `make eval`
 - [MCP server setup](docs/guides/mcp-server-setup.md): use the coach's tools, routines and playbook from Claude Code or Claude Desktop
 - [History import](docs/guides/history-import.md): fill older history from the API
+- [Takeout import](docs/guides/takeout-import.md): fill gaps from a Google Health Takeout export
 - [Google OAuth setup](docs/guides/google-oauth-setup.md) and [Testing mode](docs/guides/oauth-testing-mode.md): your own Google client, and why the sign-in expires weekly
 
 ## Stack

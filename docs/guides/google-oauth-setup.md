@@ -135,6 +135,12 @@ make frontend  # React dashboard on :5173
 Open the dashboard, go to **Settings → Connect** and sign in with the test
 user from step 4. Google returns you to Settings and the first sync starts.
 
+**One account per database (0.12.0).** Sign-in checks which Google account it is before
+saving anything, and the first sign-in records it. A different account is refused
+("That's a different Google account…") and the current data and sign-in stay as they
+were. To switch accounts, use **Settings → Wipe data** first (a backup is made), then
+connect the new account. **Disconnect** removes the sign-in but keeps the data.
+
 ## Troubleshooting
 
 | Error | Likely cause |

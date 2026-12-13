@@ -4,6 +4,17 @@ All notable changes to FitBit Port. The format follows [Keep a Changelog](https:
 
 ## [Unreleased]
 
+One Google account per database, wiping and restoring data from Settings, and a new importer for Google Health's Takeout export. Targeted for 0.12.0.
+
+### Added
+- **One account per database, Disconnect and Wipe data.** Sign-in now checks which Google account it is before saving anything. The first sign-in records the account, and a different account is refused with a pointer to Wipe data, so two people's data never mix. **Disconnect** revokes and deletes the sign-in and keeps the data. **Wipe data** (last card in Settings, type `WIPE`) always makes a kept-forever `fitbit-before-wipe-…` backup first, then clears everything that belongs to the person and keeps your preferences, backups and logs. Requirements: [requirements-account-switch.md](docs/requirements/requirements-account-switch.md).
+- **Restore a backup from Settings.** **Backups → Restore…**: pick a backup (or a file), check it, see what you'd lose, then restore. A kept-forever `fitbit-before-restore-…` backup is made first, so a restore can be undone. Your current sign-in, backup folder and schedule are kept. A backup from a different account is refused. Requirements: [requirements-backup-restore.md](docs/requirements/requirements-backup-restore.md).
+- **Import from Google Takeout (Google Health CSV export).** **History → Import from Google Takeout** reads the `.zip` in place (or the extracted folder, or several parts), checks whose export it is, previews what's new and fills only the gaps: data already fetched from Google is never changed. Built and checked against a real export: watch-only steps and distance, every source for active energy, newest version of each sleep, workouts the API already has under another ID skipped. Location, social and survey files are never opened. Requirements: [requirements-takeout-import.md](docs/requirements/requirements-takeout-import.md); guide: [takeout-import.md](docs/guides/takeout-import.md).
+
+### Changed
+- **Bring back minute detail** checks the backup's account: a different account is refused, a backup made before 0.12.0 merges with a warning.
+- While a wipe, restore or import runs, the scheduled sync, History fetch and the coach's warm session pause, and other changes answer "Busy" until it ends.
+
 ## [0.11.1] — 2026-12-13
 
 Overnight HRV readings with a low-quality check, the "Through the night" card, and the old Takeout importer removed. Release notes (one page for 0.11.0 and 0.11.1): [docs/releases/v0.11.0-v0.11.1.md](docs/releases/v0.11.0-v0.11.1.md).

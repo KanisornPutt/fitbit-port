@@ -131,3 +131,13 @@ A restore **replaces the whole database**, as the manual steps do. Merging a bac
 - Merging a backup into the current data (D-B9; stays in the backlog).
 - Restoring part of a backup (one table or a date range). **Bring back minute detail** stays the one partial restore.
 - Backups or restores to cloud storage.
+
+## Build log
+
+- **2026-12-13, built on `release-0.12`** (6d9d412 backend, f55fac2 frontend). D-B1–D-B8 and RB-02–RB-06, RB-08 as recommended. The machine settings are `restore.MACHINE_SETTING_KEYS`: backup folder (and the previous one), backup time, automatic backups, catch-up and the stale-backup warning. Sync on/off is an environment switch, not a stored setting. `_unpack`/`_check_backup_file` moved to `app/backup_check.py`.
+- **Changes from the spec:**
+  - `/auth/status` treats a token it can't decrypt as not connected (it used to crash), so Reconnect shows (D-B5).
+  - The safety backup never reuses an existing file name, so restoring a safety backup within the same second can't overwrite it.
+  - The done message stays until you close it or press **Reload the page**.
+  - Wipe and restore also forget the last Takeout import's summary.
+- **Checks:** `make check` passes. UI check as in the account-switch log; the dialog was checked in its list state. **Still to run:** the round trips on a copy of the real database (restore a nightly backup, restore the safety backup, wipe then restore the `before-wipe` backup).
