@@ -4,17 +4,38 @@ All notable changes to FitBit Port. The format follows [Keep a Changelog](https:
 
 ## [Unreleased]
 
+## [0.11.1] — 2026-12-13
+
+Overnight HRV readings with a low-quality check, the "Through the night" card, and the old Takeout importer removed. Release notes (one page for 0.11.0 and 0.11.1): [docs/releases/v0.11.0-v0.11.1.md](docs/releases/v0.11.0-v0.11.1.md).
+
 ### Added
 - **Overnight HRV readings and a low-quality check (RH-05).** The sync now fetches the 5-minute HRV readings your tracker takes during sleep. A night whose readings cover less than half of your time asleep is a low-quality reading: its HRV is left out of the recovery score, the 7-day trend, the normal range, steadiness and Insights, and Today and Vitals say so. The coach sees each night's coverage. The Sleep page has a new "Through the night" card: the stage timeline with the night's HRV curve under it on the same time axis. Requirements: [requirements-rh05-overnight-hrv.md](docs/requirements/requirements-rh05-overnight-hrv.md).
 
 ### Removed
 - **The Fitbit Takeout importer** (0.7.0) and its Settings section. It was built for Fitbit's old export format and couldn't read Google Health's current export, so it imported nothing. Its empty bookkeeping tables are dropped. Requirements: [requirements-release-0.11.1.md](docs/requirements/requirements-release-0.11.1.md).
 
-### Fixed
-- **Steps were missing on some days, and distance was counted twice (backlog item 9).** Google's list of step and distance records quietly drops records when a range needs more than one page, which happened whenever the sync caught up after the laptop was off or asleep (about 4 in 10 days were more than 5% low). Daily distance also added the phone's records to the Fitbit's. The sync now reads Google's per-minute summaries for both, which merge sources per minute (the Fitbit's count, or the phone's where the Fitbit has none), and the first sync after the update re-checks every stored day once, after a backup. Settings → History notes it for a week. Requirements: [requirements-steps-distance-fix.md](docs/requirements/requirements-steps-distance-fix.md).
+## [0.11.0] — 2026-12-13
+
+Sleep breakdown and our own sleep score, log files, Auto theme times, and a steps and distance fix. Release notes (one page for 0.11.0 and 0.11.1): [docs/releases/v0.11.0-v0.11.1.md](docs/releases/v0.11.0-v0.11.1.md). Requirements: [requirements-release-0.11.md](docs/requirements/requirements-release-0.11.md), [requirements-logging.md](docs/requirements/requirements-logging.md).
+
+### Added
+- **A sleep score for every night (R11-02–R11-07).** Our own 0–100 score with a band, built from five parts, each judged against a published standard for your age group or against your own usual. The Sleep page leads with a score card and dial, a "Night by night" breakdown (time to fall asleep, time to sound sleep, sound sleep, full awakenings, awake time, restlessness, efficiency, sleeping heart rate with its lowest point, HRV), "The past seven nights" with nightly scores, and an "Against the standard / usual" card. Today's Last night card shows the score. Every figure has an **i** tooltip naming what it's judged against. HR-based figures are stored per night in a new `sleep_nightly` table, and stored nights were re-fetched once to keep short awakenings.
+- **Health profile (R11-05).** Settings → Health profile: an optional birth date that picks the age group for the sleep standards, with the latest height and weight from Fitbit shown beside it.
+- **The coach sees the sleep score (R11-08).** `get_day` returns the score, band and breakdown. An earlier-than-usual bedtime is treated as progress, not a slip.
+- **Log files and a Logs card in Settings (R11-10).** The backend and MCP server write log files in `backend/data/logs` (5 MB each, 3 old files kept), with nothing personal in them, plus one line per finished sync and per coach run. Settings → Logs shows the folder and its size, opens it, and can delete all log files.
+- **Auto theme times you set (R11-12).** Settings → Appearance: choose when Auto switches to dark and back to light (default 19:00 and 07:00).
+- A guide for anyone setting up their own Google OAuth client.
 
 ### Changed
+- Settings order: Health profile, Connection, Appearance, Coach, Sync, History, Backups, Logs.
+- "Interruptions" becomes **full awakenings** and leaves out the lights-out awake stage.
 - History fetch reads older steps as per-minute summaries too (backlog item 4, [requirements-steps-summaries.md](docs/requirements/requirements-steps-summaries.md)).
+- The demo (`make demo`) seeds short awakenings, overnight heart rate and a birth date, so every new card shows (R11-09).
+
+### Fixed
+- **Steps were missing on some days, and distance was counted twice (backlog item 9).** Google's list of step and distance records quietly drops records when a range needs more than one page, which happened whenever the sync caught up after the laptop was off or asleep (about 4 in 10 days were more than 5% low). Daily distance also added the phone's records to the Fitbit's. The sync now reads Google's per-minute summaries for both, which merge sources per minute (the Fitbit's count, or the phone's where the Fitbit has none), and the first sync after the update re-checks every stored day once, after a backup. Settings → History notes it for a week. Requirements: [requirements-steps-distance-fix.md](docs/requirements/requirements-steps-distance-fix.md).
+- Settings dialogs now cover the page with a dimmed backdrop instead of staying boxed inside their card.
+- Today: a nap is never shown as last night's sleep.
 
 ## [0.10.1] — 2026-12-10
 
