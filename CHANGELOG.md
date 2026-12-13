@@ -15,6 +15,9 @@ One Google account per database, wiping and restoring data from Settings, and a 
 - **Bring back minute detail** checks the backup's account: a different account is refused, a backup made before 0.12.0 merges with a warning.
 - While a wipe, restore or import runs, the scheduled sync, History fetch and the coach's warm session pause, and other changes answer "Busy" until it ends.
 
+### Fixed
+- **Settings → "On this page": clicking Wipe data highlighted Backups.** The smooth scroll passed the other cards, they took the highlight, and the last cards can't scroll up far enough to take it back. The clicked card now keeps the highlight until the scroll ends, the bottom of the page highlights the last card, and the top highlights the first.
+
 ## [0.11.1] — 2026-12-13
 
 Overnight HRV readings with a low-quality check, the "Through the night" card, and the old Takeout importer removed. Release notes (one page for 0.11.0 and 0.11.1): [docs/releases/v0.11.0-v0.11.1.md](docs/releases/v0.11.0-v0.11.1.md).
