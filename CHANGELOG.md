@@ -26,6 +26,7 @@ Allowed addresses from `.env`, a dev-only page to see the motion that demo data 
 - **The coach notices naps.** `get_day` lists a day's naps, `get_insights` adds the nap pattern, and the morning digest mentions yesterday's nap when it fits a pattern, such as after a short night. The demo seeds a few naps.
 
 ### Fixed
+- **Insights left big gaps between cards** on wide screens, because cards in a row shared its height. The middle cards now stack in two columns like Today, ending level.
 - **The Undo bar on a coach try ran along the bottom of the whole Coach notes card** instead of the try you answered. Found with the new preview page.
 
 ## [0.11.1] — 2026-12-13
