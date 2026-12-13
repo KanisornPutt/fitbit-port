@@ -5,10 +5,10 @@ import sys
 from datetime import datetime
 from typing import Literal
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, BackgroundTasks, HTTPException
 from pydantic import BaseModel, StrictBool
 
-from app import backup, backup_folder, backup_schedule, retention
+from app import backup, backup_folder, backup_schedule, maintenance, restore, retention
 from app.config import settings
 from app.db.session import get_connection
 
@@ -63,6 +63,7 @@ def _describe(p, folder) -> dict:
         "bytes": st.st_size,
         "created_at": datetime.fromtimestamp(st.st_mtime).astimezone().isoformat(),
         "folder": str(folder),
+        "kind": backup.backup_kind(p.name),
     }
 
 
@@ -205,3 +206,63 @@ def reveal_backup_folder() -> dict:
     except OSError as exc:
         raise HTTPException(status_code=501, detail=f"Can't open a file manager here ({exc}). The folder is {folder}") from exc
     return {"opened": str(folder)}
+
+
+# -- restore a backup (requirements-backup-restore.md) -----------------------------------------
+
+
+def _all_backups() -> list[dict]:
+    """Every backup file in the effective and default folders, newest first (D-B1)."""
+    seen: set[str] = set()
+    out = []
+    for folder in (backup.effective_backup_dir()[0], settings.backup_dir):
+        for p in backup.list_backups(folder) + backup.list_kept_backups(folder):
+            key = str(p.resolve())
+            if key not in seen:
+                seen.add(key)
+                out.append(_describe(p, folder))
+    return sorted(out, key=lambda d: d["created_at"], reverse=True)
+
+
+@router.get("/restorable")
+def restorable_backups() -> dict:
+    return {"backups": _all_backups(), "backup_dir": str(backup.effective_backup_dir()[0])}
+
+
+class RestoreCheckBody(BaseModel):
+    path: str
+
+
+class RestoreBody(BaseModel):
+    path: str
+    accept_warning: StrictBool = False
+
+
+def _refuse_in_demo() -> None:
+    if not settings.sync_enabled:
+        raise HTTPException(status_code=409, detail="Restoring a backup is turned off in demo mode.")
+
+
+@router.post("/restore/check")
+async def restore_check(body: RestoreCheckBody) -> dict:
+    _refuse_in_demo()
+    return await asyncio.to_thread(restore.inspect, body.path)
+
+
+@router.post("/restore")
+async def restore_backup(body: RestoreBody, background: BackgroundTasks) -> dict:
+    """Safety backup, then replace the whole database with the chosen backup (D-B7)."""
+    _refuse_in_demo()
+    try:
+        result = await restore.restore(body.path, body.accept_warning)
+    except maintenance.MaintenanceBusy as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except restore.RestoreError as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+    background.add_task(restore.sync_after_restore)  # runs after the pause has ended
+    return result
+
+
+@router.post("/restore/pick-file")
+async def restore_pick_file() -> dict:
+    return await _pick("file")

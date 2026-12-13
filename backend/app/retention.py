@@ -11,12 +11,10 @@ history_import (floor clamped to the cutoff), api/_queries.py sedentary (falls b
 `daily_derived`), worker.py last_stored_sql (MAX(), unaffected).
 """
 
-import gzip
 import logging
 import os
 import shutil
 import sqlite3
-import struct
 import tempfile
 import threading
 from collections.abc import Iterable
@@ -24,6 +22,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from app.app_settings import ACCOUNT_HEALTH_KEY
+from app.backup_check import NOT_A_BACKUP, BackupFileError, check_backup_file, uncompressed_estimate, unpack
 from app.db import session as db_session
 
 logger = logging.getLogger(__name__)
@@ -294,42 +293,22 @@ def free(years: int, today: date | None = None) -> dict:
 # -- bring minute detail back from a backup (R8-09) -----------------------------------------
 
 
-class BringBackError(Exception):
-    """The chosen file can't be used; nothing was changed. The message is shown to the user."""
+BringBackError = BackupFileError  # same error type for the shared checks (app.backup_check)
 
 
-_NOT_A_BACKUP = "This isn't a FitBit Port backup."
-
-
-def _uncompressed_estimate(path: Path) -> int:
-    if path.name.endswith(".gz"):
-        with open(path, "rb") as f:
-            f.seek(-4, 2)
-            return struct.unpack("<I", f.read(4))[0]  # ISIZE, modulo 2**32
-    return path.stat().st_size
-
-
-def _unpack(source: Path, tmp: Path) -> None:
-    try:
-        if source.name.endswith(".gz"):
-            with gzip.open(source, "rb") as fin, open(tmp, "wb") as fout:
-                shutil.copyfileobj(fin, fout, 1024 * 1024)
-        else:
-            shutil.copyfile(source, tmp)
-    except (OSError, EOFError, gzip.BadGzipFile) as exc:
-        raise BringBackError(f"Couldn't read that file ({exc}). {_NOT_A_BACKUP}") from exc
+_NOT_A_BACKUP = NOT_A_BACKUP
+_uncompressed_estimate = uncompressed_estimate
+_unpack = unpack
 
 
 def _check_backup_file(tmp: Path) -> str | None:
-    """Verify the unpacked file; returns its own minute_detail_cutoff (or None)."""
+    """Verify the unpacked file (also: it holds minute tables); returns its own minute_detail_cutoff (or None)."""
+    tables = check_backup_file(tmp)
+    if not tables & set(MINUTE_TABLES):
+        raise BringBackError(_NOT_A_BACKUP)
     try:
         src = sqlite3.connect(f"{tmp.as_uri()}?mode=ro", uri=True)
         try:
-            if src.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
-                raise BringBackError("That backup file is damaged (its integrity check failed).")
-            tables = {r[0] for r in src.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
-            if not {"daily_summary", "app_settings"} <= tables or not tables & set(MINUTE_TABLES):
-                raise BringBackError(_NOT_A_BACKUP)
             return _get(src, CUTOFF_KEY)
         finally:
             src.close()

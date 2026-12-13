@@ -20,7 +20,22 @@ _NAME_RE = re.compile(r"^fitbit-(\d{8})-(\d{6})\.db(\.gz)?$")
 BEFORE_FREEING_PREFIX = "fitbit-before-freeing"
 # Same for the backup made before wiping the data (account switch): never pruned.
 BEFORE_WIPE_PREFIX = "fitbit-before-wipe"
-_KEPT_RE = re.compile(r"^fitbit-before-(?:freeing|wipe)-(\d{8})-(\d{6})\.db\.gz$")
+# Also kept forever: the safety backup before a restore, and before a Takeout import.
+BEFORE_RESTORE_PREFIX = "fitbit-before-restore"
+BEFORE_IMPORT_PREFIX = "fitbit-before-import"
+_KEPT_RE = re.compile(r"^fitbit-before-(?:freeing|wipe|restore|import)-(\d{8})-(\d{6})\.db\.gz$")
+
+
+_KIND_RE = re.compile(r"^fitbit-(?:before-(freeing|wipe|restore|import)-)?\d{8}-\d{6}\.db(?:\.gz)?$")
+
+
+def backup_kind(name: str) -> str | None:
+    """"nightly", "before-freeing", "before-wipe", "before-restore", "before-import", or None
+    for a name that isn't one of ours."""
+    m = _KIND_RE.match(name)
+    if not m:
+        return None
+    return f"before-{m.group(1)}" if m.group(1) else "nightly"
 
 
 BACKUP_DIR_KEY = "backup_dir"

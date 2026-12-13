@@ -117,7 +117,13 @@ def status() -> dict:
             "demo": True,
             "account_known": True,
         }
-    token = load_token()
+    try:
+        token = load_token()
+    except Exception:
+        # A token that can't be decrypted (a restored backup from another machine's key) is as
+        # good as none: the Connection card then offers Reconnect.
+        logger.warning("the stored sign-in can't be read; treating it as not connected")
+        token = None
     if not token:
         return {"connected": False, "account_known": _account_known()}
     return {
