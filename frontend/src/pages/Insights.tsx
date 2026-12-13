@@ -122,14 +122,14 @@ export function Insights() {
             </div>
           )}
           <TrainingLoadCard load={data.training_load} windowDays={data.thresholds.training_lookback_days} />
-          {/* Like Today: two columns that stack their own cards (no shared rows, so no gaps),
-              and the last card in each stretches so both columns end level. */}
-          <div className="grid gap-5 @[704px]:col-span-2 @[704px]:grid-cols-2 @[704px]:gap-6">
-            <div className="flex min-w-0 flex-col gap-5 @[704px]:gap-6 @[704px]:[&>:last-child]:flex-1">
+          {/* Like Today: two columns that stack their own cards (no shared rows, so no gaps).
+              Cards keep their natural height (no stretching). */}
+          <div className="grid gap-5 @[704px]:col-span-2 @[704px]:grid-cols-2 @[704px]:items-start @[704px]:gap-6">
+            <div className="flex min-w-0 flex-col gap-5 @[704px]:gap-6">
               <SedentaryCard sedentary={data.sedentary} minStreak={data.thresholds.sedentary_min_streak_days} />
               <NapsCard naps={data.naps} />
             </div>
-            <div className="flex min-w-0 flex-col gap-5 @[704px]:gap-6 @[704px]:[&>:last-child]:flex-1">
+            <div className="flex min-w-0 flex-col gap-5 @[704px]:gap-6">
               <PeriodComparison />
             </div>
           </div>
