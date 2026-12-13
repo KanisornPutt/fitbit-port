@@ -7,6 +7,7 @@ import { HealthProfileCard } from '../components/settings/HealthProfileCard'
 import { HistoryCard } from '../components/settings/HistoryCard'
 import { LogsCard } from '../components/settings/LogsCard'
 import { SyncCard } from '../components/settings/SyncCard'
+import { WipeCard } from '../components/settings/WipeCard'
 import { CARD_CONTAINER } from '../components/settings/Zones'
 import { type AuthStatus, type ConnectionState, connectionState } from '../components/settings/settingsLogic'
 import { ThemeSwitch } from '../components/ThemeSwitch'
@@ -23,6 +24,7 @@ export const SETTINGS_SECTIONS = [
   { id: 'sec-history', label: 'History' },
   { id: 'sec-backups', label: 'Backups' },
   { id: 'sec-logs', label: 'Logs' },
+  { id: 'sec-wipe', label: 'Wipe data' },
 ] as const
 
 /** Sticky list of the cards beside the column (wide pages only). The link for the card in view is highlighted. */
@@ -83,7 +85,7 @@ const APPEARANCE_ZONES =
   '@[640px]:[&>div>:nth-child(3)]:col-start-2 @[640px]:[&>div>:nth-child(3)]:row-start-2 ' +
   '@[640px]:[&>div>:nth-child(4)]:col-start-2 @[640px]:[&>div>:nth-child(4)]:row-start-3 @[640px]:[&>div>:nth-child(4)]:max-w-[340px]'
 
-type AuthNotice = { ok: boolean; text: string }
+type AuthNotice = { ok: boolean; text: string; wipeHint?: boolean }
 
 const AUTH_ERRORS: Record<string, string> = {
   account_not_linked:
@@ -91,6 +93,8 @@ const AUTH_ERRORS: Record<string, string> = {
   invalid_state: "The sign-in couldn't be verified (it may have started in another tab). Please press Reconnect again.",
   identity_check_failed:
     "You're signed in, but Google Health didn't answer the account check. Try Sync now, or reconnect if it keeps failing.",
+  different_account:
+    "That's a different Google account from the one this data belongs to. FitBit Port keeps one account's data. To switch, wipe the data first (a backup is made), then connect the new account.",
 }
 
 /** The OAuth callback sends the browser back here with ?connected=1 or
@@ -98,7 +102,9 @@ const AUTH_ERRORS: Record<string, string> = {
 function readAuthNotice(): AuthNotice | null {
   const params = new URLSearchParams(window.location.search)
   const error = params.get('auth_error')
-  if (error) return { ok: false, text: AUTH_ERRORS[error] ?? 'Reconnecting failed. Please try again.' }
+  if (error) {
+    return { ok: false, text: AUTH_ERRORS[error] ?? 'Reconnecting failed. Please try again.', wipeHint: error === 'different_account' }
+  }
   if (params.get('connected') === '1') return { ok: true, text: 'Reconnected to Google Health. Syncing your latest data now.' }
   return null
 }
@@ -160,6 +166,13 @@ export function Settings() {
   const [backendStopping, setBackendStopping] = useState(false)
   const [authNotice] = useState(readAuthNotice)
   const syncedAfterReconnect = useRef(false)
+  const [wipeHighlighted, setWipeHighlighted] = useState(false)
+
+  function goToWipe() {
+    document.getElementById('sec-wipe')?.scrollIntoView?.({ behavior: 'smooth', block: 'center' })
+    setWipeHighlighted(true)
+    window.setTimeout(() => setWipeHighlighted(false), 3000)
+  }
 
   useEffect(() => {
     if (!authNotice) return
@@ -210,9 +223,18 @@ export function Settings() {
       {authNotice && (
         <p
           role="status"
-          className={`mb-4 flex items-start gap-2 rounded-xl border border-border bg-surface p-4 font-semibold ${authNotice.ok ? 'text-good-text' : 'text-attention-text'}`}
+          className={`mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-border bg-surface p-4 font-semibold ${authNotice.ok ? 'text-good-text' : 'text-attention-text'}`}
         >
-          {authNotice.text}
+          <span className="min-w-0 flex-1">{authNotice.text}</span>
+          {authNotice.wipeHint && (
+            <button
+              type="button"
+              onClick={goToWipe}
+              className="min-h-11 shrink-0 rounded-full border-[1.5px] border-attention px-[18px] font-semibold text-attention-text hover:bg-attention-bg"
+            >
+              Go to Wipe data
+            </button>
+          )}
         </p>
       )}
       {auth.isError && (
@@ -226,7 +248,7 @@ export function Settings() {
           <SectionList />
           <div id="settings-cards" className="mx-auto grid w-full min-w-0 max-w-[1040px] gap-6 @[940px]:mx-0">
             <HealthProfileCard />
-            <ConnectionCard state={state} loading={auth.isLoading} />
+            <ConnectionCard state={state} loading={auth.isLoading} accountKnown={!!auth.data?.account_known} />
             <Card as="section" id="sec-appearance" aria-label="Appearance" className={`${CARD_CONTAINER} ${APPEARANCE_ZONES}`}>
               <ThemeSwitch />
             </Card>
@@ -242,6 +264,7 @@ export function Settings() {
             <HistoryCard />
             <BackupCard />
             <LogsCard />
+            <WipeCard highlighted={wipeHighlighted} />
           </div>
         </div>
       </div>

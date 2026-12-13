@@ -1,9 +1,11 @@
 /* Google Health connection: a status pill in words, how old the sign-in is,
    and — when it's expired or about to — a prominent Reconnect action. */
 
-import { useId, useState } from 'react'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useId, useRef, useState } from 'react'
 import { formatNumber } from '../../lib/format'
-import { Card, StatusPill } from '../ui'
+import { Button, Card, StatusPill } from '../ui'
+import { Modal } from './Modal'
 import { CARD_CONTAINER, ZoneRow } from './Zones'
 import {
   type ConnectionState,
@@ -54,7 +56,76 @@ function ExpiryNotifyToggle() {
   )
 }
 
-export function ConnectionCard({ state, loading }: { state?: ConnectionState; loading: boolean }) {
+export async function disconnectGoogle(): Promise<{ connected: false; revoked: boolean | null }> {
+  const res = await fetch('/auth/disconnect', { method: 'POST' })
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}))
+    throw new Error(typeof body?.detail === 'string' ? body.detail : `Disconnecting failed (${res.status})`)
+  }
+  return res.json()
+}
+
+function DisconnectDialog({
+  running,
+  error,
+  onCancel,
+  onConfirm,
+}: {
+  running: boolean
+  error: string | null
+  onCancel: () => void
+  onConfirm: () => void
+}) {
+  const cancelRef = useRef<HTMLButtonElement>(null)
+  return (
+    <Modal title="Disconnect Google Health?" onClose={onCancel} busy={running} initialFocusRef={cancelRef}>
+      <p className="m-0 mt-3 text-fg-muted">
+        Syncing stops and the sign-in is removed (and revoked at Google). Your data stays. You can connect again later, but only with
+        the same Google account.
+      </p>
+      {error && (
+        <p role="alert" className="m-0 mt-3 rounded-xl bg-attention-bg px-3.5 py-2.5 text-sm font-semibold text-attention-text">
+          {error}
+        </p>
+      )}
+      <div className="mt-4 flex flex-wrap-reverse justify-end gap-2">
+        <button
+          ref={cancelRef}
+          type="button"
+          disabled={running}
+          onClick={onCancel}
+          className="min-h-11 rounded-full px-[18px] font-semibold text-fg-muted hover:text-fg disabled:opacity-45"
+        >
+          Cancel
+        </button>
+        <Button type="button" disabled={running} onClick={onConfirm} className="min-h-11 py-0">
+          Disconnect
+        </Button>
+      </div>
+    </Modal>
+  )
+}
+
+export function ConnectionCard({
+  state,
+  loading,
+  accountKnown = false,
+}: {
+  state?: ConnectionState
+  loading: boolean
+  /** An account is saved with the data: a disconnected card then says the data is waiting for it. */
+  accountKnown?: boolean
+}) {
+  const client = useQueryClient()
+  const [confirming, setConfirming] = useState(false)
+  const disconnect = useMutation({
+    mutationFn: disconnectGoogle,
+    onSuccess: () => {
+      setConfirming(false)
+      void client.invalidateQueries({ queryKey: ['auth-status'] })
+    },
+  })
+  const connected = state && state.kind !== 'disconnected'
   const urgent = state?.kind === 'expired' || state?.kind === 'disconnected'
   const soon = state?.kind === 'expiring'
 
@@ -83,7 +154,19 @@ export function ConnectionCard({ state, loading }: { state?: ConnectionState; lo
             {loading && <p className="m-0 text-fg-muted">Checking the connection…</p>}
 
             {state?.kind === 'disconnected' && (
-              <p className="m-0 text-fg">Connect your Google account to start pulling Fitbit data into this dashboard.</p>
+              <p className="m-0 text-fg">
+                {accountKnown
+                  ? 'Disconnected. Your data is kept and syncing is paused. Connect again with the same Google account to resume.'
+                  : 'No account is connected and there is no data yet. Connect your Google account to start pulling Fitbit data into this dashboard.'}
+              </p>
+            )}
+
+            {disconnect.isSuccess && (
+              <p role="status" className="m-0 text-sm text-fg-muted">
+                {disconnect.data.revoked === false
+                  ? "Disconnected here. Google couldn't be reached to revoke the sign-in, so you may remove it in your Google account's security settings."
+                  : 'Disconnected. The sign-in was revoked at Google.'}
+              </p>
             )}
 
             {state?.kind === 'expired' && (
@@ -120,18 +203,38 @@ export function ConnectionCard({ state, loading }: { state?: ConnectionState; lo
         }
         right={
           state && (
-            <div className="mt-5">
+            <div className="mt-5 flex flex-wrap items-center gap-3">
               <a
                 href="/auth/login"
                 className={`${linkButton} ${urgent || soon ? 'bg-main-text text-on-main' : 'border border-border bg-surface-2 text-fg'}`}
               >
                 {state.kind === 'disconnected' ? 'Connect Google Health' : urgent || soon ? 'Reconnect Google Health' : 'Reconnect early'}
               </a>
+              {connected && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    disconnect.reset()
+                    setConfirming(true)
+                  }}
+                  className="min-h-[46px] rounded-full border border-border px-[22px] font-semibold text-fg-muted hover:bg-surface-2 hover:text-fg"
+                >
+                  Disconnect
+                </button>
+              )}
             </div>
           )
         }
       />
       {(state?.kind === 'ok' || state?.kind === 'expiring') && notificationsSupported() && <ExpiryNotifyToggle />}
+      {confirming && (
+        <DisconnectDialog
+          running={disconnect.isPending}
+          error={disconnect.isError ? disconnect.error.message : null}
+          onCancel={() => setConfirming(false)}
+          onConfirm={() => disconnect.mutate()}
+        />
+      )}
     </Card>
   )
 }

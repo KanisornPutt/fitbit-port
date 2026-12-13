@@ -11,6 +11,8 @@ export type AuthStatus = {
   age_days?: number
   reconnect_recommended?: boolean
   obtained_at?: string
+  /** An account is saved with the data (false on a fresh install and after a wipe). */
+  account_known?: boolean
 }
 
 /** Testing-mode refresh tokens expire ~7 days after sign-in

@@ -50,6 +50,7 @@ const idleSync = (last_result: SyncStatus['last_result'] = null): SyncStatus => 
 })
 
 afterEach(() => {
+  vi.restoreAllMocks()
   vi.unstubAllGlobals()
   window.history.replaceState(null, '', '/')
 })
@@ -103,6 +104,20 @@ describe('Settings page', () => {
     expect(await screen.findByRole('status')).toHaveTextContent(/isn't linked in the google health app/i)
   })
 
+  it('explains a refused different account and the button scrolls to the highlighted Wipe card', async () => {
+    window.history.replaceState(null, '', '/settings?auth_error=different_account')
+    mockApi({ connected: true, age_days: 1, reconnect_recommended: false, account_known: true }, idleSync())
+    const scrollIntoView = vi.fn()
+    Object.defineProperty(window.HTMLElement.prototype, 'scrollIntoView', { value: scrollIntoView, configurable: true })
+    renderSettings()
+    expect(await screen.findByRole('status')).toHaveTextContent(/different Google account from the one this data belongs to/i)
+    fireEvent.click(screen.getByRole('button', { name: 'Go to Wipe data' }))
+    expect(scrollIntoView).toHaveBeenCalled()
+    expect(scrollIntoView.mock.contexts.at(-1)).toBe(document.getElementById('sec-wipe'))
+    expect(document.getElementById('sec-wipe')).toHaveClass('ring-2')
+    delete (window.HTMLElement.prototype as { scrollIntoView?: unknown }).scrollIntoView
+  })
+
   it('triggers a sync from "Sync now"', async () => {
     const fetchMock = mockApi({ connected: false }, idleSync())
     renderSettings()
@@ -113,7 +128,7 @@ describe('Settings page', () => {
 })
 
 describe('Settings layout (UX-01)', () => {
-  const ORDER = ['sec-health', 'sec-connection', 'sec-appearance', 'sec-coach', 'sec-sync', 'sec-history', 'sec-backups', 'sec-logs']
+  const ORDER = ['sec-health', 'sec-connection', 'sec-appearance', 'sec-coach', 'sec-sync', 'sec-history', 'sec-backups', 'sec-logs', 'sec-wipe']
 
   it('shows the cards in one column, in the phone order, with no two-column grid', async () => {
     mockApi({ connected: true, expired: false, age_days: 2.4, reconnect_recommended: false }, idleSync())
@@ -134,7 +149,7 @@ describe('Settings layout (UX-01)', () => {
     await screen.findByText('Connected')
     const nav = screen.getByRole('navigation', { name: 'Settings sections' })
     const links = within(nav).getAllByRole('link')
-    expect(links.map((a) => a.textContent)).toEqual(['Health profile', 'Connection', 'Appearance', 'Coach', 'Sync', 'History', 'Backups', 'Logs'])
+    expect(links.map((a) => a.textContent)).toEqual(['Health profile', 'Connection', 'Appearance', 'Coach', 'Sync', 'History', 'Backups', 'Logs', 'Wipe data'])
     expect(links.map((a) => a.getAttribute('href'))).toEqual(ORDER.map((id) => `#${id}`))
     for (const a of links) expect(document.getElementById(a.getAttribute('href')!.slice(1))).not.toBeNull()
     expect(links[0]).toHaveAttribute('aria-current', 'true')

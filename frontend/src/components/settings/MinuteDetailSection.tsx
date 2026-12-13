@@ -66,6 +66,8 @@ export type BringBackResult = {
   added: Record<string, number>
   nothing_to_bring_back: boolean
   new_cutoff?: string | null
+  /** The backup carries no account (made before accounts were checked): merged anyway, with this note. */
+  warning?: string | null
   backup?: string
   bytes_before?: number
   bytes_after?: number
@@ -296,6 +298,7 @@ function BringBackSection({ backups, freed, onDone }: { backups: RestorableBacku
             ))}
           </ul>
           {added.backup && <span className="mt-1 block font-medium">A safety backup was made first: {added.backup}</span>}
+          {added.warning && <span className="mt-1 block font-medium">{added.warning}</span>}
         </div>
       )}
     </div>
