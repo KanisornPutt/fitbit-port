@@ -14,6 +14,8 @@ from app.health_api.client import LOCAL_TZ
 # so they are skipped. The real export's result per source is in the build log (RT-09).
 WATCH = "Fitbit*"
 GHA = "Google Health App"
+ANY = "*"  # every source (a trailing * matches any prefix, here the empty one)
+PHONE = "Phone "
 
 
 @dataclass(frozen=True)
@@ -36,8 +38,12 @@ TYPES: dict[str, TypeSpec] = {
     for t in (
         _spec("steps", "Steps", "steps", (*_TS, "steps"), (WATCH,)),
         _spec("distance", "Distance", "distance", (*_TS, "distance"), (WATCH,)),
-        _spec("active_energy", "Active Energy Burned", "active energy", (*_TS, "Kilocalories"), (GHA,)),
-        _spec("calories", "Calories", "total calories", (*_TS, "calories"), (GHA, WATCH)),
+        # Active energy: the API's daily figure is the sum of every source (all sources matched it on
+        # 85 of 85 days of the real export; "Google Health App" alone on 14).
+        _spec("active_energy", "Active Energy Burned", "active energy", (*_TS, "Kilocalories"), (ANY,)),
+        # Calories: per day, "Google Health App" when it has that day, else the other non-phone
+        # sources (see plan.calories_batches); 99 of 109 days matched the API on the real export.
+        _spec("calories", "Calories", "total calories", (*_TS, "calories"), (ANY,)),
         _spec("azm", "Active Zone Minutes", "active zone minutes",
               (*_TS, "heart rate zone", "total minutes"), (WATCH, GHA)),
         _spec("tihrz", "Time In Heart Rate Zone", "time in heart-rate zones",

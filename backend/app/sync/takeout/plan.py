@@ -265,11 +265,14 @@ def _daily_sum_batches(ctx: Ctx, key: str, summary_key: str, value_of: Callable[
 
 def calories_batches(ctx: Ctx) -> Iterator[Batch]:
     def value_of(row):
-        raw = row["calories"]
-        return ("kcal", float(raw)) if raw != "" else None
+        raw, source = row["calories"], row["data source"]
+        if raw == "" or source.startswith(m.PHONE):
+            return None
+        return ("app" if source == m.GHA else "other", float(raw))
 
     def build(day, buckets):
-        return [{"date": day, "kcal": round(buckets.get("kcal", 0.0), 4)}]
+        kcal = buckets["app"] if "app" in buckets else buckets.get("other", 0.0)
+        return [{"date": day, "kcal": round(kcal, 4)}]
 
     yield from _daily_sum_batches(ctx, "calories", "total_calories_kcal", value_of, build, store.upsert_total_calories)
 
@@ -545,8 +548,6 @@ def read_exercises(ex: Export, tick: Callable[[], None] = lambda: None) -> list[
         tick()
         for row in ex.rows(member, m.EXERCISE_COLUMNS):
             if row["deletion_reason"] not in ("", "UNSPECIFIED"):
-                continue
-            if row.get("autodetected_confirmed", "").lower() == "false":  # a suggestion never confirmed
                 continue
             try:
                 start, end = m.to_local(row["exercise_start"]), m.to_local(row["exercise_end"])

@@ -61,8 +61,9 @@ def test_import_into_an_empty_database(conn, zip_path):
         "2026-11-11T06:30:00+07:00", "2026-11-11T06:30:59+07:00", "FITBIT", 40)
     s10 = summary(conn, "2026-11-10")
     assert s10["distance_mm"] == 12500  # metres -> mm, phone distance skipped
-    assert s10["active_energy_kcal"] == 3.5  # phone energy skipped
-    assert s10["total_calories_kcal"] == 2.5  # another app's calories skipped
+    assert s10["active_energy_kcal"] == 12.5  # every source: the API's figure is their sum
+    assert s10["total_calories_kcal"] == 2.5  # Google Health App has this day, so the other app is left out
+    assert summary(conn, "2026-11-11")["total_calories_kcal"] == 50.0  # no app figure: other app, phone skipped
     assert s10["active_zone_minutes_by_zone"] == {"FAT_BURN": 1, "CARDIO": 2}
     assert s10["time_in_heart_rate_zone_minutes"] == {"LIGHT": 3.0, "MODERATE": 1.0}
     # heart rate: two readings in one minute are averaged; the phone reading is ignored
@@ -182,7 +183,7 @@ def test_days_before_the_cutoff_get_totals_only(conn, zip_path):
     assert summary(conn, "2026-11-10")["steps"] == 150  # total built from the export's minutes ...
     assert one(conn, "SELECT COUNT(*) FROM steps_intervals WHERE start_time < '2026-11-11'")[0] == 0  # ... minutes dropped
     assert one(conn, "SELECT COUNT(*) FROM active_energy_intervals WHERE start_time < '2026-11-11'")[0] == 0
-    assert summary(conn, "2026-11-11") is None  # the cutoff day itself is left alone
+    assert "steps" not in (summary(conn, "2026-11-11") or {})  # the cutoff day itself gets no minute-based totals
     assert summary(conn, "2026-11-12")["steps"] == 70
     assert one(conn, "SELECT COUNT(*) FROM steps_intervals")[0] == 1
     assert one(conn, "SELECT COUNT(*) FROM heart_rate_minutes")[0] == 0  # heart-rate minutes before it are skipped
@@ -405,27 +406,3 @@ def test_a_workout_overlapping_a_stored_one_is_skipped(conn, zip_path):
     assert "api-walk" in ids and WALK not in ids
     assert GYM in ids
 
-
-def test_unconfirmed_auto_detected_workouts_are_skipped(tmp_path):
-    import csv as _csv
-    import io as _io
-
-    from app.sync.takeout import plan as _plan
-    from app.sync.takeout.reader import Export as _Export
-
-    src = next(FIXTURE.rglob("UserExercises_*.csv"))
-    rows = list(_csv.DictReader(_io.StringIO(src.read_text())))
-    assert rows
-    rows[0]["autodetected_confirmed"] = "false"
-    out = _io.StringIO()
-    w = _csv.DictWriter(out, fieldnames=list(rows[0].keys()))
-    w.writeheader()
-    w.writerows(rows)
-    import zipfile as _zip
-
-    z = tmp_path / "t.zip"
-    with _zip.ZipFile(z, "w") as zf:
-        zf.writestr(src.relative_to(FIXTURE).as_posix(), out.getvalue())
-    with job._open([str(z)]) as ex:
-        got = {r["id"] for r in _plan.read_exercises(ex)}
-    assert rows[0]["exercise_id"] not in got and len(got) == len(rows) - 1

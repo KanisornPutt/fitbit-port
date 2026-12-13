@@ -2,3 +2,5 @@ timestamp,calories,data source
 2026-11-10T03:00:00Z,1.25,Google Health App
 2026-11-10T03:01:00Z,1.25,Google Health App
 2026-11-10T03:02:00Z,77.0,Hevy Health Connect
+2026-11-11T03:00:00Z,50.0,Hevy Health Connect
+2026-11-11T03:01:00Z,8.0,Phone Health Kit
