@@ -6,7 +6,7 @@
 
 A local-only, single-user health dashboard for Fitbit Air data. It syncs from the Google Health API into SQLite on your machine and shows sleep, activity, vitals, goals, insights and a daily journal in a React dashboard. It includes an **AI coach** that answers questions about your own data, writes a short morning digest and notes on each page, and can save notes, tries and goals after your yes. The coach runs on your Claude Pro/Max plan through Claude Code (no API key) and is also available in Claude Code and Claude Desktop through an MCP server.
 
-**Current version: 0.10.1.** 0.11 (sleep score) is being built on the `release-0.11` branch. Release notes are in [docs/releases/](docs/releases/) and the [CHANGELOG](CHANGELOG.md). Documentation: [docs/README.md](docs/README.md).
+**Current version: 0.11.1** ([release notes for 0.11.0 and 0.11.1](docs/releases/v0.11.0-v0.11.1.md)). All release notes are in [docs/releases/](docs/releases/) and the [CHANGELOG](CHANGELOG.md). Documentation: [docs/README.md](docs/README.md).
 
 | Light | Dark |
 |---|---|
@@ -17,20 +17,21 @@ A local-only, single-user health dashboard for Fitbit Air data. It syncs from th
 ## Features
 
 - **Today:** last night's sleep with its sleep score, a 0–100 recovery score, steps, the journal check-in, coach notes, goals and a health monitor.
-- **Sleep score and breakdown** *(new, 0.11 in progress on `release-0.11`)*: our own 0–100 score for each night, built from five parts. Each part is measured against a published standard for your age group (National Sleep Foundation) or against your own usual:
+- **Sleep score and breakdown** *(0.11)*: our own 0–100 score for each night, built from five parts. Each part is measured against a published standard for your age group (National Sleep Foundation) or against your own usual:
   - **Duration** (35 points): time asleep against your goal.
   - **Continuity** (25): time to fall asleep, wake-ups over 5 minutes, awake time and short stirs.
   - **Restoration** (20): sleeping heart rate and overnight HRV against your own baseline.
   - **Depth** (10): deep and REM share.
   - **Regularity** (10): bedtime against your usual. Going to bed earlier is treated as progress, down to 10 PM.
-  - **What the Sleep page shows:** a score dial with the five parts and what cost the most points, the last seven nights' scores, and "Against the standard / usual" ranges for every measure.
+  - **What the Sleep page shows:** a score dial with the five parts and what cost the most points, the last seven nights' scores, "Through the night" (the stage timeline with your HRV every five minutes under it), and "Against the standard / usual" ranges for every measure.
   - **What Today shows:** the dial, the band (Great, Good, Fair or Low) and the parts that lost the most points.
+- **Overnight HRV** *(0.11.1)*: 5-minute HRV readings from your tracker during sleep. A night whose readings cover less than half of your time asleep counts as a low-quality reading and is left out of the recovery score, the trend and Insights.
 - **Health profile:** a birth date (stays on your computer) picks the age group for the sleep standards. Height and weight are shown from Fitbit.
 - **Sleep, Activity and Vitals:** day-by-day charts, each measured against your own usual range.
 - **Insights:** trends across weeks, training load vs. recovery, and which habits go with better or worse recovery.
 - **Journal and Goals:** a daily check-in (mood, feelings, factors, habits) and goals you can track and reorder.
 - **Coach:** chat about your own data, a morning digest and short notes on each page.
-- **Settings:** health profile, connection, appearance, the coach, sync and history, and backups.
+- **Settings:** health profile, connection, appearance (with Auto theme switch times), the coach, sync and history, backups and logs.
 - Light, dark and auto themes, and a layout that works from phone width up.
 
 ## Pages
@@ -56,7 +57,7 @@ Full-page screenshots in the order of the tabs (demo data, dark theme, 1440 px w
 </details>
 
 <details open>
-<summary><b>Sleep</b>: sleep score, the past seven nights and "Against the standard / usual"</summary>
+<summary><b>Sleep</b>: sleep score, the past seven nights, "Through the night" and "Against the standard / usual"</summary>
 
 ![Sleep page, full page (demo data)](docs/images/pages/sleep.png)
 </details>
@@ -101,6 +102,7 @@ Full-page screenshots in the order of the tabs (demo data, dark theme, 1440 px w
 - [Coach chat engine](docs/guides/coach-chat-engine.md): how the dashboard coach runs on your local Claude Code, the digest, page notes, what's logged and `make eval`
 - [MCP server setup](docs/guides/mcp-server-setup.md): use the coach's tools, routines and playbook from Claude Code or Claude Desktop
 - [History import](docs/guides/history-import.md): fill older history from the API
+- [Google OAuth setup](docs/guides/google-oauth-setup.md) and [Testing mode](docs/guides/oauth-testing-mode.md): your own Google client, and why the sign-in expires weekly
 
 ## Stack
 

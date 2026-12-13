@@ -340,6 +340,25 @@ def main(argv: list[str] | None = None) -> None:
             skin.append({"date": d, "nightly_celsius": round(baseline_t + rng.gauss(0, 0.2) + 0.15 * drink, 2), "baseline_celsius": round(baseline_t, 2)})
         store.upsert_daily_resting_heart_rate(conn, rhr)
         store.upsert_daily_heart_rate_variability(conn, hrv)
+        # RH-05: 5-minute overnight readings during sleep stages, averaging the night's value,
+        # higher in deep sleep, so the Sleep page's "Through the night" curve shows.
+        # Own generator, so the rest of the seed is unchanged.
+        rng_hrv = random.Random(SEED + 2)
+        nightly = {r["date"]: r["milliseconds"] for r in hrv}
+        lift = {"DEEP": 1.18, "REM": 0.92, "LIGHT": 0.98}
+        samples = []
+        for d, n in nights.items():
+            if d not in nightly:
+                continue
+            for st in n["stages"]:
+                if st["type"] not in lift:
+                    continue
+                t = st["start"] + timedelta(minutes=(5 - st["start"].minute % 5) % 5)
+                while t < st["end"]:
+                    v = nightly[d] * lift[st["type"]] * (1 + rng_hrv.gauss(0, 0.09))
+                    samples.append({"timestamp": t.replace(second=0, microsecond=0), "milliseconds": round(_clip(v, 12, 120), 1)})
+                    t += timedelta(minutes=5)
+        store.upsert_hrv_samples(conn, samples)
         store.upsert_daily_oxygen_saturation(conn, spo2)
         store.upsert_daily_respiratory_rate(conn, resp)
         store.upsert_daily_sleep_temperature_derivations(conn, skin)
