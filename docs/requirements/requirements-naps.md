@@ -1,6 +1,6 @@
 # FitBit Port — Requirements: nap detail, and the coach noticing naps
 
-_Status: **DRAFT 2026-12-13**, awaiting approval. Release 0.12.1 (your call, 2026-12-13), alongside [requirements-release-0.12.1.md](requirements-release-0.12.1.md). · Backlog item 16._
+_Status: **APPROVED 2026-12-13** as recommended (D-N1–D-N6). Release 0.12.1 (your call, 2026-12-13), alongside [requirements-release-0.12.1.md](requirements-release-0.12.1.md). · Backlog item 16._
 
 ## Background
 
