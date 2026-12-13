@@ -1,0 +1,6 @@
+timestamp,steps,data source
+2026-11-10T03:00:00Z,100,Fitbit Air
+2026-11-10T03:01:00Z,50,Fitbit Air
+2026-11-10T03:00:00Z,999,Phone Health Connect
+2026-11-10T23:30:00Z,40,Fitbit Air
+2026-11-12T04:00:00Z,70,Fitbit Air

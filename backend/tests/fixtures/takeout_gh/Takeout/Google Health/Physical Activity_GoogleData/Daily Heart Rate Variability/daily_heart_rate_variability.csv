@@ -1,0 +1,2 @@
+timestamp,average heart rate variability milliseconds,non rem heart rate beats per minute,entropy,deep sleep root mean square of successive differences milliseconds,data source
+2026-11-10T00:00:00Z,40.5,55.0,2.1,50.0,Google Health App

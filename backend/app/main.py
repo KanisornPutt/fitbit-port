@@ -20,6 +20,7 @@ from app.api import logs as logs_router
 from app.api import sleep as sleep_router
 from app.api import summary as summary_router
 from app.api import sync as sync_router
+from app.api import takeout as takeout_router
 from app.api import service as service_router
 from app.api import trends as trends_router
 from app.api import vitals as vitals_router
@@ -133,7 +134,10 @@ async def reject_cross_site_writes(request, call_next):
 
 @app.middleware("http")
 async def hold_writes_during_maintenance(request, call_next):
-    # While the maintenance pause is on (wipe, later restore/import), writes get 503.
+    # While the maintenance pause is on (wipe, restore, Takeout import), writes get 503. The one
+    # exception: Stop for the Takeout import, which runs inside the pause it is meant to end.
+    if request.url.path == "/api/takeout/stop":
+        return await call_next(request)
     return maintenance.busy_response(request.method) or await call_next(request)
 
 
@@ -142,6 +146,7 @@ app.include_router(data_router.router)
 app.include_router(backup_router.router)
 app.include_router(logs_router.router)
 app.include_router(sync_router.router)
+app.include_router(takeout_router.router)
 app.include_router(service_router.router)
 app.include_router(summary_router.router)
 app.include_router(sleep_router.router)

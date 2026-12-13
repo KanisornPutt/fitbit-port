@@ -1,0 +1,2 @@
+fitbit_id,encoded_fitbit_id,email,first_name,last_name,display_name,birthday,gender,country,timezone,creation_time
+111111111,TESTID01,nobody@example.invalid,Test,Person,Test,2000-01-01,OTHER,XX,Asia/Bangkok,2020-01-01T00:00:00Z

@@ -186,23 +186,50 @@ def _run(argv: list[str]) -> str | None:
 _PICKERS = {
     "folder": (True, "Choose a backup folder", None, None),
     "file": (False, "Choose a FitBit Port backup", "FitBit Port backup | *.db.gz *.db", "*.db.gz *.db|FitBit Port backup"),
+    "takeout-zip": (False, "Choose the Google Takeout export (.zip), or several parts", "Takeout export | *.zip", "*.zip|Takeout export"),
+    "takeout-folder": (True, "Choose the extracted Google Takeout folder", None, None),
 }
 
 
 def pick_path(kind: str) -> str | None:
     """Show a native picker (see _PICKERS). Returns the path, or None when cancelled.
     Raises PickerUnavailable when this machine has no picker."""
+    paths = pick_paths(kind, multiple=False)
+    return paths[0] if paths else None
+
+
+def pick_paths(kind: str, multiple: bool = False) -> list[str]:
+    """Like pick_path, but may return several files (Takeout splits big exports into parts).
+    An empty list means cancelled. Raises PickerUnavailable when this machine has no picker."""
     is_dir, title, zfilter, kfilter = _PICKERS[kind]
+    multiple = multiple and not is_dir
+    out: str | None = None
     if sys.platform != "darwin":
         if shutil.which("zenity"):
             argv = ["zenity", "--file-selection", f"--title={title}"]
             argv += ["--directory"] if is_dir else [f"--file-filter={zfilter}"]
-            return _run(argv)
-        if shutil.which("kdialog"):
+            if multiple:
+                argv += ["--multiple", "--separator=\n"]
+            out = _run(argv)
+        elif shutil.which("kdialog"):
             if is_dir:
-                return _run(["kdialog", "--getexistingdirectory", str(Path.home()), "--title", title])
-            return _run(["kdialog", "--getopenfilename", str(Path.home()), kfilter, "--title", title])
+                out = _run(["kdialog", "--getexistingdirectory", str(Path.home()), "--title", title])
+            else:
+                argv = ["kdialog", "--getopenfilename", str(Path.home()), kfilter, "--title", title]
+                if multiple:
+                    argv[1:1] = ["--multiple", "--separate-output"]
+                out = _run(argv)
+        else:
+            raise PickerUnavailable("No file picker is available here.")
     elif shutil.which("osascript"):
-        script = f'POSIX path of (choose {"folder" if is_dir else "file"} with prompt "{title}")'
-        return _run(["osascript", "-e", script])
-    raise PickerUnavailable("No file picker is available here.")
+        if multiple:
+            script = (f'set f to choose file with prompt "{title}" with multiple selections allowed\n'
+                      "set out to {}\nrepeat with x in f\nset end of out to POSIX path of x\nend repeat\n"
+                      'set AppleScript\'s text item delimiters to linefeed\nreturn out as text')
+            out = _run(["osascript", "-e", script])
+        else:
+            script = f'POSIX path of (choose {"folder" if is_dir else "file"} with prompt "{title}")'
+            out = _run(["osascript", "-e", script])
+    else:
+        raise PickerUnavailable("No file picker is available here.")
+    return [line for line in (out or "").splitlines() if line.strip()]

@@ -1,0 +1,2 @@
+timestamp,nightly temperature celsius,baseline temperature celsius,relative nightly stddev 30d celsius,data source
+2026-11-10T00:00:00Z,33.1,33.0,0.4,Google Health App

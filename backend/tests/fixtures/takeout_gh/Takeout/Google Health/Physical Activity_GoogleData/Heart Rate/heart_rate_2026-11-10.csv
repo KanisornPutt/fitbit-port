@@ -1,0 +1,5 @@
+timestamp,beats per minute,data source
+2026-11-10T03:00:05Z,60.0,Fitbit Air
+2026-11-10T03:00:35Z,70.0,Fitbit Air
+2026-11-10T03:01:10Z,80.0,Fitbit Air
+2026-11-10T03:02:00Z,150.0,Phone Health Connect

@@ -1,0 +1,5 @@
+timestamp,heart rate zone type,heart rate zone number,data source
+2026-11-10T03:00:00Z,LIGHT,ZONE0,Google Health App
+2026-11-10T03:01:00Z,LIGHT,ZONE0,Google Health App
+2026-11-10T03:02:00Z,LIGHT,ZONE0,Google Health App
+2026-11-10T03:03:00Z,MODERATE,ZONE2,Google Health App

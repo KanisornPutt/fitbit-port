@@ -1,0 +1,4 @@
+sleep_id,sleep_type,minutes_in_sleep_period,minutes_after_wake_up,minutes_to_fall_asleep,minutes_asleep,minutes_awake,minutes_longest_awakening,minutes_to_persistent_sleep,start_utc_offset,sleep_start,end_utc_offset,sleep_end,data_source,algorithm_version,sleep_created,sleep_last_updated
+1000000000000000001,STAGES,480,0,5,440,40,10,5,+07:00,2026-11-09T16:00:00Z,+07:00,2026-11-10T00:00:00Z,DERIVED,sleep_session_v2,2026-11-10T01:00:00Z,2026-11-10T01:00:00Z
+1000000000000000002,STAGES,500,0,5,450,50,10,5,+07:00,2026-11-09T15:50:00Z,+07:00,2026-11-10T00:10:00Z,DERIVED,sleep_session_v2,2026-11-10T02:00:00Z,2026-11-10T02:00:00Z
+1000000000000000003,STAGES,420,0,5,400,20,10,5,+07:00,2026-11-10T16:00:00Z,+07:00,2026-11-10T23:00:00Z,DERIVED,sleep_session_v2,2026-11-11T01:00:00Z,2026-11-11T01:00:00Z
