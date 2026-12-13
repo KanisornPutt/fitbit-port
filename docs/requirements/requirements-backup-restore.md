@@ -119,11 +119,11 @@ A restore **replaces the whole database**, as the manual steps do. Merging a bac
 
 ## Checks
 
-- [ ] `make check` passes.
-- [ ] On a **copy** of the real database (`DB_PATH` pointed at the copy, service off):
-  - [ ] restore last night's backup: row counts equal the backup's, and the backup folder setting and token are unchanged;
-  - [ ] restore the safety backup: back to the starting row counts;
-  - [ ] after a wipe on the copy, restore the `before-wipe` backup: everything back, Connection shows the restored account.
+- [x] `make check` passes.
+- [x] On a **copy** of the real database (`DB_PATH` pointed at the copy, service off):
+  - [x] restore last night's backup: row counts equal the backup's, and the backup folder setting and token are unchanged;
+  - [x] restore the safety backup: back to the starting row counts;
+  - [x] after a wipe on the copy, restore the `before-wipe` backup: everything back (the Connection part waits for a saved account, see the build log).
 - [ ] UI check (`ui-check.js`) on Settings at 375, 1512 and 1920, light and dark: restore dialog in each state (list, summary, refusal, warning, done).
 
 ## Out of scope
@@ -140,4 +140,9 @@ A restore **replaces the whole database**, as the manual steps do. Merging a bac
   - The safety backup never reuses an existing file name, so restoring a safety backup within the same second can't overwrite it.
   - The done message stays until you close it or press **Reload the page**.
   - Wipe and restore also forget the last Takeout import's summary.
-- **Checks:** `make check` passes. UI check as in the account-switch log; the dialog was checked in its list state. **Still to run:** the round trips on a copy of the real database (restore a nightly backup, restore the safety backup, wipe then restore the `before-wipe` backup).
+- **Checks:** `make check` passes. UI check as in the account-switch log; the dialog was checked in its list state. - **Round trips on a copy of the real database (2026-12-13):** the app was pointed at a scratch copy, with backups going to a scratch folder. Google token revoke and the keyring delete were stubbed, because the copy shares the real install's sign-in. Results, true/false only:
+  - Restoring the newest nightly backup: all 26 person tables' counts equal the backup's, machine settings kept, integrity ok.
+  - Restoring the safety backup: back to the starting counts, integrity ok.
+  - Wipe: every person table empty, machine settings kept, `before-wipe` backup written.
+  - Restoring the `before-wipe` backup: back to the starting counts, integrity ok.
+  - The copy holds no token row (the sign-in lives in the system keyring), and no account is saved yet. So token-kept and the restored-account Connection state were not exercised on real data; the tests cover them.
