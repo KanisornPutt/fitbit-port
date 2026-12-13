@@ -11,6 +11,7 @@ from app.db.session import get_connection
 from app.api.sleep import _asleep_minutes, _time_in_bed_minutes
 from app.metrics.sleep import night_date, stage_segments
 from app.metrics.sleep_nightly import night_qualities
+from app.metrics.early_warning import compute_early_warning
 from app.metrics.service import compute_anomaly_flags, compute_recovery
 
 router = APIRouter(prefix="/api", tags=["summary"])
@@ -119,6 +120,7 @@ def get_summary() -> dict:
         # Same FR-013 flags the Vitals page shows, so a metric flagged there
         # is never shown as in range on Today.
         all_flags = compute_anomaly_flags(conn)
+        early_warning = compute_early_warning(conn)
     return {
         "date": today,
         "last_night_sleep": last_night_sleep,
@@ -129,4 +131,6 @@ def get_summary() -> dict:
         # RH-05: last night's overnight HRV coverage; a low-quality reading is left out.
         "hrv_quality": hrv_q,
         "anomaly_flags": annotate_flags({m: all_flags[m] for m in VITALS_FOR_SUMMARY if m in all_flags}),
+        # 0.12.2 REW-02: several vitals drifting the worse way together, or None.
+        "early_warning": early_warning,
     }

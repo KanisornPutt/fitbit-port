@@ -7,7 +7,7 @@ from typing import Literal
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
 
-from app.chat import digest, page_notes
+from app.chat import digest, page_notes, weekly
 from app.coach_tools.notes import (
     InvalidNoteError,
     NoteNotFoundError,
@@ -69,3 +69,41 @@ def put_coach_settings(body: CoachSettingsBody) -> dict:
     if body.page_notes_enabled is not None:
         page_notes.set_enabled(body.page_notes_enabled)
     return digest.settings_payload()
+
+
+# -- 0.12.2 Part B: the automatic weekly review (RWR-04) ------------------------
+
+
+@router.get("/weekly")
+def get_weekly() -> dict:
+    """The latest review, up to 8 earlier ones, and the settings and run state."""
+    return weekly.payload()
+
+
+class WeeklySettingsBody(BaseModel):
+    """Every field is optional: only the ones sent change."""
+
+    enabled: bool | None = None
+    day: int | None = None  # 0 = Sunday .. 6 = Saturday
+
+
+@router.put("/weekly/settings")
+def put_weekly_settings(body: WeeklySettingsBody) -> dict:
+    if body.day is not None:
+        try:
+            weekly.set_day(body.day)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+    if body.enabled is not None:
+        weekly.set_enabled(body.enabled)
+    return weekly.payload()
+
+
+@router.post("/weekly/run", status_code=202)
+async def run_weekly_now() -> dict:
+    """Write a fresh review of the 7 days ending yesterday, in the background."""
+    try:
+        weekly.run_now()
+    except weekly.WeeklyUnavailable as exc:
+        raise HTTPException(status_code=429 if exc.code == "limit" else 409, detail=str(exc)) from exc
+    return weekly.payload()

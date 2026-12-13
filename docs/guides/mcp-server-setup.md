@@ -98,12 +98,15 @@ or unparseable dates are an error). About 0.7 KB for a typical day.
  "journal": {"mood": 4, "mood_label": "Mildly pleasant", "feelings": ["content"], "factors": ["work"], "habits": ["gym"], "note": "..."},
  "recovery": 60.8,
  "flags": [{"metric": "rhr", "side": "high", "nights": 2}],
+ "early_warning": {"level": "watch", "nights": 2, "since": "2026-12-04", "measures": [{"vital": "rhr", "side": "high", "z": 1.8}, {"vital": "skin_temp", "side": "high", "z": 1.6}]},
  "missing": [{"field": "azm", "reason": "not recorded"}]}
 ```
 
 - `usual` is the `[low, high]` range for that vital (the dashboard's anomaly
   range, current as of now); `flags` lists vitals outside it on the worse side.
-  Flags mean "worth paying attention to", not a diagnosis.
+  Flags mean "worth paying attention to", not a diagnosis. `early_warning` (0.12.2) is
+  `null` unless 2+ vitals have sat 1.5+ SD on their worse side of usual for 2+
+  nights in a row (`level` "watch", or "strong" with 3+ vitals or 3+ nights).
 - `habits` lists the habits logged as *yes* for the day; `sleep` is the main
   sleep of the night; `naps` lists that day's other sleeps (never counted in
   sleep figures; `[]` when none).

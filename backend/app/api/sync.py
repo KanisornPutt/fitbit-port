@@ -2,7 +2,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
 from app import app_settings
-from app.chat import digest
+from app.chat import digest, weekly
 from app.config import SYNC_DISABLED_MESSAGE, settings
 from app.sync import history_import
 from app.sync import status as sync_status
@@ -22,6 +22,7 @@ async def sync_now() -> dict:
     if not started:
         return {"status": "already_syncing", "results": None}
     digest.maybe_run_digest()
+    weekly.maybe_run_weekly()
     return {"status": "ok", "results": results}
 
 

@@ -8,6 +8,7 @@ import { type CoachSettings, fetchCoachSettings, updateCoachSettings } from '../
 import { useChat } from '../coach/ChatProvider'
 import { Card, WhyDisabled } from '../ui'
 import { CoachUsage } from './CoachUsage'
+import { WeeklyReviewSettings } from './WeeklyReviewSettings'
 import { CARD_CONTAINER, ZoneRow } from './Zones'
 
 export function digestLine(data: CoachSettings, now: Date = new Date()): string {
@@ -260,6 +261,8 @@ export function CoachCard() {
               />
             }
           />
+
+          <WeeklyReviewSettings Switch={Switch} />
         </>
       )}
       {save.isError && (

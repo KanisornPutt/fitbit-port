@@ -1,6 +1,6 @@
 # FitBit Port — Requirements: release 0.12.2 (early-warning signal, automatic weekly review)
 
-_Status: **DRAFT 2026-12-14; your answers recorded 2026-12-14** (see Open questions), build planned 2026-12-15. Follows 0.12.1 on its own branch `release-0.12.2`. · Backlog items 13 and 14._
+_Status: **DRAFT 2026-12-14; your answers recorded 2026-12-14; BUILT 2026-12-14** on `release-0.12.2` at your request ("implement it now, I'll review tomorrow"); not pushed. Build log at the end. Follows 0.12.1 on its own branch `release-0.12.2`. · Backlog items 13 and 14._
 
 Two parts:
 
@@ -170,10 +170,10 @@ They share nothing except the release, so either can be built or dropped on its 
 
 ## Checks
 
-- [ ] `make check` passes.
-- [ ] Part A on a copy of the real database: the signal history over the stored nights matches the rate above; nothing fires on today unless the rule is met.
+- [x] `make check` passes.
+- [x] Part A on a copy of the real database: the signal history over the stored nights matches the rate above; nothing fires on today unless the rule is met.
 - [ ] Part B: one real run with "Run now" (after you approve the build); the note reads well and its numbers match the Insights "This week vs. last week" card.
-- [ ] Demo: the Vitals band, the Insights "Week in review" card and Settings; `ui-check.js` at 375, 1512 and 1920, light and dark.
+- [x] Demo: the Vitals band, the Insights "Week in review" card and Settings; `ui-check.js` at 375, 1512 and 1920, light and dark.
 
 ## Out of scope
 
@@ -182,3 +182,53 @@ They share nothing except the release, so either can be built or dropped on its 
 - A history table for signals; they're computed on read.
 - Changing the existing per-measure Vitals flags.
 - Monthly reviews.
+
+## Build log (2026-12-14)
+
+Built on `release-0.12.2` (branched from `release-0.12.1`). Committed locally, not pushed.
+
+**Part A — early-warning signal**
+- `app/metrics/early_warning.py`:
+  - `early_warning_by_day` and `compute_early_warning`, with the thresholds in `config.yaml` (`early_warning:`).
+  - The usual is worked out per night: up to 28 values before the 14 nights ending that night, at least 7.
+  - A gap night breaks the streak.
+  - The latest night is today's, or yesterday's until today's vitals sync.
+- **Change from REW-02:** Today reads the signal from `/api/summary`, not `/api/insights`, because Today uses the summary. `/api/vitals` has `early_warning` and `early_warning_days`.
+- **Coach:**
+  - `get_day` has an `early_warning` block (level, nights, since, and the measures with `vital`, `side` and `z`).
+  - The digest prompt leads with the signal when it's on. If it can't be worked out, the digest runs without it.
+  - The playbook has an "Early-warning signal" line.
+- **UI:**
+  - `EarlyWarningNote` appears at the top of Today's Health monitor and above the Vitals charts.
+  - On Vitals, a light column marks each signal night on every chart, and the chart's screen-reader label names those nights.
+- **Demo:** a 3-night drift about three weeks back. The band shows 2 of those nights: a streak needs 2 nights before it counts, so the first drift night isn't marked. Today stays clear.
+
+**Part B — weekly review**
+- `app/chat/weekly.py`:
+  - The automatic run happens on the review day, or catches up later that week. Run now is limited to 3 a day.
+  - It never writes at the same time as the digest. The digest also waits for the weekly review.
+  - It logs `run_kind = weekly`.
+- **Storage:**
+  - Reviews are coach notes with `kind = review` and `source = weekly`. A review for the same 7 days replaces the old one.
+  - Reviews are left out of `list_coach_notes`, so they stay off Today's card and out of the coach's `get_coach_notes`.
+  - The coach's own save tool can't write one.
+  - **Not done from RWR-03:** a way for the coach to ask for past reviews. It doesn't see them yet.
+- **API:** `GET /api/coach/weekly`, `PUT /api/coach/weekly/settings` (switch and day) and `POST /api/coach/weekly/run`.
+- **UI:**
+  - The "Week in review" card at the top of Insights: dates, recap and lines with "Next week" in bold, Run now (shows "Writing…" and re-reads every 4 s while running), Discuss in chat (prefills the review), a "Review settings" link, and "Previous weeks".
+  - Today's line on the review day, once that week's review is written.
+  - Settings → Coach → Weekly review: the switch, the review-day picker and Run now.
+  - The Settings usage meter counts weekly reviews on their own.
+- **Demo:** two fixed reviews for the last two Sunday runs.
+
+**Found and fixed during the build**
+- The sync-hook test began starting a real coach run once the hook also called the weekly review: today (Monday) is inside the catch-up window. A `conftest.py` fixture now makes the weekly hook a no-op outside its own tests.
+- I checked the real database read-only: it has no weekly usage rows and no review notes. Those test runs only touched test databases.
+
+**Checks**
+- `make check`: 875 backend, 621 frontend, `tsc` clean.
+- `ui-check.js` on the demo (Today with the banner, Vitals with the band, Insights with the card, Settings), at 375 light, 1512 dark, and 1920 light and dark. No contrast failures, overflow or small text.
+  - Settings flags 3 small targets: the "Review day" label and the existing "Birth date" and "Look back" labels. The select itself is 44 px.
+  - The Today banner was checked by briefly raising the demo's last two nights, then reseeding the demo.
+- Real data (a scratch copy, deleted afterwards): the signal would have been on for about 0.7% of nights, never "stronger", and it's off today. That's quieter than the 1.5% estimate above, because the built rule leaves the last 14 nights out of each night's usual.
+- Not done: a real "Run now", which needs you (Checks above).

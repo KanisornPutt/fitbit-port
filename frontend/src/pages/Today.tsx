@@ -6,6 +6,7 @@
 import { useQuery } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import { CoachNotesCard } from '../components/today/CoachNotesCard'
+import { WeeklyReadyLine } from '../components/insights/WeekInReviewCard'
 import { GoalsStrip } from '../components/today/GoalsStrip'
 import { JournalCard } from '../components/today/JournalCard'
 import { HealthMonitor } from '../components/today/HealthMonitor'
@@ -145,8 +146,15 @@ export function Today() {
         </div>
         {/* Coach notes: a full-width panel (notes, then the goals strip) between
             the top area and Health monitor (UX-02, option B). */}
-        <CoachNotesCard footer={<GoalsStrip />} />
-        <HealthMonitor vitals={data?.vitals} flags={flags} />
+        <CoachNotesCard
+          footer={
+            <>
+              <WeeklyReadyLine />
+              <GoalsStrip />
+            </>
+          }
+        />
+        <HealthMonitor vitals={data?.vitals} flags={flags} earlyWarning={data?.early_warning} />
       </div>
       )}
     </div>

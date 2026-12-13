@@ -82,3 +82,29 @@ Write my weekly review for {window} from my FitBit Port data.
 {BUDGET}
 {BOUNDARY}
 {FORMAT}"""
+
+
+def weekly_auto_prompt(start: str, end: str) -> str:
+    """0.12.2 RWR-02: the automatic weekly review, saved as a note (not a chat): the same
+    data steps as weekly_review(), no questions back and no offers to save."""
+    return f"""\
+Write my weekly review of {start} to {end} (7 days) from my FitBit Port data, compared with the 7 days before. \
+It is saved as a note on the dashboard's Insights page, not a chat: don't ask me anything, don't offer \
+to save notes, and don't greet me.
+
+1. In one batched turn, call get_metric_trend for "sleep", "sleep_score", "recovery", "rhr", "hrv", "steps" \
+and "azm" with days=15 (today's partial value is not part of either week: ignore it), together with \
+get_goals and get_coach_notes.
+2. Only if it helps, ONE more batched turn: get_day for the best and the worst night, or for journal highlights \
+(mood and factors) on a few days. get_insights only if the week shows a clear pattern.
+
+Format, plain text only (no headings, markdown, bold or greeting), in this order:
+- One recap paragraph, at most 90 words: how the week went against the week before.
+- Then up to 6 lines, each starting with "- " and under 110 characters, for what has data: sleep (average, \
+best and worst night, score trend), recovery, resting HR and HRV against my usual, active zone minutes and \
+steps against my goals, the week's tries (done, skipped, no answer; never judge skipped ones), journal \
+highlights (mood trend, most-logged factors).
+- A last line starting with "- Next week: " with one concrete suggestion.
+
+Write sleep durations like "7h 15m". Skip a line when its data is missing rather than estimating.
+{BOUNDARY}"""

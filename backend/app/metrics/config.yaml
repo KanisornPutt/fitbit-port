@@ -172,3 +172,16 @@ sleep_standards:
 hrv_quality:
   sample_minutes: 5
   low_quality_coverage: 0.5
+
+early_warning:
+  # 0.12.2 Part A: one signal when several overnight vitals drift the worse way
+  # together (each vital's worse direction is anomaly_flags_metrics above). Usual =
+  # the same baseline as the flags: up to baselines.window_days nights, ending
+  # before the last `exclude_recent_nights` nights, at least baselines.min_nights_required.
+  z_threshold: 1.5            # a measure "leans worse" at >= 1.5 SD the worse way
+  min_measures: 2             # measures leaning worse on the same night
+  min_recorded: 3             # measures with a value and a usual that night, or no verdict
+  nights_watch: 2             # nights in a row -> "worth watching"
+  strong_measures: 3          # this many measures on the latest night -> "stronger sign"
+  nights_strong: 3            # or this many nights in a row
+  exclude_recent_nights: 14

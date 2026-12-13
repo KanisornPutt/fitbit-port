@@ -194,6 +194,16 @@ export type SummaryResponse = {
   recovery: RecoveryScore
   anomaly_flags: Record<string, AnomalyFlag>
   hrv_quality?: HrvQuality | null
+  /** 0.12.2 REW-02: several vitals drifting the worse way together; optional for an older API. */
+  early_warning?: EarlyWarning | null
+}
+
+/** 0.12.2 Part A: one signal when 2+ vitals sit on their worse side of usual for 2+ nights. */
+export type EarlyWarning = {
+  level: 'watch' | 'strong'
+  nights: number
+  since: string
+  measures: { metric: string; z: number; direction: 'above' | 'below' }[]
 }
 
 export async function fetchSummary(): Promise<SummaryResponse> {
@@ -267,6 +277,9 @@ export type VitalsResponse = {
   anomaly_flags: Record<string, AnomalyFlag>
   hrv_trend?: HrvTrend
   hrv_quality?: HrvQuality | null
+  early_warning?: EarlyWarning | null
+  /** Nights in the range when the signal was on. */
+  early_warning_days?: Record<string, EarlyWarning>
 }
 
 export async function fetchVitals(days = 28): Promise<VitalsResponse> {
@@ -540,6 +553,55 @@ export async function updateCoachSettings(body: Partial<Pick<CoachSettings, 'dig
     body: JSON.stringify(body),
   })
   if (!res.ok) throw new Error(`Saving the coach setting failed (${res.status})`)
+  return res.json()
+}
+
+/** 0.12.2 Part B: the automatic weekly review (GET /api/coach/weekly). */
+export type WeeklyReview = { id: number; start: string; end: string; text: string; created_at: string }
+
+export type WeeklyState = {
+  latest: WeeklyReview | null
+  previous: WeeklyReview[]
+  enabled: boolean
+  /** 0 = Sunday .. 6 = Saturday */
+  day: number
+  day_name: string
+  next_review_day: string
+  is_review_day: boolean
+  coach_enabled: boolean
+  running: boolean
+  manual_runs_left: number
+  last_run_at: string | null
+  last_status: 'ok' | 'failed' | null
+}
+
+export async function fetchWeekly(): Promise<WeeklyState> {
+  const res = await fetch('/api/coach/weekly')
+  if (!res.ok) throw new Error(`Weekly review failed (${res.status})`)
+  return res.json()
+}
+
+export async function updateWeeklySettings(body: { enabled?: boolean; day?: number }): Promise<WeeklyState> {
+  const res = await fetch('/api/coach/weekly/settings', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+  if (!res.ok) throw new Error(`Saving the weekly review setting failed (${res.status})`)
+  return res.json()
+}
+
+export async function runWeeklyNow(): Promise<WeeklyState> {
+  const res = await fetch('/api/coach/weekly/run', { method: 'POST' })
+  if (!res.ok) {
+    let detail = `Run now failed (${res.status})`
+    try {
+      detail = (await res.json()).detail ?? detail
+    } catch {
+      /* keep the status message */
+    }
+    throw new Error(detail)
+  }
   return res.json()
 }
 

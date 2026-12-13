@@ -28,6 +28,12 @@ NOTE_MAX_CHARS = 600
 DIGEST_NOTE_MAX_CHARS = 1000
 SOURCES = ("desktop", "chat", "digest")
 KINDS = ("note", "try", "insight")
+# 0.12.2 RWR-03: the automatic weekly review is stored as a coach note too, but only
+# app/chat/weekly.py writes it (never the coach's save tool), and it stays out of the
+# normal notes list (Today's card, get_coach_notes); list_weekly_reviews() reads it.
+REVIEW_KIND = "review"
+REVIEW_SOURCE = "weekly"
+REVIEW_MAX_CHARS = 1600
 STATUSES = ("open", "done", "skipped")
 TRY_EXPIRY_DAYS = 7
 DEFAULT_LIST_LIMIT = 30
@@ -119,10 +125,41 @@ def list_coach_notes(limit: int = DEFAULT_LIST_LIMIT) -> dict:
         raise InvalidNoteError(f"limit must be a whole number from 1 to {MAX_LIST_LIMIT}")
     with get_connection() as conn:
         rows = conn.execute(
-            f"SELECT {_COLUMNS} FROM coach_notes ORDER BY created_at DESC, id DESC LIMIT ?",
-            (limit,),
+            f"SELECT {_COLUMNS} FROM coach_notes WHERE COALESCE(kind, 'note') != ? "
+            "ORDER BY created_at DESC, id DESC LIMIT ?",
+            (REVIEW_KIND, limit),
         ).fetchall()
     return {"notes": [_row(r) for r in rows]}
+
+
+def save_weekly_review(text: str, end: str) -> dict:
+    """Save the weekly review of the 7 days ending `end` (YYYY-MM-DD), replacing any earlier
+    review of the same 7 days. Reviews of other periods are kept."""
+    text = (text or "").strip()
+    if not text:
+        raise InvalidNoteError("The review is empty.")
+    text = text[:REVIEW_MAX_CHARS]
+    created_at = datetime.now(UTC).isoformat()
+    with get_connection() as conn:
+        conn.execute("DELETE FROM coach_notes WHERE kind = ? AND for_date = ?", (REVIEW_KIND, end))
+        cursor = conn.execute(
+            "INSERT INTO coach_notes (created_at, note, source, for_date, kind, status, status_at) "
+            "VALUES (?, ?, ?, ?, ?, NULL, NULL)",
+            (created_at, text, REVIEW_SOURCE, end, REVIEW_KIND),
+        )
+        conn.commit()
+        row = conn.execute(f"SELECT {_COLUMNS} FROM coach_notes WHERE id = ?", (cursor.lastrowid,)).fetchone()
+    return _row(row)
+
+
+def list_weekly_reviews(limit: int = 9) -> list[dict]:
+    """Newest period first."""
+    with get_connection() as conn:
+        rows = conn.execute(
+            f"SELECT {_COLUMNS} FROM coach_notes WHERE kind = ? ORDER BY for_date DESC, id DESC LIMIT ?",
+            (REVIEW_KIND, limit),
+        ).fetchall()
+    return [_row(r) for r in rows]
 
 
 def get_coach_note(note_id: int) -> dict:
@@ -165,6 +202,8 @@ def update_coach_note(note_id: int, status: str, allow_open: bool = False) -> di
 __all__ = [
     "DIGEST_NOTE_MAX_CHARS",
     "KINDS",
+    "list_weekly_reviews",
+    "save_weekly_review",
     "NOTE_MAX_CHARS",
     "STATUSES",
     "TRY_EXPIRY_DAYS",

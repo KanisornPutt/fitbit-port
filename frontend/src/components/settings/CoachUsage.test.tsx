@@ -49,7 +49,7 @@ describe('usage meter', () => {
   })
 
   it('totals', () => {
-    expect(usageTotals(DAILY)).toEqual({ chats: 3, digests: 2, notes: 3, turns: 16 })
+    expect(usageTotals(DAILY)).toEqual({ chats: 3, digests: 2, notes: 3, weekly: 0, turns: 16 })
   })
 
   it('does not break the card when the usage call fails', async () => {

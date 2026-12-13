@@ -21,6 +21,7 @@ from app.coach_tools.notes import save_coach_note
 from app.coach_tools.reads import _main_sleep, _naps
 from app.config import settings
 from app.db.session import get_connection
+from app.metrics.early_warning import compute_early_warning
 
 logger = logging.getLogger(__name__)
 
@@ -87,14 +88,45 @@ def _nap_text(nap: dict) -> str:
     return f"{length} asleep at {nap['start']}"
 
 
+# 0.12.2 REW-03: the early-warning signal leads the digest when it is on.
+WARNING_PROMPT = """\
+
+Early-warning signal is ON ({level}): {measures} have run on their worse side of my usual for \
+{nights} nights in a row (get_day "today" has it under "early_warning"). Open the recap with it, \
+calmly: it can be an early sign of getting run-down or ill, and a lighter day, an earlier night \
+and easy training help if I feel off. Never name an illness or diagnose. Add one bullet first, \
+e.g. "- Heads-up: resting HR and skin temp above usual, 2 nights"."""
+
+_WARNING_WORDS = {
+    "resting_heart_rate_bpm": "resting heart rate (higher)",
+    "heart_rate_variability_ms": "HRV (lower)",
+    "skin_temp_nightly_celsius": "skin temperature (higher)",
+    "respiratory_rate_breaths_per_min": "breathing rate (higher)",
+    "oxygen_saturation_avg_pct": "SpO2 (lower)",
+}
+
+
 def digest_prompt() -> str:
-    """DIGEST_PROMPT, plus yesterday's naps when there were any (RN-03)."""
+    """DIGEST_PROMPT, plus the early-warning signal when it is on (REW-03) and yesterday's
+    naps when there were any (RN-03)."""
     yesterday = (date.fromisoformat(today_str()) - timedelta(days=1)).isoformat()
     with get_connection() as conn:
         naps = _naps(conn, yesterday)
-    if not naps:
-        return DIGEST_PROMPT
-    return DIGEST_PROMPT + NAP_PROMPT.format(naps="; ".join(_nap_text(n) for n in naps))
+        try:  # the digest must still run if the signal can't be worked out
+            warning = compute_early_warning(conn)
+        except Exception:
+            logger.exception("could not work out the early-warning signal for the digest")
+            warning = None
+    prompt = DIGEST_PROMPT
+    if warning:
+        prompt += WARNING_PROMPT.format(
+            level="worth watching" if warning["level"] == "watch" else "a stronger sign",
+            measures=", ".join(_WARNING_WORDS.get(m["metric"], m["metric"]) for m in warning["measures"]),
+            nights=warning["nights"],
+        )
+    if naps:
+        prompt += NAP_PROMPT.format(naps="; ".join(_nap_text(n) for n in naps))
+    return prompt
 
 
 _task: asyncio.Task | None = None
@@ -218,6 +250,10 @@ def maybe_run_digest(engine: ChatEngine | None = None) -> asyncio.Task | None:
     nothing was started. Never blocks the caller and never runs two at once."""
     global _task
     if _task is not None and not _task.done():
+        return None
+    from app.chat import weekly  # imported here: weekly imports this module
+
+    if weekly.running():  # 0.12.2: never write the digest and the weekly review at once
         return None
     try:
         if not eligible():

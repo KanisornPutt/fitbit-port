@@ -86,3 +86,19 @@ def _no_steps_distance_repair(request, monkeypatch):
         return None
 
     monkeypatch.setattr(steps_distance_repair, "run_if_needed", _skip)
+
+
+@pytest.fixture(autouse=True)
+def _no_real_weekly_review(request, monkeypatch):
+    """0.12.2: the sync hooks also start the weekly review, which builds the real coach
+    engine when none is passed. Outside its own tests it is a no-op, so no test can start a
+    real coach run just because today falls in the review week."""
+    if request.module.__name__.endswith("test_chat_weekly"):
+        yield
+        return
+    from app.chat import weekly
+
+    calls: list[int] = []
+    monkeypatch.setattr(weekly, "maybe_run_weekly", lambda *a, **k: calls.append(1))
+    request.node.weekly_calls = calls
+    yield

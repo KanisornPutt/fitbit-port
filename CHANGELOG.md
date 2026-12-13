@@ -15,6 +15,22 @@ One Google account per database, wiping and restoring data from Settings, and a 
 - **Bring back minute detail** checks the backup's account: a different account is refused, a backup made before 0.12.0 merges with a warning.
 - While a wipe, restore or import runs, the scheduled sync, History fetch and the coach's warm session pause, and other changes answer "Busy" until it ends.
 
+## [0.12.2] — not released (built on `release-0.12.2`, to follow 0.12.1)
+
+An early-warning signal when several vitals drift together, and a weekly review that writes itself. Requirements: [requirements-release-0.12.2.md](docs/requirements/requirements-release-0.12.2.md).
+
+### Added
+- **Early-warning signal.**
+  - It shows when 2 or more overnight vitals have sat at least 1.5 SD on their worse side of your usual for 2 nights in a row. With 3 or more vitals, or 3 nights, it becomes a "stronger sign".
+  - It appears at the top of Today's Health monitor and above the Vitals charts. Vitals also shades the nights it was on.
+  - The coach sees it in `get_day`, and the morning digest leads with it.
+  - It never names an illness, and it clears by itself.
+- **Weekly review.**
+  - Every Sunday morning (the day is set in Settings → Coach), the coach writes a review of the last 7 days against the week before. It covers sleep, recovery, resting heart rate and HRV, steps and zone minutes against your goals, your tries and journal highlights, plus one suggestion for next week.
+  - It shows in a "Week in review" card on Insights, with earlier weeks, and a line on Today that day.
+  - Run now writes a fresh one any day, up to 3 times a day.
+  - The weekly review in chat is unchanged.
+
 ## [0.12.1] — not released (built on `release-0.12.1`, to follow 0.12.0)
 
 Allowed addresses from `.env`, a dev-only page to see the motion that demo data can't set off, and nap detail. Requirements: [requirements-release-0.12.1.md](docs/requirements/requirements-release-0.12.1.md), [requirements-naps.md](docs/requirements/requirements-naps.md).

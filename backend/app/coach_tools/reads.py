@@ -29,6 +29,7 @@ from app.db.session import get_connection
 from app.metrics import anomaly, baselines
 from app.metrics import goals as goal_metrics
 from app.metrics.config import load_config
+from app.metrics.early_warning import early_warning_by_day
 from app.metrics.service import compute_anomaly_flags, compute_hrv_trend, recovery_by_day
 from app.metrics.sleep import (
     asleep_minutes,
@@ -340,6 +341,7 @@ def get_day(date: str = "today") -> dict:  # noqa: A002 - public parameter name 
         summary_row = conn.execute("SELECT payload_json FROM daily_summary WHERE date = ?", (day,)).fetchone()
         workouts = _workouts(conn, day)
         recovery = recovery_by_day(conn, [day], cfg)[day]
+        warning = early_warning_by_day(conn, day, day, cfg).get(day)
         synced_row = conn.execute("SELECT MAX(last_synced_at) FROM sync_state").fetchone()
         # Our sleep score for that night (same computation as /api/sleep); saves any
         # missing sleep_nightly rows first.
@@ -400,6 +402,8 @@ def get_day(date: str = "today") -> dict:  # noqa: A002 - public parameter name 
         "journal": journal,
         "recovery": recovery,
         "flags": flags,
+        # 0.12.2 REW-03: several vitals drifting the worse way together; None when off.
+        "early_warning": _early_warning_block(warning),
         "missing": missing,
     }
     if recent:
@@ -409,6 +413,23 @@ def get_day(date: str = "today") -> dict:  # noqa: A002 - public parameter name 
     if parsed == today:
         out["in_progress"] = True  # today's steps / azm / workouts are partial
     return out
+
+
+_METRIC_TO_KEY = {v: k for k, v in VITAL_KEYS.items()}
+
+
+def _early_warning_block(signal: dict | None) -> dict | None:
+    if not signal:
+        return None
+    return {
+        "level": signal["level"],  # "watch" (worth watching) or "strong" (stronger sign)
+        "nights": signal["nights"],
+        "since": signal["since"],
+        "measures": [
+            {"vital": _METRIC_TO_KEY.get(m["metric"], m["metric"]), "side": "high" if m["direction"] == "above" else "low", "z": m["z"]}
+            for m in signal["measures"]
+        ],
+    }
 
 
 def _last_synced(raw: str | None) -> str | None:

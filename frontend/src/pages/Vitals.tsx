@@ -8,6 +8,7 @@ import { addDays } from '../components/vitals/chartMath'
 import { InfoTip } from '../components/InfoTip'
 import { type AnomalyFlag, type HrvQuality, type HrvTrend, type MetricSummary, fetchVitals } from '../lib/api'
 import { HrvQualityNote } from '../components/HrvQualityNote'
+import { EarlyWarningNote } from '../components/EarlyWarningNote'
 import { formatShortDate, localDateKey } from '../lib/dates'
 import { formatNumber, plural } from '../lib/format'
 import { makePin, vitalValues } from '../lib/pins'
@@ -252,6 +253,7 @@ function VitalCard({
   wide,
   hrvTrend,
   hrvQuality,
+  signalDates = [],
 }: {
   metricKey: string
   data: MetricSummary
@@ -261,6 +263,8 @@ function VitalCard({
   wide: boolean
   hrvTrend?: HrvTrend | null
   hrvQuality?: HrvQuality | null
+  /** 0.12.2 REW-05: nights the early-warning signal was on, shaded behind the line. */
+  signalDates?: string[]
 }) {
   const meta = metaFor(metricKey)
   const status = vitalStatus(flag)
@@ -357,10 +361,13 @@ function VitalCard({
           outsideDates={outsideDates}
           flagged={status === 'red'}
           direction={direction}
+          signalDates={signalDates}
           ariaLabel={`${meta.label}, ${formatShortDate(start)} to ${formatShortDate(end)}. ${
             hrvTrend && verdict ? `${verdict.text}. ` : ''
           }${shownRange ? `${hrvTrend ? 'Normal' : 'Usual'} range ${fmt(shownRange.low)} to ${fmt(shownRange.high)} ${meta.unit}. ` : ''
-          }${streak > 0 ? `Last ${plural(streak, 'night')} ${direction} the usual range.` : 'Latest night within the usual range.'}`}
+          }${streak > 0 ? `Last ${plural(streak, 'night')} ${direction} the usual range.` : 'Latest night within the usual range.'}${
+            signalDates.length ? ` Early-warning signal on ${plural(signalDates.length, 'night')}, shaded.` : ''
+          }`}
         />
       )}
       {!range && points.length > 0 && (
@@ -387,6 +394,7 @@ export function Vitals() {
     : localDateKey()
   const start = addDays(end, -(WINDOW_DAYS - 1))
   const story = data ? vitalsStory(keys, data.anomaly_flags) : null
+  const signalDates = Object.keys(data?.early_warning_days ?? {}).sort()
 
   return (
     <div>
@@ -419,6 +427,7 @@ export function Vitals() {
         </div>
       )}
 
+      {data && <EarlyWarningNote warning={data.early_warning} className="mb-5 @[704px]:mb-6" />}
       {data && (
         <div className="grid gap-5 @[704px]:grid-cols-2 @[704px]:gap-6">
           {sorted.map((k, i) => (
@@ -432,6 +441,7 @@ export function Vitals() {
               // An odd count would leave an orphan in the 2-column grid: the lead card spans both.
               hrvTrend={k === 'heart_rate_variability_ms' ? data.hrv_trend : null}
               hrvQuality={k === 'heart_rate_variability_ms' ? data.hrv_quality : null}
+              signalDates={signalDates}
               wide={sorted.length % 2 === 1 && i === 0}
             />
           ))}

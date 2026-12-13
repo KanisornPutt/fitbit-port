@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 import { CoachInsightCard } from '../components/insights/CoachInsightCard'
+import { WeekInReviewCard } from '../components/insights/WeekInReviewCard'
 import { PeriodComparison } from '../components/PeriodComparison'
 import { CorrelationsCard } from '../components/insights/Correlations'
 import { SedentaryCard } from '../components/insights/SedentaryStrip'
@@ -87,6 +88,7 @@ export function Insights() {
       <Masthead kicker="Field notes · Insights" title="Insights" meta={<span>Patterns across the last two weeks</span>} />
       {story && !isLoading ? <StoryHeadline coachPage="insights" headline={story.headline} lede={story.lede} /> : isLoading && <StorySkeleton />}
       {/* After the story, so the story never pushes it down as it lands. */}
+      {!isLoading && <WeekInReviewCard />}
       {!isLoading && <CoachInsightCard />}
 
       {isLoading && (

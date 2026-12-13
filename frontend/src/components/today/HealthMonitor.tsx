@@ -4,9 +4,10 @@
    (lib/vitalStatus usualRange: baseline mean ± the flag's z threshold × SD);
    flagged nights are marked on a 28-day chart. */
 
+import { EarlyWarningNote } from '../EarlyWarningNote'
 import { CountUp } from '../Motion'
 import { TrendChart } from '../Chart'
-import type { AnomalyFlag, MetricSummary } from '../../lib/api'
+import type { AnomalyFlag, EarlyWarning, MetricSummary } from '../../lib/api'
 import type { MetricKey } from '../../lib/chart'
 import { formatNumber, plural } from '../../lib/format'
 import { makePin, vitalValues } from '../../lib/pins'
@@ -90,9 +91,12 @@ function VitalRow({ meta, data, flag }: { meta: VitalMeta; data: MetricSummary |
 export function HealthMonitor({
   vitals,
   flags,
+  earlyWarning = null,
 }: {
   vitals: Record<string, MetricSummary> | undefined
   flags: Record<string, AnomalyFlag> | undefined
+  /** 0.12.2 REW-04: shown at the top of the card when on. */
+  earlyWarning?: EarlyWarning | null
 }) {
   const any = HEALTH_VITALS.some((m) => vitals?.[m.key]?.latest != null)
   return (
@@ -119,6 +123,7 @@ export function HealthMonitor({
             : undefined
         }
       />
+      <EarlyWarningNote warning={earlyWarning} linkToVitals className="mb-4" />
       {!any ? (
         <EmptyState title="No heart readings yet">Resting heart rate and HRV appear here after a synced night.</EmptyState>
       ) : (

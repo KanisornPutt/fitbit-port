@@ -9,8 +9,14 @@ import { ZoneRow } from './Zones'
 
 export function usageTotals(days: UsageDay[]) {
   return days.reduce(
-    (t, d) => ({ chats: t.chats + d.chats, digests: t.digests + d.digests, notes: t.notes + (d.page_notes ?? 0), turns: t.turns + d.turns }),
-    { chats: 0, digests: 0, notes: 0, turns: 0 },
+    (t, d) => ({
+      chats: t.chats + d.chats,
+      digests: t.digests + d.digests,
+      notes: t.notes + (d.page_notes ?? 0),
+      weekly: t.weekly + (d.weekly_reviews ?? 0),
+      turns: t.turns + d.turns,
+    }),
+    { chats: 0, digests: 0, notes: 0, weekly: 0, turns: 0 },
   )
 }
 
@@ -36,7 +42,7 @@ export function CoachUsage({ days = 14 }: { days?: number }) {
           <p className="m-0 mt-1 text-sm text-fg-muted">
             {total.turns === 0
               ? 'Nothing used yet.'
-              : `${plural(total.chats, 'chat')}, ${plural(total.digests, 'digest')}, ${plural(total.notes, 'page note')} and ${plural(total.turns, 'model turn')}. Counts only; no text is kept in this log.`}
+              : `${plural(total.chats, 'chat')}, ${plural(total.digests, 'digest')}, ${plural(total.notes, 'page note')}${total.weekly ? `, ${plural(total.weekly, 'weekly review')}` : ''} and ${plural(total.turns, 'model turn')}. Counts only; no text is kept in this log.`}
           </p>
         </>
       }

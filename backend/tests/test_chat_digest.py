@@ -287,6 +287,27 @@ async def test_sync_hook_starts_the_digest(monkeypatch):
     assert calls == [1]
 
 
+async def test_sync_hooks_also_check_the_weekly_review(request, monkeypatch):
+    """0.12.2 RWR-01: the scheduled sync and Sync now both check the weekly review, after the digest."""
+    from app import main as main_module
+    from app.sync import status as sync_status
+
+    order = []
+    monkeypatch.setattr(digest, "maybe_run_digest", lambda *a: order.append("digest"))
+    from app.chat import weekly
+
+    monkeypatch.setattr(weekly, "maybe_run_weekly", lambda *a: order.append("weekly"))
+
+    async def fake_sync():
+        return []
+
+    monkeypatch.setattr(main_module, "sync_all", fake_sync)
+    monkeypatch.setattr(settings, "sync_enabled", True)
+    sync_status.reset()
+    await main_module._scheduled_sync()
+    assert order == ["digest", "weekly"]
+
+
 # --- R4-21: the digest model setting ------------------------------------------------
 
 

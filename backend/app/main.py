@@ -27,7 +27,7 @@ from app.api import vitals as vitals_router
 from app import backup_schedule, maintenance
 from app.config import SYNC_DISABLED_MESSAGE, settings
 from app.origins import parse_allowed_origins
-from app.chat import digest, warm
+from app.chat import digest, warm, weekly
 from app.db.session import init_db
 from app.logging_setup import setup_logging
 from app.sync import status as sync_status
@@ -46,6 +46,7 @@ async def _scheduled_sync() -> None:
             logger.info("skipping sync: another sync is already in progress")
         else:
             digest.maybe_run_digest()
+            weekly.maybe_run_weekly()  # 0.12.2 RWR-01: waits while the digest writes
     except RuntimeError:
         # Not authenticated yet — nothing to sync until the user connects.
         logger.info("skipping scheduled sync: not authenticated")

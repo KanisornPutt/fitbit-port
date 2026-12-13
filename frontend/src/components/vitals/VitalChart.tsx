@@ -32,6 +32,8 @@ export type VitalChartProps = {
   /** HRV only: 7-day average line and a normal range per day. Replaces `band`, and the
       nightly points are drawn as dots only (the average line carries the trend). */
   trend?: { avg: DatedValue[]; range: { date: string; low: number; high: number }[] } | null
+  /** 0.12.2 REW-05: nights the early-warning signal was on; a light column behind each. */
+  signalDates?: string[]
 }
 
 /** Closed polygon: the top edge of the range left to right, then the bottom edge back. */
@@ -61,6 +63,7 @@ export function VitalChart({
   direction,
   ariaLabel,
   trend = null,
+  signalDates = [],
 }: VitalChartProps) {
   const [ref, width] = useMeasuredWidth()
   const inner = useInnerMotion()
@@ -101,6 +104,8 @@ export function VitalChart({
   }
 
   const colW = iw / span
+  const signals = new Set(signalDates)
+  const signalCols = signalDates.filter((d) => d >= start && d <= end)
   const avgByDate = new Map((trend?.avg ?? []).map((a) => [a.date, a.value]))
   const rangeByDate = new Map((trend?.range ?? []).map((r) => [r.date, r]))
   const [tipRef, tip] = useChartTip(
@@ -111,6 +116,7 @@ export function VitalChart({
       const rg = rangeByDate.get(p.date)
       if (rg) rows.push({ label: 'Normal range', value: `${fmt(rg.low)} to ${fmt(rg.high)} ${unit}`.trim() })
       if (outside.has(p.date)) rows.push({ value: `${direction === 'above' ? 'Above' : 'Below'} your usual range` })
+      if (signals.has(p.date)) rows.push({ value: 'Early-warning signal on' })
       return {
         anchor: { x: x(p.date), top: y(p.value) - 8, bottom: y(p.value) + 8, halfW: 8, flipBelow: true },
         content: { title: formatDay(p.date), rows },
@@ -131,6 +137,17 @@ export function VitalChart({
         className="block"
         data-chart="vital"
       >
+        {signalCols.map((d) => (
+          <rect
+            key={`ew-${d}`}
+            x={Math.max(PAD.l, x(d) - Math.max(colW, 6) / 2)}
+            y={PAD.t}
+            width={Math.max(colW, 6)}
+            height={ih}
+            fill="var(--attention-bg)"
+            data-signal={d}
+          />
+        ))}
         {trend && trend.range.length > 1 && (
           <path
             d={rangePath(trend.range, x, y)}

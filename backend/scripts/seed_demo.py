@@ -545,6 +545,60 @@ def main(argv: list[str] | None = None) -> None:
 
     create_goal(GoalCreate(metric="steps", target=STEPS_GOAL))
 
+    # 0.12.2 REW-06: one 3-night drift (resting heart rate and skin temperature on their worse
+    # side) about three weeks back, so the Vitals early-warning band shows. Today stays clear.
+    # Each night is set 2.2 SD above the usual the signal itself uses for that night.
+    with get_connection() as conn:
+        for back in (22, 21, 20):
+            d = today - timedelta(days=back)
+            cutoff = (d - timedelta(days=13)).isoformat()
+            for metric in ("resting_heart_rate_bpm", "skin_temp_nightly_celsius"):
+                prior = [v for (v,) in conn.execute(
+                    "SELECT value FROM vitals_daily WHERE metric = ? AND date < ? AND value IS NOT NULL ORDER BY date DESC LIMIT 28",
+                    (metric, cutoff),
+                )]
+                if len(prior) < 7:
+                    continue
+                mean = sum(prior) / len(prior)
+                sd = (sum((v - mean) ** 2 for v in prior) / len(prior)) ** 0.5
+                conn.execute(
+                    "UPDATE vitals_daily SET value = ? WHERE metric = ? AND date = ?",
+                    (round(mean + 2.2 * sd, 2), metric, d.isoformat()),
+                )
+        conn.commit()
+
+    # 0.12.2 RWR-08: two saved weekly reviews (the coach is off in the demo), the last two
+    # Sunday runs, each covering the 7 days ending the Saturday before.
+    from app.coach_tools.notes import save_weekly_review
+
+    last_sunday = today - timedelta(days=(today.weekday() + 1) % 7)
+    reviews = [
+        (
+            last_sunday - timedelta(days=8),
+            "A busier week than the one before: more steps and zone minutes, but bedtimes slid later on the weekend "
+            "and recovery dipped on Sunday.\n\n"
+            "- Sleep: 7h 2m a night, down 11m; best Tue 7h 48m, worst Sat 6h 9m\n"
+            "- Recovery: about 68, down from 71; lowest after Friday's late night\n"
+            "- Resting HR and HRV: inside your usual range all week\n"
+            "- Zone minutes: 162 of your 150 goal; steps 9,140 a day\n"
+            "- Tries: earlier screens-off done 3 of 7 nights\n"
+            "- Next week: aim for lights out by 23:15 on Friday and Saturday",
+        ),
+        (
+            last_sunday - timedelta(days=1),
+            "A steadier week: more sleep, earlier bedtimes and recovery back near your usual, with one short night "
+            "mid-week.\n\n"
+            "- Sleep: 7h 18m a night, up 16m; best Thu 8h 1m, worst Wed 6h 12m\n"
+            "- Recovery: about 72, up from 68\n"
+            "- Resting HR: 57 bpm, a touch under usual; HRV steady\n"
+            "- Steps: 8,920 a day, the goal met 5 of 7 days\n"
+            "- Journal: mood mostly pleasant; work and fitness logged most\n"
+            "- Next week: keep the weekday bedtime, and take a lighter day after hard workouts",
+        ),
+    ]
+    for end, text in reviews:
+        save_weekly_review(text, end.isoformat())
+
     with get_connection() as conn:
         counts = {
             t: conn.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]
