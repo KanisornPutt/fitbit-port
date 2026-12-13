@@ -16,9 +16,9 @@ const idle: SyncHistory = {
   data_from: { minute: null, daily: null },
 }
 
-type Opts = { demo?: boolean; post?: { ok: boolean; status?: number; body?: unknown } }
+type Opts = { demo?: boolean; post?: { ok: boolean; status?: number; body?: unknown }; onGoToWipe?: () => void }
 
-function setup(get: SyncHistory, { demo = false, post = { ok: true } }: Opts = {}) {
+function setup(get: SyncHistory, { demo = false, post = { ok: true }, onGoToWipe }: Opts = {}) {
   const fetchMock = vi.fn(async (url: string, init?: { method?: string; body?: string }) => {
     if (url === '/api/service')
       return demo
@@ -31,13 +31,18 @@ function setup(get: SyncHistory, { demo = false, post = { ok: true } }: Opts = {
     if (url === '/sync/history/stop' && init?.method === 'POST')
       return { ok: true, json: async () => ({ status: 'stopping' }) }
     if (url === '/sync/history') return { ok: true, json: async () => ({ ...get }) }
+    if (url === '/api/takeout/status')
+      return { ok: true, json: async () => ({ running: false, phase: null, status: 'idle', files_done: 0, files_total: 0, fraction: 0, current_type: null, error: null, last_result: null }) }
+    if (url === '/api/takeout/pick') return { ok: true, json: async () => ({ paths: ['/d/takeout.zip'] }) }
+    if (url === '/api/takeout/check')
+      return { ok: true, json: async () => ({ account: { result: 'refused', how: 'id', message: 'That export is from a different Google account.' }, files: 3, types: [], nothing_new: null }) }
     return { ok: false, status: 404, json: async () => ({}) }
   })
   vi.stubGlobal('fetch', fetchMock)
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
     <QueryClientProvider client={client}>
-      <HistoryCard />
+      <HistoryCard onGoToWipe={onGoToWipe} />
     </QueryClientProvider>,
   )
   return fetchMock
@@ -131,7 +136,7 @@ describe('HistoryCard', () => {
     await waitFor(() => expect(input).toHaveAttribute('aria-disabled', 'true'))
     expect(input).toHaveAttribute('readonly')
     const tips = screen.getAllByRole('tooltip').filter((t) => t.textContent === 'Not available in demo mode')
-    expect(tips).toHaveLength(6) // field, four quick choices, fetch button
+    expect(tips).toHaveLength(8) // field, four quick choices, fetch button, the two Takeout pickers
     const fetchBtn = screen.getByRole('button', { name: 'Fetch older data' })
     expect(fetchBtn).toHaveAttribute('aria-disabled', 'true')
     expect(fetchBtn).toHaveAccessibleDescription('Not available in demo mode')
@@ -224,5 +229,20 @@ describe('HistoryCard', () => {
     setup({ ...idle, status: 'stopped' })
     expect(await screen.findByRole('button', { name: 'Resume fetching' })).toBeInTheDocument()
     expect(screen.getByText('Stopped', { selector: 'span' })).toBeInTheDocument()
+  })
+
+  it('has the Takeout import section, and sends Go to Wipe data from a refusal', async () => {
+    const onGoToWipe = vi.fn()
+    setup(idle, { onGoToWipe })
+    fireEvent.click(await screen.findByRole('button', { name: 'Choose export…' }))
+    expect(await screen.findByText(/different Google account/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Go to Wipe data' }))
+    expect(onGoToWipe).toHaveBeenCalled()
+  })
+
+  it('turns the Takeout import off in demo mode, with the same reason', async () => {
+    setup(idle, { demo: true })
+    const btn = await screen.findByRole('button', { name: 'Choose export…' })
+    await waitFor(() => expect(btn).toHaveAttribute('aria-disabled', 'true'))
   })
 })

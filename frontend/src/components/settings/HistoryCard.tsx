@@ -8,6 +8,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useId, useState } from 'react'
 import { formatShortDate, parseDateKey } from '../../lib/dates'
 import { Button, Card, ProgressBar, StatusPill, WhyDisabled } from '../ui'
+import { TakeoutImportSection } from './TakeoutImportSection'
 import { CARD_CONTAINER, ZoneRow } from './Zones'
 import { fetchService } from './serviceApi'
 import { dataTypeLabel, errorSummary } from './settingsLogic'
@@ -120,7 +121,7 @@ export function recentRepair(r: { days: number; finished_at: string } | null | u
   return Number.isFinite(at) && now - at < 7 * 24 * 60 * 60 * 1000
 }
 
-export function HistoryCard(_props: { onGoToWipe?: () => void } = {}) {
+export function HistoryCard({ onGoToWipe }: { onGoToWipe?: () => void } = {}) {
   const client = useQueryClient()
   const inputId = useId()
   const helpId = useId()
@@ -407,6 +408,7 @@ export function HistoryCard(_props: { onGoToWipe?: () => void } = {}) {
         />
       )}
 
+      <TakeoutImportSection onGoToWipe={onGoToWipe} disabledReason={why} />
     </Card>
   )
 }
