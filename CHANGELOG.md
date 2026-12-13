@@ -25,6 +25,7 @@ Allowed addresses from `.env`, and a dev-only page to see the motion that demo d
 
 ### Fixed
 - **The Undo bar on a coach try ran along the bottom of the whole Coach notes card** instead of the try you answered. Found with the new preview page.
+- **Settings → "On this page": clicking Wipe data highlighted Backups.** The smooth scroll passed the other cards, they took the highlight, and the last cards can't scroll up far enough to take it back. The clicked card now keeps the highlight until the scroll ends, the bottom of the page highlights the last card, and the top highlights the first.
 
 ## [0.11.1] — 2026-12-13
 
