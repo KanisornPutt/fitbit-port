@@ -342,16 +342,20 @@ def _check_account(tmp: Path) -> str | None:
     warning for a backup that carries no account (made before the account check existed)."""
     with db_session.get_connection() as live:
         current = _get(live, ACCOUNT_HEALTH_KEY)
-    if not current:
+        has_data = live.execute("SELECT 1 FROM daily_summary LIMIT 1").fetchone() is not None
+    if not current and not has_data:
         raise BringBackError(
-            "No account is connected to this data, so there is nothing to merge a backup into. "
-            "Connect your Google account first."
+            "There's no data here to merge a backup into (fresh install or wiped). "
+            "To get a backup's data back, restore it instead."
         )
     src = sqlite3.connect(f"{tmp.as_uri()}?mode=ro", uri=True)
     try:
         theirs = _get(src, ACCOUNT_HEALTH_KEY)
     finally:
         src.close()
+    if not current:
+        # Data from before accounts were recorded here (the first reconnect hasn't happened yet).
+        return "This data doesn't record its Google account yet (reconnect once to record it), so the backup couldn't be checked. It was merged anyway."
     if theirs and theirs != current:
         raise BringBackError(
             "That backup is from a different Google account than the one connected now. "

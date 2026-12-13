@@ -269,10 +269,22 @@ def test_backup_without_an_account_merges_with_a_warning(env):
     assert "doesn't record which account" in res["warning"]
 
 
-def test_no_saved_account_refuses_bring_back(env):
+def test_existing_data_without_a_saved_account_merges_with_a_warning(env):
+    # An install from before 0.12.0 has data but no account until its first reconnect.
     _, kept = _free_and_keep(env)
     with db_session.get_connection() as conn:
         conn.execute("DELETE FROM app_settings WHERE key = ?", (app_settings.ACCOUNT_HEALTH_KEY,))
         conn.commit()
-    with pytest.raises(retention.BringBackError, match="No account is connected"):
+    res = retention.bring_back(kept)
+    assert sum(res["added"].values()) > 0
+    assert "doesn't record its Google account" in res["warning"]
+
+
+def test_no_data_and_no_saved_account_refuses_bring_back(env):
+    _, kept = _free_and_keep(env)
+    with db_session.get_connection() as conn:
+        conn.execute("DELETE FROM app_settings WHERE key = ?", (app_settings.ACCOUNT_HEALTH_KEY,))
+        conn.execute("DELETE FROM daily_summary")
+        conn.commit()
+    with pytest.raises(retention.BringBackError, match="no data here to merge"):
         retention.bring_back(kept)
