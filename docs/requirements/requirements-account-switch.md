@@ -1,6 +1,6 @@
 # FitBit Port — Requirements: one account per database (disconnect, wipe data, account check)
 
-_Status: **APPROVED 2026-12-13** as recommended (D-01–D-09, RA-01–RA-10). Ships in **0.12.0**; not built yet. **Update 2026-12-13 (user):** 0.12.0 also gets in-app backup restore (backlog item 11) and a new Takeout importer (backlog item 10), each with its own requirements doc. That overrides D-09's "Restore stays in the backlog"; RA-10 becomes a requirement of the importer's doc. · Raised in the 0.11.1 session: there's no way to wipe the data or disconnect, and nothing stops a second Google account from syncing into the first one's data._
+_Status: **APPROVED 2026-12-13** as recommended (D-01–D-09, RA-01–RA-10). Ships in **0.12.0**; not built yet. **Update 2026-12-13 (user):** 0.12.0 also gets in-app backup restore (backlog item 11) and a new Takeout importer (backlog item 10), each with its own requirements doc. That overrides D-09's "Restore stays in the backlog"; RA-10 becomes a requirement of the importer's doc ([requirements-takeout-import.md](requirements-takeout-import.md), whose D-T2 adds a shared-ID check), and restore is specified in [requirements-backup-restore.md](requirements-backup-restore.md). The wipe's pause is built as the shared maintenance pause (RB-01) that restore and the importer reuse. · Raised in the 0.11.1 session: there's no way to wipe the data or disconnect, and nothing stops a second Google account from syncing into the first one's data._
 
 ## The problem today
 
