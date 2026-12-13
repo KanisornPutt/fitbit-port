@@ -80,7 +80,7 @@ export type ChatApi = {
 }
 
 const noop = () => {}
-const NO_CHAT: ChatApi = {
+export const NO_CHAT: ChatApi = {
   conversationId: null,
   messages: [],
   pins: [],
@@ -114,7 +114,8 @@ const NO_CHAT: ChatApi = {
   decide: async () => {},
 }
 
-const ChatContext = createContext<ChatApi>(NO_CHAT)
+/** Exported for the dev Motion preview (0.12.1), which supplies its own `decide`. */
+export const ChatContext = createContext<ChatApi>(NO_CHAT)
 
 /** The chat state. Outside a provider (a page rendered on its own in a test) it is inert. */
 export const useChat = () => useContext(ChatContext)

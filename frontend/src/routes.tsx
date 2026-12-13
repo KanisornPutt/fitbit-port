@@ -3,7 +3,7 @@
    paths redirect to /today. */
 
 import { MotionPage } from './components/Motion'
-import type { ComponentType } from 'react'
+import { type ComponentType, lazy, Suspense } from 'react'
 import { Navigate, Route, Routes } from 'react-router'
 import { Shell } from './components/Shell'
 import { DEFAULT_PATH, NAV } from './nav'
@@ -29,6 +29,10 @@ const COMPONENTS: Record<string, ComponentType> = {
   '/settings': Settings,
 }
 
+// Dev builds only (release 0.12.1, D-B2): the Motion preview. In a production build DEV is the
+// constant false, so this import and its chunk are dropped.
+const MotionPreview = import.meta.env.DEV ? lazy(() => import('./pages/dev/MotionPreview')) : null
+
 const NO_ENTRANCE = new Set(['/settings', '/coach'])
 
 export function AppRoutes() {
@@ -42,6 +46,16 @@ export function AppRoutes() {
           const element = NO_ENTRANCE.has(path) ? <Component /> : <MotionPage key={path} id={path}><Component /></MotionPage>
           return <Route key={path} path={path} element={element} />
         })}
+        {MotionPreview && (
+          <Route
+            path="/dev/motion"
+            element={
+              <Suspense fallback={null}>
+                <MotionPreview />
+              </Suspense>
+            }
+          />
+        )}
         <Route path="*" element={<Navigate to={DEFAULT_PATH} replace />} />
       </Route>
     </Routes>

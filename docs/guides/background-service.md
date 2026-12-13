@@ -55,6 +55,10 @@ The same lines also go to `backend/data/logs/backend.log` (5 MB per file, 3 old 
 
 Settings shows "Last synced" and highlights it when the last sync is over 2 hours old, which usually means the backend wasn't running.
 
+## Pages allowed to change data
+
+The backend refuses saves, syncs and deletes sent from web pages it doesn't know (a guard against other sites in the same browser). By default it allows `localhost` and `127.0.0.1` on ports 5173, 5174, 5175 and 8000. To change the list, set `ALLOWED_ORIGINS` in `backend/.env` (comma separated; it replaces the default, and `FRONTEND_URL` is always allowed), then restart the service. A mistyped entry is skipped and logged as a warning. See `.env.example`.
+
 ## Before publishing
 
 `make check` runs everything CI runs (backend pytest, frontend vitest, `tsc -b`, `vite build`). If the repo's visibility ever changes, or before pushing publicly, also work through the README's "Before publishing" checklist.

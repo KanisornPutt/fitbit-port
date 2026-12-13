@@ -67,7 +67,7 @@ export const applyFolder = ({ target, move }: { target: Target; move: boolean })
     ? postJson('/api/backup/folder/reset', { move }, "Couldn't change the folder")
     : postJson('/api/backup/folder/apply', { path: target.path, move }, "Couldn't change the folder")
 
-function MoveDialog({
+export function MoveDialog({
   count,
   bytes,
   busy,

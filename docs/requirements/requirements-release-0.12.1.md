@@ -1,6 +1,6 @@
 # FitBit Port — Requirements: release 0.12.1 (allowed addresses in `.env`, testable motion)
 
-_Status: **APPROVED 2026-12-13** as recommended (D-A1–D-A3, D-B1–D-B3), not built yet. Release 0.12.1 (your call, 2026-12-13: "for this 0.12.x"), built after 0.12.0 is released. · Backlog item 6 (motion), deployment plan stage 1 (config cleanup)._
+_Status: **APPROVED 2026-12-13** as recommended (D-A1–D-A3, D-B1–D-B3). **BUILT 2026-12-13** on branch `release-0.12.1` (from `release-0.12`), not released; see the build log. Release 0.12.1 (your call, 2026-12-13: "for this 0.12.x"), built after 0.12.0 is released. · Backlog item 6 (motion), deployment plan stage 1 (config cleanup)._
 
 ## Background
 
@@ -47,11 +47,20 @@ Two small pieces of housekeeping from the 2026-12-13 project review:
 
 ## Checks
 
-- [ ] `make check` passes.
+- [x] `make check` passes.
 - [ ] Part A: with no `ALLOWED_ORIGINS`, `make demo` on :5174 and the demo-check page on :5175 can both save (for example a goal). With `ALLOWED_ORIGINS=http://localhost:5173`, a write from :5174 gets 403.
-- [ ] Part B: `pnpm build` output has no `MotionPreview` (`grep -r MotionPreview frontend/dist` finds nothing). `/dev/motion` works in `make dev`. RB-04 done.
+- [x] Part B: `pnpm build` output has no `MotionPreview` (`grep -r MotionPreview frontend/dist` finds nothing). `/dev/motion` works in `make dev`. RB-04 done.
 
 ## Out of scope
 
 - The other deployment stage 1 items (container, volume, the frontend's own ports) stay in the deployment plan.
 - A login, and the Add to Home Screen manifest: deployment phase (stage 2.5), your call 2026-12-13.
+
+## Build log
+
+- **2026-12-13, built on `release-0.12.1`.**
+  - **Part A.** `app/origins.py` (default list with :5175, parsing, warnings), the `allowed_origins` setting, the guard in `main.py` reading it, `.env.example`, and a "Pages allowed to change data" section in the background-service guide. `test_cross_site_guard.py` has 8 new tests (blank, default ports, custom list replaces default, `frontend_url` kept, malformed skipped with warnings, guard with a custom list, :5175 allowed by default).
+  - **Part B.** `pages/dev/MotionPreview.tsx` at `/dev/motion`, lazy-loaded only when `import.meta.env.DEV`. To use the real components: `TryRow` and `UNDO_MS` are exported from `CoachNotesCard` (with an optional `save` prop, which the preview uses so nothing is written), `ChatContext` and `NO_CHAT` from `ChatProvider`, and `WipeDialog`, `DeleteDialog` (Logs) and `MoveDialog` (backup folder) from their cards. There are 5 tests: the route exists in dev and is absent when `DEV` is false, all four sections render, and the toast, dialog, confirmation card and try/Undo flows work without `fetch`.
+  - **Bug found with the preview:** the Undo bar (`absolute bottom-0`) had no positioned try row to sit in. On Today it ran along the bottom of the whole Coach notes card (an `@container`, which acts as the containing block); in the preview it ran along the bottom of the window. Fixed with `relative` on the try row, plus a test.
+  - **Checks.** `make check`: 834 backend, 596 frontend, `tsc -b` clean. A production `vite build` has no `MotionPreview`, `Motion preview` or `dev/motion` anywhere in its output. Browser (demo-check frontend on :5175): toast in and out (gone by 3.5 s); Undo bar on the row's bottom edge, shrinking; Wipe dialog busy state (all buttons disabled, then closes), Logs and Move dialogs open, and Esc closes each; confirmation card Save shows "Saved. See it on Goals."; with reduced motion, Undo still works and there's no bar. `ui-check.js` found nothing at 375 dark, 375 light, 1920 light or 1512 dark (with reduced motion): no contrast failures, overflow, small text, small tap targets or layout shift.
+  - **Not checked:** the "Part A" save from :5174 and :5175 against a running demo backend (only the guard itself was tested, in unit tests). The demo backend wasn't running, so the preview page's background requests got 502s, which don't affect the page.

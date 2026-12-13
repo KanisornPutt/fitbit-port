@@ -15,6 +15,17 @@ One Google account per database, wiping and restoring data from Settings, and a 
 - **Bring back minute detail** checks the backup's account: a different account is refused, a backup made before 0.12.0 merges with a warning.
 - While a wipe, restore or import runs, the scheduled sync, History fetch and the coach's warm session pause, and other changes answer "Busy" until it ends.
 
+## [0.12.1] — not released (built on `release-0.12.1`, to follow 0.12.0)
+
+Allowed addresses from `.env`, and a dev-only page to see the motion that demo data can't set off. Requirements: [requirements-release-0.12.1.md](docs/requirements/requirements-release-0.12.1.md).
+
+### Added
+- **`ALLOWED_ORIGINS` in `.env`.** The web pages allowed to change data are no longer hard-coded. Blank keeps the default list (now including the demo-check page on :5175, whose saves used to be refused); a list replaces it; `FRONTEND_URL` is always allowed; mistyped entries are skipped with a warning.
+- **Motion preview (`/dev/motion`, dev builds only).** The saved toast, the Undo bar, the Settings dialogs and the coach's confirmation cards, each with buttons to set them off, using the real components and no API writes. A production build leaves the page out.
+
+### Fixed
+- **The Undo bar on a coach try ran along the bottom of the whole Coach notes card** instead of the try you answered. Found with the new preview page.
+
 ## [0.11.1] — 2026-12-13
 
 Overnight HRV readings with a low-quality check, the "Through the night" card, and the old Takeout importer removed. Release notes (one page for 0.11.0 and 0.11.1): [docs/releases/v0.11.0-v0.11.1.md](docs/releases/v0.11.0-v0.11.1.md).

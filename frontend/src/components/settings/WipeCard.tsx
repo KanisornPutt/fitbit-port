@@ -33,7 +33,7 @@ const GOES = [
 ]
 const STAYS = ['Your preferences: theme, look-back, backup folder and schedule, coach settings', 'Backup files and log files']
 
-function WipeDialog({
+export function WipeDialog({
   running,
   error,
   onCancel,

@@ -14,6 +14,10 @@ class Settings(BaseSettings):
     google_client_secret: str = ""
     google_oauth_redirect_uri: str = "http://localhost:8000/auth/callback"
     frontend_url: str = "http://localhost:5173"
+    allowed_origins: str = ""
+    """Web origins allowed to send data-changing requests (env `ALLOWED_ORIGINS`), comma
+    separated, e.g. `http://localhost:5173,http://localhost:5174`. Blank means the default
+    list in `app.origins`; `frontend_url` is always allowed. Read at start-up."""
     google_oauth_scopes: list[str] = [
         "https://www.googleapis.com/auth/googlehealth.activity_and_fitness.readonly",
         "https://www.googleapis.com/auth/googlehealth.health_metrics_and_measurements.readonly",

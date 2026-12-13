@@ -23,7 +23,7 @@ const SOURCE_LABEL: Record<string, string> = {
 
 const sourceLabel = (source: string | null) => (source ? (SOURCE_LABEL[source] ?? `from ${source}`) : null)
 
-const UNDO_MS = 8000
+export const UNDO_MS = 8000
 
 /** What a note is, and for a try how it went: plain words, never a verdict. */
 function kindLabel(note: CoachNote): string {
@@ -163,10 +163,23 @@ const ANSWER_WORD: Record<string, string> = { done: 'Done', skipped: 'Skipped' }
 
 /** One open try with Done / Skip. After answering it stays for a few seconds as
     its outcome with an Undo (back to open); the parent drops it after UNDO_MS. */
-function TryRow({ note, answer, onAnswered, onUndone }: { note: CoachNote; answer?: CoachTryStatus; onAnswered: (s: CoachTryStatus) => void; onUndone: () => void }) {
+export function TryRow({
+  note,
+  answer,
+  onAnswered,
+  onUndone,
+  save = updateCoachNote,
+}: {
+  note: CoachNote
+  answer?: CoachTryStatus
+  onAnswered: (s: CoachTryStatus) => void
+  onUndone: () => void
+  /** How an answer is stored. Only the dev Motion preview (0.12.1, RB-01) passes its own, so nothing is written. */
+  save?: (id: number, status: CoachTryStatus) => Promise<unknown>
+}) {
   const queryClient = useQueryClient()
   const set = useMutation({
-    mutationFn: (status: CoachTryStatus) => updateCoachNote(note.id, status),
+    mutationFn: (status: CoachTryStatus) => save(note.id, status),
     onSuccess: (_data, status) => {
       if (status === 'open') onUndone()
       else onAnswered(status)
@@ -176,7 +189,8 @@ function TryRow({ note, answer, onAnswered, onUndone }: { note: CoachNote; answe
   const reduced = useReducedMotion()
   const btn = 'min-h-11 min-w-11 rounded-full px-[18px] text-sm font-semibold disabled:opacity-60'
   return (
-    <li className="grid gap-2 border-t border-border py-3 first:border-t-0 first:pt-0">
+    // `relative`: the Undo bar (absolute, bottom-0) runs along this row, not the card or the page (RM-06; found with /dev/motion, 0.12.1).
+    <li className="relative grid gap-2 border-t border-border py-3 first:border-t-0 first:pt-0">
       <NoteBody note={note} />
       {answer ? (
         <div className="flex flex-wrap items-center gap-3">

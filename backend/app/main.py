@@ -26,6 +26,7 @@ from app.api import trends as trends_router
 from app.api import vitals as vitals_router
 from app import backup_schedule, maintenance
 from app.config import SYNC_DISABLED_MESSAGE, settings
+from app.origins import parse_allowed_origins
 from app.chat import digest, warm
 from app.db.session import init_db
 from app.logging_setup import setup_logging
@@ -113,12 +114,8 @@ app = FastAPI(title="FitBit Port API", version="0.1.0", lifespan=lifespan)
 # CSRF guard for this local, cookie-less API: a web page in the same browser could
 # otherwise POST to localhost:8000. Requests that change data must come from this
 # app's own pages (or from tools with no Origin at all, like curl, tests and MCP).
-_LOCAL_ORIGINS = {
-    settings.frontend_url.rstrip("/"),
-    "http://localhost:5173", "http://127.0.0.1:5173",
-    "http://localhost:5174", "http://127.0.0.1:5174",
-    "http://localhost:8000", "http://127.0.0.1:8000",
-}
+# The list comes from ALLOWED_ORIGINS in .env (see app.origins), read once at start-up.
+_LOCAL_ORIGINS = parse_allowed_origins(settings.allowed_origins, settings.frontend_url)
 
 
 @app.middleware("http")

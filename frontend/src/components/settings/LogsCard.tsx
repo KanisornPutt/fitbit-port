@@ -44,7 +44,7 @@ export function describeLogSize(info: LogsInfo): string {
   return `${formatBytes(info.total_bytes)} in ${plural(info.files.length, 'file')}`
 }
 
-function DeleteDialog({ running, error, onCancel, onConfirm }: { running: boolean; error: string | null; onCancel: () => void; onConfirm: () => void }) {
+export function DeleteDialog({ running, error, onCancel, onConfirm }: { running: boolean; error: string | null; onCancel: () => void; onConfirm: () => void }) {
   const cancelRef = useRef<HTMLButtonElement>(null)
   return (
     <Modal title="Delete all log files?" onClose={onCancel} busy={running} initialFocusRef={cancelRef}>
