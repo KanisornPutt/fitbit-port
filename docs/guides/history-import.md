@@ -38,3 +38,7 @@ So for this account the history that exists beyond the normal 90-day sync is sma
 - Progress is stored per type in `history_import_state` (`status`, `oldest_fetched`, `earliest_available`, `updated_at`, `error`), committed with each chunk, so an interrupted or failed import resumes from the last stored chunk. One type failing does not stop the others.
 - The incremental sync cursor (`sync_state`) is never moved. `sync_backfill_days` stays the default for first runs.
 - Baselines, recovery and trends are computed from the stored tables on every request, and the steps store recomputes `daily_summary.steps` per chunk, so no separate recompute step is needed once the import finishes.
+
+## Takeout import (removed in 0.11.1)
+
+The 0.7.0 Takeout importer was removed in 0.11.1. It read Fitbit's old export format, and Google Health's current export (CSV files under `Takeout/Google Health/`) uses a different one, so it imported nothing. A real export checked on 2026-12-13 held nothing older than the API's data, and the overnight HRV readings it was wanted for come from the API too. See [requirements-release-0.11.1.md](../requirements/requirements-release-0.11.1.md).

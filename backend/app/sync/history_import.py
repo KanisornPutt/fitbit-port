@@ -16,7 +16,7 @@ incremental cursor must not move backwards.
 
 Windows are aligned to local midnights so every day lies wholly inside one chunk. Writes take
 `worker._WRITE_LOCK` so they never interleave with the normal sync. Days before the minute-detail
-cutoff (R8-07b) get daily totals only, the way Takeout old days do.
+cutoff (R8-07b) get daily totals only.
 """
 
 import asyncio
@@ -290,7 +290,7 @@ def _store_records(conn, job: SyncJob, store_fn: Callable, records: list[dict]) 
 
     Days after the cutoff are stored normally. Days before it keep daily totals only: for a
     type with a daily total that the summary lacks, write, derive the sitting minutes, then drop
-    the minute rows again (like Takeout old days). The cutoff day itself and heart-rate days
+    the minute rows again. The cutoff day itself and heart-rate days
     before it are skipped."""
     cutoff = retention.stored_cutoff(conn) if job.data_type in retention.MINUTE_DATA_TYPES else None
     days = {_record_day(r) for r in records}

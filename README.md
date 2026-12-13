@@ -100,7 +100,7 @@ Full-page screenshots in the order of the tabs (demo data, dark theme, 1440 px w
 - [Sync performance](docs/guides/sync-performance.md): per-job look-back, parallel jobs, per-minute heart rate and its one-time migration
 - [Coach chat engine](docs/guides/coach-chat-engine.md): how the dashboard coach runs on your local Claude Code, the digest, page notes, what's logged and `make eval`
 - [MCP server setup](docs/guides/mcp-server-setup.md): use the coach's tools, routines and playbook from Claude Code or Claude Desktop
-- [History import](docs/guides/history-import.md) and [Takeout import](docs/guides/takeout-import.md): fill older history from the API or a Fitbit export
+- [History import](docs/guides/history-import.md): fill older history from the API
 
 ## Stack
 

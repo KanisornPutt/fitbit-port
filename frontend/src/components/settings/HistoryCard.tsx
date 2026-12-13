@@ -9,7 +9,6 @@ import { useEffect, useId, useState } from 'react'
 import { formatShortDate, parseDateKey } from '../../lib/dates'
 import { Button, Card, ProgressBar, StatusPill, WhyDisabled } from '../ui'
 import { CARD_CONTAINER, ZoneRow } from './Zones'
-import { TakeoutImportSection } from './TakeoutImportSection'
 import { fetchService } from './serviceApi'
 import { dataTypeLabel, errorSummary } from './settingsLogic'
 
@@ -408,7 +407,6 @@ export function HistoryCard() {
         />
       )}
 
-      <TakeoutImportSection />
     </Card>
   )
 }

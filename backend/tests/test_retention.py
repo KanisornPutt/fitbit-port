@@ -197,67 +197,6 @@ def test_history_import_floor_and_earliest_respect_cutoff(tmp_db):
     assert history_import._earliest_stored_date(tmp_db, "steps") == cutoff
 
 
-def test_takeout_apply_skips_removed_days(tmp_db):
-    from app.sync.takeout import importer
-
-    _seed(tmp_db)
-    retention.free(1)
-    cutoff = date.fromisoformat(retention.stored_cutoff(tmp_db))
-    old, new = cutoff - timedelta(days=5), TODAY - timedelta(days=2)
-
-    def rec(d):
-        s = datetime(d.year, d.month, d.day, 8, tzinfo=TZ)
-        return {"start": s, "end": s + timedelta(minutes=1), "source": "FITBIT", "count": 3}
-
-    st = {"skipped_existing": 0, "rows_imported": 0, "first_date": None, "last_date": None}
-    importer._apply(tmp_db, "steps", {old.isoformat(): [rec(old)], new.isoformat(): [rec(new)]}, st)
-    assert st["skipped_existing"] == 0 and st["rows_imported"] == 2
-    assert tmp_db.execute("SELECT COUNT(*) FROM steps_intervals WHERE start_time < ?", (cutoff.isoformat(),)).fetchone()[0] == 0
-    # the old day (never in the DB) kept its daily total
-    payload = json.loads(tmp_db.execute("SELECT payload_json FROM daily_summary WHERE date = ?", (old.isoformat(),)).fetchone()[0])
-    assert payload["steps"] == 3
-
-
-def test_takeout_old_day_with_existing_total_is_skipped(tmp_db, monkeypatch):
-    from app.sync.takeout import importer
-
-    _seed(tmp_db)
-    retention.free(1)
-    cutoff = date.fromisoformat(retention.stored_cutoff(tmp_db))
-    old = cutoff - timedelta(days=5)
-    tmp_db.execute("INSERT INTO daily_summary (date, payload_json) VALUES (?, '{\"steps\": 99}') ON CONFLICT(date) DO UPDATE SET payload_json = excluded.payload_json", (old.isoformat(),))
-    tmp_db.commit()
-    s = datetime(old.year, old.month, old.day, 8, tzinfo=TZ)
-    rec = {"start": s, "end": s + timedelta(minutes=1), "source": "FITBIT", "count": 3}
-    st = {"skipped_existing": 0, "rows_imported": 0, "first_date": None, "last_date": None}
-    importer._apply(tmp_db, "steps", {old.isoformat(): [rec]}, st)
-    assert st["skipped_existing"] == 1
-    assert json.loads(tmp_db.execute("SELECT payload_json FROM daily_summary WHERE date = ?", (old.isoformat(),)).fetchone()[0])["steps"] == 99
-
-
-def test_takeout_old_day_stores_total_derived_and_no_minute_rows(tmp_db):
-    from app.sync.takeout import importer
-
-    _seed(tmp_db)
-    retention.free(1)
-    cutoff = date.fromisoformat(retention.stored_cutoff(tmp_db))
-    old = cutoff - timedelta(days=400)
-    day = datetime(old.year, old.month, old.day, tzinfo=TZ)
-    tmp_db.execute("INSERT INTO sleep_sessions (id, start_time, end_time, payload_json) VALUES ('old', ?, ?, '{}')", (day.isoformat(), (day + timedelta(hours=7)).isoformat()))
-    tmp_db.commit()
-    recs = [
-        {"start": day + timedelta(hours=9, minutes=i), "end": day + timedelta(hours=9, minutes=i + 1), "source": "FITBIT", "count": 0 if i % 2 else 10}
-        for i in range(60)
-    ]
-    st = {"skipped_existing": 0, "rows_imported": 0, "first_date": None, "last_date": None}
-    importer._apply(tmp_db, "steps", {old.isoformat(): recs}, st)
-    tmp_db.commit()
-    assert st["rows_imported"] == 60 and st["skipped_existing"] == 0
-    assert json.loads(tmp_db.execute("SELECT payload_json FROM daily_summary WHERE date = ?", (old.isoformat(),)).fetchone()[0])["steps"] == 300
-    assert tmp_db.execute("SELECT sedentary_minutes FROM daily_derived WHERE date = ?", (old.isoformat(),)).fetchone()[0] > 0
-    assert tmp_db.execute("SELECT COUNT(*) FROM steps_intervals WHERE start_time < ?", (cutoff.isoformat(),)).fetchone()[0] == 0
-
-
 def test_vacuum_failure_after_commit_is_reported_not_raised(tmp_db, monkeypatch):
     import sqlite3
 

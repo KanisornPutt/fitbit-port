@@ -212,23 +212,3 @@ def test_reveal_uses_effective_folder(api, env, monkeypatch):
     assert api.post("/api/backup/reveal").json() == {"opened": str(env / "usb")}
     assert seen == [["/usr/bin/xdg-open", str(env / "usb")]]
 
-
-def test_takeout_pickers(env, monkeypatch):
-    from app.api import takeout as takeout_api
-
-    app = FastAPI()
-    app.include_router(takeout_api.router)
-    api = TestClient(app)
-    seen = []
-    monkeypatch.setattr(backup_folder.sys, "platform", "linux")
-    monkeypatch.setattr(backup_folder.shutil, "which", lambda n: "/usr/bin/zenity" if n == "zenity" else None)
-    monkeypatch.setattr(backup_folder.subprocess, "run", _fake_run(out="/home/me/takeout.zip\n", seen=seen))
-    assert api.post("/api/takeout/pick/zip").json() == {"path": "/home/me/takeout.zip"}
-    assert any("*.zip" in a for a in seen[0])
-    api.post("/api/takeout/pick/folder")
-    assert "--directory" in seen[1]
-    assert api.post("/api/takeout/pick/other").status_code == 404
-    monkeypatch.setattr(backup_folder.shutil, "which", lambda n: None)
-    assert api.post("/api/takeout/pick/zip").status_code == 501
-    monkeypatch.setattr(settings, "sync_enabled", False)
-    assert api.post("/api/takeout/pick/zip").status_code == 404

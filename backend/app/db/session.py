@@ -229,31 +229,11 @@ CREATE TABLE IF NOT EXISTS app_settings (
     value TEXT
 );
 
--- R7-03: import from a Google Takeout export. Per data type progress (counters
--- accumulate across resumed runs), the files already fully imported (so a resumed
--- import skips them), and the (type, date) pairs the export filled, so a re-run can
--- tell its own rows from the API's (the API always wins).
-CREATE TABLE IF NOT EXISTS takeout_import_state (
-    type TEXT PRIMARY KEY,
-    status TEXT NOT NULL,
-    rows_imported INTEGER NOT NULL DEFAULT 0,
-    skipped_existing INTEGER NOT NULL DEFAULT 0,
-    first_date TEXT,
-    last_date TEXT,
-    files_total INTEGER NOT NULL DEFAULT 0,
-    files_done INTEGER NOT NULL DEFAULT 0,
-    errors_json TEXT NOT NULL DEFAULT '[]',
-    updated_at TEXT
-);
-CREATE TABLE IF NOT EXISTS takeout_files_done (
-    file TEXT PRIMARY KEY,
-    type TEXT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS takeout_imported_dates (
-    type TEXT NOT NULL,
-    date TEXT NOT NULL,
-    PRIMARY KEY (type, date)
-);
+-- 0.11.1: the Takeout importer (R7-03) was removed; drop its tables (they were only
+-- ever bookkeeping for that importer).
+DROP TABLE IF EXISTS takeout_import_state;
+DROP TABLE IF EXISTS takeout_files_done;
+DROP TABLE IF EXISTS takeout_imported_dates;
 
 -- R8-07: numbers derived from minute-level rows, saved before those rows are removed
 -- (optional data shrinking) so charts and the coach keep showing the same value.

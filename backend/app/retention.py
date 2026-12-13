@@ -3,13 +3,12 @@
 `free(years)` removes rows of the five minute-level tables older than the first day of the
 month `years` years back, after a kept-forever full backup and after each affected day's
 derived numbers (sitting minutes, any daily total `daily_summary` lacks) were saved.
-The cutoff applied is stored in `minute_detail_cutoff` (never moves back); the sync, history
-import and Takeout import never write minute rows (or rewrite daily totals) at or before it.
+The cutoff applied is stored in `minute_detail_cutoff` (never moves back); the sync and history
+import never write minute rows (or rewrite daily totals) at or before it.
 
 Readers of the five tables (all guarded): store.py upserts + recompute_* (skip days <= cutoff),
-history_import (floor clamped to the cutoff), takeout importer (_apply skips days <= cutoff),
-api/_queries.py sedentary (falls back to `daily_derived`), worker.py last_stored_sql (MAX(),
-unaffected), takeout _api_has (only consulted for days it then skips).
+history_import (floor clamped to the cutoff), api/_queries.py sedentary (falls back to
+`daily_derived`), worker.py last_stored_sql (MAX(), unaffected).
 """
 
 import gzip

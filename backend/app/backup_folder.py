@@ -186,8 +186,6 @@ def _run(argv: list[str]) -> str | None:
 _PICKERS = {
     "folder": (True, "Choose a backup folder", None, None),
     "file": (False, "Choose a FitBit Port backup", "FitBit Port backup | *.db.gz *.db", "*.db.gz *.db|FitBit Port backup"),
-    "takeout-zip": (False, "Choose the Fitbit export (.zip)", "Takeout export | *.zip", "*.zip|Takeout export"),
-    "takeout-folder": (True, "Choose the unzipped Fitbit export folder", None, None),
 }
 
 
