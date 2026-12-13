@@ -30,21 +30,52 @@ export const SETTINGS_SECTIONS = [
 /** Sticky list of the cards beside the column (wide pages only). The link for the card in view is highlighted. */
 function SectionList() {
   const [current, setCurrent] = useState<string>(SETTINGS_SECTIONS[0].id)
+  // While a click's smooth scroll runs, the cards it passes must not take the highlight (they used to,
+  // and the last cards, which can't reach the top of the screen, then never got it back).
+  const clickScroll = useRef(false)
+  const clickTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
 
   useEffect(() => {
-    // jsdom (and very old browsers) have no IntersectionObserver: the list then just never highlights.
-    if (typeof IntersectionObserver === 'undefined') return
-    const io = new IntersectionObserver(
-      (entries) => {
-        for (const e of entries) if (e.isIntersecting) setCurrent(e.target.id)
-      },
-      { rootMargin: '-10% 0px -70% 0px' },
-    )
+    const first = SETTINGS_SECTIONS[0].id
+    const last = SETTINGS_SECTIONS[SETTINGS_SECTIONS.length - 1].id
+    // The ends of the page win over the band: at the bottom the last card is the one in view, even though it
+    // can't scroll up to the band, and at the top the first one (no card reaches the band there).
+    const atTop = () => window.scrollY <= 2
+    const atBottom = () => !atTop() && window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2
+    const onScroll = () => {
+      if (clickScroll.current) return
+      if (atBottom()) setCurrent(last)
+      else if (atTop()) setCurrent(first)
+    }
+    const onScrollEnd = () => {
+      clickScroll.current = false
+      clearTimeout(clickTimer.current)
+    }
+    window.addEventListener('scroll', onScroll, { passive: true })
+    window.addEventListener('scrollend', onScrollEnd)
+    // jsdom (and very old browsers) have no IntersectionObserver: the list then only follows clicks.
+    const io =
+      typeof IntersectionObserver === 'undefined'
+        ? null
+        : new IntersectionObserver(
+            (entries) => {
+              if (clickScroll.current) return
+              if (atBottom()) return setCurrent(last)
+              if (atTop()) return setCurrent(first)
+              for (const e of entries) if (e.isIntersecting) setCurrent(e.target.id)
+            },
+            { rootMargin: '-10% 0px -70% 0px' },
+          )
     for (const { id } of SETTINGS_SECTIONS) {
       const el = document.getElementById(id)
-      if (el) io.observe(el)
+      if (el) io?.observe(el)
     }
-    return () => io.disconnect()
+    return () => {
+      io?.disconnect()
+      window.removeEventListener('scroll', onScroll)
+      window.removeEventListener('scrollend', onScrollEnd)
+      clearTimeout(clickTimer.current)
+    }
   }, [])
 
   return (
@@ -60,6 +91,11 @@ function SectionList() {
                 aria-current={on ? 'true' : undefined}
                 onClick={(e) => {
                   e.preventDefault()
+                  // The clicked card keeps the highlight until the scroll ends (`scrollend`, or 1.2 s for
+                  // browsers without it and for clicks that don't scroll at all).
+                  clickScroll.current = true
+                  clearTimeout(clickTimer.current)
+                  clickTimer.current = setTimeout(() => (clickScroll.current = false), 1200)
                   document.getElementById(sec.id)?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })
                   setCurrent(sec.id)
                 }}
