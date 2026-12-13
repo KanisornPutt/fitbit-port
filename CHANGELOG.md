@@ -5,7 +5,7 @@ All notable changes to FitBit Port. The format follows [Keep a Changelog](https:
 ## [Unreleased]
 
 ### Added
-- **Overnight HRV readings and a low-quality check (RH-05).** The sync now fetches the 5-minute HRV readings your tracker takes during sleep. A night whose readings cover less than half of your time asleep is a low-quality reading: its HRV is left out of the recovery score, the 7-day trend, the normal range, steadiness and Insights, and Today and Vitals say so. The coach sees each night's coverage. Requirements: [requirements-rh05-overnight-hrv.md](docs/requirements/requirements-rh05-overnight-hrv.md).
+- **Overnight HRV readings and a low-quality check (RH-05).** The sync now fetches the 5-minute HRV readings your tracker takes during sleep. A night whose readings cover less than half of your time asleep is a low-quality reading: its HRV is left out of the recovery score, the 7-day trend, the normal range, steadiness and Insights, and Today and Vitals say so. The coach sees each night's coverage. The Sleep page has a new "Through the night" card: the stage timeline with the night's HRV curve under it on the same time axis. Requirements: [requirements-rh05-overnight-hrv.md](docs/requirements/requirements-rh05-overnight-hrv.md).
 
 ### Removed
 - **The Fitbit Takeout importer** (0.7.0) and its Settings section. It was built for Fitbit's old export format and couldn't read Google Health's current export, so it imported nothing. Its empty bookkeeping tables are dropped. Requirements: [requirements-release-0.11.1.md](docs/requirements/requirements-release-0.11.1.md).

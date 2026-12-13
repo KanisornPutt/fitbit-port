@@ -70,6 +70,7 @@ def test_api_fields(tmp_db):
     night = next(s for s in get_sleep(7)["sessions"] if s["night_date"] == last)
     assert night["hrv"]["low_quality"] is True and len(night["hrv"]["samples"]) == 20
     assert night["hrv"]["samples"][0][1] == 50.0
+    assert night["hrv"]["nightly_ms"] == 60.0 and "range" in night["hrv"]
 
 
 def test_coach_get_day_marks_a_low_quality_reading(tmp_db):

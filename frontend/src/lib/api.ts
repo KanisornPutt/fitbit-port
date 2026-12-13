@@ -36,6 +36,17 @@ export type SleepSummary = {
   full_awakenings?: { count: number; duration_minutes: number }
   /** Our sleep score and the figures behind it; null for naps, CLASSIC nights and nights under 3 h. */
   quality?: SleepQuality | null
+  /** RH-05: overnight HRV for the main sleep; null for naps and nights before RH-05. */
+  hrv?: NightHrv | null
+}
+
+/** RH-05: a night's 5-minute HRV readings ([time, ms]), coverage, own HRV and the normal range then. */
+export type NightHrv = {
+  coverage: number | null
+  low_quality: boolean
+  samples: [string, number][]
+  nightly_ms: number | null
+  range: { low: number; high: number } | null
 }
 
 export type SleepPartKey = 'duration' | 'continuity' | 'restoration' | 'depth' | 'regularity'

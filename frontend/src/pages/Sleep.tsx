@@ -9,6 +9,7 @@ import { Icon } from '../components/icons'
 import { Skeleton } from '../components/Motion'
 import { NightByNight } from '../components/sleep/NightByNight'
 import { NightDetail } from '../components/sleep/NightDetail'
+import { ThroughTheNight } from '../components/sleep/OvernightHrv'
 import { HowTheNightWent } from '../components/sleep/HowTheNightWent'
 import { RecentSessions } from '../components/sleep/RecentSessions'
 import { SleepScoreCard } from '../components/sleep/SleepScoreCard'
@@ -164,6 +165,8 @@ export function Sleep() {
               <NightDetail date={selected} night={selected ? nights[selected] : undefined} goal={goal} todayKey={todayKey} latestSynced={latest} />
             </div>
           </div>
+
+          <ThroughTheNight night={selected ? nights[selected] : undefined} />
 
           <HowTheNightWent date={selected} quality={selectedQuality} />
 

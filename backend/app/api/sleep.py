@@ -8,7 +8,7 @@ from fastapi import APIRouter, Query
 from app.api._queries import cutoff_str, hrv_coverage_by_night, today_str
 from app.db.session import get_connection
 from app.metrics.config import load_config
-from app.metrics.service import effective_sleep_goal
+from app.metrics.service import compute_hrv_trend, effective_sleep_goal
 from app.metrics.sleep_nightly import night_qualities, quality_7d
 from app.metrics.sleep import (
     asleep_minutes,
@@ -86,6 +86,11 @@ def get_sleep(days: int = Query(28, ge=1, le=365)) -> dict:
         hrv_rows = conn.execute(
             "SELECT time, rmssd_ms FROM hrv_samples WHERE time >= ? ORDER BY time", (list_cutoff[:10],)
         ).fetchall()
+        hrv_nightly = dict(conn.execute(
+            "SELECT date, value FROM vitals_daily WHERE metric = 'heart_rate_variability_ms' AND date >= ?",
+            (list_cutoff[:10],),
+        ).fetchall())
+        hrv_range = {r["date"]: r for r in compute_hrv_trend(conn, days)["range_line"]}
 
     all_sessions = []
     for sid, start, end, payload_json in rows:
@@ -129,6 +134,12 @@ def get_sleep(days: int = Query(28, ge=1, le=365)) -> dict:
             "coverage": None if c is None else round(c, 3),
             "low_quality": c is not None and c < threshold,
             "samples": [[t, round(v, 1)] for t, v in hrv_rows if s["start_time"] <= t < s["end_time"]],
+            # The night's own HRV (the daily value) and the normal range on that date, for the curve.
+            "nightly_ms": hrv_nightly.get(s["night_date"]),
+            "range": (
+                {"low": round(hrv_range[s["night_date"]]["low"], 1), "high": round(hrv_range[s["night_date"]]["high"], 1)}
+                if s["night_date"] in hrv_range else None
+            ),
         }
     today = date.fromisoformat(today_str())
     window_7 = nightly_window(by_night, today=today, window_days=7)

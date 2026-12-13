@@ -1,0 +1,193 @@
+/* RH-05 (0.11.1): a night's overnight HRV, from the 5-minute readings the tracker takes
+   while you sleep. The "Through the night" card shows the stage timeline with the HRV
+   curve under it on the same time axis (mockup option A, picked 2026-12-13). It is its
+   own full-width card below the calendar, so the selected-night panel stays short and
+   the calendar beside it doesn't stretch. Colours come only from CSS variables. */
+
+import { useState } from 'react'
+import { formatDay } from '../../lib/dates'
+import { Card, CardHead } from '../ui'
+import type { Night } from './sleepModel'
+import { SleepTimeline } from './SleepTimeline'
+import type { NightHrv, SleepSegment } from '../../lib/api'
+import { formatClock } from '../../lib/dates'
+import { ChartTooltip } from '../ChartTooltip'
+import { minutesFrom } from '../today/sleepAxis'
+import { hourLabel, hourTicks } from './timeline'
+import { useElementWidth } from './useElementWidth'
+
+/** Same side padding as SleepTimeline, so both charts share one time axis. */
+const PAD_L = 52
+const PAD_R = 10
+const AXIS = 22
+const FALLBACK_WIDTH = 520
+/** Readings further apart than this are a gap in the line, not a slope. */
+const GAP_MINUTES = 11
+
+type Point = { m: number; v: number; time: string }
+
+function points(hrv: NightHrv, dayKey: string): Point[] {
+  return hrv.samples.map(([time, v]) => ({ m: minutesFrom(dayKey, time), v, time }))
+}
+
+export function hrvFigures(hrv: NightHrv) {
+  const vals = hrv.samples.map((s) => s[1])
+  if (!vals.length) return null
+  const peak = hrv.samples.reduce((a, s) => (s[1] > a[1] ? s : a))
+  return { low: Math.min(...vals), high: Math.max(...vals), peakAt: peak[0] }
+}
+
+function linePath(pts: Point[], X: (m: number) => number, Y: (v: number) => number): string {
+  return pts.map((p, i) => `${i && p.m - pts[i - 1].m <= GAP_MINUTES ? 'L' : 'M'}${X(p.m).toFixed(1)},${Y(p.v).toFixed(1)}`).join('')
+}
+
+function yRange(hrv: NightHrv, pts: Point[]): [number, number] {
+  const v = pts.map((p) => p.v).concat(hrv.range ? [hrv.range.low, hrv.range.high] : [])
+  return [Math.max(0, Math.floor(Math.min(...v) / 10) * 10 - 5), Math.ceil(Math.max(...v) / 10) * 10 + 5]
+}
+
+/** The curve, aligned to the stage timeline above it (same `segments` span). */
+export function HrvCurve({ hrv, segments, height = 160 }: { hrv: NightHrv; segments: SleepSegment[]; height?: number }) {
+  const showAxis = true
+  const padL = PAD_L
+  const padR = PAD_R
+  const [ref, measured] = useElementWidth<HTMLDivElement>()
+  const [active, setActive] = useState<number | null>(null)
+  if (!hrv.samples.length || !segments.length) return null
+  const W = measured > 0 ? measured : FALLBACK_WIDTH
+  const dayKey = segments[0].start
+  const x0 = minutesFrom(dayKey, segments[0].start)
+  const x1 = minutesFrom(dayKey, segments[segments.length - 1].end)
+  const pts = points(hrv, dayKey)
+  const [lo, hi] = yRange(hrv, pts)
+  const plotW = W - padL - padR
+  const top = 6
+  const plotH = height - top - (showAxis ? AXIS : 4)
+  const X = (m: number) => padL + ((m - x0) / (x1 - x0)) * plotW
+  const Y = (v: number) => top + plotH - ((v - lo) / (hi - lo)) * plotH
+  const tip = active === null ? null : pts[active]
+
+  function onMove(e: React.MouseEvent<SVGSVGElement>) {
+    const r = e.currentTarget.getBoundingClientRect()
+    const x = ((e.clientX - r.left) / r.width) * W
+    let best = -1
+    pts.forEach((p, i) => {
+      if (best < 0 || Math.abs(X(p.m) - x) < Math.abs(X(pts[best].m) - x)) best = i
+    })
+    setActive(best >= 0 && Math.abs(X(pts[best].m) - x) < 14 ? best : null)
+  }
+
+  return (
+    <figure ref={ref} className="relative m-0">
+      <svg
+        viewBox={`0 0 ${W} ${height}`}
+        width={W}
+        height={height}
+        role="img"
+        aria-label={`Overnight HRV, ${Math.round(Math.min(...pts.map((p) => p.v)))} to ${Math.round(Math.max(...pts.map((p) => p.v)))} ms, ${pts.length} readings`}
+        className="block max-w-full"
+        onMouseMove={onMove}
+        onMouseLeave={() => setActive(null)}
+      >
+        {hrv.range && (
+          <rect x={padL} y={Y(hrv.range.high)} width={plotW} height={Math.max(0, Y(hrv.range.low) - Y(hrv.range.high))} style={{ fill: 'var(--band-hrv)' }} />
+        )}
+        {showAxis && <g aria-hidden="true">
+          {[lo, Math.round((lo + hi) / 2), hi].map((v) => (
+            <text key={v} x={PAD_L - 8} y={Y(v) + 4} fontSize="12" textAnchor="end" style={{ fill: 'var(--fg-muted)' }}>
+              {v}
+            </text>
+          ))}
+        </g>}
+        {hrv.nightly_ms !== null && (
+          <line x1={padL} x2={W - padR} y1={Y(hrv.nightly_ms)} y2={Y(hrv.nightly_ms)} strokeDasharray="4 4" strokeWidth="1" style={{ stroke: 'var(--fg-muted)' }} />
+        )}
+        <path d={linePath(pts, X, Y)} fill="none" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" style={{ stroke: 'var(--c-hrv)' }} />
+        {tip && <circle cx={X(tip.m)} cy={Y(tip.v)} r="4" style={{ fill: 'var(--c-hrv)', stroke: 'var(--surface)' }} strokeWidth="2" />}
+        {showAxis && (
+          <g aria-hidden="true">
+            {hourTicks(x0, x1, plotW).map((t) => (
+              <text key={t} x={X(t)} y={height - 5} fontSize="12" textAnchor="middle" style={{ fill: 'var(--fg-muted)' }}>
+                {hourLabel(t)}
+              </text>
+            ))}
+          </g>
+        )}
+      </svg>
+      {tip && (
+        <ChartTooltip
+          anchor={{ x: X(tip.m), top: Y(tip.v) - 4, bottom: Y(tip.v) + 4, halfW: 4 }}
+          content={{ title: formatClock(tip.time), rows: [{ value: `${Math.round(tip.v)} ms` }] }}
+        />
+      )}
+    </figure>
+  )
+}
+
+function Figure({ label, value, unit }: { label: string; value: string; unit?: string }) {
+  return (
+    <div>
+      <span className="block text-sm text-fg-muted">{label}</span>
+      <span className="font-heading text-lg font-bold tabular-nums">
+        {value}
+        {unit && <span className="ml-1 text-sm font-normal text-fg-muted">{unit}</span>}
+      </span>
+    </div>
+  )
+}
+
+export function HrvFigures({ hrv }: { hrv: NightHrv }) {
+  const f = hrvFigures(hrv)
+  return (
+    <div className="flex flex-wrap gap-x-6 gap-y-2">
+      <Figure label="Night's HRV" value={hrv.nightly_ms === null ? '—' : String(Math.round(hrv.nightly_ms))} unit="ms" />
+      <Figure label="Overnight range" value={f ? `${Math.round(f.low)}–${Math.round(f.high)}` : '—'} unit="ms" />
+      <Figure label="Highest at" value={f ? formatClock(f.peakAt) : '—'} />
+      <Figure label="Readings cover" value={hrv.coverage === null ? '—' : `${Math.round(hrv.coverage * 100)}%`} unit="of sleep" />
+    </div>
+  )
+}
+
+export function HrvNightNote({ hrv }: { hrv: NightHrv }) {
+  if (hrv.low_quality && hrv.coverage !== null) {
+    return (
+      <p className="m-0 text-sm text-attention-text">
+        Readings covered only {Math.round(hrv.coverage * 100)}% of this night, so its HRV is left out of your score and trend. Gaps are where the tracker took no readings.
+      </p>
+    )
+  }
+  return <p className="m-0 text-sm text-fg-muted">Shaded: your normal range. Dashed: the night's HRV.</p>
+}
+
+const SUB = 'mb-2 text-sm font-semibold tracking-[0.08em] text-fg-muted uppercase'
+
+/** "Through the night": the stage timeline and, when the night has readings, the overnight
+ *  HRV curve under it. Rendered only for a synced night. */
+export function ThroughTheNight({ night }: { night: Night | undefined }) {
+  if (!night) return null
+  const s = night.main
+  const hrv = s.hrv && s.hrv.samples.length > 0 ? s.hrv : null
+  return (
+    <Card as="section" aria-labelledby="ttn-h" className="mb-6" data-testid="through-the-night">
+      <CardHead id="ttn-h" title="Through the night" aside={formatDay(night.date)} />
+      <div className="grid gap-5">
+        <div>
+          <div className={SUB}>Sleep stages</div>
+          <SleepTimeline segments={s.segments} />
+        </div>
+        {hrv && (
+          <div data-testid="overnight-hrv">
+            <div className={SUB}>Overnight HRV</div>
+            <div className="mb-2">
+              <HrvFigures hrv={hrv} />
+            </div>
+            <HrvCurve hrv={hrv} segments={s.segments} />
+            <div className="mt-1.5">
+              <HrvNightNote hrv={hrv} />
+            </div>
+          </div>
+        )}
+      </div>
+    </Card>
+  )
+}
