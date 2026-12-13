@@ -1,6 +1,6 @@
 # FitBit Port — Requirements: release 0.12.1 (allowed addresses in `.env`, testable motion)
 
-_Status: **DRAFT 2026-12-13**, awaiting approval. Release 0.12.1 (your call, 2026-12-13: "for this 0.12.x"), built after 0.12.0 is released. · Backlog item 6 (motion), deployment plan stage 1 (config cleanup)._
+_Status: **APPROVED 2026-12-13** as recommended (D-A1–D-A3, D-B1–D-B3), not built yet. Release 0.12.1 (your call, 2026-12-13: "for this 0.12.x"), built after 0.12.0 is released. · Backlog item 6 (motion), deployment plan stage 1 (config cleanup)._
 
 ## Background
 
