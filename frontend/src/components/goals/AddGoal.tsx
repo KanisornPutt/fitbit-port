@@ -13,6 +13,7 @@ import { Button, Card, Note } from '../ui'
 import { fetchGoalSeries } from './goalApi'
 import { DurationTarget } from './DurationTarget'
 import { GoalIcon } from './GoalIcon'
+import { DaysPerWeek, TimeTarget } from './HabitFields'
 import { GOAL_METRICS, LOWER_IS_BETTER, formatGoalValue, maxTarget, metaFor, targetProblem } from './goalMeta'
 
 export function AddGoal({ existing, emphasised = false }: { existing: Goal[]; emphasised?: boolean }) {
@@ -23,8 +24,16 @@ export function AddGoal({ existing, emphasised = false }: { existing: Goal[]; em
   const [target, setTarget] = useState(String(meta.suggestions[1] ?? ''))
   const [error, setError] = useState<string | null>(null)
   const invalid = error !== null
+  const isTime = meta.kind === 'time'
+  // Days (nights) a week: always on for time goals (default 5); an optional switch for daily goals.
+  const [days, setDays] = useState<number | null>(null)
 
-  const avg = useQuery({ queryKey: ['goalSeries', metric, 28], queryFn: () => fetchGoalSeries(metric, 28), staleTime: 300_000 })
+  const avg = useQuery({
+    queryKey: ['goalSeries', metric, 28],
+    queryFn: () => fetchGoalSeries(metric, 28),
+    staleTime: 300_000,
+    enabled: !isTime,
+  })
   // A weekly goal compares against a weekly total: the daily average x 7.
   const avgDaily = avg.data?.avg_28d ?? null
   const avg28 = avgDaily === null ? null : meta.period === 'week' ? avgDaily * 7 : avgDaily
@@ -37,26 +46,27 @@ export function AddGoal({ existing, emphasised = false }: { existing: Goal[]; em
   function pick(next: string) {
     setMetric(next)
     setTarget(String(metaFor(next).suggestions[1] ?? ''))
+    setDays(metaFor(next).kind === 'time' ? 5 : null)
     setError(null)
     mutation.reset()
   }
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
-    const parsed = Number(target)
-    const problem = target ? targetProblem(meta, parsed) : targetProblem(meta, 0)
+    const parsed = target === '' && isTime ? NaN : Number(target)
+    const problem = target || isTime ? targetProblem(meta, parsed) : targetProblem(meta, 0)
     if (problem) {
       setError(problem)
       return
     }
     setError(null)
-    mutation.mutate({ metric, target: parsed })
+    mutation.mutate(days === null ? { metric, target: parsed } : { metric, target: parsed, days_per_week: days })
   }
 
   const already = existing.filter((g) => g.metric === metric)
   const lower = LOWER_IS_BETTER.has(metric)
   const avgSuggestion = avg28 === null ? null : avg28 >= 1000 ? Math.round(avg28 / 100) * 100 : Math.round(avg28)
-  const suggestions = Array.from(new Set([...meta.suggestions, ...(avgSuggestion ? [avgSuggestion] : [])]))
+  const suggestions = isTime ? [] : Array.from(new Set([...meta.suggestions, ...(avgSuggestion ? [avgSuggestion] : [])]))
 
   return (
     <Card
@@ -104,7 +114,19 @@ export function AddGoal({ existing, emphasised = false }: { existing: Goal[]; em
         </fieldset>
 
         <div className="grid min-w-0 grid-cols-1 gap-2.5">
-          {meta.duration ? (
+          {isTime ? (
+            <TimeTarget
+              legend={`2 · ${metric === 'bedtime' ? 'Bed by' : 'Up by'}`}
+              minutes={target === '' ? NaN : Number(target)}
+              suggestions={meta.suggestions}
+              invalid={invalid}
+              describedBy={`${id}-hint`}
+              onChange={(m) => {
+                setTarget(Number.isNaN(m) ? '' : String(m))
+                setError(null)
+              }}
+            />
+          ) : meta.duration ? (
             <DurationTarget
               legend={`2 · ${meta.period === 'week' ? 'Weekly' : 'Daily'} target`}
               minutes={Number(target) || 0}
@@ -143,6 +165,7 @@ export function AddGoal({ existing, emphasised = false }: { existing: Goal[]; em
               </div>
             </>
           )}
+          {!isTime && (
           <div className="flex flex-wrap gap-2" aria-label="Suggested targets" role="group">
             {suggestions.map((s) => (
               <button
@@ -163,9 +186,17 @@ export function AddGoal({ existing, emphasised = false }: { existing: Goal[]; em
               </button>
             ))}
           </div>
+          )}
+          {(isTime || meta.daysOption) && (
+            <DaysPerWeek value={days} onChange={setDays} optional={!isTime} noun={isTime ? 'nights' : 'days'} />
+          )}
           <p id={`${id}-hint`} className="m-0 text-sm text-fg-muted">
             {invalid ? (
               <span className="font-semibold text-attention-text">{error}</span>
+            ) : isTime ? (
+              metric === 'bedtime'
+                ? 'A night is met when you settle down at or before this time. The day starts at noon, so 00:30 is later than 23:00.'
+                : 'A night is met when your final wake-up is at or before this time.'
             ) : avg28 !== null ? (
               <>
                 Your 28-day average is <b className="font-semibold text-fg">{meta.duration ? formatDurationWords(avg28) : `${formatNumber(avg28, meta.digits)} ${meta.unit}`}</b>.
@@ -180,7 +211,7 @@ export function AddGoal({ existing, emphasised = false }: { existing: Goal[]; em
         {already.length > 0 && (
           <Note>
             You already have a {meta.label.toLowerCase()} goal ({already.map((g) => formatGoalValue(meta, g.target)).join(', ')}
-            {meta.duration ? '' : ` ${meta.unit}`}). Edit or delete it from its card, or add this one alongside it.
+            {meta.duration || isTime ? '' : ` ${meta.unit}`}). Edit or delete it from its card, or add this one alongside it.
           </Note>
         )}
 

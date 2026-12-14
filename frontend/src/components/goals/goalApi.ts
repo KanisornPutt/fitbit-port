@@ -4,7 +4,31 @@
 
 import { type Goal, type MetricSummary, fetchTrend } from '../../lib/api'
 
-export type GoalDay = { date: string; value: number | null }
+export type GoalStatus = 'hit' | 'miss' | 'no_data' | 'to_come'
+
+/** `status` and `in_bed_minutes` come with the habit (days a week) goals and the sleep goal. */
+export type GoalDay = { date: string; value: number | null; status?: GoalStatus; in_bed_minutes?: number | null }
+
+/** One night of a bedtime or wake-time goal. `time` is the settle time (bedtime) or the final
+    wake-up; `asleep_time` is when you fell asleep (bedtime only). Times are "HH:MM". */
+export type TimeNight = { date: string; time: string | null; asleep_time: string | null; status: GoalStatus }
+
+/** One completed week of a habit goal (a time goal or a days-a-week daily goal). `met` is null
+    when the week has no night or day with data. */
+export type HabitWeek = { start: string; end: string; nights?: TimeNight[]; daily?: GoalDay[]; hits: number; needed: number; met: boolean | null }
+
+/** RG-05: a result shown next to the goals, never scored. */
+export type GoalResult = {
+  key: string
+  label: string
+  unit: string
+  better: 'higher' | 'lower'
+  this_week: number | null
+  last_week: number | null
+  usual_low: number | null
+  usual_high: number | null
+  word: 'steady' | 'better' | 'worse' | null
+}
 
 /** 0.12.2 RPW-01: one completed week of a weekly goal, judged against today's target. */
 export type PastWeek = { start: string; end: string; daily: GoalDay[]; total: number | null; days_with_data: number; met: boolean | null }
@@ -17,20 +41,35 @@ export type GoalFull = Goal & {
   /** The 7 days of that week with their value so far (weekly goals). */
   daily?: GoalDay[] | null
   /** The last 8 completed weeks, oldest first (weekly goals): the "Last weeks" tab. */
-  past_weeks?: PastWeek[]
+  past_weeks?: PastWeek[] | HabitWeek[]
+  /** Habit goals (a time goal, or a daily goal judged on N days a week): the week so far. */
+  hits?: number
+  needed?: number
+  /** Time goals: the 7 nights of this week and the last 14 nights, oldest first. */
+  nights?: TimeNight[]
+  recent?: TimeNight[]
 }
 
-export async function fetchGoalsFull(): Promise<{ goals: GoalFull[] }> {
+export type GoalsResponse = { goals: GoalFull[]; results?: GoalResult[] }
+
+export const isTimeGoal = (g: { metric: string }) => g.metric === 'bedtime' || g.metric === 'wake_time'
+/** A goal judged by hits out of N a week: a time goal, or a daily goal with days a week on. */
+export const isHabitGoal = (g: GoalFull) => g.period === 'week' && g.needed != null
+/** The weekly total goal (active zone minutes): a per-week sum, not hits. */
+export const isTotalWeekly = (g: GoalFull) => g.period === 'week' && !!g.daily && g.needed == null
+
+export async function fetchGoalsFull(): Promise<GoalsResponse> {
   const res = await fetch('/api/goals')
   if (!res.ok) throw new Error('failed to load goals')
   return res.json()
 }
 
-export async function updateGoal({ id, target }: { id: number; target: number }): Promise<GoalFull> {
+/** `days_per_week` is only sent when it changes; null turns "days a week" off for a daily goal. */
+export async function updateGoal({ id, target, days_per_week }: { id: number; target: number; days_per_week?: number | null }): Promise<GoalFull> {
   const res = await fetch(`/api/goals/${id}`, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ target }),
+    body: JSON.stringify(days_per_week === undefined ? { target } : { target, days_per_week }),
   })
   if (!res.ok) throw new Error('failed to update goal')
   return res.json()
@@ -49,6 +88,13 @@ export async function saveGoalOrder(ids: number[]): Promise<void> {
 export async function deleteGoal(id: number): Promise<void> {
   const res = await fetch(`/api/goals/${id}`, { method: 'DELETE' })
   if (!res.ok) throw new Error('failed to delete goal')
+}
+
+/** Weeks met in a row, newest first: the finished weeks, plus this one when it is already met. */
+export function weeksMetRun(weeks: HabitWeek[], thisWeekMet: boolean | null | undefined): number {
+  let run = 0
+  for (let i = weeks.length - 1; i >= 0 && weeks[i].met === true; i--) run++
+  return thisWeekMet ? run + 1 : run
 }
 
 /** Goal metrics /api/trends doesn't know; served by /api/goals/series. */

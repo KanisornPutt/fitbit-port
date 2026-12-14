@@ -543,7 +543,14 @@ def main(argv: list[str] | None = None) -> None:
             tags, factors, note = ["content", "grateful", "focused"], ["work", "fitness", "friends"], "Productive day, and the evening walk helped reset my head."
         log_journal(date=d, felt_rating=rating, note=note, mood_tags=tags, factors=factors, **h)
 
-    create_goal(GoalCreate(metric="steps", target=STEPS_GOAL))
+    # RG-11: steps on 5 days a week, a 7h sleep goal, plus a bedtime (23:00) and wake time (07:00) goal, 5 nights each.
+    create_goal(GoalCreate(metric="steps", target=STEPS_GOAL, days_per_week=5))
+    create_goal(GoalCreate(metric="sleep_minutes_per_night", target=7 * 60))  # shows in bed vs asleep and the levers line (RG-10)
+    create_goal(GoalCreate(metric="bedtime", target=23 * 60, days_per_week=5))
+    create_goal(GoalCreate(metric="wake_time", target=7 * 60, days_per_week=5))
+    with get_connection() as conn:  # RHR / HRV are results, not goals (RG-04)
+        conn.execute("DELETE FROM goals WHERE metric IN ('resting_heart_rate_bpm', 'heart_rate_variability_ms')")
+        conn.commit()
 
     # 0.12.2 REW-06: one 3-night drift (resting heart rate and skin temperature on their worse
     # side) about three weeks back, so the Vitals early-warning band shows. Today stays clear.

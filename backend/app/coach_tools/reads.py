@@ -563,13 +563,69 @@ _GOAL_UNITS = {
     "active_zone_minutes": "minutes per week",
     "sedentary_minutes": "minutes",
     "sleep_minutes_per_night": "minutes",
-    "resting_heart_rate_bpm": "bpm",
-    "heart_rate_variability_ms": "ms",
+    "bedtime": "clock time",
+    "wake_time": "clock time",
     "oxygen_saturation_avg_pct": "%",
     "respiratory_rate_breaths_per_min": "breaths/min",
     "skin_temp_nightly_celsius": "celsius",
     "skin_temp_baseline_celsius": "celsius",
 }
+
+
+def _goal_clock(minutes: float) -> str:
+    return f"{int(minutes) // 60:02d}:{int(minutes) % 60:02d}"
+
+
+def _past_week_counts(info: dict) -> list[dict]:
+    return [{"start": w["start"], "hits": w["hits"], "needed": w["needed"], "met": w["met"]} for w in info["past_weeks"]]
+
+
+def _time_goal(goal_id: int, metric: str, target: float, days_per_week: int, info: dict) -> dict:
+    """RG-06 / D-G11(a): a bedtime or wake time goal with this week's nights and 8 past weeks.
+    `time` is when you settled (bedtime) or woke; `asleep_time` is the first non-awake stage."""
+    return {
+        "id": goal_id,
+        "metric": metric,
+        "unit": _GOAL_UNITS[metric],
+        "target": _goal_clock(target),
+        "target_minutes": int(target),
+        "days_per_week": days_per_week,
+        "period": "week",
+        "direction": "lower",
+        "judged_on": "when you settle down" if metric == goal_metrics.BEDTIME else "your final wake-up",
+        "this_week": {
+            "start": info["period_start"],
+            "nights": [
+                {k: n[k] for k in ("date", "time", "asleep_time", "status")} for n in info["nights"]
+            ],
+            "hits": info["hits"],
+            "needed": info["needed"],
+            "met": info["met"],
+        },
+        "past_weeks": _past_week_counts(info),
+    }
+
+
+def _days_per_week_goal(goal_id: int, metric: str, target: float, days_per_week: int, info: dict) -> dict:
+    """RG-06 / RG-03b: a daily goal judged on N days a week."""
+    return {
+        "id": goal_id,
+        "metric": metric,
+        "unit": _GOAL_UNITS.get(metric),
+        "target": target,
+        "days_per_week": days_per_week,
+        "period": "week",
+        "direction": info["direction"],
+        "this_week": {
+            "start": info["period_start"],
+            "days": [{**d, "value": _round(d["value"])} for d in info["daily"]],
+            "hits": info["hits"],
+            "needed": info["needed"],
+            "met": info["met"],
+            "note": "today's status is to_come until the day ends, unless it is already a hit",
+        },
+        "past_weeks": _past_week_counts(info),
+    }
 
 
 def get_goals() -> dict:
@@ -582,9 +638,15 @@ def get_goals() -> dict:
     week_days = [(start + timedelta(days=i)).isoformat() for i in range((today - start).days + 1)]
     out = []
     with get_connection() as conn:
-        rows = conn.execute(f"SELECT id, metric, target, created_at FROM goals {goal_metrics.GOAL_ORDER}").fetchall()
-        for goal_id, metric, target, created_at in rows:
-            info = goal_metrics.with_progress(conn, goal_id, metric, target, created_at)
+        rows = conn.execute(f"SELECT {goal_metrics.GOAL_COLUMNS} FROM goals {goal_metrics.GOAL_ORDER}").fetchall()
+        for goal_id, metric, target, created_at, days_per_week in rows:
+            info = goal_metrics.with_progress(conn, goal_id, metric, target, created_at, days_per_week)
+            if metric in goal_metrics.TIME_METRICS:
+                out.append(_time_goal(goal_id, metric, target, days_per_week, info))
+                continue
+            if info["period"] == "week" and info.get("daily") and metric in goal_metrics.DAYS_PER_WEEK_METRICS:
+                out.append(_days_per_week_goal(goal_id, metric, target, days_per_week, info))
+                continue
             direction = info["direction"]
             series = dict(goal_metrics.goal_series(conn, metric, len(week_days)))
             weekly = info["period"] == "week"
@@ -635,5 +697,10 @@ def get_goals() -> dict:
                     "days_met": len(met_days),
                     "days_with_data": len(series),
                 }
+                if metric == goal_metrics.SLEEP_GOAL_METRIC:
+                    # RG-05b / D-G10: time in bed next to time asleep (the goal is judged on asleep).
+                    in_bed = goal_metrics.sleep_in_bed_by_night(conn, len(week_days))
+                    goal["today"]["in_bed_minutes"] = _round(in_bed.get(today.isoformat()))
+                    goal["this_week"]["in_bed_minutes"] = {d: _round(in_bed.get(d)) for d in week_days}
             out.append(goal)
     return {"as_of": today.isoformat(), "goals": out}

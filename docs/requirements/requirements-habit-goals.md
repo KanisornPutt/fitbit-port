@@ -1,6 +1,6 @@
 # FitBit Port — Requirements: habit goals (bedtime, wake time) and results as context
 
-_Status: **APPROVED 2026-12-14** as recommended, with your changes to D-G4 (both bedtime figures shown), D-G9 (in this release, every daily goal) and D-G10 (sleep goal shows in bed and asleep, judged on asleep). Design picked (option B); ready to build. Release: your call (suggested 0.13.0, after the 0.12 line is tagged). · Backlog item 20._
+_Status: **APPROVED 2026-12-14** as recommended, with your changes to D-G4 (both bedtime figures shown), D-G9 (in this release, every daily goal) and D-G10 (sleep goal shows in bed and asleep, judged on asleep). Design picked (option B). **BUILT 2026-12-14** on `release-0.13` (build log at the end), not pushed. Release: your call (suggested 0.13.0, after the 0.12 line is tagged). · Backlog item 20._
 
 ## Background
 
@@ -77,9 +77,9 @@ So this doc does two things:
 
 ## Checks
 
-- [ ] `make check` passes.
-- [ ] Demo: both time-goal cards, the steps goal in days-a-week mode and the results section on the Goals page. `ui-check.js` at 375, 1512 and 1920, light and dark.
-- [ ] On a scratch copy of the real database (deleted afterwards): a bed and a wake goal show the right nights, with naps ignored; your existing goals are unchanged.
+- [x] `make check` passes.
+- [x] Demo: both time-goal cards, the steps goal in days-a-week mode and the results section on the Goals page. `ui-check.js` at 375, 1512 and 1920, light and dark.
+- [x] On a scratch copy of the real database (deleted afterwards): a bed and a wake goal show the right nights, with naps ignored; your existing goals are unchanged.
 - [ ] Coach (real, after you approve the build): "Set me a bedtime goal of 11 pm, 5 nights a week" creates it; "Set a resting heart rate goal" is refused with the reason; the weekly review mentions habits next to results without grading results.
 
 ## Design
@@ -100,3 +100,24 @@ The sleep card (asleep bar inside a lighter in-bed bar, plus the levers line) an
 - A sleep consistency goal ("same bedtime ± 30 minutes"). Bed and wake goals with N of 7 already push the same way. Revisit if you want it.
 - Movement through the day ("250 steps each hour"): it needs hourly step data, which hasn't been checked.
 - Reminders or notifications at bedtime.
+
+## Build log (2026-12-14)
+
+Built on `release-0.13` (branched from `release-0.12.2`), not pushed.
+
+- **RG-01:** `goals.days_per_week` column, added by `_migrate()`.
+- **RG-02/RG-03:** `bedtime` and `wake_time` in `app/metrics/goals.py`: nights from the main sleep per wake date, noon-to-noon bedtime check, `nights`, `recent` (14) and `past_weeks` (8) with hit / miss / no data / to come.
+- **RG-03b:** days a week on steps, active energy, total calories and sleep; sleep entries carry time in bed.
+- **RG-04:** resting heart rate and HRV refused with "… is a result, not a habit"; existing ones deleted by the migration (a restored old backup is migrated the same way). Your database had none.
+- **RG-05/05b:** `results` in `/api/goals` (sleep score, resting heart rate, HRV; low-quality HRV nights left out, as everywhere else) and `in_bed_minutes` on the sleep series.
+- **RG-06:** `get_goals` and `set_goal` (MCP tool and chat confirmation cards) handle time goals and days a week, and refuse result goals. One line in the playbook and one in the shared prompt rules: results are never graded.
+- **RG-07–RG-10:** add and edit flow (time input, nights stepper, days-a-week switch), the option B card (`HabitBody`, `ClockChart`, `HabitWeeks`, `WeekTabs`), the Results section, the sleep card's time in bed and levers line, and Today's goal strip ("bed by 11:00 PM · 3/5 nights").
+- **RG-11:** the demo has steps (5 days a week), a 7h sleep goal, bedtime 23:00 and wake 07:00 (5 nights each).
+- **Found in review and fixed:** the days-a-week switch was a 28 px tap target (now 44 px, like Settings); Today's strip said "lower is better" next to a clock time; the Goals headline counted bed and wake goals as "still filling up today" (habit goals are now told apart: "1 weekly goal still open this week", or "1 of 2 weekly goals met this week" when all goals are weekly).
+- **Spec details settled in the build:** times follow the browser's locale (the app has no 12/24-hour setting); the footer reads "(hits of needed)", e.g. "last week met (5 of 5)".
+
+**Checks:**
+- `make check`: 930 backend, 673 frontend, `tsc` clean, build OK.
+- `ui-check.js` on the demo Goals page at 375 (light, dark), 1512 (light, dark) and 1920 (dark), and Today at 1920: no overflow, contrast failures, small text or chart ratio problems. The only flagged tap target is the add form's existing "Daily target" label, not part of this change.
+- Real data, on a scratch copy of the database (deleted afterwards): your three goals are unchanged; bedtime and wake goals fill all 14 recent nights and 8 past weeks; every bedtime is the main sleep's start, including the 2 nights in the window that also had a nap; all three result tiles have this week, last week and a usual range.
+- **Left:** the real coach check (after you've tried it): "Set me a bedtime goal of 11 pm, 5 nights a week" and "Set a resting heart rate goal".

@@ -1,6 +1,6 @@
 export type MetricSummary = {
   metric: string
-  points: { date: string; value: number }[]
+  points: { date: string; value: number; in_bed_minutes?: number | null }[]
   latest: number | null
   avg_7d: number | null
   avg_28d: number | null
@@ -465,6 +465,8 @@ export type Goal = {
   met: boolean | null
   /** Today's still-accumulating value (steps etc.), not a final verdict. */
   in_progress: boolean
+  /** Judged on N days (nights) a week; null = every day. */
+  days_per_week?: number | null
 }
 
 export async function fetchGoals(): Promise<{ goals: Goal[] }> {
@@ -473,7 +475,7 @@ export async function fetchGoals(): Promise<{ goals: Goal[] }> {
   return res.json()
 }
 
-export async function createGoal(goal: { metric: string; target: number }): Promise<Goal> {
+export async function createGoal(goal: { metric: string; target: number; days_per_week?: number }): Promise<Goal> {
   const res = await fetch('/api/goals', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

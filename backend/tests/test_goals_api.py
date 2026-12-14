@@ -44,7 +44,7 @@ def test_create_and_list_goal_computes_progress(tmp_db):
 
 
 def test_goal_with_no_synced_data_has_null_current_and_progress(tmp_db):
-    TestClient(app).post("/api/goals", json={"metric": "heart_rate_variability_ms", "target": 50})
+    TestClient(app).post("/api/goals", json={"metric": "total_calories_kcal", "target": 2500})
 
     response = TestClient(app).get("/api/goals")
     goals = response.json()["goals"]
@@ -62,34 +62,21 @@ def test_progress_is_capped_at_one(tmp_db):
     assert goals[0]["progress"] == 1.0
 
 
-def _insert_rhr(conn, date, bpm):
-    conn.execute(
-        "INSERT INTO vitals_daily (date, metric, value) VALUES (?, 'resting_heart_rate_bpm', ?)",
-        (date, bpm),
-    )
-    conn.commit()
+def test_lower_is_better_goal_above_target_is_partial_and_not_met():
+    # Regression (backlog C7): progress was current / target, so 66 against a 60 target read as
+    # 110% -> capped "met". No goal metric is lower-is-better today (RG-04); the direction code stays.
+    from app.metrics.goals import goal_progress
+
+    progress, met = goal_progress(66, 60, "lower")
+    assert met is False
+    assert abs(progress - 60 / 66) < 1e-9
 
 
-def test_lower_is_better_goal_above_target_is_partial_and_not_met(tmp_db):
-    # Regression (backlog C7): progress was current / target, so an RHR of
-    # 66 against a 60 target read as 110% -> capped "met".
-    _insert_rhr(tmp_db, _recent_day(), 66)
+def test_lower_is_better_goal_at_or_below_target_is_met():
+    from app.metrics.goals import goal_progress
 
-    goal = TestClient(app).post("/api/goals", json={"metric": "resting_heart_rate_bpm", "target": 60}).json()
-
-    assert goal["direction"] == "lower"
-    assert goal["met"] is False
-    assert abs(goal["progress"] - 60 / 66) < 1e-9
-
-
-def test_lower_is_better_goal_at_or_below_target_is_met(tmp_db):
-    _insert_rhr(tmp_db, _recent_day(), 55)
-
-    goal = TestClient(app).post("/api/goals", json={"metric": "resting_heart_rate_bpm", "target": 60}).json()
-
-    assert goal["met"] is True
-    assert goal["progress"] == 1.0
-    assert goal["in_progress"] is False
+    assert goal_progress(55, 60, "lower") == (1.0, True)
+    assert goal_progress(60, 60, "lower") == (1.0, True)
 
 
 def test_higher_is_better_goal_reports_direction_and_met(tmp_db):
@@ -128,7 +115,7 @@ def test_patch_goal_updates_target_and_progress(tmp_db):
 def test_patch_goal_validates_and_404s(tmp_db):
     client = TestClient(app)
     goal = client.post("/api/goals", json={"metric": "steps", "target": 10000}).json()
-    assert client.patch(f"/api/goals/{goal['id']}", json={"target": 0}).status_code == 422
+    assert client.patch(f"/api/goals/{goal['id']}", json={"target": 0}).status_code == 400
     assert client.patch("/api/goals/999", json={"target": 5}).status_code == 404
 
 
@@ -233,7 +220,7 @@ def _order(client):
 
 def test_goal_order_new_goals_go_last_and_reorder_persists(tmp_db):
     client = TestClient(app)
-    a, b, c = (_create(client, m) for m in ("steps", "active_energy_kcal", "heart_rate_variability_ms"))
+    a, b, c = (_create(client, m) for m in ("steps", "active_energy_kcal", "total_calories_kcal"))
     assert _order(client) == [a, b, c]
 
     response = client.put("/api/goals/order", json={"ids": [c, a, b]})
@@ -241,13 +228,13 @@ def test_goal_order_new_goals_go_last_and_reorder_persists(tmp_db):
     assert [g["id"] for g in response.json()["goals"]] == [c, a, b]
     assert _order(client) == [c, a, b]
 
-    d = _create(client, "resting_heart_rate_bpm")
+    d = _create(client, "active_zone_minutes")
     assert _order(client) == [c, a, b, d]
 
 
 def test_goal_order_rejects_wrong_id_sets(tmp_db):
     client = TestClient(app)
-    a, b = _create(client, "steps"), _create(client, "heart_rate_variability_ms")
+    a, b = _create(client, "steps"), _create(client, "total_calories_kcal")
     for ids in ([a], [a, b, 999], [a, a], [a, 999]):
         assert client.put("/api/goals/order", json={"ids": ids}).status_code == 400
     assert _order(client) == [a, b]
@@ -270,7 +257,7 @@ def test_coach_get_goals_uses_saved_order(tmp_db):
     from app.coach_tools import reads
 
     client = TestClient(app)
-    a, b = _create(client, "steps"), _create(client, "heart_rate_variability_ms")
+    a, b = _create(client, "steps"), _create(client, "total_calories_kcal")
     client.put("/api/goals/order", json={"ids": [b, a]})
     assert [g["id"] for g in reads.get_goals()["goals"]] == [b, a]
 

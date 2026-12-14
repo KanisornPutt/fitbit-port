@@ -3,14 +3,21 @@ import { useLayoutEffect, useRef } from 'react'
 import { AddGoal } from '../components/goals/AddGoal'
 import { GoalCard } from '../components/goals/GoalCard'
 import { GoalIcon } from '../components/goals/GoalIcon'
-import { historyStats, metaFor, type HistoryStats } from '../components/goals/goalMeta'
-import { type GoalFull, fetchGoalSeries, fetchGoalsFull, saveGoalOrder } from '../components/goals/goalApi'
+import { historyStats, leversLine, metaFor, type HistoryStats } from '../components/goals/goalMeta'
+import { Results } from '../components/goals/Results'
+import { type GoalFull, type GoalsResponse, type HabitWeek, fetchGoalSeries, fetchGoalsFull, isHabitGoal, isTimeGoal, isTotalWeekly, saveGoalOrder, weeksMetRun } from '../components/goals/goalApi'
 import { Skeleton } from '../components/Motion'
 import { Card, EmptyState, Masthead, StoryHeadline, StorySkeleton } from '../components/ui'
 import { localDateKey } from '../lib/dates'
 import { plural } from '../lib/format'
 
 const HISTORY_DAYS = 14
+
+/** A goal's current run: days for a daily goal, weeks met for a habit goal (N nights or days a week). */
+function runOf(g: GoalFull, s: HistoryStats | null): { n: number; unit: 'day' | 'week' } {
+  if (isHabitGoal(g)) return { n: weeksMetRun((g.past_weeks ?? []) as HabitWeek[], g.met), unit: 'week' }
+  return { n: s?.streak ?? 0, unit: 'day' }
+}
 
 function story(goals: GoalFull[], stats: (HistoryStats | null)[]) {
   if (goals.length === 0) {
@@ -20,20 +27,25 @@ function story(goals: GoalFull[], stats: (HistoryStats | null)[]) {
           Pick something <em>to aim for</em>.
         </>
       ),
-      lede: 'Set a target for steps, sleep, active minutes or a vital sign, and every day gets marked against it, with a streak to keep going.',
+      lede: 'Set a target for steps, sleep, active minutes, bedtime or wake time, and every day gets marked against it, with a streak to keep going.',
     }
   }
-  const final = goals.filter((g) => g.current !== null && !g.in_progress)
+  // Habit goals (N nights or days a week) are judged by the week, not "the latest day".
+  const daily = goals.filter((g) => !isHabitGoal(g))
+  const final = daily.filter((g) => g.current !== null && !g.in_progress)
   const met = final.filter((g) => g.met).length
-  const best = stats
-    .map((s, i) => ({ s, g: goals[i] }))
-    .filter((x) => x.s && x.s.streak > 0)
-    .sort((a, b) => (b.s as HistoryStats).streak - (a.s as HistoryStats).streak)[0]
-  const inProgress = goals.filter((g) => g.in_progress).length
+  const best = goals
+    .map((g, i) => ({ g, run: runOf(g, stats[i]) }))
+    .filter((x) => x.run.n > 0)
+    .sort((a, b) => (a.run.unit === b.run.unit ? b.run.n - a.run.n : a.run.unit === 'week' ? 1 : -1))[0]
+  const inProgress = daily.filter((g) => g.in_progress).length
+  const habits = goals.filter((g) => isHabitGoal(g))
+  const openHabits = habits.filter((g) => !g.met).length
   const ledeParts: string[] = []
-  if (best) ledeParts.push(`Your best run going is a ${best.s!.streak}-day ${metaFor(best.g.metric).label.toLowerCase()} streak.`)
+  if (best) ledeParts.push(`Your best run going is a ${best.run.n}-${best.run.unit} ${metaFor(best.g.metric).label.toLowerCase()} streak.`)
   else ledeParts.push('No streak running right now. The next full day is a fresh start.')
   if (inProgress) ledeParts.push(`${plural(inProgress, 'goal')} still filling up today.`)
+  if (openHabits) ledeParts.push(`${plural(openHabits, 'weekly goal')} still open this week.`)
 
   if (goals.length === 1 && stats[0]) {
     const s = stats[0]
@@ -52,7 +64,14 @@ function story(goals: GoalFull[], stats: (HistoryStats | null)[]) {
   }
   return {
     headline:
-      final.length === 0 ? (
+      final.length === 0 && habits.length > 0 ? (
+        <>
+          <em>
+            {habits.filter((g) => g.met).length} of {plural(habits.length, 'weekly goal')}
+          </em>{' '}
+          met this week.
+        </>
+      ) : final.length === 0 ? (
         <>
           Your goals are <em>waiting for data</em>.
         </>
@@ -70,9 +89,9 @@ function story(goals: GoalFull[], stats: (HistoryStats | null)[]) {
 
 function HowItWorks() {
   const steps: { icon: 'target' | 'steps' | 'zone'; title: string; body: string }[] = [
-    { icon: 'target', title: 'Choose a metric', body: 'Steps, sleep, active zone minutes, energy, resting heart rate or HRV.' },
+    { icon: 'target', title: 'Choose a metric', body: 'Steps, sleep, active zone minutes, energy, calories, bedtime or wake time.' },
     { icon: 'steps', title: 'Set a target', body: 'Start from a suggestion or your own 28-day average. Active minutes are a weekly total.' },
-    { icon: 'zone', title: 'Watch the streak', body: 'Each day is marked met or short, and today shows as in progress.' },
+    { icon: 'zone', title: 'Watch the streak', body: 'Each day is marked met or short, and today shows as in progress. Bedtime and wake time count nights a week.' },
   ]
   return (
     <Card as="section" aria-labelledby="goals-empty" className="grid gap-5">
@@ -99,6 +118,7 @@ function HowItWorks() {
 export function Goals() {
   const { data, isLoading, isError } = useQuery({ queryKey: ['goals'], queryFn: fetchGoalsFull })
   const goals = data?.goals ?? []
+  const results = data?.results ?? []
   const queryClient = useQueryClient()
   // The control to keep focused after a move: the card re-renders in its new place.
   const focusAfterMove = useRef<{ id: number; dir: 'up' | 'down' } | null>(null)
@@ -106,7 +126,7 @@ export function Goals() {
     mutationFn: saveGoalOrder,
     onMutate: async (ids: number[]) => {
       await queryClient.cancelQueries({ queryKey: ['goals'] })
-      const previous = queryClient.getQueryData<{ goals: GoalFull[] }>(['goals'])
+      const previous = queryClient.getQueryData<GoalsResponse>(['goals'])
       if (previous) {
         const byId = new Map(previous.goals.map((g) => [g.id, g]))
         queryClient.setQueryData(['goals'], {
@@ -138,7 +158,7 @@ export function Goals() {
     el?.focus()
   }, [goals])
   const todayKey = localDateKey()
-  const metrics = Array.from(new Set(goals.filter((g) => g.period !== 'week').map((g) => g.metric)))
+  const metrics = Array.from(new Set(goals.filter((g) => !isTotalWeekly(g) && !isTimeGoal(g)).map((g) => g.metric)))
 
   const trends = useQueries({
     queries: metrics.map((metric) => ({
@@ -149,11 +169,12 @@ export function Goals() {
   const trendFor = (metric: string) => trends[metrics.indexOf(metric)]
 
   const stats = goals.map((g) => {
-    const t = trendFor(g.metric)?.data
+    const t = isTotalWeekly(g) || isTimeGoal(g) ? undefined : trendFor(g.metric)?.data
     return t && t.points.length > 0
       ? historyStats(t.points, g.target, g.direction, todayKey, todayKey, metaFor(g.metric).accumulates, HISTORY_DAYS)
       : null
   })
+  const levers = leversLine(goals)
   const metCount = goals.filter((g) => g.met && !g.in_progress).length
   const { headline, lede } = story(goals, stats)
   // The story reads the goal histories too: show the page once they're in (or failed), so
@@ -200,8 +221,9 @@ export function Goals() {
                   <GoalCard
                     key={goal.id}
                     goal={goal}
-                    history={trendFor(goal.metric)?.data}
-                    historyLoading={trendFor(goal.metric)?.isLoading}
+                    history={isTotalWeekly(goal) || isTimeGoal(goal) ? undefined : trendFor(goal.metric)?.data}
+                    historyLoading={isTotalWeekly(goal) || isTimeGoal(goal) ? false : trendFor(goal.metric)?.isLoading}
+                    levers={levers}
                     todayKey={todayKey}
                     onMove={
                       goals.length > 1
@@ -213,6 +235,7 @@ export function Goals() {
                     }
                   />
                 ))}
+                <Results results={results} />
               </>
             )}
           </div>

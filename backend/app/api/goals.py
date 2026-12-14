@@ -4,21 +4,25 @@ existing metric-summary helper — no new computation layer, just the
 previously-unused `goals` table (FR-021's sibling)."""
 
 from fastapi import APIRouter, HTTPException, Query
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 
 from app.api._queries import cutoff_str, rolling_average
 from app.db.session import get_connection
 from app.metrics.goals import (  # noqa: F401  (week_start re-exported)
     GOAL_METRICS,
-    GOAL_ORDER,
+    SLEEP_GOAL_METRIC,
+    TIME_METRICS,
+    UNSET,
     InvalidGoalError,
+    goal_rows,
     goal_series,
     insert_goal,
     reorder_goals,
-    update_goal_target,
+    results_block,
+    sleep_in_bed_by_night,
+    update_goal,
     validate_goal,
     week_start,
-    with_progress as _with_progress,
 )
 
 router = APIRouter(prefix="/api/goals", tags=["goals"])
@@ -26,7 +30,8 @@ router = APIRouter(prefix="/api/goals", tags=["goals"])
 
 class GoalCreate(BaseModel):
     metric: str
-    target: float = Field(gt=0)
+    target: float
+    days_per_week: int | None = None  # RG-02: required for bedtime / wake_time, optional for daily goals
 
 
 class GoalOrder(BaseModel):
@@ -34,7 +39,8 @@ class GoalOrder(BaseModel):
 
 
 class GoalUpdate(BaseModel):
-    target: float = Field(gt=0)
+    target: float | None = None
+    days_per_week: int | None = None  # explicit null turns it off (check model_fields_set)
 
 
 @router.get("/series")
@@ -43,10 +49,16 @@ def goal_metric_series(metric: str, days: int = Query(28, ge=1, le=365)) -> dict
     /api/trends, for the metrics /api/trends doesn't know (sleep, weekly AZM)."""
     if metric not in GOAL_METRICS:
         raise HTTPException(status_code=400, detail=f"unknown metric: {metric}")
+    if metric in TIME_METRICS:
+        raise HTTPException(status_code=400, detail=f"{metric} has no daily series; read it from /api/goals")
     with get_connection() as conn:
         series = goal_series(conn, metric, max(days, 28))
+        in_bed = sleep_in_bed_by_night(conn, max(days, 28)) if metric == SLEEP_GOAL_METRIC else None
     cutoff = cutoff_str(days)
     points = [{"date": d, "value": v} for d, v in series if d >= cutoff]
+    if in_bed is not None:  # RG-05b: time in bed next to time asleep
+        for point in points:
+            point["in_bed_minutes"] = in_bed.get(point["date"])
     return {
         "metric": metric,
         "points": points,
@@ -59,11 +71,9 @@ def goal_metric_series(metric: str, days: int = Query(28, ge=1, le=365)) -> dict
 @router.get("")
 def list_goals() -> dict:
     with get_connection() as conn:
-        rows = conn.execute(
-            f"SELECT id, metric, target, created_at FROM goals {GOAL_ORDER}"
-        ).fetchall()
-        goals = [_with_progress(conn, goal_id, metric, target, created_at) for goal_id, metric, target, created_at in rows]
-    return {"goals": goals}
+        goals = goal_rows(conn)
+        results = results_block(conn)  # RG-05
+    return {"goals": goals, "results": results}
 
 
 @router.put("/order")
@@ -80,11 +90,11 @@ def set_goal_order(order: GoalOrder) -> dict:
 @router.post("")
 def create_goal(goal: GoalCreate) -> dict:
     try:
-        validate_goal(goal.metric, goal.target)
+        validate_goal(goal.metric, goal.target, goal.days_per_week)
     except InvalidGoalError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     with get_connection() as conn:
-        return insert_goal(conn, goal.metric, goal.target)
+        return insert_goal(conn, goal.metric, goal.target, goal.days_per_week)
 
 
 def _get_goal(conn, goal_id: int):
@@ -97,10 +107,14 @@ def _get_goal(conn, goal_id: int):
 
 
 @router.patch("/{goal_id}")
-def update_goal(goal_id: int, update: GoalUpdate) -> dict:
+def update_goal_route(goal_id: int, update: GoalUpdate) -> dict:
     with get_connection() as conn:
-        _, metric, _, created_at = _get_goal(conn, goal_id)
-        return update_goal_target(conn, goal_id, metric, update.target, created_at)
+        _get_goal(conn, goal_id)
+        days = update.days_per_week if "days_per_week" in update.model_fields_set else UNSET
+        try:
+            return update_goal(conn, goal_id, target=update.target, days_per_week=days)
+        except InvalidGoalError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @router.delete("/{goal_id}", status_code=204)

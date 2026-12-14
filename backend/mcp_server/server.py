@@ -31,6 +31,7 @@ from app.coach_tools import list_coach_notes as _list_coach_notes
 from app.coach_tools import save_coach_note as _save_coach_note
 from app.coach_tools import update_coach_note as _update_coach_note
 from app.coach_tools import set_goal as _set_goal
+from app.coach_tools.goal_writes import UNSET
 from app.coach_tools import prompts as _prompts
 from app.coach_tools import resources as _resources
 from app.coach_tools.journal import InvalidFactorError, InvalidMoodTagError
@@ -252,17 +253,22 @@ def delete_coach_note(id: int) -> dict:
         + _CONFIRM_FIRST.format(what="the goal change, from the current target to the new one, e.g. 'steps: 8,000 -> 10,000 per day'; call get_goals first to know the current value")
         + "Valid metrics are the goal names that get_goals returns (e.g. steps, "
         "sleep_minutes_per_night, active_zone_minutes (a weekly total)); target must be greater than 0 "
-        "and in that metric's unit. Returns the goal before (null if new) and after. Targets "
-        "are the user's own choice: do not set one the user did not state."
+        "and in that metric's unit. bedtime and wake_time are habit goals: target is a clock time "
+        "(\"23:00\", or minutes after midnight) and days_per_week is the nights a week (1-7, "
+        "required when creating one). steps, active_energy_kcal, total_calories_kcal and "
+        "sleep_minutes_per_night may take an optional days_per_week (0 turns it off). Resting heart "
+        "rate and HRV cannot be goals: they are results, not habits. Returns the goal before (null "
+        "if new) and after. Targets are the user's own choice: do not set one the user did not state."
     )
 )
-def set_goal(metric: str, target: float) -> dict:
+def set_goal(metric: str, target: float | str, days_per_week: int | None = None) -> dict:
     """Args:
     metric: The goal metric name, as returned by get_goals.
-    target: The new target, greater than 0, in the metric's unit.
+    target: The new target, greater than 0, in the metric's unit; for bedtime / wake_time an "HH:MM" time.
+    days_per_week: Nights (bedtime, wake_time) or days (daily goals) a week, 1-7; 0 turns it off. Leave out to keep it.
     """
     try:
-        return _set_goal(metric, target)
+        return _set_goal(metric, target, UNSET if days_per_week is None else days_per_week)
     except InvalidGoalError as exc:
         raise ToolError(str(exc)) from exc
 

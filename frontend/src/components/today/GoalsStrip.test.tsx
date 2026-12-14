@@ -1,7 +1,8 @@
-import { screen } from '@testing-library/react'
+import { screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { renderWithProviders } from '../checkin/testUtils'
 import type { GoalFull } from '../goals/goalApi'
+import { formatTimeOfDay } from '../goals/goalMeta'
 import { GoalsStrip } from './GoalsStrip'
 
 const goal = (over: Partial<GoalFull> & { id: number; metric: string }): GoalFull => ({
@@ -72,5 +73,31 @@ describe('Goals strip', () => {
     mockGoals([goal({ id: 1, metric: 'steps' })])
     renderStrip()
     expect(await screen.findByText('No data yet')).toBeInTheDocument()
+  })
+})
+
+describe('Goals strip with habit goals', () => {
+  it('shows nights hit out of nights needed for time goals and days for days-a-week goals', async () => {
+    const week = { period: 'week' as const, daily: null }
+    mockGoals([
+      goal({ id: 1, metric: 'bedtime', target: 1380, direction: 'lower', needed: 5, hits: 3, met: false, in_progress: true, current: 1370, current_date: '2026-12-16', progress: 0.6, days_per_week: 5, ...week }),
+      goal({ id: 2, metric: 'wake_time', target: 420, direction: 'lower', needed: 4, hits: 4, met: true, in_progress: false, current: 400, current_date: '2026-12-16', progress: 1, days_per_week: 4, ...week }),
+      goal({ id: 3, metric: 'steps', target: 8000, needed: 5, hits: 2, met: false, in_progress: true, current: 1200, current_date: '2026-12-17', progress: 0.4, days_per_week: 5, period: 'week', daily: [] }),
+    ])
+    renderStrip()
+    const items = await screen.findAllByRole('listitem')
+    expect(items).toHaveLength(3)
+    expect(items[0]).toHaveTextContent('Bedtime')
+    expect(items[0]).toHaveTextContent(formatTimeOfDay(1370))
+    expect(items[0]).toHaveTextContent(`bed by ${formatTimeOfDay(1380)} · 3/5 nights`)
+    expect(within(items[0]).getByText('In progress')).toBeInTheDocument()
+    expect(within(items[0]).getByRole('progressbar', { name: 'Bedtime progress' })).toHaveAttribute('aria-valuenow', '60')
+    expect(items[1]).toHaveTextContent(`up by ${formatTimeOfDay(420)} · 4/4 nights`)
+    // Earlier is better for a time goal, but "lower is better" would read oddly next to a clock time.
+    expect(items[0]).not.toHaveTextContent('lower is better')
+    expect(items[1]).not.toHaveTextContent('lower is better')
+    expect(within(items[1]).getByText('Goal met')).toBeInTheDocument()
+    expect(items[2]).toHaveTextContent('1,200')
+    expect(items[2]).toHaveTextContent('of 8,000 steps · 2/5 days')
   })
 })

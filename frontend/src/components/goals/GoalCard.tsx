@@ -13,12 +13,15 @@ import { plural } from '../../lib/format'
 import { CountUp, Skeleton } from '../Motion'
 import { drawProps, useInnerMotion } from '../../lib/motion'
 import { Button, Card, Metric, ProgressRing, StatusPill } from '../ui'
-import { type GoalFull, deleteGoal, updateGoal } from './goalApi'
+import { type GoalFull, type PastWeek, deleteGoal, isHabitGoal, isTimeGoal, isTotalWeekly, updateGoal } from './goalApi'
 import { DurationTarget } from './DurationTarget'
 import { GoalHistory } from './GoalHistory'
 import { GoalIcon } from './GoalIcon'
 import { formatGoalValue, historyStats, maxTarget, metaFor, targetProblem } from './goalMeta'
+import { DaysPerWeek, TimeTarget } from './HabitFields'
+import { HabitBody } from './HabitBody'
 import { PastWeeks } from './PastWeeks'
+import { WeekNav, WeekTabs } from './WeekTabs'
 import { WeeklyProgress } from './WeeklyProgress'
 
 /** Compact icon button with a 44 px hit area (the visible chip is 28 px). */
@@ -57,6 +60,7 @@ export function GoalCard({
   historyLoading,
   todayKey,
   onMove,
+  levers,
 }: {
   goal: GoalFull
   history?: MetricSummary
@@ -64,6 +68,8 @@ export function GoalCard({
   todayKey: string
   /** Reorder controls: omitted when there is nothing to move past (a single goal). */
   onMove?: { up: (() => void) | null; down: (() => void) | null }
+  /** The sleep card's "Your levers: bed by 11 PM" line, when a bed or wake goal exists. */
+  levers?: string | null
 }) {
   const meta = metaFor(goal.metric)
   const queryClient = useQueryClient()
@@ -71,7 +77,10 @@ export function GoalCard({
   const [draft, setDraft] = useState(String(goal.target))
   const [error, setError] = useState<string | null>(null)
   const invalid = error !== null
-  const weekly = goal.period === 'week' && !!goal.daily
+  const weekly = isTotalWeekly(goal)
+  const habit = isHabitGoal(goal)
+  const time = isTimeGoal(goal)
+  const [days, setDays] = useState<number | null>(goal.days_per_week ?? null)
   const refresh = () => {
     queryClient.invalidateQueries({ queryKey: ['goals'] })
     queryClient.invalidateQueries({ queryKey: ['sleep'] })
@@ -87,20 +96,31 @@ export function GoalCard({
 
   function submitEdit(e: React.FormEvent) {
     e.preventDefault()
-    const parsed = Number(draft)
-    const problem = draft ? targetProblem(meta, parsed) : targetProblem(meta, 0)
+    const parsed = draft === '' && time ? NaN : Number(draft)
+    const problem = draft || time ? targetProblem(meta, parsed) : targetProblem(meta, 0)
     if (problem) {
       setError(problem)
       return
     }
     setError(null)
-    save.mutate({ id: goal.id, target: parsed })
+    const changed = (goal.days_per_week ?? null) !== days
+    save.mutate(changed ? { id: goal.id, target: parsed, days_per_week: days } : { id: goal.id, target: parsed })
   }
   const color = METRIC_COLOR[meta.family]
+  // RG-10: the sleep goal shows time in bed next to time asleep (judging stays on asleep).
+  const sleep = goal.metric === 'sleep_minutes_per_night'
+  const inBed = sleep ? (history?.points.find((p) => p.date === goal.current_date)?.in_bed_minutes ?? null) : null
+  const inBedLine =
+    sleep && inBed !== null && goal.current !== null ? (
+      <div className="mt-0.5 text-sm text-fg-muted tabular-nums">
+        {formatGoalValue(meta, goal.current)} asleep · {formatGoalValue(meta, inBed)} in bed
+      </div>
+    ) : null
+  const leversNote = sleep && levers ? <p className="m-0 text-sm text-fg-muted">{levers}</p> : null
   // 0.12.2: weekly goals switch between this week and the last 8 weeks, like the Night / Nap
   // tabs. In "Last weeks" a tapped week shows its 7 days; the newest past week is picked first.
   const [weekTab, setWeekTab] = useState<'this' | 'weeks'>('this')
-  const pastWeeks = weekly ? (goal.past_weeks ?? []) : []
+  const pastWeeks: PastWeek[] = weekly ? ((goal.past_weeks ?? []) as PastWeek[]) : []
   const [picked, setPicked] = useState<number | null>(null)
   const weekIndex = picked ?? pastWeeks.length - 1
   const pastWeek = weekTab === 'weeks' ? pastWeeks[weekIndex] : undefined
@@ -122,7 +142,9 @@ export function GoalCard({
   const gap = hasData ? Math.abs((shown.current as number) - goal.target) : 0
 
   let pill: React.ReactNode
-  if (!hasData) pill = <StatusPill status="neutral">No data yet</StatusPill>
+  if (habit) {
+    pill = !hasData && !goal.hits ? <StatusPill status="neutral">No data yet</StatusPill> : goal.met ? <StatusPill status="good">Met</StatusPill> : goal.in_progress ? <StatusPill status="info">In progress</StatusPill> : <StatusPill status="neutral">Not met</StatusPill>
+  } else if (!hasData) pill = <StatusPill status="neutral">No data yet</StatusPill>
   else if (shown.met) pill = <StatusPill status="good">Met</StatusPill>
   else if (shown.in_progress) pill = <StatusPill status="info">In progress</StatusPill>
   else
@@ -134,6 +156,7 @@ export function GoalCard({
 
   const stats =
     !weekly &&
+    !time &&
     history && history.points.length > 0
       ? historyStats(history.points, goal.target, goal.direction, todayKey, todayKey, meta.accumulates)
       : null
@@ -162,6 +185,7 @@ export function GoalCard({
                 type="button"
                 onClick={() => {
                   setDraft(String(goal.target))
+                  setDays(goal.days_per_week ?? null)
                   setError(null)
                   save.reset()
                   setMode('edit')
@@ -189,7 +213,18 @@ export function GoalCard({
 
       {mode === 'edit' && (
         <form onSubmit={submitEdit} className="flex flex-wrap items-center gap-3 rounded-[14px] bg-surface-2 p-3">
-          {meta.duration ? (
+          {time ? (
+            <TimeTarget
+              legend={goal.metric === 'bedtime' ? 'Bed by' : 'Up by'}
+              minutes={draft === '' ? NaN : Number(draft)}
+              suggestions={meta.suggestions}
+              invalid={invalid}
+              onChange={(m) => {
+                setDraft(Number.isNaN(m) ? '' : String(m))
+                setError(null)
+              }}
+            />
+          ) : meta.duration ? (
             <DurationTarget
               legend="New target"
               minutes={Number(draft) || 0}
@@ -219,6 +254,7 @@ export function GoalCard({
               />
             </>
           )}
+          {(time || meta.daysOption) && <DaysPerWeek value={days} onChange={setDays} optional={!time} noun={time ? 'nights' : 'days'} />}
           <Button type="submit" disabled={save.isPending}>
             {save.isPending ? 'Saving…' : 'Save'}
           </Button>
@@ -234,7 +270,7 @@ export function GoalCard({
 
       {mode === 'delete' && (
         <div role="alertdialog" aria-label={`Delete ${meta.label} goal?`} className="flex flex-wrap items-center gap-3 rounded-[14px] bg-surface-2 p-3">
-          <span className="text-[0.9375rem] font-semibold text-fg">Delete this {meta.label.toLowerCase()} goal ({fmt(goal.target)}{weekly ? ' a week' : ''})? This can't be undone.</span>
+          <span className="text-[0.9375rem] font-semibold text-fg">Delete this {meta.label.toLowerCase()} goal ({time ? (goal.metric === 'bedtime' ? 'by ' : 'by ') : ''}{fmt(goal.target)}{weekly ? ' a week' : habit ? `, ${goal.needed} ${time ? 'nights' : 'days'} a week` : ''})? This can't be undone.</span>
           <Button type="button" disabled={remove.isPending} onClick={() => remove.mutate(goal.id)}>
             {remove.isPending ? 'Deleting…' : 'Delete goal'}
           </Button>
@@ -247,6 +283,9 @@ export function GoalCard({
         </div>
       )}
 
+      {habit ? (
+        <HabitBody goal={goal} meta={meta} stats={stats} historyLoading={historyLoading} todayKey={todayKey} extraLine={inBedLine} />
+      ) : (
       <div className="grid grid-cols-1 items-center gap-5 @lg:grid-cols-[minmax(0,14rem)_minmax(0,1fr)] @lg:gap-7">
         <div className="flex items-center gap-4">
           <div className="relative shrink-0">
@@ -273,6 +312,7 @@ export function GoalCard({
               {weekly && meta.duration && ` · about ${formatDurationWords(weeklyToDaily(goal.target))} a day`}
               {lower && ' · lower is better'}
             </div>
+            {inBedLine}
             {hasData && shown.current_date && (
               <div className="mt-0.5 text-sm text-fg-muted">
                 {weekly ? (pastWeek ? `${formatShortDate(pastWeek.start)} – ${formatShortDate(pastWeek.end)}` : 'This week so far') : goal.in_progress ? 'Today so far' : formatDay(shown.current_date)}
@@ -284,26 +324,7 @@ export function GoalCard({
         <div className="min-w-0">
           {weekly ? (
             <>
-              {pastWeeks.length > 0 && (
-                <div role="group" aria-label="Show this week or the last weeks" className="mb-3 inline-flex gap-1 rounded-full border border-border p-1">
-                  {(
-                    [
-                      ['this', 'This week'],
-                      ['weeks', 'Last weeks'],
-                    ] as const
-                  ).map(([id, label]) => (
-                    <button
-                      key={id}
-                      type="button"
-                      aria-pressed={weekTab === id}
-                      onClick={() => setWeekTab(id)}
-                      className={`min-h-11 rounded-full px-4 text-sm font-semibold ${weekTab === id ? 'bg-main-text text-on-main' : 'text-fg hover:bg-surface-2'}`}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-              )}
+              {pastWeeks.length > 0 && <WeekTabs value={weekTab} onChange={setWeekTab} />}
               {pastWeek && (
                 <>
                   <PastWeeks
@@ -317,28 +338,13 @@ export function GoalCard({
                     onSelect={setPicked}
                     onThisWeek={() => setWeekTab('this')}
                   />
-                  <div className="mt-4 mb-1 flex items-center gap-1">
-                    <button
-                      type="button"
-                      aria-label="Earlier week"
-                      disabled={weekIndex === 0}
-                      onClick={() => setPicked(weekIndex - 1)}
-                      className="grid size-11 place-items-center rounded-full text-lg font-bold text-fg hover:bg-surface-2 disabled:opacity-40"
-                    >
-                      ‹
-                    </button>
-                    <h3 className="m-0 min-w-0 flex-1 text-center text-sm font-semibold text-fg" aria-live="polite">
-                      {formatShortDate(pastWeek.start)} – {formatShortDate(pastWeek.end)}
-                    </h3>
-                    <button
-                      type="button"
-                      aria-label={weekIndex === pastWeeks.length - 1 ? 'This week' : 'Later week'}
-                      onClick={() => (weekIndex === pastWeeks.length - 1 ? setWeekTab('this') : setPicked(weekIndex + 1))}
-                      className="grid size-11 place-items-center rounded-full text-lg font-bold text-fg hover:bg-surface-2"
-                    >
-                      ›
-                    </button>
-                  </div>
+                  <WeekNav
+                    index={weekIndex}
+                    count={pastWeeks.length}
+                    label={`${formatShortDate(pastWeek.start)} – ${formatShortDate(pastWeek.end)}`}
+                    onPick={setPicked}
+                    onThisWeek={() => setWeekTab('this')}
+                  />
                 </>
               )}
               <WeeklyProgress
@@ -388,6 +394,8 @@ export function GoalCard({
           )}
         </div>
       </div>
+      )}
+      {leversNote}
     </Card>
   )
 }

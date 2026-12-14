@@ -96,7 +96,7 @@ describe('Goals', () => {
   })
 
   it('shows a no-data hint for a goal with no synced metric history', async () => {
-    mockApi([{ id: 2, metric: 'heart_rate_variability_ms', target: 50, created_at: '2026-11-20T00:00:00+00:00', current: null, current_date: null, direction: 'higher', progress: null, met: null, in_progress: false }])
+    mockApi([{ id: 2, metric: 'active_energy_kcal', target: 400, created_at: '2026-11-20T00:00:00+00:00', current: null, current_date: null, direction: 'higher', progress: null, met: null, in_progress: false }])
     renderGoals()
     expect(await screen.findByText(/no synced data yet/i)).toBeInTheDocument()
     expect(screen.getByText('No data yet')).toBeInTheDocument()
@@ -138,10 +138,10 @@ describe('Goals', () => {
   })
 
   it("uses the backend's direction-aware met for a lower-is-better goal", async () => {
-    // Backlog C7: RHR 55 vs target 60 is met (lower is better).
-    mockApi([{ id: 4, metric: 'resting_heart_rate_bpm', target: 60, created_at: '2026-11-20T00:00:00+00:00', current: 55, current_date: daysBack(1), direction: 'lower', progress: 1, met: true, in_progress: false }])
+    // Backlog C7: a value under a lower-is-better target is met (no goal needs this today; the direction code stays).
+    mockApi([{ id: 4, metric: 'total_calories_kcal', target: 60, created_at: '2026-11-20T00:00:00+00:00', current: 55, current_date: daysBack(1), direction: 'lower', progress: 1, met: true, in_progress: false }])
     renderGoals()
-    const card = await screen.findByRole('article', { name: 'Resting heart rate' })
+    const card = await screen.findByRole('article', { name: 'Total calories' })
     expect(within(card).getByText(/lower is better/i)).toBeInTheDocument()
     expect(within(card).getByText('Met')).toBeInTheDocument()
   })

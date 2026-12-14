@@ -287,6 +287,8 @@ _ADDED_COLUMNS = (
     ("chat_conversations", "model", "TEXT"),
     # R7-01: user-chosen goal order (0 = first). Backfilled by creation order.
     ("goals", "position", "INTEGER"),
+    # RG-01: judge a goal on N days (or, for bedtime / wake time, nights) a week; NULL = every day.
+    ("goals", "days_per_week", "INTEGER"),
     # R8.2-02: what the last "fetch older data" run found per data type.
     ("history_import_state", "days_fetched", "INTEGER"),
     ("history_import_state", "range_start", "TEXT"),
@@ -306,6 +308,8 @@ def _migrate(conn: sqlite3.Connection) -> None:
         "UPDATE goals SET position = (SELECT COUNT(*) FROM goals g2 WHERE g2.created_at < goals.created_at "
         "OR (g2.created_at = goals.created_at AND g2.id < goals.id)) WHERE position IS NULL"
     )
+    # RG-04 (D-G2): resting heart rate and HRV are results, not habits; goals for them are removed.
+    conn.execute("DELETE FROM goals WHERE metric IN ('resting_heart_rate_bpm', 'heart_rate_variability_ms')")
     # Rows re-saved while logged_at was never filled on update: their first
     # re-save is the earliest known logging time.
     conn.execute("UPDATE journal SET logged_at = updated_at WHERE logged_at IS NULL AND updated_at IS NOT NULL")

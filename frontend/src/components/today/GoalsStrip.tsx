@@ -8,21 +8,26 @@ import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router'
 import { METRIC_COLOR } from '../../lib/chart'
 import { formatDay } from '../../lib/dates'
-import { type GoalFull, fetchGoalsFull } from '../goals/goalApi'
+import { type GoalFull, fetchGoalsFull, isHabitGoal, isTimeGoal, isTotalWeekly } from '../goals/goalApi'
 import { formatGoalValue, metaFor } from '../goals/goalMeta'
 import { StatusPill } from '../ui'
 
 function Tile({ goal }: { goal: GoalFull }) {
   const meta = metaFor(goal.metric)
   const color = METRIC_COLOR[meta.family]
-  const weekly = goal.period === 'week' && !!goal.daily
+  const weekly = isTotalWeekly(goal)
+  const habit = isHabitGoal(goal)
+  const time = isTimeGoal(goal)
+  const noun = time ? 'nights' : 'days'
   const hasData = goal.current !== null && goal.progress !== null
   const lower = goal.direction === 'lower'
   const fmt = (v: number) => formatGoalValue(meta, v)
   const gap = hasData ? Math.abs((goal.current as number) - goal.target) : 0
 
   let pill: React.ReactNode
-  if (!hasData) pill = <StatusPill status="neutral">No data yet</StatusPill>
+  if (habit) {
+    pill = goal.met ? <StatusPill status="good">Goal met</StatusPill> : goal.in_progress ? <StatusPill status="info">In progress</StatusPill> : <StatusPill status="neutral">Not met</StatusPill>
+  } else if (!hasData) pill = <StatusPill status="neutral">No data yet</StatusPill>
   else if (goal.met) pill = <StatusPill status="good">Goal met</StatusPill>
   else if (goal.in_progress) pill = <StatusPill status="info">In progress</StatusPill>
   else
@@ -34,7 +39,9 @@ function Tile({ goal }: { goal: GoalFull }) {
 
   const when = !hasData
     ? null
-    : weekly
+    : habit
+      ? null
+      : weekly
       ? 'this week so far'
       : goal.in_progress
         ? 'today so far'
@@ -52,12 +59,14 @@ function Tile({ goal }: { goal: GoalFull }) {
       <div className="flex flex-wrap items-baseline gap-x-1.5">
         <b className="font-heading text-xl tabular-nums">{hasData ? fmt(goal.current as number) : '—'}</b>
         <span className="text-sm text-fg-muted tabular-nums">
-          of {fmt(goal.target)}
-          {!meta.duration && meta.unit && !weekly ? ` ${meta.unit}` : ''}
+          {time ? (goal.metric === 'bedtime' ? 'bed by ' : 'up by ') : 'of '}
+          {fmt(goal.target)}
+          {!time && !meta.duration && meta.unit && !weekly ? ` ${meta.unit}` : ''}
+          {habit ? ` · ${goal.hits ?? 0}/${goal.needed} ${noun}` : ''}
           {weekly && !meta.duration ? ` ${meta.unit}` : ''}
           {weekly && meta.duration ? ' a week' : ''}
           {when ? ` · ${when}` : ''}
-          {lower ? ' · lower is better' : ''}
+          {lower && !time ? ' · lower is better' : ''}
         </span>
       </div>
       <div

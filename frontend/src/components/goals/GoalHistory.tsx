@@ -22,6 +22,7 @@ export function GoalHistory({
   digits,
   zeroBased,
   duration = false,
+  summaryLabel,
 }: {
   stats: HistoryStats
   target: number
@@ -32,30 +33,41 @@ export function GoalHistory({
   zeroBased: boolean
   /** Values are minutes: show "7h 30m". */
   duration?: boolean
+  /** Names a finished week ("The week of Dec 7"): the summary then has no streak. */
+  summaryLabel?: string
 }) {
   const color = METRIC_COLOR[family]
   const values = stats.days.map((d) => d.value).filter((v): v is number => v !== null)
-  const hi = Math.max(target, ...values) * 1.08
+  // The sleep goal also carries time in bed: a lighter bar behind the asleep bar.
+  const inBeds = stats.days.map((d) => d.inBed ?? null).filter((v): v is number => v !== null)
+  const hasInBed = inBeds.length > 0
+  const hi = Math.max(target, ...values, ...inBeds) * 1.08
   const lo = zeroBased || values.length === 0 ? 0 : Math.max(0, Math.min(target, ...values) * 0.88)
   const pct = (v: number) => ((v - lo) / (hi - lo || 1)) * 100
   const targetPct = pct(target)
   const first = stats.days[0]
   const last = stats.days[stats.days.length - 1]
-  const summary = `Last ${stats.days.length} days: goal met on ${stats.met} of ${stats.judged} days; current streak ${stats.streak} ${stats.streak === 1 ? 'day' : 'days'}.`
+  const summary = summaryLabel
+    ? `${summaryLabel}: goal met on ${stats.met} of ${stats.judged} days.`
+    : `Last ${stats.days.length} days: goal met on ${stats.met} of ${stats.judged} days; current streak ${stats.streak} ${stats.streak === 1 ? 'day' : 'days'}.`
 
   const [rowRef, width] = useMeasuredWidth(320)
   const heights = stats.days.map((d) => (d.value === null ? 0 : Math.max(3, pct(d.value))))
+  const bedHeights = stats.days.map((d) => (d.inBed == null ? 0 : Math.max(3, pct(d.inBed))))
+  const fmtValue = (v: number) => (duration ? formatDuration(v) : `${formatNumber(v, digits)} ${unit}`)
   const [tipRef, tip] = useChartTip(
     stats.days.map((d, i) => {
       const status = d.value === null ? null : d.today && d.met === null ? 'So far today' : d.met ? 'Goal met' : 'Short of goal'
       const { x, w } = columnAnchorX(i, stats.days.length, width, GAP)
-      const top = PLOT_TOP + PLOT_H * (1 - (d.value === null ? 3 / PLOT_H : heights[i] / 100))
+      const tall = Math.max(heights[i], bedHeights[i])
+      const top = PLOT_TOP + PLOT_H * (1 - (d.value === null ? 3 / PLOT_H : tall / 100))
       return {
         anchor: barAnchor(x, top, PLOT_TOP + PLOT_H, w),
         content: {
           title: `${formatDay(d.date)}${d.today ? ' (today)' : ''}`,
           rows: [
-            { value: d.value === null ? 'No data' : duration ? formatDuration(d.value) : `${formatNumber(d.value, digits)} ${unit}` },
+            { value: d.value === null ? 'No data' : hasInBed && d.inBed != null ? `${fmtValue(d.value)} asleep` : fmtValue(d.value) },
+            ...(d.value !== null && hasInBed && d.inBed != null ? [{ value: `${formatDuration(d.inBed)} in bed` }] : []),
             ...(status ? [{ value: status }] : []),
           ],
         },
@@ -80,9 +92,16 @@ export function GoalHistory({
               <div
                 key={d.date}
                 {...tip.bind(i)}
-                className={`flex h-full min-w-0 flex-1 cursor-default items-end rounded-t-[3px] outline-offset-2 ${on ? 'bg-surface-2' : ''}`}
+                className={`relative flex h-full min-w-0 flex-1 cursor-default items-end rounded-t-[3px] outline-offset-2 ${on ? 'bg-surface-2' : ''}`}
               >
-                <div className="w-full rounded-t-[3px]" style={style} />
+                {hasInBed && d.inBed != null && (
+                  <div
+                    aria-hidden="true"
+                    className="absolute bottom-0 rounded-t-[3px] border border-b-0 border-rule bg-track"
+                    style={{ height: `${bedHeights[i]}%`, left: 0, right: 0 }}
+                  />
+                )}
+                <div className="relative w-full rounded-t-[3px]" style={style} />
               </div>
             )
           })}
@@ -105,7 +124,7 @@ export function GoalHistory({
       <figcaption className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-fg-muted">
         <span className="inline-flex items-center gap-1.5">
           <i aria-hidden="true" className="inline-block h-3 w-3 rounded-[3px]" style={{ background: color.fill }} />
-          Met
+          {hasInBed ? 'Asleep, met' : 'Met'}
         </span>
         <span className="inline-flex items-center gap-1.5">
           <i
@@ -113,8 +132,14 @@ export function GoalHistory({
             className="inline-block h-3 w-3 rounded-[3px]"
             style={{ background: `color-mix(in srgb, ${color.fill} 30%, var(--surface))` }}
           />
-          Short
+          {hasInBed ? 'Asleep, short' : 'Short'}
         </span>
+        {hasInBed && (
+          <span className="inline-flex items-center gap-1.5">
+            <i aria-hidden="true" className="inline-block h-3 w-3 rounded-[3px] border border-rule bg-track" />
+            In bed
+          </span>
+        )}
         {last.today && last.met === null && last.value !== null && (
           <span className="inline-flex items-center gap-1.5">
             <i aria-hidden="true" className="inline-block h-3 w-3 rounded-[3px]" style={{ border: `2px dashed ${color.fill}` }} />

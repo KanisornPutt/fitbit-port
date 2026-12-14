@@ -7,7 +7,7 @@ const goal = (id: number, metric: string, target: number) => ({
   id, metric, target, created_at: `2026-11-0${id}T00:00:00+00:00`,
   current: null, current_date: null, direction: 'higher', progress: null, met: null, in_progress: false,
 })
-const GOALS = [goal(1, 'steps', 10000), goal(2, 'active_energy_kcal', 500), goal(3, 'heart_rate_variability_ms', 50)]
+const GOALS = [goal(1, 'steps', 10000), goal(2, 'active_energy_kcal', 500), goal(3, 'total_calories_kcal', 2300)]
 
 function mockApi(putOk: boolean) {
   let order = GOALS
@@ -47,8 +47,8 @@ describe('Goals reorder', () => {
     await screen.findAllByRole('article')
     expect(screen.queryByRole('button', { name: /^Move Steps up$/ })).toBeNull()
     expect(screen.getByRole('button', { name: /^Move Steps down$/ })).toBeTruthy()
-    expect(screen.getByRole('button', { name: /^Move HRV up$/ })).toBeTruthy()
-    expect(screen.queryByRole('button', { name: /^Move HRV down$/ })).toBeNull()
+    expect(screen.getByRole('button', { name: /^Move Total calories up$/ })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /^Move Total calories down$/ })).toBeNull()
   })
 
   it('moves a goal down, saves the full order and keeps focus on the moved control', async () => {
