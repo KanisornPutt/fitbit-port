@@ -28,7 +28,7 @@
 
 17. ✅ **Chart labels on the line (user review, 2026-12-14): option A.** Picked from mockups, built on `release-0.12.2`. Goal and average are named at the right end of their lines on the Sleep, Activity and trend charts, with a legend fallback on narrow charts (`components/RefLabels.tsx`).
 18. ✅ **Past weeks for the zone-minutes goal (user request, 2026-12-14).** Built on `release-0.12.2` (Part C), reworked twice in review. The Goals card has "This week" and "Last weeks" tabs. Tapping a past week shows its 7 days, ‹ › step between weeks, and "now" goes back to this week. The coach gets the same 8 weeks in `get_goals`.
-19. **Releases waiting (2026-12-14).** 0.12.0, 0.12.1 and 0.12.2 are built but not released. `release-0.12` is pushed but 4 commits behind; `release-0.12.1` and `release-0.12.2` are local only. Left before closing the 0.12 line: the real coach check for naps (0.12.1), then push, tag v0.12.0 to v0.12.2, and one GitHub release page for v0.12.2. Do this only when the user says.
+19. **Releases waiting (2026-12-14).** 0.12.0, 0.12.1 and 0.12.2 are built but not released. All three branches were pushed 2026-12-14; each contains the one before it. The naps coach check is done (confirmed 2026-12-14). Left before closing the 0.12 line: tag v0.12.0 to v0.12.2 and make one GitHub release page for v0.12.2. Do this only when the user says.
 
 **Declined (user, 2026-12-13):** exporting your data as CSV or JSON (the sources are already the Google API and Takeout), and personal experiments with a before/after comparison (overlaps coach notes, tries and the journal for now).
 
