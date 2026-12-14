@@ -15,6 +15,9 @@ One Google account per database, wiping and restoring data from Settings, and a 
 - **Bring back minute detail** checks the backup's account: a different account is refused, a backup made before 0.12.0 merges with a warning.
 - While a wipe, restore or import runs, the scheduled sync, History fetch and the coach's warm session pause, and other changes answer "Busy" until it ends.
 
+### Fixed
+- **Settings → "On this page": clicking Wipe data highlighted Backups.** The smooth scroll passed the other cards, they took the highlight, and the last cards can't scroll up far enough to take it back. The clicked card now keeps the highlight until the scroll ends, the bottom of the page highlights the last card, and the top highlights the first.
+
 ## [0.12.2] — not released (built on `release-0.12.2`, to follow 0.12.1)
 
 An early-warning signal when several vitals drift together, and a weekly review that writes itself. Requirements: [requirements-release-0.12.2.md](docs/requirements/requirements-release-0.12.2.md).
