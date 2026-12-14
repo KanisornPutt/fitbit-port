@@ -60,6 +60,30 @@ def goal_progress(current: float, target: float, direction: str) -> tuple[float,
     return max(0.0, min(1.0, progress)), met
 
 
+PAST_WEEKS = 8
+
+
+def past_weeks(conn, metric: str, target: float, weeks: int = PAST_WEEKS) -> list[dict]:
+    """0.12.2 RPW-01: the last `weeks` completed Monday-to-Sunday weeks, oldest first, each
+    judged against today's target: {start, end, total, days_with_data, met}. A week with no
+    synced day has total and met None."""
+    today = date.fromisoformat(today_str())
+    this_start = week_start(today)
+    first = this_start - timedelta(weeks=weeks)
+    series = dict(goal_series(conn, metric, (today - first).days + 1))
+    out = []
+    for w in range(weeks):
+        start = first + timedelta(weeks=w)
+        days = [(start + timedelta(days=i)).isoformat() for i in range(7)]
+        values = [series[d] for d in days if series.get(d) is not None]
+        total = round(sum(values), 2) if values else None
+        met = goal_progress(total, target, "higher")[1] if total is not None and target else None
+        out.append(
+            {"start": days[0], "end": days[-1], "total": total, "days_with_data": len(values), "met": met}
+        )
+    return out
+
+
 def weekly_progress(conn, metric: str, target: float) -> dict:
     today = date.fromisoformat(today_str())
     start = week_start(today)
@@ -84,6 +108,7 @@ def weekly_progress(conn, metric: str, target: float) -> dict:
         "met": met,
         # The week is open until Sunday ends: reaching the target settles it.
         "in_progress": not met,
+        "past_weeks": past_weeks(conn, metric, target),
     }
 
 

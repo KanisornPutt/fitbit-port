@@ -32,6 +32,9 @@ An early-warning signal when several vitals drift together, and a weekly review 
   - The weekly review in chat is unchanged, except that it now checks how last week's "Next week" suggestion went.
   - The coach can read past weekly reviews (`get_weekly_reviews`).
 
+- **Past weeks for the zone-minutes goal.** The Goals card shows the last 8 weeks against your weekly target, with ✓ for met weeks and your current run. The coach sees the same weeks in `get_goals`.
+- **Chart labels:** goal and average lines are named at the right end of the line on the Sleep, Steps and Active zone minutes charts. On a phone they're named in the legend.
+
 ### Fixed
 - Coach lines (weekly review and morning digest) are no longer cut off with "…" when they run a little long.
 

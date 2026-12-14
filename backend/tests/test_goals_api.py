@@ -189,6 +189,37 @@ def test_weekly_active_zone_minutes_goal_sums_the_week(tmp_db):
     assert client.get("/api/goals/series", params={"metric": "nope"}).status_code == 400
 
 
+def test_weekly_goal_lists_the_last_eight_weeks_against_the_target(tmp_db):
+    from app.api.goals import week_start
+
+    monday = week_start(date.fromisoformat(today_str()))
+    weeks = {1: (100, 60), 2: (40,), 4: (150,)}  # weeks back -> daily minutes from that Monday
+    for back, values in weeks.items():
+        for i, minutes in enumerate(values):
+            day = monday - timedelta(weeks=back) + timedelta(days=i)
+            tmp_db.execute(
+                "INSERT INTO daily_summary (date, payload_json) VALUES (?, ?)",
+                (day.isoformat(), json.dumps({"active_zone_minutes_by_zone": {"MODERATE": minutes}})),
+            )
+    tmp_db.commit()
+
+    goal = TestClient(app).post("/api/goals", json={"metric": "active_zone_minutes", "target": 150}).json()
+    past = goal["past_weeks"]
+    assert len(past) == 8
+    assert past[-1]["start"] == (monday - timedelta(weeks=1)).isoformat()
+    assert past[-1]["end"] == (monday - timedelta(days=1)).isoformat()
+    by_back = {8 - i: w for i, w in enumerate(past)}
+    assert (by_back[1]["total"], by_back[1]["met"], by_back[1]["days_with_data"]) == (160, True, 2)
+    assert (by_back[2]["total"], by_back[2]["met"]) == (40, False)
+    assert (by_back[3]["total"], by_back[3]["met"]) == (None, None)
+    assert by_back[4]["met"] is True  # exactly the target counts
+
+
+def test_daily_goals_have_no_past_weeks(tmp_db):
+    goal = TestClient(app).post("/api/goals", json={"metric": "steps", "target": 8000}).json()
+    assert "past_weeks" not in goal
+
+
 def _create(client, metric, target=1000):
     return client.post("/api/goals", json={"metric": metric, "target": target}).json()["id"]
 

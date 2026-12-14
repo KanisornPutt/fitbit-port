@@ -615,6 +615,10 @@ def get_goals() -> dict:
                     "met": info["met"],
                     "daily": week_values,
                 }
+                # 0.12.2 RPW-03: the last 8 completed weeks, oldest first, against today's target.
+                goal["past_weeks"] = [
+                    {"start": w["start"], "total": _round(w["total"]), "met": w["met"]} for w in info["past_weeks"]
+                ]
             else:
                 met_days = [
                     d

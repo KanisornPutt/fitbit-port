@@ -402,6 +402,7 @@ def test_weekly_azm_goal_reports_week_to_date_total(tmp_db):
     assert goal["this_week"]["total"] == 60
     assert goal["this_week"]["progress"] == 0.4
     assert goal["this_week"]["met"] is False
+    assert len(goal["past_weeks"]) == 8 and set(goal["past_weeks"][0]) == {"start", "total", "met"}
 
 
 def test_recovery_by_day_matches_the_dashboard_score_when_the_latest_day_is_today(tmp_db):

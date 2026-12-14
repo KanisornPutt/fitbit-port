@@ -6,6 +6,9 @@ import { type Goal, type MetricSummary, fetchTrend } from '../../lib/api'
 
 export type GoalDay = { date: string; value: number | null }
 
+/** 0.12.2 RPW-01: one completed week of a weekly goal, judged against today's target. */
+export type PastWeek = { start: string; end: string; total: number | null; days_with_data: number; met: boolean | null }
+
 export type GoalFull = Goal & {
   /** 'week' for weekly goals (active zone minutes): the target is a per-week total. */
   period?: 'day' | 'week'
@@ -13,6 +16,8 @@ export type GoalFull = Goal & {
   period_start?: string | null
   /** The 7 days of that week with their value so far (weekly goals). */
   daily?: GoalDay[] | null
+  /** The last 8 completed weeks, oldest first (weekly goals). */
+  past_weeks?: PastWeek[]
 }
 
 export async function fetchGoalsFull(): Promise<{ goals: GoalFull[] }> {

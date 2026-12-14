@@ -18,6 +18,7 @@ import { DurationTarget } from './DurationTarget'
 import { GoalHistory } from './GoalHistory'
 import { GoalIcon } from './GoalIcon'
 import { formatGoalValue, historyStats, maxTarget, metaFor, targetProblem } from './goalMeta'
+import { PastWeeks } from './PastWeeks'
 import { WeeklyProgress } from './WeeklyProgress'
 
 /** Compact icon button with a 44 px hit area (the visible chip is 28 px). */
@@ -263,7 +264,19 @@ export function GoalCard({
 
         <div className="min-w-0">
           {weekly ? (
-            <WeeklyProgress daily={goal.daily!} target={goal.target} unit={meta.unit} family={meta.family} todayKey={todayKey} duration={meta.duration} />
+            <>
+              <WeeklyProgress daily={goal.daily!} target={goal.target} unit={meta.unit} family={meta.family} todayKey={todayKey} duration={meta.duration} />
+              {goal.past_weeks && goal.past_weeks.length > 0 && (
+                <PastWeeks
+                  weeks={goal.past_weeks}
+                  thisWeek={{ start: goal.period_start ?? goal.daily![0].date, total: goal.current ?? null }}
+                  target={goal.target}
+                  unit={meta.unit}
+                  family={meta.family}
+                  duration={meta.duration}
+                />
+              )}
+            </>
           ) : stats ? (
             <>
               <GoalHistory

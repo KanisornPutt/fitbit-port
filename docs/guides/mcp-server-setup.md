@@ -167,7 +167,8 @@ Active goals with today's value and this week's progress (Monday to today).
 
 Daily goals report each day's value and `days_met`; the weekly active zone
 minutes goal reports the week-to-date `total`, `progress` (0-1) and `met`
-instead. An empty `goals` list means none are set. Sleep goals are in minutes
+instead, plus `past_weeks` (0.12.2): the last 8 completed weeks, oldest first,
+each with `start`, `total` and `met` against today's target. An empty `goals` list means none are set. Sleep goals are in minutes
 per night (the trend tool reports sleep in hours).
 
 ### `get_insights()`

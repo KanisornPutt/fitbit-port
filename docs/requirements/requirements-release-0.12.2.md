@@ -284,3 +284,29 @@ You picked option A from three mockups: goal and average labels sit just past th
   - Narrower charts (phones) list the lines in the legend instead.
 - **Charts using it:** Sleep "The past seven nights", the Steps chart, and the shared `TrendChart` (Active zone minutes and others). Steps bar values are now drawn over the goal line with a halo, like the sleep chart's.
 - **Checks:** 629 frontend tests pass and `tsc` is clean. `ui-check.js` on the demo Sleep, Activity and Goals pages at 1512 light, and 1920 and 375 dark, found no problems, apart from the "Daily target" label on Goals, which was flagged before this change.
+
+## Part C — past weeks for the weekly zone-minutes goal (added 2026-12-14, you approved)
+
+You asked whether you can check earlier weeks of the Active zone minutes goal. You couldn't: only the current Monday-to-Sunday week was worked out.
+
+- **RPW-01 (data).**
+  - The weekly goal's progress gains `past_weeks`: the last 8 completed Monday-to-Sunday weeks, oldest first.
+  - Each week has `start`, `end`, `total` (null for a week with no synced data), `days_with_data` and `met`.
+  - Every week is judged against the goal's current target. Weeks before the goal was set count too, so you can see where you started.
+- **RPW-02 (Goals card).**
+  - Under "This week", a "Past weeks" row shows one bar per week (the 8 past weeks, then this week dashed as in progress) against the weekly target line.
+  - The target is labelled at the right end of the line, as on the other charts (option A).
+  - Met weeks get a ✓. A tooltip gives each week's dates and total.
+  - A line says "Met in N of the last 8 weeks", with the current run of met weeks.
+- **RPW-03 (coach).** `get_goals` includes the same `past_weeks` (start, total, met), so the coach can say how many recent weeks met the goal.
+- **Not included:** past weeks for daily goals (they already show 14 days), and changing the target per week (the current target is applied to every week).
+
+**Part C build log (2026-12-14).**
+- Built as specified:
+  - `metrics/goals.past_weeks()` feeds `/api/goals` and `get_goals`.
+  - `components/goals/PastWeeks.tsx` sits under "This week" on the zone-minutes goal card.
+- The demo has no zone-minutes goal, so I added one to the demo database for the check, then reseeded it.
+- **Checks:**
+  - `make check`: 882 backend and 632 frontend tests pass, and `tsc` is clean.
+  - `ui-check.js` on the demo Goals page at 1512 light, and 375 and 1920 dark, found no problems, apart from the "Daily target" label flag from before this change.
+  - On a phone, the week labels skip every other week so they don't run into "now".
