@@ -16,8 +16,10 @@ export type GoalFull = Goal & {
   period_start?: string | null
   /** The 7 days of that week with their value so far (weekly goals). */
   daily?: GoalDay[] | null
-  /** The last 8 completed weeks, oldest first (weekly goals). */
+  /** The last 8 completed weeks, oldest first (weekly goals; the coach reads these). */
   past_weeks?: PastWeek[]
+  /** Last Monday-to-Sunday week with its days, for the "Last week" tab (weekly goals). */
+  last_week?: { start: string; end: string; daily: GoalDay[]; total: number | null; met: boolean | null }
 }
 
 export async function fetchGoalsFull(): Promise<{ goals: GoalFull[] }> {

@@ -201,6 +201,40 @@ describe('Goals', () => {
     expect(within(card).getByRole('group', { name: /this week: 40m of 2h 30m/i })).toBeInTheDocument()
   })
 
+  it('switches a weekly goal between this week and last week', async () => {
+    const monday = daysBack(0)
+    const daily = Array.from({ length: 7 }, (_, i) => ({ date: monday, value: i === 0 ? 40 : null }))
+    const lastDaily = Array.from({ length: 7 }, (_, i) => ({ date: `2026-11-${String(30 + i).slice(-2)}`, value: 30 }))
+    mockApi([
+      {
+        id: 5, metric: 'active_zone_minutes', target: 150, created_at: '2026-11-20T00:00:00+00:00', current: 40, current_date: monday, direction: 'higher',
+        progress: 0.27, met: false, in_progress: true, period: 'week', period_start: monday, daily,
+        last_week: { start: '2026-11-30', end: '2026-12-06', daily: lastDaily, total: 210, met: true },
+      },
+    ])
+    renderGoals()
+    const card = await screen.findByRole('article', { name: 'Active zone minutes' })
+    expect(within(card).getByRole('button', { name: 'This week' })).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(within(card).getByRole('button', { name: 'Last week' }))
+    expect(within(card).getByRole('button', { name: 'Last week' })).toHaveAttribute('aria-pressed', 'true')
+    expect(within(card).getByRole('group', { name: /^last week: 3h 30m of 2h 30m/i })).toBeInTheDocument()
+    expect(within(card).getByText('Met')).toBeInTheDocument()
+    expect(card.querySelector('figcaption')).toHaveTextContent(/3h 30m of 2h 30m last week\./)
+    fireEvent.click(within(card).getByRole('button', { name: 'This week' }))
+    expect(within(card).getByText(/this week so far/i)).toBeInTheDocument()
+  })
+
+  it('shows no tabs when the server sends no last week', async () => {
+    const monday = daysBack(0)
+    const daily = Array.from({ length: 7 }, (_, i) => ({ date: monday, value: i === 0 ? 40 : null }))
+    mockApi([
+      { id: 5, metric: 'active_zone_minutes', target: 150, created_at: '2026-11-20T00:00:00+00:00', current: 40, current_date: monday, direction: 'higher', progress: 0.27, met: false, in_progress: true, period: 'week', period_start: monday, daily },
+    ])
+    renderGoals()
+    const card = await screen.findByRole('article', { name: 'Active zone minutes' })
+    expect(within(card).queryByRole('button', { name: 'Last week' })).toBeNull()
+  })
+
   it('offers a sleep goal in hours and minutes, stored as minutes', async () => {
     const fetchMock = mockApi([])
     renderGoals()

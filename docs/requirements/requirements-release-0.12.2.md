@@ -310,3 +310,11 @@ You asked whether you can check earlier weeks of the Active zone minutes goal. Y
   - `make check`: 882 backend and 632 frontend tests pass, and `tsc` is clean.
   - `ui-check.js` on the demo Goals page at 1512 light, and 375 and 1920 dark, found no problems, apart from the "Daily target" label flag from before this change.
   - On a phone, the week labels skip every other week so they don't run into "now".
+
+**Part C changed on review (2026-12-14): tabs instead of the past-weeks row.** You wanted the card as before, with a tab switch like Night / Nap.
+- **Now:** the zone-minutes goal card has "This week" and "Last week" buttons. "Last week" shows that Monday-to-Sunday week the same way as this week: ring, total, Met or not, and daily bars against the pace line.
+- **RPW-02 is replaced:**
+  - The Past weeks row (`PastWeeks.tsx`) is removed.
+  - `/api/goals` gains `last_week` (start, end, the 7 days, total, met).
+- **RPW-03 stays:** the coach still gets the 8 `past_weeks` in `get_goals`.
+- **Checks:** 631 frontend and 882 backend tests pass. `ui-check.js` on the demo Goals page with "Last week" selected, at 1512 light and 375 and 1920 dark, found no problems, apart from the "Daily target" label flag from before.

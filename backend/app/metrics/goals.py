@@ -109,7 +109,21 @@ def weekly_progress(conn, metric: str, target: float) -> dict:
         # The week is open until Sunday ends: reaching the target settles it.
         "in_progress": not met,
         "past_weeks": past_weeks(conn, metric, target),
+        "last_week": _week_days(conn, metric, target, start - timedelta(weeks=1)),
     }
+
+
+def _week_days(conn, metric: str, target: float, start: date) -> dict:
+    """0.12.2: one completed Monday-to-Sunday week with its 7 days, for the Goals card's
+    "Last week" tab: {start, end, daily, total, met} (total and met None with no data)."""
+    today = date.fromisoformat(today_str())
+    series = dict(goal_series(conn, metric, (today - start).days + 1))
+    days = [(start + timedelta(days=i)).isoformat() for i in range(7)]
+    daily = [{"date": d, "value": series.get(d)} for d in days]
+    values = [x["value"] for x in daily if x["value"] is not None]
+    total = round(sum(values), 2) if values else None
+    met = goal_progress(total, target, "higher")[1] if total is not None and target else None
+    return {"start": days[0], "end": days[-1], "daily": daily, "total": total, "met": met}
 
 
 def with_progress(conn, goal_id: int, metric: str, target: float, created_at: str) -> dict:

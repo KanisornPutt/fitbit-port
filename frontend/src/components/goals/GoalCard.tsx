@@ -18,7 +18,6 @@ import { DurationTarget } from './DurationTarget'
 import { GoalHistory } from './GoalHistory'
 import { GoalIcon } from './GoalIcon'
 import { formatGoalValue, historyStats, maxTarget, metaFor, targetProblem } from './goalMeta'
-import { PastWeeks } from './PastWeeks'
 import { WeeklyProgress } from './WeeklyProgress'
 
 /** Compact icon button with a 44 px hit area (the visible chip is 28 px). */
@@ -97,15 +96,30 @@ export function GoalCard({
     save.mutate({ id: goal.id, target: parsed })
   }
   const color = METRIC_COLOR[meta.family]
-  const hasData = goal.current !== null && goal.progress !== null
+  // 0.12.2: weekly goals switch between this week and last week, like the Night / Nap tabs.
+  const [weekTab, setWeekTab] = useState<'this' | 'last'>('this')
+  const lastWeek = weekly ? goal.last_week : undefined
+  const showLast = weekTab === 'last' && !!lastWeek
+  const shown: GoalFull = showLast
+    ? {
+        ...goal,
+        current: lastWeek.total,
+        progress: lastWeek.total === null || !goal.target ? null : Math.min(1, lastWeek.total / goal.target),
+        met: lastWeek.met,
+        in_progress: false,
+        current_date: lastWeek.end,
+        daily: lastWeek.daily,
+      }
+    : goal
+  const hasData = shown.current !== null && shown.progress !== null
   const lower = goal.direction === 'lower'
   const fmt = (v: number) => formatGoalValue(meta, v)
-  const gap = hasData ? Math.abs((goal.current as number) - goal.target) : 0
+  const gap = hasData ? Math.abs((shown.current as number) - goal.target) : 0
 
   let pill: React.ReactNode
   if (!hasData) pill = <StatusPill status="neutral">No data yet</StatusPill>
-  else if (goal.met) pill = <StatusPill status="good">Met</StatusPill>
-  else if (goal.in_progress) pill = <StatusPill status="info">In progress</StatusPill>
+  else if (shown.met) pill = <StatusPill status="good">Met</StatusPill>
+  else if (shown.in_progress) pill = <StatusPill status="info">In progress</StatusPill>
   else
     pill = (
       <StatusPill status="neutral" icon={lower ? 'up' : 'down'}>
@@ -232,21 +246,21 @@ export function GoalCard({
         <div className="flex items-center gap-4">
           <div className="relative shrink-0">
             <ProgressRing
-              progress={goal.progress ?? 0}
+              progress={shown.progress ?? 0}
               size={92}
               stroke={9}
               color={color.fill}
               label={
                 <span className="text-lg">
-                  {hasData ? <CountUp value={Math.round((goal.progress ?? 0) * 100)} format={(n) => `${Math.round(n)}%`} /> : '—'}
+                  {hasData ? <CountUp value={Math.round((shown.progress ?? 0) * 100)} format={(n) => `${Math.round(n)}%`} /> : '—'}
                 </span>
               }
             />
-            {hasData && goal.met && <MetCheck />}
+            {hasData && shown.met && <MetCheck />}
           </div>
           <div className="min-w-0">
             <div>
-              <Metric className="text-[2rem]">{hasData ? <CountUp value={goal.current as number} format={fmt} /> : '—'}</Metric>
+              <Metric className="text-[2rem]">{hasData ? <CountUp value={shown.current as number} format={fmt} /> : '—'}</Metric>
               {!meta.duration && <span className="ml-1 text-sm text-fg-muted">{meta.unit}</span>}
             </div>
             <div className="mt-1 text-sm text-fg-muted">
@@ -254,9 +268,9 @@ export function GoalCard({
               {weekly && meta.duration && ` · about ${formatDurationWords(weeklyToDaily(goal.target))} a day`}
               {lower && ' · lower is better'}
             </div>
-            {hasData && goal.current_date && (
+            {hasData && shown.current_date && (
               <div className="mt-0.5 text-sm text-fg-muted">
-                {weekly ? 'This week so far' : goal.in_progress ? 'Today so far' : formatDay(goal.current_date)}
+                {weekly ? (showLast ? 'Last week' : 'This week so far') : goal.in_progress ? 'Today so far' : formatDay(shown.current_date)}
               </div>
             )}
           </div>
@@ -265,17 +279,35 @@ export function GoalCard({
         <div className="min-w-0">
           {weekly ? (
             <>
-              <WeeklyProgress daily={goal.daily!} target={goal.target} unit={meta.unit} family={meta.family} todayKey={todayKey} duration={meta.duration} />
-              {goal.past_weeks && goal.past_weeks.length > 0 && (
-                <PastWeeks
-                  weeks={goal.past_weeks}
-                  thisWeek={{ start: goal.period_start ?? goal.daily![0].date, total: goal.current ?? null }}
-                  target={goal.target}
-                  unit={meta.unit}
-                  family={meta.family}
-                  duration={meta.duration}
-                />
+              {lastWeek && (
+                <div role="group" aria-label="Show this week or last week" className="mb-3 inline-flex gap-1 rounded-full border border-border p-1">
+                  {(
+                    [
+                      ['this', 'This week'],
+                      ['last', 'Last week'],
+                    ] as const
+                  ).map(([id, label]) => (
+                    <button
+                      key={id}
+                      type="button"
+                      aria-pressed={weekTab === id}
+                      onClick={() => setWeekTab(id)}
+                      className={`min-h-11 rounded-full px-4 text-sm font-semibold ${weekTab === id ? 'bg-main-text text-on-main' : 'text-fg hover:bg-surface-2'}`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
               )}
+              <WeeklyProgress
+                daily={shown.daily!}
+                target={goal.target}
+                unit={meta.unit}
+                family={meta.family}
+                todayKey={showLast ? '9999-12-31' : todayKey}
+                duration={meta.duration}
+                period={showLast ? 'last' : 'this'}
+              />
             </>
           ) : stats ? (
             <>
