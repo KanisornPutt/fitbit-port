@@ -256,3 +256,10 @@ You found "Week in review" and "Coach's view" redundant, and picked option 1: me
   - They now live in the legend under the chart with their values ("8h goal", "7-day average 6h 58m", "pace 30/day · 210/week", "28-day avg 56"). The dashed and dotted lines stay on the plot.
   - On the sleep chart, each night's value is drawn after the lines, with a halo in the card colour, so a line never runs through it.
 - **Checks:** 624 frontend tests pass and `tsc` is clean. `ui-check.js` on the demo Sleep, Activity and Insights pages at 375 and 1920 dark and 1512 light found no problems, apart from Sleep at 375, which flags the seven sleep-score rings (42 px wide each). Those come from 0.11, not this change.
+- **Review lines cut with "…" (second round).**
+  - This was not by design. Lines were cut at 120 characters, and the model often writes a little over the 110 it's asked for, so a real review lost the ends of two lines.
+  - Lines now stay whole up to 240 characters. Past that, they're cut at a sentence or clause end. "Next week:" is never cut.
+  - A review already saved keeps its cut lines, because the original text isn't stored. Run now writes a full one.
+- **Nap tags** on the sleep chart are drawn over the goal and average lines with the same halo as the night values.
+- **Sleep-score rings on a phone:** the row uses the card's side padding and drops its gaps, so each night is 46 px wide (it was 42). `ui-check.js` on Sleep at 375 is now clean in light and dark.
+- **Checks:** 877 backend and 624 frontend tests pass.

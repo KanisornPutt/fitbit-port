@@ -46,7 +46,10 @@ MAX_MANUAL_PER_DAY = 3
 RECAP_MAX_WORDS = 90
 RECAP_MAX_CHARS = 640
 MAX_LINES = 7  # six data lines plus "Next week:"
-LINE_MAX_CHARS = 120
+# A safety cap only: the prompt asks for lines under 110 characters, and the model often runs a
+# little over. Cutting at 120 left "…" in real reviews (2026-12-14), so a line is now cut only
+# when far too long, and then at a sentence or clause end. "Next week:" is never cut.
+LINE_MAX_CHARS = 240
 DAY_NAMES = ("Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday")
 
 _task: asyncio.Task | None = None
@@ -149,9 +152,26 @@ def _refund_manual() -> None:
 # -- Output --------------------------------------------------------------------
 
 
+def _cap_line(item: str) -> str:
+    """The line as written if it fits LINE_MAX_CHARS; otherwise cut at the last sentence end,
+    then the last "; " or " · ", within the cap, and only failing both at a word with "…"."""
+    if len(item) <= LINE_MAX_CHARS:
+        return item
+    head = item[:LINE_MAX_CHARS]
+    ends = [m.end() for m in re.finditer(r"[.!?](?=\s|$)", head)]
+    if ends and ends[-1] > LINE_MAX_CHARS // 2:
+        return head[: ends[-1]].strip()
+    for sep in ("; ", " · "):
+        at = head.rfind(sep)
+        if at > LINE_MAX_CHARS // 2:
+            return head[:at].strip()
+    return head.rsplit(" ", 1)[0].rstrip(" ,;:-·") + "…"
+
+
 def format_review(text: str) -> str:
     """The recap paragraph (cut to RECAP_MAX_WORDS at a sentence end), a blank line, then up
-    to MAX_LINES "- " lines, each cut to LINE_MAX_CHARS. "Next week:" is always kept last."""
+    to MAX_LINES "- " lines, kept whole unless far too long (_cap_line). "Next week:" is
+    always kept last, and whole."""
     recap_lines: list[str] = []
     lines: list[str] = []
     for line in text.strip().splitlines():
@@ -159,8 +179,8 @@ def format_review(text: str) -> str:
         if line.startswith(("- ", "* ", "• ")):
             item = line[2:].strip()
             if item:
-                if len(item) > LINE_MAX_CHARS - 2:
-                    item = item[: LINE_MAX_CHARS - 3].rstrip(" ,;:-·") + "…"
+                if not re.match(r"next week\b", item, re.IGNORECASE):
+                    item = _cap_line(item)
                 lines.append(f"- {item}")
         elif line and not lines:
             recap_lines.append(line)

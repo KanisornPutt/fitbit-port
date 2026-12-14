@@ -174,14 +174,6 @@ export function WeekChart({
                       stroke={j ? 'var(--c-sleep-text)' : undefined}
                       strokeWidth={j ? 1.5 : undefined}
                     />
-                    {j > 0 && !narrow && (
-                      <>
-                        <line x1={cx + bw / 2} x2={cx + bw / 2 + 6} y1={(y0 + y1) / 2} y2={(y0 + y1) / 2} stroke="var(--ink-text)" />
-                        <T x={cx + bw / 2 + 8} y={(y0 + y1) / 2 + 4} size={12} color="var(--ink-text)" weight={700}>
-                          nap
-                        </T>
-                      </>
-                    )}
                   </g>
                 )
               })
@@ -199,7 +191,7 @@ export function WeekChart({
                 <line x1={l} x2={w - r} y1={Y(average)} y2={Y(average)} stroke="var(--fg-muted)" strokeWidth={1.5} strokeDasharray="2 3" />
               </>
             )}
-            {/* Each night's value, drawn after the goal and average lines so a line never runs
+            {/* Each night's value and nap tags, drawn after the goal and average lines so a line never runs
                 through it (the halo in T masks the line behind the text). */}
             {dates.map((d, i) => {
               const night = nights[d]
@@ -207,12 +199,32 @@ export function WeekChart({
               const cx = l + band * i + band / 2
               const mainMin = nightMinutes(night.main)
               const met = mainMin >= goal
-              if (narrow && !met) return null
+              // Each nap's "nap" tag, at the middle of its block, also over the lines.
+              let top = mainMin
+              const naps = narrow
+                ? []
+                : night.naps.map((nap) => {
+                    const y = Y(top + nightMinutes(nap) / 2)
+                    top += nightMinutes(nap)
+                    return (
+                      <g key={nap.id}>
+                        <line x1={cx + bw / 2} x2={cx + bw / 2 + 6} y1={y} y2={y} stroke="var(--ink-text)" />
+                        <T x={cx + bw / 2 + 8} y={y + 4} size={12} color="var(--ink-text)" weight={700}>
+                          nap
+                        </T>
+                      </g>
+                    )
+                  })
               return (
-                <T key={d} x={cx} y={Y(totals[i]) - 8} anchor="middle" size={13} color={met ? 'var(--good-text)' : 'var(--fg)'} weight={700}>
-                  {met ? (narrow ? '✓' : '✓ ') : ''}
-                  {narrow ? '' : formatDuration(mainMin)}
-                </T>
+                <g key={d}>
+                  {naps}
+                  {(met || !narrow) && (
+                    <T x={cx} y={Y(totals[i]) - 8} anchor="middle" size={13} color={met ? 'var(--good-text)' : 'var(--fg)'} weight={700}>
+                      {met ? (narrow ? '✓' : '✓ ') : ''}
+                      {narrow ? '' : formatDuration(mainMin)}
+                    </T>
+                  )}
+                </g>
               )
             })}
             {dates.map((d, i) => (

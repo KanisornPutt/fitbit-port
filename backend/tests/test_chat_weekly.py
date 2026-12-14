@@ -189,6 +189,21 @@ def test_format_keeps_next_week_last_and_trims():
     assert len(rows) == weekly.MAX_LINES and rows[-1] == "- Next week: rest"
 
 
+def test_lines_a_little_long_are_kept_whole_and_next_week_is_never_cut():
+    long_line = "Steps: 8,920 a day, up from 7,400, with the goal met on 5 of 7 days and two long walks on the weekend"
+    nxt = "Next week: keep the weekday bedtime near 10:30 PM, and take a lighter day after your hardest workout. " * 3
+    out = weekly.format_review(f"Recap.\n- {long_line}\n- {nxt.strip()}")
+    rows = out.split("\n\n")[1].splitlines()
+    assert rows == [f"- {long_line}", f"- {nxt.strip()}"]
+    assert "…" not in out
+
+
+def test_a_far_too_long_line_is_cut_at_a_sentence_end():
+    line = "First point about sleep that runs on for a while. " * 4 + "Then a clause with no end " * 10
+    out = weekly._cap_line(line.strip())
+    assert len(out) <= weekly.LINE_MAX_CHARS and out.endswith(".") and "…" not in out
+
+
 def test_api_settings_and_payload():
     client = TestClient(app)
     body = client.get("/api/coach/weekly").json()

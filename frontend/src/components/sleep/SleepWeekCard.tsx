@@ -71,7 +71,9 @@ export function SleepWeekCard({
       ) : (
         <CardHead id="week-score-h" title="Last 7 nights" aside="Tap a night to open it" />
       )}
-      <div className="grid gap-0.5 text-center sm:gap-2" style={{ gridTemplateColumns: `repeat(${Math.max(1, dates.length)}, minmax(0, 1fr))` }}>
+      {/* On a phone the row borrows the card's side padding and drops the gaps, so each of
+          the seven nights is at least 44 px wide to tap (ui-check, 2026-12-14). */}
+      <div className="-mx-2 grid gap-0 text-center sm:mx-0 sm:gap-2" style={{ gridTemplateColumns: `repeat(${Math.max(1, dates.length)}, minmax(0, 1fr))` }}>
         {dates.map((d) => {
           const s = scoreOf(d)
           const band = bandOf(s)
