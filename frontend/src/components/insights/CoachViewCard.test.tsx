@@ -3,10 +3,11 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { WeeklyState } from '../../lib/api'
+import type { CoachNote, WeeklyState } from '../../lib/api'
 import { ChatContext, NO_CHAT } from '../coach/ChatProvider'
 import { WeeklyReviewSettings } from '../settings/WeeklyReviewSettings'
-import { WeekInReviewCard, WeeklyReadyLine } from './WeekInReviewCard'
+import { CoachViewCard, WeeklyReadyLine } from './CoachViewCard'
+import { summarizeTries } from './coachView'
 
 const review = (id: number, start: string, end: string, text: string) => ({ id, start, end, text, created_at: `${end}T01:00:00Z` })
 const TEXT = 'A steadier week.\n\n- Sleep: 7h 10m a night\n- Recovery: about 72\n- Next week: keep the earlier bedtime'
@@ -27,15 +28,28 @@ const state = (over: Partial<WeeklyState> = {}): WeeklyState => ({
   ...over,
 })
 
-function stub(initial: WeeklyState, onRun?: () => WeeklyState) {
+const note = (over: Partial<CoachNote>): CoachNote => ({
+  id: 1, created_at: '2026-12-01T00:00:00Z', note: 'x', source: 'chat', for_date: daysAgo(1), kind: 'note',
+  status: null, status_at: null, expired: false, ...over,
+})
+
+function daysAgo(n: number) {
+  const d = new Date()
+  d.setDate(d.getDate() - n)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+function stub(initial: WeeklyState | null, onRun?: () => WeeklyState, notes: CoachNote[] | null = []) {
   const calls: { url: string; init?: RequestInit }[] = []
   let current = initial
   vi.stubGlobal(
     'fetch',
     vi.fn(async (url: string, init?: RequestInit) => {
       calls.push({ url, init })
+      if (url.startsWith('/api/coach/notes')) return notes ? { ok: true, json: async () => ({ notes }) } : { ok: false, status: 500, json: async () => ({}) }
+      if (current === null) return { ok: false, status: 404, json: async () => ({ detail: 'Not Found' }) }
       if (url === '/api/coach/weekly/run') current = onRun ? onRun() : { ...current, running: true }
-      else if (url === '/api/coach/weekly/settings') current = { ...current, ...JSON.parse(String(init?.body)) }
+      else if (url === '/api/coach/weekly/settings') current = { ...current, ...JSON.parse(String(init?.body)) } as WeeklyState
       return { ok: true, json: async () => current }
     }),
   )
@@ -56,12 +70,12 @@ function wrap(node: ReactNode, prefill = vi.fn()) {
 
 afterEach(() => vi.unstubAllGlobals())
 
-describe('Week in review (0.12.2 RWR-05)', () => {
+describe("Coach's view: the week (0.12.2 RWR-05)", () => {
   it('shows the latest review with its dates, the next-week line and previous weeks on demand', async () => {
     stub(state())
-    wrap(<WeekInReviewCard />)
+    wrap(<CoachViewCard />)
     expect(await screen.findByText('A steadier week.')).toBeInTheDocument()
-    expect(screen.getByText('Dec 6 – Dec 12')).toBeInTheDocument()
+    expect(screen.getByText('Week of Dec 6 – Dec 12')).toBeInTheDocument()
     expect(screen.getByText('Next week: keep the earlier bedtime')).toHaveClass('font-semibold')
     expect(screen.queryByText('Older week.')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Previous weeks (1)' }))
@@ -70,7 +84,7 @@ describe('Week in review (0.12.2 RWR-05)', () => {
 
   it('Run now shows Writing… while the coach writes', async () => {
     const calls = stub(state())
-    wrap(<WeekInReviewCard />)
+    wrap(<CoachViewCard />)
     fireEvent.click(await screen.findByRole('button', { name: 'Run now' }))
     expect(await screen.findByRole('button', { name: 'Writing…' })).toBeDisabled()
     expect(calls.some((c) => c.url === '/api/coach/weekly/run' && c.init?.method === 'POST')).toBe(true)
@@ -78,7 +92,7 @@ describe('Week in review (0.12.2 RWR-05)', () => {
 
   it('has an empty state that names the review day, and Discuss in chat prefills the review', async () => {
     stub(state({ latest: null, previous: [] }))
-    wrap(<WeekInReviewCard />)
+    wrap(<CoachViewCard />)
     expect(await screen.findByText('No weekly review yet.')).toBeInTheDocument()
     expect(screen.getByText(/every Sunday morning/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Write one now' })).toBeEnabled()
@@ -86,14 +100,14 @@ describe('Week in review (0.12.2 RWR-05)', () => {
 
   it('Discuss in chat puts the review in the message box', async () => {
     stub(state())
-    const prefill = wrap(<WeekInReviewCard />)
+    const prefill = wrap(<CoachViewCard />)
     fireEvent.click(await screen.findByRole('button', { name: 'Discuss in chat' }))
     expect(prefill).toHaveBeenCalledWith(expect.stringContaining('my weekly review (Dec 6 – Dec 12)'))
   })
 
   it('disables Run now after three runs today', async () => {
     stub(state({ manual_runs_left: 0 }))
-    wrap(<WeekInReviewCard />)
+    wrap(<CoachViewCard />)
     // WhyDisabled keeps it focusable and explains why (aria-disabled + a tooltip)
     expect(await screen.findByRole('button', { name: 'Run now' })).toHaveAttribute('aria-disabled', 'true')
   })
@@ -136,5 +150,59 @@ describe('Settings -> Coach -> Weekly review (RWR-07)', () => {
     expect(screen.getByText('Automatic reviews are off')).toBeInTheDocument()
     fireEvent.change(screen.getByLabelText('Review day'), { target: { value: '3' } })
     await waitFor(() => expect(calls.some((c) => c.url === '/api/coach/weekly/settings' && c.init?.body === '{"day":3}')).toBe(true))
+  })
+})
+
+describe("Coach's view: across weeks (R4-22, merged in 0.12.2)", () => {
+  it('shows the latest saved pattern with its date and source, and the 30-day tries tally', async () => {
+    stub(state(), undefined, [
+      note({ id: 3, kind: 'insight', note: 'Your HRV runs higher in weeks with 3+ workouts.', for_date: '2026-12-06', source: 'chat' }),
+      note({ id: 2, kind: 'insight', note: 'Older pattern.', for_date: '2026-11-20' }),
+      note({ id: 4, kind: 'try', status: 'done' }),
+      note({ id: 5, kind: 'try', status: 'skipped' }),
+    ])
+    wrap(<CoachViewCard />)
+    expect(await screen.findByText('Your HRV runs higher in weeks with 3+ workouts.')).toBeInTheDocument()
+    expect(screen.queryByText('Older pattern.')).toBeNull()
+    expect(screen.getByText(/from the dashboard chat/)).toBeInTheDocument()
+    expect(screen.getByText('1 done · 1 skipped · 0 no answer')).toBeInTheDocument()
+    expect(screen.getByText('A steadier week.')).toBeInTheDocument() // one card holds both
+  })
+
+  it('says how a pattern gets saved when there is none, and when there are no tries', async () => {
+    stub(state())
+    wrap(<CoachViewCard />)
+    expect(await screen.findByText(/None saved yet/)).toBeInTheDocument()
+    expect(screen.getByText(/No tries in the last 30 days yet/)).toBeInTheDocument()
+  })
+
+  it('says so when the notes cannot be loaded', async () => {
+    stub(state(), undefined, null)
+    wrap(<CoachViewCard />)
+    expect(await screen.findByRole('alert')).toHaveTextContent(/Couldn't load/)
+  })
+
+  it('on a server without the automatic review, offers the chat review instead', async () => {
+    stub(null, undefined, [note({ id: 3, kind: 'insight', note: 'A kept pattern.' })])
+    const prefill = wrap(<CoachViewCard />)
+    expect(await screen.findByText('A kept pattern.')).toBeInTheDocument()
+    fireEvent.click(await screen.findByRole('button', { name: 'Ask the coach for a weekly review' }))
+    expect(prefill).toHaveBeenCalledWith('Do my weekly review')
+    expect(screen.queryByRole('button', { name: 'Run now' })).toBeNull()
+  })
+})
+
+describe('summarizeTries', () => {
+  it('counts done, skipped and no-answer tries from the last 30 days only', () => {
+    const s = summarizeTries([
+      note({ id: 1, kind: 'try', status: 'done' }),
+      note({ id: 2, kind: 'try', status: 'done', for_date: daysAgo(29) }),
+      note({ id: 3, kind: 'try', status: 'skipped' }),
+      note({ id: 4, kind: 'try', status: 'open', expired: true, for_date: daysAgo(12) }),
+      note({ id: 5, kind: 'try', status: 'open' }), // still open: not counted
+      note({ id: 6, kind: 'try', status: 'done', for_date: daysAgo(45) }), // too old
+      note({ id: 7, kind: 'note' }),
+    ])
+    expect(s).toEqual({ done: 2, skipped: 1, noAnswer: 1 })
   })
 })

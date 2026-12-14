@@ -170,7 +170,9 @@ describe('Insights', () => {
     const headline = await screen.findByText(/no sign of overreaching/i)
     expect(headline.compareDocumentPosition(note) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(note.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Ask the coach' })).toBeInTheDocument()
+    // No weekly review on this stub server: the one coach card offers the chat review instead.
+    expect(screen.getByRole('button', { name: 'Ask the coach for a weekly review' })).toBeInTheDocument()
+    expect(screen.getAllByRole('region', { name: "Coach's view" })).toHaveLength(1)
   })
 
   it('writes automatic findings in plain words and shows locked rows with what is missing', async () => {

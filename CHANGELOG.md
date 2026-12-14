@@ -27,7 +27,7 @@ An early-warning signal when several vitals drift together, and a weekly review 
   - It never names an illness, and it clears by itself.
 - **Weekly review.**
   - Every Sunday morning (the day is set in Settings → Coach), the coach writes a review of the last 7 days against the week before. It covers sleep, recovery, resting heart rate and HRV, steps and zone minutes against your goals, your tries and journal highlights, plus one suggestion for next week.
-  - It shows in a "Week in review" card on Insights, with earlier weeks, and a line on Today that day.
+  - It shows at the top of Insights in the **Coach's view** card, which now holds the week's review, earlier weeks, the latest pattern you kept and your tries, all in one card. Today shows a line that day.
   - Run now writes a fresh one any day, up to 3 times a day.
   - The weekly review in chat is unchanged.
 

@@ -1,8 +1,8 @@
 import { useQuery } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
-import { CoachInsightCard } from '../components/insights/CoachInsightCard'
-import { WeekInReviewCard } from '../components/insights/WeekInReviewCard'
+import { CoachViewCard } from '../components/insights/CoachViewCard'
+import { useWeekly } from '../components/weekly/useWeekly'
 import { PeriodComparison } from '../components/PeriodComparison'
 import { CorrelationsCard } from '../components/insights/Correlations'
 import { SedentaryCard } from '../components/insights/SedentaryStrip'
@@ -72,10 +72,11 @@ function insightsStory(data: InsightsResponse): { headline: ReactNode; lede: Rea
 export function Insights() {
   const { data, isLoading: insightsLoading, isError } = useQuery({ queryKey: ['insights'], queryFn: fetchInsights })
   // The coach's card sits above the cards: wait for its notes too, so the page lands at once
-  // instead of the card growing and pushing everything down (same query as CoachInsightCard).
+  // instead of the card growing and pushing everything down (same queries as CoachViewCard).
   const coachNotes = useQuery({ queryKey: ['coach', 'notes', 'insights'], queryFn: () => fetchCoachNotes(100) })
+  const weekly = useWeekly()
   // isFetched (not isLoading): stays true while the card refetches, so an error can't loop.
-  const isLoading = insightsLoading || !coachNotes.isFetched
+  const isLoading = insightsLoading || !coachNotes.isFetched || !weekly.isFetched
   const story = data ? insightsStory(data) : null
   const flaggedVitals = data
     ? Object.entries(data.anomaly_flags)
@@ -88,8 +89,7 @@ export function Insights() {
       <Masthead kicker="Field notes · Insights" title="Insights" meta={<span>Patterns across the last two weeks</span>} />
       {story && !isLoading ? <StoryHeadline coachPage="insights" headline={story.headline} lede={story.lede} /> : isLoading && <StorySkeleton />}
       {/* After the story, so the story never pushes it down as it lands. */}
-      {!isLoading && <WeekInReviewCard />}
-      {!isLoading && <CoachInsightCard />}
+      {!isLoading && <CoachViewCard />}
 
       {isLoading && (
         <div className="grid gap-5 pt-6 @[704px]:grid-cols-2 @[704px]:gap-6">

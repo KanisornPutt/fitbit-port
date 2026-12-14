@@ -115,7 +115,7 @@ They share nothing except the release, so either can be built or dropped on its 
   - No new table: notes already have kind and source.
   - The insight offer (D-B5) stays chat-only.
 - **D-B4 — Where it shows.**
-  - **Insights:** a "Week in review" card at the top, above the Coach's view. It shows the latest review with its dates, "Run now", and a "previous weeks" toggle listing up to 8 earlier reviews, collapsed.
+  - **Insights:** the weekly review joins the existing **Coach's view** card, so the coach has one card on the page (your call, 2026-12-14: two coach cards read as redundant). The week's review is on top, with its dates, "Run now" and a "previous weeks" toggle listing up to 8 earlier reviews, collapsed. Below it are the latest saved pattern ("Pattern to keep in mind", an `insight` note) and the 30-day tries tally.
   - **Today:** on the review day, one line under the coach's morning note, "Your weekly review is ready", linking to Insights, once the review has been written. Other days show nothing.
   - No browser notification. The backlog note suggested one as an option; it's left for the phone-access work (backlog 15), where notifications make more sense.
 - **D-B5 — No automatic insight notes.** The automatic review never saves an `insight` note by itself, because saving one needs your yes. Its last bullet may suggest one, and "Discuss in chat" on the card opens the chat with the review, where the normal offer happens.
@@ -137,7 +137,7 @@ They share nothing except the release, so either can be built or dropped on its 
   - `GET /api/coach/weekly` returns the latest review, up to 8 earlier ones, and the switch state.
   - `PUT /api/coach/weekly/settings` sets the switch and the review day (`0`–`6`, Sunday first).
   - `POST /api/coach/weekly/run` runs it now for the 7 days ending yesterday (D-B1), at most 3 times a day. It returns at once, and the card shows "Writing…" until the note arrives.
-- **RWR-05 (Insights card).** "Week in review", described in D-B4. It shows:
+- **RWR-05 (Insights card).** The merged Coach's view card, described in D-B4. It shows:
   - the range ("Dec 6 – 12"), the recap and the bullets;
   - "Run now", which shows "Writing…" while it runs;
   - "Discuss in chat";
@@ -173,7 +173,7 @@ They share nothing except the release, so either can be built or dropped on its 
 - [x] `make check` passes.
 - [x] Part A on a copy of the real database: the signal history over the stored nights matches the rate above; nothing fires on today unless the rule is met.
 - [ ] Part B: one real run with "Run now" (after you approve the build); the note reads well and its numbers match the Insights "This week vs. last week" card.
-- [x] Demo: the Vitals band, the Insights "Week in review" card and Settings; `ui-check.js` at 375, 1512 and 1920, light and dark.
+- [x] Demo: the Vitals band, the Insights Coach's view card (with the week's review) and Settings; `ui-check.js` at 375, 1512 and 1920, light and dark.
 
 ## Out of scope
 
@@ -215,7 +215,7 @@ Built on `release-0.12.2` (branched from `release-0.12.1`). Committed locally, n
   - **Not done from RWR-03:** a way for the coach to ask for past reviews. It doesn't see them yet.
 - **API:** `GET /api/coach/weekly`, `PUT /api/coach/weekly/settings` (switch and day) and `POST /api/coach/weekly/run`.
 - **UI:**
-  - The "Week in review" card at the top of Insights: dates, recap and lines with "Next week" in bold, Run now (shows "Writing…" and re-reads every 4 s while running), Discuss in chat (prefills the review), a "Review settings" link, and "Previous weeks".
+  - The weekly review in the Coach's view card at the top of Insights (merged on 2026-12-14; see below): dates, recap and lines with "Next week" in bold, Run now (shows "Writing…" and re-reads every 4 s while running), Discuss in chat (prefills the review), a "Review settings" link, and "Previous weeks".
   - Today's line on the review day, once that week's review is written.
   - Settings → Coach → Weekly review: the switch, the review-day picker and Run now.
   - The Settings usage meter counts weekly reviews on their own.
@@ -232,3 +232,17 @@ Built on `release-0.12.2` (branched from `release-0.12.1`). Committed locally, n
   - The Today banner was checked by briefly raising the demo's last two nights, then reseeding the demo.
 - Real data (a scratch copy, deleted afterwards): the signal would have been on for about 0.7% of nights, never "stronger", and it's off today. That's quieter than the 1.5% estimate above, because the built rule leaves the last 14 nights out of each night's usual.
 - Not done: a real "Run now", which needs you (Checks above).
+
+## Change after the build (2026-12-14): one coach card on Insights
+
+You found "Week in review" and "Coach's view" redundant, and picked option 1: merge them.
+- **Now:** one card titled "Coach's view", with "Week of Dec 6 – Dec 12" on the right.
+  - The week's review sits on top, with Run now, Discuss in chat, Review settings and Previous weeks.
+  - Below it, side by side on wide screens:
+    - **Pattern to keep in mind:** the latest `insight` note with its date and source. With none yet, it says the coach offers to keep one when it spots something across weeks (via Discuss in chat).
+    - **Things to try · last 30 days:** the tally.
+- **On a server without the automatic review** (an older backend), the card keeps the pattern and tries, and offers "Ask the coach for a weekly review" in chat, as before.
+- **Code:**
+  - `CoachInsightCard` is gone. Its helpers moved to `components/insights/coachView.ts`, and the card is `CoachViewCard`.
+  - The Insights page waits for the weekly state as well as the notes, so the card doesn't push the page down as it loads.
+- **Checks:** 622 frontend tests pass and `tsc` is clean. `ui-check.js` on the demo Insights page at 1512 light, 375 dark and 1920 dark found no problems.

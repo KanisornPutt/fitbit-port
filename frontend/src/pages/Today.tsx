@@ -6,7 +6,7 @@
 import { useQuery } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import { CoachNotesCard } from '../components/today/CoachNotesCard'
-import { WeeklyReadyLine } from '../components/insights/WeekInReviewCard'
+import { WeeklyReadyLine } from '../components/insights/CoachViewCard'
 import { GoalsStrip } from '../components/today/GoalsStrip'
 import { JournalCard } from '../components/today/JournalCard'
 import { HealthMonitor } from '../components/today/HealthMonitor'
