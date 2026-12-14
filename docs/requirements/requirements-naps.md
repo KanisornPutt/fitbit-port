@@ -53,7 +53,7 @@ Naps are already synced, with Google's own main-sleep/nap flag on each session, 
 - [x] `make check` passes.
 - [x] Demo: a nap day on the Sleep page shows the switch, the nap timeline and the heart-rate curve; Today shows the one line. `ui-check.js` at 375, 1512 and 1920, light and dark.
 - [x] On a copy of the real database, `get_day` for a nap day lists the nap; the sleep score and totals for that day are unchanged.
-- [ ] Coach (real, after you approve the build): ask "Did I nap this week, and why might that be?" and check the answer uses the nap with that night's sleep and recovery.
+- [x] Coach (real, after you approve the build): ask "Did I nap this week, and why might that be?" and check the answer uses the nap with that night's sleep and recovery. Done by you with the real coach; confirmed 2026-12-14.
 
 ## Out of scope
 
@@ -92,4 +92,4 @@ Built on `release-0.12.1`, not pushed.
   - `get_day` lists the nap on every nap day.
   - One nap pattern passes the "clear" rule.
   - Sleep scoring and totals code is untouched, so those figures can't change.
-- Left for you: the real coach check above.
+- Real coach check: done by you; confirmed 2026-12-14. Nothing is left for naps.
