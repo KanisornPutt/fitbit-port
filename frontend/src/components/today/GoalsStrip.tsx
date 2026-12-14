@@ -9,11 +9,11 @@ import { Link } from 'react-router'
 import { METRIC_COLOR } from '../../lib/chart'
 import { formatDay } from '../../lib/dates'
 import { type GoalFull, fetchGoalsFull, isHabitGoal, isTimeGoal, isTotalWeekly } from '../goals/goalApi'
-import { formatGoalValue, metaFor } from '../goals/goalMeta'
+import { formatGoalValue, goalTitle, metaForGoal } from '../goals/goalMeta'
 import { StatusPill } from '../ui'
 
 function Tile({ goal }: { goal: GoalFull }) {
-  const meta = metaFor(goal.metric)
+  const meta = metaForGoal(goal)
   const color = METRIC_COLOR[meta.family]
   const weekly = isTotalWeekly(goal)
   const habit = isHabitGoal(goal)
@@ -53,7 +53,7 @@ function Tile({ goal }: { goal: GoalFull }) {
   return (
     <li className="grid content-start gap-1.5">
       <div className="flex flex-wrap items-center justify-between gap-x-2.5 gap-y-1.5">
-        <span className="font-semibold text-fg">{meta.label}</span>
+        <span className="min-w-0 font-semibold text-fg">{goalTitle(goal)}</span>
         {pill}
       </div>
       <div className="flex flex-wrap items-baseline gap-x-1.5">
@@ -71,7 +71,7 @@ function Tile({ goal }: { goal: GoalFull }) {
       </div>
       <div
         role="progressbar"
-        aria-label={`${meta.label} progress`}
+        aria-label={`${goalTitle(goal)} progress`}
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={hasData ? pct : 0}

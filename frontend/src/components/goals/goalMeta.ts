@@ -9,6 +9,7 @@
 import { formatDuration } from '../../lib/duration'
 import { formatNumber } from '../../lib/format'
 import type { MetricKey } from '../../lib/chart'
+import type { GoalKind } from '../../lib/api'
 import type { GoalIconName } from './GoalIcon'
 
 export type GoalMetric = {
@@ -31,16 +32,14 @@ export type GoalMetric = {
   duration?: boolean
   /** 'time': the target is a clock time (minutes after midnight): bedtime and wake time. */
   kind?: 'time'
-  /** A daily goal that can optionally be judged on N days a week. */
-  daysOption?: boolean
 }
 
 export const GOAL_METRICS: GoalMetric[] = [
-  { metric: 'steps', label: 'Steps', noun: 'steps', unit: 'steps', family: 'steps', icon: 'steps', digits: 0, suggestions: [7000, 8000, 10000], accumulates: true, daysOption: true },
+  { metric: 'steps', label: 'Steps', noun: 'steps', unit: 'steps', family: 'steps', icon: 'steps', digits: 0, suggestions: [7000, 8000, 10000], accumulates: true },
   { metric: 'active_zone_minutes', label: 'Active zone minutes', noun: 'active-minutes', unit: 'min / week', family: 'steps', icon: 'zone', digits: 0, suggestions: [75, 150, 300], accumulates: true, period: 'week', duration: true },
-  { metric: 'active_energy_kcal', label: 'Active energy', noun: 'active-energy', unit: 'kcal', family: 'steps', icon: 'flame', digits: 0, suggestions: [300, 400, 500], accumulates: true, daysOption: true },
-  { metric: 'total_calories_kcal', label: 'Total calories', noun: 'calories', unit: 'kcal', family: 'main', icon: 'flame', digits: 0, suggestions: [2000, 2300, 2600], accumulates: true, daysOption: true },
-  { metric: 'sleep_minutes_per_night', label: 'Sleep', note: 'Measured on time asleep', noun: 'sleep', unit: 'min', family: 'sleep', icon: 'moon', digits: 0, suggestions: [420, 450, 480], accumulates: false, duration: true, daysOption: true },
+  { metric: 'active_energy_kcal', label: 'Active energy', noun: 'active-energy', unit: 'kcal', family: 'steps', icon: 'flame', digits: 0, suggestions: [300, 400, 500], accumulates: true },
+  { metric: 'total_calories_kcal', label: 'Total calories', noun: 'calories', unit: 'kcal', family: 'main', icon: 'flame', digits: 0, suggestions: [2000, 2300, 2600], accumulates: true },
+  { metric: 'sleep_minutes_per_night', label: 'Sleep', note: 'Measured on time asleep', noun: 'sleep', unit: 'min', family: 'sleep', icon: 'moon', digits: 0, suggestions: [420, 450, 480], accumulates: false, duration: true },
   { metric: 'bedtime', label: 'Bedtime', note: 'Judged on when you settle down', noun: 'bedtime', unit: '', family: 'sleep', icon: 'moon', digits: 0, suggestions: [1350, 1380, 1410], accumulates: false, kind: 'time' },
   { metric: 'wake_time', label: 'Wake time', note: 'Your final wake-up', noun: 'wake-time', unit: '', family: 'sleep', icon: 'sun', digits: 0, suggestions: [390, 420, 450], accumulates: false, kind: 'time' },
 ]
@@ -52,9 +51,14 @@ const LEGACY_METRICS: GoalMetric[] = [
 
 export const LOWER_IS_BETTER = new Set<string>()
 
-export function metaFor(metric: string): GoalMetric {
+/** `daysAWeek`: active zone minutes judged on N days a week takes a DAILY target in minutes. */
+export function metaFor(metric: string, daysAWeek = false): GoalMetric {
+  const found = [...GOAL_METRICS, ...LEGACY_METRICS].find((m) => m.metric === metric)
+  if (found && daysAWeek && metric === 'active_zone_minutes') {
+    return { ...found, unit: 'min', period: undefined, suggestions: [15, 20, 30] }
+  }
   return (
-    [...GOAL_METRICS, ...LEGACY_METRICS].find((m) => m.metric === metric) ?? {
+    found ?? {
       metric,
       label: metric.replace(/_/g, ' '),
       noun: metric.replace(/_/g, ' '),
@@ -182,4 +186,71 @@ export function historyStats(
   if (i >= 0 && days[i].today && days[i].met === null) i--
   for (; i >= 0 && days[i].met === true; i--) streak++
   return { days, judged: judgedDays.length, met: judgedDays.filter((d) => d.met).length, streak }
+}
+
+/* ---------- Goal kinds (Part B) ---------- */
+
+type KindLike = { metric: string; kind?: GoalKind; days_per_week?: number | null }
+
+/** The metadata for one goal (zone minutes on days a week differs from the weekly total). */
+export function metaForGoal(g: { metric: string; days_per_week?: number | null }): GoalMetric {
+  return metaFor(g.metric, g.days_per_week != null)
+}
+
+/** A goal's kind: the backend's `kind`, or worked out from the metric and `days_per_week`. */
+export function goalKind(g: KindLike): GoalKind {
+  if (g.kind) return g.kind
+  if (g.metric === 'bedtime' || g.metric === 'wake_time') return 'nights_a_week'
+  if (g.days_per_week != null) return 'days_a_week'
+  return g.metric === 'active_zone_minutes' ? 'weekly_total' : 'every_day'
+}
+
+/** The two kinds the add form offers for a metric (first = the "plain" one), or null when there
+    is no choice (bedtime and wake time count nights a week; the legacy daily zone-minutes goal). */
+export function kindChoices(metric: string): [GoalKind, GoalKind] | null {
+  if (metric === 'active_zone_minutes') return ['weekly_total', 'days_a_week']
+  if (GOAL_METRICS.some((m) => m.metric === metric && m.kind !== 'time')) return ['every_day', 'days_a_week']
+  return null
+}
+
+export const KIND_LABEL: Record<GoalKind, string> = {
+  every_day: 'Every day',
+  days_a_week: 'Days a week',
+  weekly_total: 'Weekly total',
+  nights_a_week: 'Nights a week',
+}
+
+/** The kind in a card title: "every day", "weekly total", "5 days a week". Empty when the metric has no choice. */
+export function kindSuffix(g: KindLike): string {
+  if (!kindChoices(g.metric)) return ''
+  const kind = goalKind(g)
+  if (kind === 'days_a_week') return g.days_per_week != null ? `${g.days_per_week} ${g.days_per_week === 1 ? 'day' : 'days'} a week` : 'days a week'
+  return KIND_LABEL[kind].toLowerCase()
+}
+
+/** "Steps · every day", "Active zone minutes · 5 days a week"; just the label for bedtime and wake time. */
+export function goalTitle(g: KindLike): string {
+  const label = metaForGoal(g).label
+  const suffix = kindSuffix(g)
+  return suffix ? `${label} · ${suffix}` : label
+}
+
+/** The series a goal's history chart reads: zone minutes on days a week uses the daily series. */
+export function seriesMetric(g: { metric: string; days_per_week?: number | null }): string {
+  return g.metric === 'active_zone_minutes' && g.days_per_week != null ? 'active_zone_minutes_total' : g.metric
+}
+
+/** D-G15: the one goal a chart or score uses for a metric: the newest every-day goal (weekly total
+    for zone minutes), else the newest days-a-week goal, else undefined. Mirrors the backend's reference_goal. */
+export function referenceGoal<T extends KindLike & { id?: number; created_at?: string }>(goals: T[], metric: string): T | undefined {
+  const newest = (list: T[]) =>
+    list.reduce<T | undefined>((best, g) => {
+      if (!best) return g
+      const a = g.created_at ?? ''
+      const b = best.created_at ?? ''
+      return a > b || (a === b && (g.id ?? 0) > (best.id ?? 0)) ? g : best
+    }, undefined)
+  const mine = goals.filter((g) => g.metric === metric)
+  const plain = metric === 'active_zone_minutes' ? 'weekly_total' : 'every_day'
+  return newest(mine.filter((g) => goalKind(g) === plain)) ?? newest(mine.filter((g) => goalKind(g) === 'days_a_week'))
 }

@@ -128,7 +128,7 @@ describe('Settings page', () => {
 })
 
 describe('Settings layout (UX-01)', () => {
-  const ORDER = ['sec-health', 'sec-connection', 'sec-appearance', 'sec-coach', 'sec-sync', 'sec-history', 'sec-backups', 'sec-logs', 'sec-wipe']
+  const ORDER = ['sec-connection', 'sec-sync', 'sec-appearance', 'sec-health', 'sec-coach', 'sec-history', 'sec-backups', 'sec-logs', 'sec-wipe']
 
   it('shows the cards in one column, in the phone order, with no two-column grid', async () => {
     mockApi({ connected: true, expired: false, age_days: 2.4, reconnect_recommended: false }, idleSync())
@@ -149,7 +149,7 @@ describe('Settings layout (UX-01)', () => {
     await screen.findByText('Connected')
     const nav = screen.getByRole('navigation', { name: 'Settings sections' })
     const links = within(nav).getAllByRole('link')
-    expect(links.map((a) => a.textContent)).toEqual(['Health profile', 'Connection', 'Appearance', 'Coach', 'Sync', 'History', 'Backups', 'Logs', 'Wipe data'])
+    expect(links.map((a) => a.textContent)).toEqual(['Connection', 'Sync', 'Appearance', 'Health profile', 'Coach', 'History', 'Backups', 'Logs', 'Wipe data'])
     expect(links.map((a) => a.getAttribute('href'))).toEqual(ORDER.map((id) => `#${id}`))
     for (const a of links) expect(document.getElementById(a.getAttribute('href')!.slice(1))).not.toBeNull()
     expect(links[0]).toHaveAttribute('aria-current', 'true')
@@ -232,7 +232,7 @@ describe('Settings layout (UX-01)', () => {
     // Back at the top, the first card again.
     vi.spyOn(window, 'scrollY', 'get').mockReturnValue(0)
     act(() => void window.dispatchEvent(new Event('scroll')))
-    expect(within(nav).getByRole('link', { name: 'Health profile' })).toHaveAttribute('aria-current', 'true')
+    expect(within(nav).getByRole('link', { name: 'Connection' })).toHaveAttribute('aria-current', 'true')
   })
 })
 

@@ -453,6 +453,8 @@ export async function triggerSync(): Promise<{ status: string; results: unknown 
   return res.json()
 }
 
+export type GoalKind = 'every_day' | 'days_a_week' | 'weekly_total' | 'nights_a_week'
+
 export type Goal = {
   id: number
   metric: string
@@ -465,8 +467,10 @@ export type Goal = {
   met: boolean | null
   /** Today's still-accumulating value (steps etc.), not a final verdict. */
   in_progress: boolean
-  /** Judged on N days (nights) a week; null = every day. */
+  /** Judged on N days (nights) a week; null = every day (or the weekly total). */
   days_per_week?: number | null
+  /** What kind of goal this is (Part B). Older responses lack it: see goalKind(). */
+  kind?: GoalKind
 }
 
 export async function fetchGoals(): Promise<{ goals: Goal[] }> {

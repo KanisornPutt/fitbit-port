@@ -7,6 +7,7 @@ import { useQuery } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import { CoachNotesCard } from '../components/today/CoachNotesCard'
 import { WeeklyReadyLine } from '../components/insights/CoachViewCard'
+import { referenceGoal } from '../components/goals/goalMeta'
 import { GoalsStrip } from '../components/today/GoalsStrip'
 import { JournalCard } from '../components/today/JournalCard'
 import { HealthMonitor } from '../components/today/HealthMonitor'
@@ -55,7 +56,7 @@ export function Today() {
   const sleepGoal = sleep.data?.goal_minutes_per_night ?? null
   // RN-07 (naps): today's naps (filed under today's date, not the main sleep), for one line on Last night.
   const todaysNaps = groupNights(sleep.data?.sessions ?? [])[today]?.naps ?? []
-  const stepsGoal = goals.data?.goals.find((g) => g.metric === 'steps')?.target ?? null
+  const stepsGoal = referenceGoal(goals.data?.goals ?? [], 'steps')?.target ?? null
   const stepsToday = data?.today_activity.steps ?? null
   const rhr = data?.vitals.resting_heart_rate_bpm
   const hrv = data?.vitals.heart_rate_variability_ms

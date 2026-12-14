@@ -1,40 +1,65 @@
 /* Add-goal flow: pick a metric from icon chips, then a target with its unit,
    suggested round numbers and your own 28-day average as a starting point.
-   A second goal for the same metric is allowed but flagged; edit or delete the
-   existing one from its card. */
+   The kind comes first (every day / days a week, or weekly total / days a week):
+   a metric can have one goal of each kind, and a kind you already have is
+   disabled (edit it from its card). */
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useId, useState } from 'react'
-import { type Goal, createGoal } from '../../lib/api'
+import { type Goal, type GoalKind, createGoal } from '../../lib/api'
 import { METRIC_COLOR } from '../../lib/chart'
 import { formatDurationWords } from '../../lib/duration'
 import { formatNumber } from '../../lib/format'
-import { Button, Card, Note } from '../ui'
+import { Button, Card } from '../ui'
 import { fetchGoalSeries } from './goalApi'
 import { DurationTarget } from './DurationTarget'
 import { GoalIcon } from './GoalIcon'
-import { DaysPerWeek, TimeTarget } from './HabitFields'
-import { GOAL_METRICS, LOWER_IS_BETTER, formatGoalValue, maxTarget, metaFor, targetProblem } from './goalMeta'
+import { DaysPerWeek, KindChoice, TimeTarget } from './HabitFields'
+import { GOAL_METRICS, KIND_LABEL, LOWER_IS_BETTER, formatGoalValue, goalKind, kindChoices, maxTarget, metaFor, seriesMetric, targetProblem } from './goalMeta'
 
 export function AddGoal({ existing, emphasised = false }: { existing: Goal[]; emphasised?: boolean }) {
   const queryClient = useQueryClient()
   const id = useId()
-  const [metric, setMetric] = useState(GOAL_METRICS[0].metric)
-  const meta = metaFor(metric)
-  const [target, setTarget] = useState(String(meta.suggestions[1] ?? ''))
+  const takenOf = (m: string) => existing.filter((g) => g.metric === m).map((g) => goalKind(g))
+  // The first free kind of a metric (null when it offers no choice), or undefined when every kind is taken.
+  const firstFree = (m: string): GoalKind | null | undefined => {
+    const c = kindChoices(m)
+    const taken = takenOf(m)
+    if (!c) return taken.length ? undefined : null
+    return c.find((k) => !taken.includes(k))
+  }
+  /** The metric tile's note: "Goal set", or for a metric with two kinds "1 of 2 set" / "Both set". */
+  const setLabel = (m: string): string | null => {
+    const n = takenOf(m).length
+    if (!n) return null
+    const c = kindChoices(m)
+    if (!c) return 'Goal set'
+    return n >= c.length ? 'Both set' : `${n} of ${c.length} set`
+  }
+  // Open on the first metric that still has room for a goal.
+  const [metric, setMetric] = useState(() => (GOAL_METRICS.find((m) => firstFree(m.metric) !== undefined) ?? GOAL_METRICS[0]).metric)
+  const choices = kindChoices(metric)
+  const takenKinds = takenOf(metric)
+  const [chosen, setChosen] = useState<GoalKind>(() => firstFree(metric) ?? 'every_day')
+  // The kind in use: the chosen one when this metric offers a choice, else none.
+  const kind: GoalKind | null = choices ? (choices.includes(chosen) ? chosen : choices[0]) : null
+  const daysAWeek = kind === 'days_a_week'
+  const meta = metaFor(metric, daysAWeek)
+  const [target, setTarget] = useState(() => String(meta.suggestions[1] ?? ''))
   const [error, setError] = useState<string | null>(null)
   const invalid = error !== null
   const isTime = meta.kind === 'time'
-  // Days (nights) a week: always on for time goals (default 5); an optional switch for daily goals.
-  const [days, setDays] = useState<number | null>(null)
+  // Days (nights) a week: used by time goals and by the days-a-week kind.
+  const [days, setDays] = useState(5)
+  const seriesKey = seriesMetric({ metric, days_per_week: daysAWeek ? days : null })
 
   const avg = useQuery({
-    queryKey: ['goalSeries', metric, 28],
-    queryFn: () => fetchGoalSeries(metric, 28),
+    queryKey: ['goalSeries', seriesKey, 28],
+    queryFn: () => fetchGoalSeries(seriesKey, 28),
     staleTime: 300_000,
     enabled: !isTime,
   })
-  // A weekly goal compares against a weekly total: the daily average x 7.
+  // A weekly total compares against a weekly figure: the daily average x 7.
   const avgDaily = avg.data?.avg_28d ?? null
   const avg28 = avgDaily === null ? null : meta.period === 'week' ? avgDaily * 7 : avgDaily
 
@@ -44,9 +69,21 @@ export function AddGoal({ existing, emphasised = false }: { existing: Goal[]; em
   })
 
   function pick(next: string) {
+    // Land on a kind that is still free for this metric.
+    const nextChoices = kindChoices(next)
+    const taken = existing.filter((g) => g.metric === next).map((g) => goalKind(g))
+    const nextKind = nextChoices ? (nextChoices.find((k) => !taken.includes(k)) ?? nextChoices[0]) : 'every_day'
     setMetric(next)
-    setTarget(String(metaFor(next).suggestions[1] ?? ''))
-    setDays(metaFor(next).kind === 'time' ? 5 : null)
+    setChosen(nextKind)
+    setTarget(String(metaFor(next, nextKind === 'days_a_week').suggestions[1] ?? ''))
+    setDays(5)
+    setError(null)
+    mutation.reset()
+  }
+
+  function pickKind(next: GoalKind) {
+    setChosen(next)
+    setTarget(String(metaFor(metric, next === 'days_a_week').suggestions[1] ?? ''))
     setError(null)
     mutation.reset()
   }
@@ -60,10 +97,11 @@ export function AddGoal({ existing, emphasised = false }: { existing: Goal[]; em
       return
     }
     setError(null)
-    mutation.mutate(days === null ? { metric, target: parsed } : { metric, target: parsed, days_per_week: days })
+    mutation.mutate(isTime || daysAWeek ? { metric, target: parsed, days_per_week: days } : { metric, target: parsed })
   }
 
-  const already = existing.filter((g) => g.metric === metric)
+  const kindTaken = kind !== null && takenKinds.includes(kind)
+  const step = isTime ? 2 : choices ? 3 : 2
   const lower = LOWER_IS_BETTER.has(metric)
   const avgSuggestion = avg28 === null ? null : avg28 >= 1000 ? Math.round(avg28 / 100) * 100 : Math.round(avg28)
   const suggestions = isTime ? [] : Array.from(new Set([...meta.suggestions, ...(avgSuggestion ? [avgSuggestion] : [])]))
@@ -87,7 +125,6 @@ export function AddGoal({ existing, emphasised = false }: { existing: Goal[]; em
           <div className="grid grid-cols-1 gap-2 min-[420px]:grid-cols-2 @[1180px]:grid-cols-3">
             {GOAL_METRICS.map((m) => {
               const active = m.metric === metric
-              const has = existing.some((g) => g.metric === m.metric)
               const c = METRIC_COLOR[m.family]
               return (
                 <button
@@ -105,7 +142,7 @@ export function AddGoal({ existing, emphasised = false }: { existing: Goal[]; em
                   </span>
                   <span className="min-w-0">
                     {m.label}
-                    {has && <span className="block text-xs font-medium text-fg-muted">Goal set</span>}
+                    {setLabel(m.metric) && <span className="block text-xs font-medium text-fg-muted">{setLabel(m.metric)}</span>}
                   </span>
                 </button>
               )
@@ -113,10 +150,20 @@ export function AddGoal({ existing, emphasised = false }: { existing: Goal[]; em
           </div>
         </fieldset>
 
-        <div className="grid min-w-0 grid-cols-1 gap-2.5">
+        <div className="grid min-w-0 grid-cols-1 gap-5">
+          {choices && (
+            <KindChoice
+              legend="2 · How often"
+              options={choices.map((k) => ({ kind: k, label: KIND_LABEL[k] }))}
+              value={kind as string}
+              taken={takenKinds}
+              onChange={(k) => pickKind(k as GoalKind)}
+            />
+          )}
+          <div className="grid min-w-0 grid-cols-1 gap-2.5">
           {isTime ? (
             <TimeTarget
-              legend={`2 · ${metric === 'bedtime' ? 'Bed by' : 'Up by'}`}
+              legend={`${step} · ${metric === 'bedtime' ? 'Bed by' : 'Up by'}`}
               minutes={target === '' ? NaN : Number(target)}
               suggestions={meta.suggestions}
               invalid={invalid}
@@ -128,7 +175,7 @@ export function AddGoal({ existing, emphasised = false }: { existing: Goal[]; em
             />
           ) : meta.duration ? (
             <DurationTarget
-              legend={`2 · ${meta.period === 'week' ? 'Weekly' : 'Daily'} target`}
+              legend={`${step} · ${meta.period === 'week' ? 'Weekly' : 'Daily'} target`}
               minutes={Number(target) || 0}
               weekly={meta.period === 'week'}
               maxMinutes={maxTarget(meta) as number}
@@ -142,7 +189,7 @@ export function AddGoal({ existing, emphasised = false }: { existing: Goal[]; em
           ) : (
             <>
               <label htmlFor={`${id}-target`} className="text-sm font-semibold tracking-[0.08em] text-fg-muted uppercase">
-                2 · {meta.period === 'week' ? 'Weekly' : 'Daily'} target ({meta.unit})
+                {step} · {meta.period === 'week' ? 'Weekly' : 'Daily'} target ({meta.unit})
               </label>
               <div
                 className={`flex min-h-12 items-center rounded-[14px] border bg-surface-2 px-3 focus-within:border-main-text ${
@@ -187,9 +234,7 @@ export function AddGoal({ existing, emphasised = false }: { existing: Goal[]; em
             ))}
           </div>
           )}
-          {(isTime || meta.daysOption) && (
-            <DaysPerWeek value={days} onChange={setDays} optional={!isTime} noun={isTime ? 'nights' : 'days'} />
-          )}
+          {(isTime || daysAWeek) && <DaysPerWeek value={days} onChange={setDays} noun={isTime ? 'nights' : 'days'} />}
           <p id={`${id}-hint`} className="m-0 text-sm text-fg-muted">
             {invalid ? (
               <span className="font-semibold text-attention-text">{error}</span>
@@ -206,17 +251,11 @@ export function AddGoal({ existing, emphasised = false }: { existing: Goal[]; em
             )}
             {lower && ' Lower is better: the goal is met at or below the target.'}
           </p>
+          </div>
         </div>
 
-        {already.length > 0 && (
-          <Note>
-            You already have a {meta.label.toLowerCase()} goal ({already.map((g) => formatGoalValue(meta, g.target)).join(', ')}
-            {meta.duration || isTime ? '' : ` ${meta.unit}`}). Edit or delete it from its card, or add this one alongside it.
-          </Note>
-        )}
-
         <div className="flex flex-wrap items-center gap-3">
-          <Button type="submit" disabled={mutation.isPending}>
+          <Button type="submit" disabled={mutation.isPending || kindTaken}>
             {mutation.isPending ? 'Adding…' : 'Add goal'}
           </Button>
           <span aria-live="polite" className="text-sm">

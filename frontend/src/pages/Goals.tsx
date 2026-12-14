@@ -3,7 +3,7 @@ import { useLayoutEffect, useRef } from 'react'
 import { AddGoal } from '../components/goals/AddGoal'
 import { GoalCard } from '../components/goals/GoalCard'
 import { GoalIcon } from '../components/goals/GoalIcon'
-import { historyStats, leversLine, metaFor, type HistoryStats } from '../components/goals/goalMeta'
+import { historyStats, kindSuffix, leversLine, metaFor, seriesMetric, type HistoryStats } from '../components/goals/goalMeta'
 import { Results } from '../components/goals/Results'
 import { type GoalFull, type GoalsResponse, type HabitWeek, fetchGoalSeries, fetchGoalsFull, isHabitGoal, isTimeGoal, isTotalWeekly, saveGoalOrder, weeksMetRun } from '../components/goals/goalApi'
 import { Skeleton } from '../components/Motion'
@@ -42,7 +42,11 @@ function story(goals: GoalFull[], stats: (HistoryStats | null)[]) {
   const habits = goals.filter((g) => isHabitGoal(g))
   const openHabits = habits.filter((g) => !g.met).length
   const ledeParts: string[] = []
-  if (best) ledeParts.push(`Your best run going is a ${best.run.n}-${best.run.unit} ${metaFor(best.g.metric).label.toLowerCase()} streak.`)
+  // Two goals of one metric are told apart by their kind: "steps (every day)".
+  const bestName = best
+    ? `${metaFor(best.g.metric).label.toLowerCase()}${goals.filter((g) => g.metric === best.g.metric).length > 1 && kindSuffix(best.g) ? ` (${kindSuffix(best.g)})` : ''}`
+    : ''
+  if (best) ledeParts.push(`Your best run going is a ${best.run.n}-${best.run.unit} ${bestName} streak.`)
   else ledeParts.push('No streak running right now. The next full day is a fresh start.')
   if (inProgress) ledeParts.push(`${plural(inProgress, 'goal')} still filling up today.`)
   if (openHabits) ledeParts.push(`${plural(openHabits, 'weekly goal')} still open this week.`)
@@ -158,7 +162,7 @@ export function Goals() {
     el?.focus()
   }, [goals])
   const todayKey = localDateKey()
-  const metrics = Array.from(new Set(goals.filter((g) => !isTotalWeekly(g) && !isTimeGoal(g)).map((g) => g.metric)))
+  const metrics = Array.from(new Set(goals.filter((g) => !isTotalWeekly(g) && !isTimeGoal(g)).map(seriesMetric)))
 
   const trends = useQueries({
     queries: metrics.map((metric) => ({
@@ -166,12 +170,12 @@ export function Goals() {
       queryFn: () => fetchGoalSeries(metric, HISTORY_DAYS),
     })),
   })
-  const trendFor = (metric: string) => trends[metrics.indexOf(metric)]
+  const trendFor = (g: GoalFull) => trends[metrics.indexOf(seriesMetric(g))]
 
   const stats = goals.map((g) => {
-    const t = isTotalWeekly(g) || isTimeGoal(g) ? undefined : trendFor(g.metric)?.data
+    const t = isTotalWeekly(g) || isTimeGoal(g) ? undefined : trendFor(g)?.data
     return t && t.points.length > 0
-      ? historyStats(t.points, g.target, g.direction, todayKey, todayKey, metaFor(g.metric).accumulates, HISTORY_DAYS)
+      ? historyStats(t.points, g.target, g.direction, todayKey, todayKey, metaFor(g.metric, g.days_per_week != null).accumulates, HISTORY_DAYS)
       : null
   })
   const levers = leversLine(goals)
@@ -221,8 +225,8 @@ export function Goals() {
                   <GoalCard
                     key={goal.id}
                     goal={goal}
-                    history={isTotalWeekly(goal) || isTimeGoal(goal) ? undefined : trendFor(goal.metric)?.data}
-                    historyLoading={isTotalWeekly(goal) || isTimeGoal(goal) ? false : trendFor(goal.metric)?.isLoading}
+                    history={isTotalWeekly(goal) || isTimeGoal(goal) ? undefined : trendFor(goal)?.data}
+                    historyLoading={isTotalWeekly(goal) || isTimeGoal(goal) ? false : trendFor(goal)?.isLoading}
                     levers={levers}
                     todayKey={todayKey}
                     onMove={

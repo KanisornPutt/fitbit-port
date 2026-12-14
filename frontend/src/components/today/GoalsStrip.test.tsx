@@ -41,11 +41,11 @@ describe('Goals strip', () => {
       }),
     ])
     renderStrip()
-    expect(await screen.findByText('Steps')).toBeInTheDocument()
+    expect(await screen.findByText('Steps · every day')).toBeInTheDocument()
     expect(screen.getAllByRole('listitem')).toHaveLength(3)
-    expect(screen.getByRole('progressbar', { name: 'Steps progress' })).toHaveAttribute('aria-valuenow', '10')
-    expect(screen.getByRole('progressbar', { name: 'Sleep progress' })).toHaveAttribute('aria-valuenow', '100')
-    expect(screen.getByRole('progressbar', { name: 'Active zone minutes progress' })).toHaveAttribute('aria-valuenow', '75')
+    expect(screen.getByRole('progressbar', { name: 'Steps · every day progress' })).toHaveAttribute('aria-valuenow', '10')
+    expect(screen.getByRole('progressbar', { name: 'Sleep · every day progress' })).toHaveAttribute('aria-valuenow', '100')
+    expect(screen.getByRole('progressbar', { name: 'Active zone minutes · weekly total progress' })).toHaveAttribute('aria-valuenow', '75')
     expect(screen.getByText('In progress')).toBeInTheDocument()
     expect(screen.getByText('Goal met')).toBeInTheDocument()
     expect(screen.getByText('7h 52m')).toBeInTheDocument()
@@ -56,7 +56,7 @@ describe('Goals strip', () => {
   it('only shows goals that are set', async () => {
     mockGoals([goal({ id: 1, metric: 'steps', current: 9000, progress: 1, met: true })])
     renderStrip()
-    expect(await screen.findByText('Steps')).toBeInTheDocument()
+    expect(await screen.findByText('Steps · every day')).toBeInTheDocument()
     expect(screen.queryByText('Sleep')).not.toBeInTheDocument()
     expect(screen.getAllByRole('listitem')).toHaveLength(1)
   })
@@ -99,5 +99,19 @@ describe('Goals strip with habit goals', () => {
     expect(within(items[1]).getByText('Goal met')).toBeInTheDocument()
     expect(items[2]).toHaveTextContent('1,200')
     expect(items[2]).toHaveTextContent('of 8,000 steps · 2/5 days')
+  })
+})
+
+describe('Goals strip with two goals of one metric', () => {
+  it('shows a tile for each, told apart by the kind', async () => {
+    mockGoals([
+      goal({ id: 1, metric: 'steps', target: 8000, kind: 'every_day', days_per_week: null, current: 5000, progress: 0.6, in_progress: true }),
+      goal({ id: 2, metric: 'steps', target: 10000, kind: 'days_a_week', days_per_week: 5, period: 'week', hits: 2, needed: 5, current: 5000, progress: 0.5, in_progress: true }),
+    ])
+    renderStrip()
+    expect(await screen.findByText('Steps · every day')).toBeInTheDocument()
+    expect(screen.getByText('Steps · 5 days a week')).toBeInTheDocument()
+    expect(screen.getAllByRole('listitem')).toHaveLength(2)
+    expect(screen.getByRole('progressbar', { name: 'Steps · 5 days a week progress' })).toBeInTheDocument()
   })
 })

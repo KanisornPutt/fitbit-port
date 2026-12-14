@@ -64,8 +64,8 @@ export async function fetchGoalsFull(): Promise<GoalsResponse> {
   return res.json()
 }
 
-/** `days_per_week` is only sent when it changes; null turns "days a week" off for a daily goal. */
-export async function updateGoal({ id, target, days_per_week }: { id: number; target: number; days_per_week?: number | null }): Promise<GoalFull> {
+/** `days_per_week` is only sent when it changes, and is always a number: a goal never changes kind. */
+export async function updateGoal({ id, target, days_per_week }: { id: number; target: number; days_per_week?: number }): Promise<GoalFull> {
   const res = await fetch(`/api/goals/${id}`, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },

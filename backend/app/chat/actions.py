@@ -19,7 +19,6 @@ from app import coach_tools
 from app.chat.engine import CONFIRM_TOOLS
 from app.coach_tools import journal as journal_tools
 from app.coach_tools import notes as note_tools
-from app.coach_tools.goal_writes import UNSET
 from app.coach_tools.reads import InvalidDateError, _parse_day
 from app.db.session import get_connection
 from app.metrics import goals as goal_metrics
@@ -130,32 +129,37 @@ def _clock_text(minutes: float) -> str:
 
 
 def _goal_phrase(metric: str, target: float, days: int | None) -> str:
-    """"bedtime goal of 1:30 AM, 5 nights a week" / "steps goal of 8,000, 5 days a week"."""
+    """"bedtime goal of 1:30 AM, 5 nights a week" / "steps goal of 10,000 on 5 days a week"."""
     name = metric.replace("_", " ")
     if metric in goal_metrics.TIME_METRICS:
         return f"{name} goal of {_clock_text(target)}, {days} {'night' if days == 1 else 'nights'} a week"
+    if metric in goal_metrics.WEEKLY_METRICS and not days:
+        return f"{name} goal of {_number(target)} a week"
     text = f"{name} goal of {_number(target)}"
-    return text + (f", {days} {'day' if days == 1 else 'days'} a week" if days else "")
+    return text + (f" on {days} {'day' if days == 1 else 'days'} a week" if days else "")
+
+
+def _kind_name(kind: str) -> str:
+    return {"every_day": "every-day", "days_a_week": "days-a-week", "weekly_total": "weekly-total"}.get(kind, "")
 
 
 def _prepare_set_goal(args: dict) -> Prepared:
-    from app.coach_tools.goal_writes import UNSET, parse_target
+    from app.coach_tools.goal_writes import parse_target, plan_set_goal
 
     metric = args.get("metric")
     try:
         target = parse_target(metric, args.get("target"))
     except goal_metrics.InvalidGoalError as exc:
         raise ActionInvalidError(str(exc)) from exc
+    kind, days_arg = args.get("kind"), args.get("days_per_week")
     with get_connection() as conn:
-        current = goal_metrics.find_active_goal(conn, metric)
-    days = args.get("days_per_week", UNSET)
-    if days is not UNSET and not days:
-        days = None
-    new_days = (current["days_per_week"] if current else None) if days is UNSET else days
+        current, _kind, new_days = plan_set_goal(conn, metric, kind, days_arg)
     goal_metrics.validate_goal(metric, target, new_days)
     details = {"metric": metric, "target": target}
-    if days is not UNSET:
-        details["days_per_week"] = days
+    if kind is not None:
+        details["kind"] = kind
+    if days_arg is not None:
+        details["days_per_week"] = days_arg
     after = {"metric": metric, "target": target, **({"days_per_week": new_days} if new_days else {})}
     if current is None:
         return Prepared("set_goal", details, f"Set a {_goal_phrase(metric, target, new_days)}", None, after)
@@ -167,11 +171,13 @@ def _prepare_set_goal(args: dict) -> Prepared:
     name = metric.replace("_", " ")
     if metric in goal_metrics.TIME_METRICS:
         change = f"{_clock_text(current['target'])}, {current['days_per_week']} nights a week to {_clock_text(target)}, {new_days} nights a week"
-    elif current["days_per_week"] != new_days:
-        change = f"{_number(current['target'])} to {_number(target)}" + (f", {new_days} days a week" if new_days else ", every day")
+        label = ""
     else:
         change = f"{_number(current['target'])} to {_number(target)}"
-    return Prepared("set_goal", details, f"Change your {name} goal from {change}", before, after)
+        if new_days != current["days_per_week"]:
+            change += f", {new_days} days a week"
+        label = _kind_name(current["kind"])
+    return Prepared("set_goal", details, f"Change your {label + ' ' if label else ''}{name} goal from {change}", before, after)
 
 
 _JOURNAL_FIELDS = (
@@ -340,7 +346,9 @@ def execute(kind: str, details: dict[str, Any]) -> dict:
     if kind == "update_coach_note":
         return coach_tools.update_coach_note(details["id"], details["status"])
     if kind == "set_goal":
-        return coach_tools.set_goal(details["metric"], details["target"], details.get("days_per_week", UNSET))
+        return coach_tools.set_goal(
+            details["metric"], details["target"], details.get("kind"), details.get("days_per_week")
+        )
     if kind == "log_journal":
         return coach_tools.log_journal(**details)
     raise ActionInvalidError(f"{kind} can't be done from chat.")

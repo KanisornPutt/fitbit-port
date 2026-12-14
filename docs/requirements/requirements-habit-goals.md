@@ -103,7 +103,7 @@ The sleep card (asleep bar inside a lighter in-bed bar, plus the levers line) an
 
 ## Part B — every-day and days-a-week goals side by side (added 2026-12-14)
 
-_Status: **APPROVED 2026-12-14** as recommended. Same build as Part A, release 0.12.3 (your call, 2026-12-14)._
+_Status: **APPROVED 2026-12-14** as recommended; **BUILT 2026-12-14** on `release-0.12.3` (build log at the end). Same build as Part A, release 0.12.3 (your call, 2026-12-14)._
 
 **Your request (2026-12-14):** "every day" and "N days a week" shouldn't replace each other. In Part A, days a week is a **switch on one goal**, so turning it on changes the every-day goal into a weekly one. You'd rather have them as **two goals that live side by side**, e.g. "8,000 steps every day" *and* "10,000 steps on 5 days a week". Active zone minutes also gets "N days a week", next to its weekly total.
 
@@ -175,4 +175,18 @@ Built on `release-0.12.3` (branched from `release-0.12.2`; first named `release-
 - `make check`: 930 backend, 673 frontend, `tsc` clean, build OK.
 - `ui-check.js` on the demo Goals page at 375 (light, dark), 1512 (light, dark) and 1920 (dark), and Today at 1920: no overflow, contrast failures, small text or chart ratio problems. The only flagged tap target is the add form's existing "Daily target" label, not part of this change.
 - Real data, on a scratch copy of the database (deleted afterwards): your three goals are unchanged; bedtime and wake goals fill all 14 recent nights and 8 past weeks; every bedtime is the main sleep's start, including the 2 nights in the window that also had a nap; all three result tiles have this week, last week and a usual range.
-- **Left:** the real coach check (after you've tried it): "Set me a bedtime goal of 11 pm, 5 nights a week" and "Set a resting heart rate goal".
+
+### Part B and Part C build (2026-12-14)
+
+- **RG-13:** `goal_kind` puts `kind` on every goal (`every_day`, `days_a_week`, `weekly_total`, `nights_a_week`). A second goal of the same metric and kind is refused; PATCH refuses a kind change. Bedtime and wake time are one goal each.
+- **RG-14:** zone minutes on N days a week, judged on the daily zone-minutes series.
+- **RG-15:** `reference_goal` (every day / weekly total first, then days a week, newest first). The sleep score and `/api/sleep` follow it; no other backend code picked "the" goal.
+- **RG-16:** `set_goal(metric, target, kind, days_per_week)` in the MCP tool, `goal_writes` and the chat cards. Without a kind it changes the only goal, creates the default kind when there's none, and asks which one when there are two.
+- **RG-17:** the add form asks "How often" (Every day / Days a week, or Weekly total / Days a week) in place of Part A's switch. It opens on a metric that still has room. Taken kinds are disabled, with one note ("You already have both — edit them from their cards." when both are taken), and the metric tiles say "Goal set", "1 of 2 set" or "Both set". Card titles name the kind ("Steps · every day"). Edit never changes the kind, and the delete question names it ("8,000 every day").
+- **RG-18:** `referenceGoal` in the frontend; the Activity page's steps line and zone-minutes chart, and Today, use it.
+- **RG-19:** demo goals: steps every day and on 5 days a week, zone minutes weekly total and 20 min on 5 days a week, sleep 7h, bedtime and wake time.
+- **RG-21:** Settings order: Connection, Sync, Appearance, Health profile, Coach, History, Backups, Logs, Wipe data. "Wipe data…" unchanged.
+
+**Checks:** `make check`: 956 backend, 692 frontend, `tsc` clean, build OK. `ui-check.js` on the demo's Goals, Activity, Today and Settings at 375 (dark) and 1512 (light): no overflow, contrast failures, small text or chart problems. The only flagged targets are existing form labels ("Daily target", "Birth date", "Review day", "Look back"), not part of this change. Ruff reports the same 11 findings on the changed files as before the change.
+
+**Left:** the real coach check: "Set me a bedtime goal of 11 pm, 5 nights a week", "Set a resting heart rate goal", and with two steps goals, "Change my steps goal to 9,000" (it should ask which one).

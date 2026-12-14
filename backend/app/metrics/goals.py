@@ -32,8 +32,27 @@ RESULT_METRICS = {
     "heart_rate_variability_ms": "HRV",
 }
 # RG-02/RG-03b: the daily goals that may be judged "on N days a week".
-DAYS_PER_WEEK_METRICS = {"steps", "active_energy_kcal", "total_calories_kcal", SLEEP_GOAL_METRIC}
+# RG-13 (D-G14): zone minutes too, as a daily target next to the weekly total.
+DAYS_PER_WEEK_METRICS = {"steps", "active_energy_kcal", "total_calories_kcal", SLEEP_GOAL_METRIC, "active_zone_minutes"}
+# RG-13 (D-G12): the kinds of goal. At most one goal of each kind per metric.
+EVERY_DAY, DAYS_A_WEEK, WEEKLY_TOTAL, NIGHTS_A_WEEK = "every_day", "days_a_week", "weekly_total", "nights_a_week"
+_KIND_WORDS = {
+    EVERY_DAY: "an every-day",
+    DAYS_A_WEEK: "a days-a-week",
+    WEEKLY_TOTAL: "a weekly-total",
+    NIGHTS_A_WEEK: "a nights-a-week",
+}
 GOAL_METRICS = (ALL_METRICS - set(RESULT_METRICS)) | {SLEEP_GOAL_METRIC} | set(WEEKLY_METRICS) | set(TIME_METRICS)
+
+
+def goal_kind(metric: str, days_per_week: int | None) -> str:
+    """RG-13 / D-G12: every_day, days_a_week, weekly_total (zone minutes without N) or
+    nights_a_week (bedtime, wake time). Follows from days_per_week, so it is never stored."""
+    if metric in TIME_METRICS:
+        return NIGHTS_A_WEEK
+    if days_per_week is not None:
+        return DAYS_A_WEEK
+    return WEEKLY_TOTAL if metric in WEEKLY_METRICS else EVERY_DAY
 
 
 def week_start(day: date) -> date:
@@ -322,6 +341,7 @@ def with_progress(
         "metric": metric,
         "target": target,
         "days_per_week": days_per_week,
+        "kind": goal_kind(metric, days_per_week),
         "created_at": created_at,
         "direction": goal_direction(metric),
         "period": "day",
@@ -520,6 +540,7 @@ def insert_goal(conn, metric: str, target: float, days_per_week: int | None = No
         days_per_week = int(days_per_week)
     if metric in TIME_METRICS:
         target = int(target)
+    check_kind_free(conn, metric, days_per_week)
     cursor = conn.execute(
         "INSERT INTO goals (metric, target, created_at, days_per_week, position) "
         "VALUES (?, ?, ?, ?, (SELECT COALESCE(MAX(position), -1) + 1 FROM goals))",
@@ -529,17 +550,55 @@ def insert_goal(conn, metric: str, target: float, days_per_week: int | None = No
     return with_progress(conn, cursor.lastrowid, metric, target, created_at, days_per_week)
 
 
-def find_active_goal(conn, metric: str) -> dict | None:
-    """The metric's active goal: its newest row (the dashboard allows more than one)."""
-    row = conn.execute(
-        f"SELECT {GOAL_COLUMNS} FROM goals WHERE metric = ? ORDER BY created_at DESC, id DESC LIMIT 1",
-        (metric,),
-    ).fetchone()
-    return None if row is None else with_progress(conn, *row)
+def _metric_rows(conn, metric: str) -> list[tuple]:
+    """The metric's goal rows, newest first."""
+    return conn.execute(
+        f"SELECT {GOAL_COLUMNS} FROM goals WHERE metric = ? ORDER BY created_at DESC, id DESC", (metric,)
+    ).fetchall()
+
+
+def check_kind_free(conn, metric: str, days_per_week: int | None) -> None:
+    """RG-13: refuse a second goal of the same metric and kind (existing duplicates are left alone)."""
+    kind = goal_kind(metric, days_per_week)
+    if any(goal_kind(metric, row[4]) == kind for row in _metric_rows(conn, metric)):
+        raise InvalidGoalError(f"You already have {_KIND_WORDS[kind]} {metric.replace('_', ' ')} goal; edit it instead")
+
+
+def reference_goal(conn, metric: str) -> dict | None:
+    """RG-15 / D-G15: the one goal that stands for a metric where a single line is shown: the
+    newest every-day goal (weekly total for zone minutes), else the newest days-a-week goal, else None."""
+    rows = _metric_rows(conn, metric)
+    plain = (WEEKLY_TOTAL if metric in WEEKLY_METRICS else EVERY_DAY,)
+    for wanted in (plain, (DAYS_A_WEEK, NIGHTS_A_WEEK)):
+        for gid, m, target, created, dpw in rows:
+            if goal_kind(m, dpw) in wanted:
+                return {"id": gid, "metric": m, "target": target, "created_at": created,
+                        "days_per_week": dpw, "kind": goal_kind(m, dpw)}
+    return None
+
+
+def resolve_goal(conn, metric: str, kind: str | None) -> tuple[dict | None, str | None]:
+    """RG-16 / D-G16: which goal the coach changes. (goal with progress, None) when one is found;
+    (None, kind to create) when not. With a kind: that kind's goal. Without: the metric's only goal;
+    none means create the default kind; two or more raises InvalidGoalError asking which."""
+    rows = _metric_rows(conn, metric)
+    if kind is not None:
+        for row in rows:
+            if goal_kind(metric, row[4]) == kind:
+                return with_progress(conn, *row), None
+        return None, kind
+    if not rows:
+        return None, None
+    if len(rows) == 1:
+        return with_progress(conn, *rows[0]), None
+    kinds = " and ".join(sorted({goal_kind(metric, r[4]) for r in rows}))
+    raise InvalidGoalError(
+        f"You have more than one {metric.replace('_', ' ')} goal ({kinds}); say which kind to change with kind="
+    )
 
 
 def update_goal(conn, goal_id: int, *, target: float | None = None, days_per_week=UNSET) -> dict:
-    """Change a goal's target and/or days a week (None turns days a week off); the merged
+    """Change a goal's target and/or N (days a week); never its kind (RG-13). The merged
     result is validated like a new goal. Raises LookupError if the goal doesn't exist."""
     row = conn.execute("SELECT metric, target, days_per_week, created_at FROM goals WHERE id = ?", (goal_id,)).fetchone()
     if row is None:
@@ -548,6 +607,10 @@ def update_goal(conn, goal_id: int, *, target: float | None = None, days_per_wee
     new_target = current_target if target is None else target
     new_days = current_days if days_per_week is UNSET else days_per_week
     validate_goal(metric, new_target, new_days)
+    if goal_kind(metric, new_days) != goal_kind(metric, current_days):  # RG-13 / D-G13
+        raise InvalidGoalError(
+            "A goal can't change kind; add the other kind and delete this one"
+        )
     if metric in TIME_METRICS:
         new_target = int(new_target)
     if new_days is not None:

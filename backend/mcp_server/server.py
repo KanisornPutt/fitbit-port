@@ -31,7 +31,6 @@ from app.coach_tools import list_coach_notes as _list_coach_notes
 from app.coach_tools import save_coach_note as _save_coach_note
 from app.coach_tools import update_coach_note as _update_coach_note
 from app.coach_tools import set_goal as _set_goal
-from app.coach_tools.goal_writes import UNSET
 from app.coach_tools import prompts as _prompts
 from app.coach_tools import resources as _resources
 from app.coach_tools.journal import InvalidFactorError, InvalidMoodTagError
@@ -256,19 +255,25 @@ def delete_coach_note(id: int) -> dict:
         "and in that metric's unit. bedtime and wake_time are habit goals: target is a clock time "
         "(\"23:00\", or minutes after midnight) and days_per_week is the nights a week (1-7, "
         "required when creating one). steps, active_energy_kcal, total_calories_kcal and "
-        "sleep_minutes_per_night may take an optional days_per_week (0 turns it off). Resting heart "
+        "sleep_minutes_per_night may be an every-day goal or a days-a-week goal (days_per_week 1-7), "
+        "and active_zone_minutes a weekly total or a days-a-week goal (a daily target in minutes); "
+        "a metric can have one goal of each kind. get_goals reports each goal's kind. Pass kind "
+        "(every_day, days_a_week, weekly_total) to say which goal to change or create; without it "
+        "the metric's only goal is changed, one is created if there is none, and with two goals you "
+        "are asked which kind. A goal never changes kind: to switch, set the other kind. Resting heart "
         "rate and HRV cannot be goals: they are results, not habits. Returns the goal before (null "
         "if new) and after. Targets are the user's own choice: do not set one the user did not state."
     )
 )
-def set_goal(metric: str, target: float | str, days_per_week: int | None = None) -> dict:
+def set_goal(metric: str, target: float | str, kind: str | None = None, days_per_week: int | None = None) -> dict:
     """Args:
     metric: The goal metric name, as returned by get_goals.
     target: The new target, greater than 0, in the metric's unit; for bedtime / wake_time an "HH:MM" time.
-    days_per_week: Nights (bedtime, wake_time) or days (daily goals) a week, 1-7; 0 turns it off. Leave out to keep it.
+    kind: every_day, days_a_week or weekly_total (zone minutes only). Leave out to change the metric's only goal.
+    days_per_week: Nights (bedtime, wake_time) or days (days-a-week goals) a week, 1-7. Leave out to keep it.
     """
     try:
-        return _set_goal(metric, target, UNSET if days_per_week is None else days_per_week)
+        return _set_goal(metric, target, kind, days_per_week)
     except InvalidGoalError as exc:
         raise ToolError(str(exc)) from exc
 

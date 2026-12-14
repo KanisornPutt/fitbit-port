@@ -104,12 +104,14 @@ def test_set_goal_create_update_unchanged(tmp_db):
         assert conn.execute("SELECT COUNT(*) FROM goals").fetchone()[0] == 1
 
 
-def test_set_goal_updates_newest_when_several(tmp_db):
+def test_set_goal_with_legacy_duplicates_needs_a_kind_then_updates_newest(tmp_db):
     with get_connection() as conn:
         conn.execute("INSERT INTO goals (metric, target, created_at) VALUES ('steps', 5000, '2026-01-01T00:00:00+00:00')")
         conn.execute("INSERT INTO goals (metric, target, created_at) VALUES ('steps', 6000, '2026-02-01T00:00:00+00:00')")
         conn.commit()
-    assert set_goal("steps", 7000)["before"]["target"] == 6000
+    with pytest.raises(InvalidGoalError, match="which kind"):
+        set_goal("steps", 7000)
+    assert set_goal("steps", 7000, kind="every_day")["before"]["target"] == 6000
     with get_connection() as conn:
         assert sorted(r[0] for r in conn.execute("SELECT target FROM goals")) == [5000, 7000]
 

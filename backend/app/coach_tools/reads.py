@@ -589,6 +589,7 @@ def _time_goal(goal_id: int, metric: str, target: float, days_per_week: int, inf
         "unit": _GOAL_UNITS[metric],
         "target": _goal_clock(target),
         "target_minutes": int(target),
+        "kind": info["kind"],
         "days_per_week": days_per_week,
         "period": "week",
         "direction": "lower",
@@ -611,8 +612,9 @@ def _days_per_week_goal(goal_id: int, metric: str, target: float, days_per_week:
     return {
         "id": goal_id,
         "metric": metric,
-        "unit": _GOAL_UNITS.get(metric),
+        "unit": "minutes per day" if metric == "active_zone_minutes" else _GOAL_UNITS.get(metric),
         "target": target,
+        "kind": info["kind"],
         "days_per_week": days_per_week,
         "period": "week",
         "direction": info["direction"],
@@ -644,7 +646,7 @@ def get_goals() -> dict:
             if metric in goal_metrics.TIME_METRICS:
                 out.append(_time_goal(goal_id, metric, target, days_per_week, info))
                 continue
-            if info["period"] == "week" and info.get("daily") and metric in goal_metrics.DAYS_PER_WEEK_METRICS:
+            if days_per_week is not None:
                 out.append(_days_per_week_goal(goal_id, metric, target, days_per_week, info))
                 continue
             direction = info["direction"]
@@ -657,6 +659,7 @@ def get_goals() -> dict:
                 "metric": metric,
                 "unit": _GOAL_UNITS.get(metric),
                 "target": target,
+                "kind": info["kind"],
                 "period": "week" if weekly else "day",
                 "direction": direction,
                 "today": {

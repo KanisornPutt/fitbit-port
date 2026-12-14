@@ -69,7 +69,7 @@ describe('Goals', () => {
   it('renders a goal card with formatted current value, target and progress', async () => {
     mockApi([steps()])
     renderGoals()
-    const card = await screen.findByRole('article', { name: 'Steps' })
+    const card = await screen.findByRole('article', { name: 'Steps · every day' })
     expect(within(card).getByText('8,000')).toBeInTheDocument()
     expect(within(card).getByText('10,000')).toBeInTheDocument()
     expect(within(card).getByText('80%')).toBeInTheDocument()
@@ -79,8 +79,8 @@ describe('Goals', () => {
   it('lets the header actions wrap so they never spill out of a narrow card', async () => {
     mockApi([steps()])
     renderGoals()
-    const card = await screen.findByRole('article', { name: 'Steps' })
-    const actions = within(card).getByRole('button', { name: /edit steps goal/i }).parentElement as HTMLElement
+    const card = await screen.findByRole('article', { name: 'Steps · every day' })
+    const actions = within(card).getByRole('button', { name: /edit steps/i }).parentElement as HTMLElement
     expect(actions).toHaveClass('flex-wrap')
     expect(actions).toHaveClass('min-w-0')
   })
@@ -131,7 +131,7 @@ describe('Goals', () => {
     // Backlog C3: at 1:30 AM "6%" read as a final failure.
     mockApi([steps({ current: 467, current_date: localDateKey(), progress: 0.058, in_progress: true })])
     renderGoals()
-    const card = await screen.findByRole('article', { name: 'Steps' })
+    const card = await screen.findByRole('article', { name: 'Steps · every day' })
     expect(within(card).getByText('In progress')).toBeInTheDocument()
     expect(within(card).getByText(/today so far/i)).toBeInTheDocument()
     expect(within(card).queryByText(/to go/)).not.toBeInTheDocument()
@@ -141,15 +141,17 @@ describe('Goals', () => {
     // Backlog C7: a value under a lower-is-better target is met (no goal needs this today; the direction code stays).
     mockApi([{ id: 4, metric: 'total_calories_kcal', target: 60, created_at: '2026-11-20T00:00:00+00:00', current: 55, current_date: daysBack(1), direction: 'lower', progress: 1, met: true, in_progress: false }])
     renderGoals()
-    const card = await screen.findByRole('article', { name: 'Total calories' })
+    const card = await screen.findByRole('article', { name: 'Total calories · every day' })
     expect(within(card).getByText(/lower is better/i)).toBeInTheDocument()
     expect(within(card).getByText('Met')).toBeInTheDocument()
   })
 
-  it('flags a second goal for the same metric and no longer shows the not-available notices', async () => {
+  it('disables the kind you already have and no longer shows the not-available notices', async () => {
     mockApi([steps()])
     renderGoals()
-    expect(await screen.findByText(/already have a steps goal/i)).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Every day' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Days a week' })).toBeEnabled()
+    expect(screen.getByText(/you already have one — edit it from its card/i)).toBeInTheDocument()
     expect(screen.queryByText(/can't be edited or removed/i)).not.toBeInTheDocument()
     expect(screen.queryByText(/sleep goals aren't available/i)).not.toBeInTheDocument()
   })
@@ -157,7 +159,7 @@ describe('Goals', () => {
   it('edits a goal target with PATCH', async () => {
     const fetchMock = mockApi([steps()])
     renderGoals()
-    fireEvent.click(await screen.findByRole('button', { name: /edit steps goal/i }))
+    fireEvent.click(await screen.findByRole('button', { name: /edit steps/i }))
     fireEvent.change(screen.getByLabelText(/new target/i), { target: { value: '9000' } })
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
     await vi.waitFor(() => {
@@ -169,7 +171,7 @@ describe('Goals', () => {
     const fetchMock = mockApi([steps()])
     const confirm = vi.spyOn(window, 'confirm')
     renderGoals()
-    fireEvent.click(await screen.findByRole('button', { name: /delete steps goal/i }))
+    fireEvent.click(await screen.findByRole('button', { name: /delete steps/i }))
     expect(fetchMock).not.toHaveBeenCalledWith('/api/goals/1', expect.objectContaining({ method: 'DELETE' }))
     expect(screen.getByRole('alertdialog')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: /^delete goal$/i }))
@@ -182,7 +184,7 @@ describe('Goals', () => {
   it('cancelling the delete confirmation keeps the goal', async () => {
     const fetchMock = mockApi([steps()])
     renderGoals()
-    fireEvent.click(await screen.findByRole('button', { name: /delete steps goal/i }))
+    fireEvent.click(await screen.findByRole('button', { name: /delete steps/i }))
     fireEvent.click(screen.getByRole('button', { name: /keep it/i }))
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
     expect(fetchMock).not.toHaveBeenCalledWith('/api/goals/1', expect.objectContaining({ method: 'DELETE' }))
@@ -195,7 +197,7 @@ describe('Goals', () => {
       { id: 5, metric: 'active_zone_minutes', target: 150, created_at: '2026-11-20T00:00:00+00:00', current: 40, current_date: monday, direction: 'higher', progress: 0.27, met: false, in_progress: true, period: 'week', period_start: monday, daily },
     ])
     renderGoals()
-    const card = await screen.findByRole('article', { name: 'Active zone minutes' })
+    const card = await screen.findByRole('article', { name: 'Active zone minutes · weekly total' })
     expect(within(card).getByText(/this week so far/i)).toBeInTheDocument()
     expect(within(card).getByText('In progress')).toBeInTheDocument()
     expect(within(card).getByRole('group', { name: /this week: 40m of 2h 30m/i })).toBeInTheDocument()
@@ -215,7 +217,7 @@ describe('Goals', () => {
       },
     ])
     renderGoals()
-    const card = await screen.findByRole('article', { name: 'Active zone minutes' })
+    const card = await screen.findByRole('article', { name: 'Active zone minutes · weekly total' })
     fireEvent.click(within(card).getByRole('button', { name: 'Last weeks' }))
     expect(within(card).getByTestId('past-weeks')).toHaveTextContent('Met in 6 of the last 8 weeks')
     // the newest week is picked first and its days are shown
@@ -238,7 +240,7 @@ describe('Goals', () => {
       { id: 5, metric: 'active_zone_minutes', target: 150, created_at: '2026-11-20T00:00:00+00:00', current: 40, current_date: monday, direction: 'higher', progress: 0.27, met: false, in_progress: true, period: 'week', period_start: monday, daily },
     ])
     renderGoals()
-    const card = await screen.findByRole('article', { name: 'Active zone minutes' })
+    const card = await screen.findByRole('article', { name: 'Active zone minutes · weekly total' })
     expect(within(card).queryByRole('button', { name: 'Last weeks' })).toBeNull()
   })
 
@@ -292,7 +294,7 @@ describe('time goals in hours and minutes', () => {
   it('edits a sleep goal with hours + minutes and PATCHes minutes', async () => {
     const fetchMock = mockApi([sleepGoal()])
     renderGoals()
-    fireEvent.click(await screen.findByRole('button', { name: /edit sleep goal/i }))
+    fireEvent.click(await screen.findByRole('button', { name: /edit sleep/i }))
     expect(screen.getByLabelText('Hours')).toHaveValue(7)
     expect(screen.getByLabelText('Minutes')).toHaveValue(30)
     fireEvent.change(screen.getByLabelText('Hours'), { target: { value: '8' } })
@@ -345,7 +347,7 @@ describe('time goals in hours and minutes', () => {
       { id: 5, metric: 'active_zone_minutes', target: 150, created_at: '2026-11-20T00:00:00+00:00', current: 40, current_date: day, direction: 'higher', progress: 0.27, met: false, in_progress: true, period: 'week', period_start: day, daily },
     ])
     renderGoals()
-    const card = await screen.findByRole('article', { name: 'Active zone minutes' })
+    const card = await screen.findByRole('article', { name: 'Active zone minutes · weekly total' })
     expect(within(card).getByText(/a week · about 21 min a day/)).toBeInTheDocument()
     expect(within(card).getByText(/even pace of about 21 min a day/)).toBeInTheDocument()
   })

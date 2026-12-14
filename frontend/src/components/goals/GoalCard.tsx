@@ -17,7 +17,7 @@ import { type GoalFull, type PastWeek, deleteGoal, isHabitGoal, isTimeGoal, isTo
 import { DurationTarget } from './DurationTarget'
 import { GoalHistory } from './GoalHistory'
 import { GoalIcon } from './GoalIcon'
-import { formatGoalValue, historyStats, maxTarget, metaFor, targetProblem } from './goalMeta'
+import { formatGoalValue, goalKind, goalTitle, historyStats, maxTarget, metaForGoal, targetProblem } from './goalMeta'
 import { DaysPerWeek, TimeTarget } from './HabitFields'
 import { HabitBody } from './HabitBody'
 import { PastWeeks } from './PastWeeks'
@@ -71,7 +71,8 @@ export function GoalCard({
   /** The sleep card's "Your levers: bed by 11 PM" line, when a bed or wake goal exists. */
   levers?: string | null
 }) {
-  const meta = metaFor(goal.metric)
+  const meta = metaForGoal(goal)
+  const title = goalTitle(goal)
   const queryClient = useQueryClient()
   const [mode, setMode] = useState<'view' | 'edit' | 'delete'>('view')
   const [draft, setDraft] = useState(String(goal.target))
@@ -80,7 +81,9 @@ export function GoalCard({
   const weekly = isTotalWeekly(goal)
   const habit = isHabitGoal(goal)
   const time = isTimeGoal(goal)
-  const [days, setDays] = useState<number | null>(goal.days_per_week ?? null)
+  // Days (nights) a week: only goals already judged that way have it; the kind itself never changes here.
+  const hasDays = goal.days_per_week != null
+  const [days, setDays] = useState<number>(goal.days_per_week ?? 5)
   const refresh = () => {
     queryClient.invalidateQueries({ queryKey: ['goals'] })
     queryClient.invalidateQueries({ queryKey: ['sleep'] })
@@ -103,7 +106,7 @@ export function GoalCard({
       return
     }
     setError(null)
-    const changed = (goal.days_per_week ?? null) !== days
+    const changed = hasDays && goal.days_per_week !== days
     save.mutate(changed ? { id: goal.id, target: parsed, days_per_week: days } : { id: goal.id, target: parsed })
   }
   const color = METRIC_COLOR[meta.family]
@@ -164,18 +167,18 @@ export function GoalCard({
   return (
     <Card as="article" className="@container grid grid-cols-[minmax(0,1fr)] gap-5" aria-labelledby={`goal-${goal.id}`}>
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1">
-        <h2 id={`goal-${goal.id}`} className="flex items-center gap-2 font-heading text-[1.25rem] leading-tight font-bold">
+        <h2 id={`goal-${goal.id}`} className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 font-heading text-[1.25rem] leading-tight font-bold">
           <span className="grid h-9 w-9 place-items-center rounded-full" style={{ background: color.band, color: color.text }}>
             <GoalIcon name={meta.icon} size={20} />
           </span>
-          {meta.label}
+          <span className="min-w-0">{title}</span>
           {meta.note && <span className="text-sm font-normal text-fg-muted">· {meta.note}</span>}
         </h2>
         <div data-testid="goal-actions" className="flex min-w-0 flex-wrap items-center gap-2">
           {onMove && (
-            <div role="group" aria-label={`Reorder ${meta.label} goal`} className="flex items-center">
-              {onMove.up && <MoveButton id={`goal-${goal.id}-up`} dir="up" label={meta.label} onClick={onMove.up} />}
-              {onMove.down && <MoveButton id={`goal-${goal.id}-down`} dir="down" label={meta.label} onClick={onMove.down} />}
+            <div role="group" aria-label={`Reorder ${title} goal`} className="flex items-center">
+              {onMove.up && <MoveButton id={`goal-${goal.id}-up`} dir="up" label={title} onClick={onMove.up} />}
+              {onMove.down && <MoveButton id={`goal-${goal.id}-down`} dir="down" label={title} onClick={onMove.down} />}
             </div>
           )}
           {pill}
@@ -185,12 +188,12 @@ export function GoalCard({
                 type="button"
                 onClick={() => {
                   setDraft(String(goal.target))
-                  setDays(goal.days_per_week ?? null)
+                  setDays(goal.days_per_week ?? 5)
                   setError(null)
                   save.reset()
                   setMode('edit')
                 }}
-                aria-label={`Edit ${meta.label} goal`}
+                aria-label={`Edit ${title} goal`}
                 className="min-h-11 rounded-full border border-border px-3.5 text-sm font-semibold text-fg hover:border-rule-strong"
               >
                 Edit
@@ -201,7 +204,7 @@ export function GoalCard({
                   remove.reset()
                   setMode('delete')
                 }}
-                aria-label={`Delete ${meta.label} goal`}
+                aria-label={`Delete ${title} goal`}
                 className="min-h-11 rounded-full border border-border px-3.5 text-sm font-semibold text-fg hover:border-rule-strong"
               >
                 Delete
@@ -254,7 +257,7 @@ export function GoalCard({
               />
             </>
           )}
-          {(time || meta.daysOption) && <DaysPerWeek value={days} onChange={setDays} optional={!time} noun={time ? 'nights' : 'days'} />}
+          {hasDays && <DaysPerWeek value={days} onChange={setDays} noun={time ? 'nights' : 'days'} />}
           <Button type="submit" disabled={save.isPending}>
             {save.isPending ? 'Saving…' : 'Save'}
           </Button>
@@ -269,8 +272,8 @@ export function GoalCard({
       )}
 
       {mode === 'delete' && (
-        <div role="alertdialog" aria-label={`Delete ${meta.label} goal?`} className="flex flex-wrap items-center gap-3 rounded-[14px] bg-surface-2 p-3">
-          <span className="text-[0.9375rem] font-semibold text-fg">Delete this {meta.label.toLowerCase()} goal ({time ? (goal.metric === 'bedtime' ? 'by ' : 'by ') : ''}{fmt(goal.target)}{weekly ? ' a week' : habit ? `, ${goal.needed} ${time ? 'nights' : 'days'} a week` : ''})? This can't be undone.</span>
+        <div role="alertdialog" aria-label={`Delete ${title} goal?`} className="flex flex-wrap items-center gap-3 rounded-[14px] bg-surface-2 p-3">
+          <span className="text-[0.9375rem] font-semibold text-fg">Delete this {meta.label.toLowerCase()} goal ({time ? (goal.metric === 'bedtime' ? 'by ' : 'by ') : ''}{fmt(goal.target)}{weekly ? ' a week' : habit ? `, ${goal.needed} ${time ? 'nights' : 'days'} a week` : goalKind(goal) === 'every_day' ? ' every day' : ''})? This can't be undone.</span>
           <Button type="button" disabled={remove.isPending} onClick={() => remove.mutate(goal.id)}>
             {remove.isPending ? 'Deleting…' : 'Delete goal'}
           </Button>

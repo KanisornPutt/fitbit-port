@@ -8,6 +8,7 @@ import { DayDetail } from '../components/activity/DayDetail'
 import { StepsChart } from '../components/activity/StepsChart'
 import { WorkoutList } from '../components/activity/Workouts'
 import { activityHeadline, lastDays, weeklyGoalStatus, workoutDate } from '../components/activity/activityModel'
+import { goalKind, referenceGoal } from '../components/goals/goalMeta'
 import { MonthCalendar, startOfMonth } from '../components/Calendar'
 import { TrendChart } from '../components/Chart'
 import { Icon } from '../components/icons'
@@ -68,9 +69,13 @@ export function Activity() {
   const stepsByDate = toMap(steps.data?.points)
   const azmByDate = toMap(azm.data?.points)
   const sedByDate = toMap(sedentary.data?.points)
-  const goal = goals.data?.goals.find((g) => g.metric === 'steps')?.target ?? null
-  // Weekly active-zone-minutes goal (R2-17): none set means a neutral chart.
-  const azmTarget = goals.data?.goals.find((g) => g.metric === 'active_zone_minutes')?.target ?? null
+  // D-G15: one goal line per chart, from the reference goal (every day first, else days a week).
+  const goal = referenceGoal(goals.data?.goals ?? [], 'steps')?.target ?? null
+  // Active-zone-minutes goal (R2-17): the weekly total's pace line; with only a days-a-week goal,
+  // its daily target is the line; none set means a neutral chart.
+  const azmGoal = referenceGoal(goals.data?.goals ?? [], 'active_zone_minutes')
+  const azmDaily = azmGoal && goalKind(azmGoal) === 'days_a_week' ? azmGoal.target : null
+  const azmTarget = azmGoal && azmDaily === null ? azmGoal.target : null
   const azmWeek = azmTarget !== null ? weeklyGoalStatus(azmByDate, azmTarget) : null
 
   const workoutsByDate: Record<string, Workout[]> = {}
@@ -238,7 +243,13 @@ export function Activity() {
                   series={[{ key: 'value', label: 'Active zone minutes', metric: 'main', kind: 'bar' }]}
                   unit="minutes"
                   ariaLabel="Active zone minutes per day, past four weeks"
-                  goal={azmWeek ? { value: Math.round(azmWeek.pace), label: `pace ${formatNumber(Math.round(azmWeek.pace))}/day · ${formatNumber(azmWeek.target)}/week` } : undefined}
+                  goal={
+                    azmWeek
+                      ? { value: Math.round(azmWeek.pace), label: `pace ${formatNumber(Math.round(azmWeek.pace))}/day · ${formatNumber(azmWeek.target)}/week` }
+                      : azmDaily !== null
+                        ? { value: azmDaily, label: `goal ${formatNumber(azmDaily)}/day` }
+                        : undefined
+                  }
                   baseline={azm.data?.avg_28d != null ? { value: azm.data.avg_28d, label: `28-day avg ${formatNumber(azm.data.avg_28d)}` } : undefined}
                   aspect={2.6}
                   minHeight={130}
@@ -247,7 +258,7 @@ export function Activity() {
               ) : (
                 <EmptyState title="No active minutes synced yet" />
               )}
-              {azmWeek === null && (
+              {azmGoal === undefined && (
                 <p className="m-0 mt-2 text-sm text-fg-muted">Set a weekly active-minutes goal (150 is the WHO guideline) on the Goals page to see it here.</p>
               )}
             </Card>

@@ -115,7 +115,7 @@ def test_confirm_changes_a_goal_and_shows_before_after():
     c = chat(client)[1][1]
     assert c["before"] == {"metric": "steps", "target": 8000}
     assert c["after"] == {"metric": "steps", "target": 10000}
-    assert c["summary"] == "Change your steps goal from 8,000 to 10,000"
+    assert c["summary"] == "Change your every-day steps goal from 8,000 to 10,000"
     assert rows("SELECT target FROM goals") == [(8000.0,)]
     result = client.post(f"/api/chat/actions/{c['action_id']}/confirm").json()["result"]
     assert result["action"] == "updated" and result["after"]["target"] == 10000

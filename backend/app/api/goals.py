@@ -40,7 +40,7 @@ class GoalOrder(BaseModel):
 
 class GoalUpdate(BaseModel):
     target: float | None = None
-    days_per_week: int | None = None  # explicit null turns it off (check model_fields_set)
+    days_per_week: int | None = None  # N only: null <-> number would change the kind (refused)
 
 
 @router.get("/series")
@@ -94,7 +94,10 @@ def create_goal(goal: GoalCreate) -> dict:
     except InvalidGoalError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     with get_connection() as conn:
-        return insert_goal(conn, goal.metric, goal.target, goal.days_per_week)
+        try:
+            return insert_goal(conn, goal.metric, goal.target, goal.days_per_week)
+        except InvalidGoalError as exc:  # RG-13: a second goal of the same kind
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 def _get_goal(conn, goal_id: int):

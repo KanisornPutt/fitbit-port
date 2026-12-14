@@ -189,8 +189,7 @@ def test_current_progress_and_met_this_week(tmp_db):
         ({"metric": "bedtime", "target": 1380.5, "days_per_week": 5}, "0 to 1439"),
         ({"metric": "wake_time", "target": 420, "days_per_week": 0}, "1 to 7"),
         ({"metric": "wake_time", "target": 420, "days_per_week": 8}, "1 to 7"),
-        ({"metric": "active_zone_minutes", "target": 150, "days_per_week": 3}, "isn't available"),
-        ({"metric": "steps", "target": 0, "days_per_week": 3}, "greater than 0"),
+                ({"metric": "steps", "target": 0, "days_per_week": 3}, "greater than 0"),
         ({"metric": "steps", "target": 8000, "days_per_week": 9}, "1 to 7"),
     ],
 )
@@ -273,16 +272,18 @@ def test_today_is_to_come_until_it_is_a_hit(tmp_db):
     assert goal["hits"] == 1
 
 
-def test_patch_turns_days_per_week_on_and_off_without_touching_the_target(tmp_db):
+def test_patch_changes_n_but_never_the_kind(tmp_db):
     client = TestClient(app)
-    goal = create_goal(client, "steps", 8000).json()
-    on = client.patch(f"/api/goals/{goal['id']}", json={"days_per_week": 5}).json()
-    assert on["days_per_week"] == 5 and on["period"] == "week" and on["target"] == 8000
+    goal = create_goal(client, "steps", 8000, 5).json()
+    moved = client.patch(f"/api/goals/{goal['id']}", json={"days_per_week": 3}).json()
+    assert moved["days_per_week"] == 3 and moved["target"] == 8000 and moved["kind"] == "days_a_week"
     only_target = client.patch(f"/api/goals/{goal['id']}", json={"target": 9000}).json()
-    assert only_target["days_per_week"] == 5 and only_target["target"] == 9000  # omitted = unchanged
-    off = client.patch(f"/api/goals/{goal['id']}", json={"days_per_week": None}).json()
-    assert off["days_per_week"] is None and off["period"] == "day" and off["daily"] is None
+    assert only_target["days_per_week"] == 3 and only_target["target"] == 9000  # omitted = unchanged
     assert client.patch(f"/api/goals/{goal['id']}", json={"days_per_week": 8}).status_code == 400
+    off = client.patch(f"/api/goals/{goal['id']}", json={"days_per_week": None})
+    assert off.status_code == 400 and "kind" in off.json()["detail"]
+    every = create_goal(client, "sleep_minutes_per_night", 420).json()
+    assert client.patch(f"/api/goals/{every['id']}", json={"days_per_week": 5}).status_code == 400
 
 
 def test_patch_rules_for_time_goals_and_the_weekly_goal(tmp_db):
@@ -292,7 +293,7 @@ def test_patch_rules_for_time_goals_and_the_weekly_goal(tmp_db):
     updated = client.patch(f"/api/goals/{bed['id']}", json={"target": 0, "days_per_week": 3}).json()
     assert (updated["target"], updated["days_per_week"], updated["needed"]) == (0, 3, 3)
     azm = create_goal(client, "active_zone_minutes", 150).json()
-    assert client.patch(f"/api/goals/{azm['id']}", json={"days_per_week": 3}).status_code == 400
+    assert client.patch(f"/api/goals/{azm['id']}", json={"days_per_week": 3}).status_code == 400  # kind change
     assert azm["days_per_week"] is None and azm["period"] == "week"
 
 
@@ -379,20 +380,20 @@ def test_sleep_score_result_reads_night_qualities_and_derives_a_usual_range(tmp_
 
 
 def test_set_goal_parses_clock_times_and_minutes(tmp_db):
-    created = coach_tools.set_goal("bedtime", "23:30", 5)
+    created = coach_tools.set_goal("bedtime", "23:30", days_per_week=5)
     assert created["action"] == "created"
     assert (created["after"]["target"], created["after"]["days_per_week"]) == (1410, 5)
-    assert coach_tools.set_goal("bedtime", 1410, 5)["action"] == "unchanged"
-    moved = coach_tools.set_goal("bedtime", "1:30 AM", 4)
+    assert coach_tools.set_goal("bedtime", 1410, days_per_week=5)["action"] == "unchanged"
+    moved = coach_tools.set_goal("bedtime", "1:30 AM", days_per_week=4)
     assert moved["action"] == "updated" and (moved["after"]["target"], moved["after"]["days_per_week"]) == (90, 4)
-    assert coach_tools.set_goal("wake_time", "07:00", 5)["after"]["target"] == 420
-    assert coach_tools.set_goal("bedtime", "00:00", 5)["after"]["target"] == 0  # midnight
+    assert coach_tools.set_goal("wake_time", "07:00", days_per_week=5)["after"]["target"] == 420
+    assert coach_tools.set_goal("bedtime", "00:00", days_per_week=5)["after"]["target"] == 0  # midnight
 
 
 @pytest.mark.parametrize("target", ["25:00", "7:75", "later", True, 1440])
 def test_set_goal_refuses_bad_times(tmp_db, target):
     with pytest.raises(InvalidGoalError):
-        coach_tools.set_goal("bedtime", target, 5)
+        coach_tools.set_goal("bedtime", target, days_per_week=5)
 
 
 def test_set_goal_needs_nights_a_week_for_a_time_goal(tmp_db):
@@ -408,16 +409,15 @@ def test_set_goal_refuses_results_with_the_reason(tmp_db, metric):
         actions._prepare_set_goal({"metric": metric, "target": 50})
 
 
-def test_set_goal_days_per_week_on_off_and_kept(tmp_db):
+def test_set_goal_days_a_week_creates_keeps_n_and_never_switches_kind(tmp_db):
     coach_tools.set_goal("steps", 8000)
-    on = coach_tools.set_goal("steps", 8000, 5)
-    assert on["action"] == "updated" and on["after"]["days_per_week"] == 5
-    kept = coach_tools.set_goal("steps", 9000)  # days left out: kept
-    assert kept["after"]["days_per_week"] == 5
-    off = coach_tools.set_goal("steps", 9000, 0)
-    assert off["after"]["days_per_week"] is None and off["after"]["period"] == "day"
-    with pytest.raises(InvalidGoalError):
-        coach_tools.set_goal("active_zone_minutes", 150, 3)
+    with pytest.raises(InvalidGoalError, match="kind"):  # N on an every-day goal would change its kind
+        coach_tools.set_goal("steps", 8000, days_per_week=5)
+    made = coach_tools.set_goal("steps", 10000, kind="days_a_week", days_per_week=5)
+    assert made["action"] == "created" and made["after"]["kind"] == "days_a_week"
+    kept = coach_tools.set_goal("steps", 11000, kind="days_a_week")  # N left out: kept
+    assert kept["after"]["days_per_week"] == 5 and kept["after"]["target"] == 11000
+    assert coach_tools.set_goal("steps", 11000, kind="days_a_week", days_per_week=4)["after"]["days_per_week"] == 4
 
 
 def test_confirmation_text_for_time_and_days_per_week_goals(tmp_db):
@@ -427,9 +427,9 @@ def test_confirmation_text_for_time_and_days_per_week_goals(tmp_db):
     p = actions._prepare_set_goal({"metric": "wake_time", "target": 420, "days_per_week": 1})
     assert p.summary == "Set a wake time goal of 7:00 AM, 1 night a week"
     p = actions._prepare_set_goal({"metric": "steps", "target": 10000, "days_per_week": 5})
-    assert p.summary == "Set a steps goal of 10,000, 5 days a week"
+    assert p.summary == "Set a steps goal of 10,000 on 5 days a week"
 
-    coach_tools.set_goal("bedtime", "23:00", 5)
+    coach_tools.set_goal("bedtime", "23:00", days_per_week=5)
     p = actions._prepare_set_goal({"metric": "bedtime", "target": "23:30", "days_per_week": 4})
     assert p.summary == "Change your bedtime goal from 11:00 PM, 5 nights a week to 11:30 PM, 4 nights a week"
     assert p.before["target"] == 1380 and p.after["target"] == 1410
@@ -441,7 +441,7 @@ def test_confirmation_text_for_time_and_days_per_week_goals(tmp_db):
 def test_get_goals_reports_time_goals_with_this_weeks_nights_and_past_weeks(tmp_db):
     today = _today()
     add_night(tmp_db, "t", today, "22:45")
-    coach_tools.set_goal("bedtime", "23:00", 5)
+    coach_tools.set_goal("bedtime", "23:00", days_per_week=5)
     goal = coach_tools.get_goals()["goals"][0]
     assert goal["metric"] == "bedtime" and goal["target"] == "23:00" and goal["days_per_week"] == 5
     assert goal["period"] == "week" and len(goal["this_week"]["nights"]) == 7 and len(goal["past_weeks"]) == 8
@@ -452,7 +452,7 @@ def test_get_goals_reports_time_goals_with_this_weeks_nights_and_past_weeks(tmp_
 
 
 def test_get_goals_reports_days_per_week_goals_and_sleep_in_bed(tmp_db):
-    coach_tools.set_goal("steps", 8000, 5)
+    coach_tools.set_goal("steps", 8000, days_per_week=5)
     steps = coach_tools.get_goals()["goals"][0]
     assert steps["days_per_week"] == 5 and steps["period"] == "week"
     assert len(steps["this_week"]["days"]) == 7 and steps["this_week"]["needed"] == 5 and len(steps["past_weeks"]) == 8

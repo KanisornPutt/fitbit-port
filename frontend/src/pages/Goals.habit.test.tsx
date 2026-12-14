@@ -169,21 +169,27 @@ describe('add flow: time goals', () => {
   })
 })
 
-describe('add flow: days a week on daily goals', () => {
-  it('is off by default (no days_per_week sent) and sends it once the switch is on', async () => {
+describe('add flow: kind choice (RG-17)', () => {
+  it('adds an every-day goal by default, with no days_per_week', async () => {
     const fetchMock = mockApi([])
     renderGoals()
-    const sw = await screen.findByRole('switch', { name: 'Days a week' })
-    expect(sw).toHaveAttribute('aria-checked', 'false')
+    const every = await screen.findByRole('button', { name: 'Every day' })
+    expect(every).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.queryByRole('switch')).toBeNull()
     expect(screen.queryByRole('button', { name: 'More days' })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: '8,000' }))
     fireEvent.click(screen.getByRole('button', { name: /add goal/i }))
     await vi.waitFor(() => {
       expect(fetchMock).toHaveBeenCalledWith('/api/goals', expect.objectContaining({ method: 'POST', body: JSON.stringify({ metric: 'steps', target: 8000 }) }))
     })
-    fireEvent.click(sw)
-    expect(sw).toHaveAttribute('aria-checked', 'true')
+  })
+
+  it('adds a days-a-week goal with the stepper', async () => {
+    const fetchMock = mockApi([])
+    renderGoals()
+    fireEvent.click(await screen.findByRole('button', { name: 'Days a week' }))
     expect(screen.getByText('5 days a week')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '8,000' }))
     fireEvent.click(screen.getByRole('button', { name: 'Fewer days' }))
     fireEvent.click(screen.getByRole('button', { name: /add goal/i }))
     await vi.waitFor(() => {
@@ -193,41 +199,43 @@ describe('add flow: days a week on daily goals', () => {
       )
     })
   })
-
-  it('does not offer days a week on active zone minutes (already weekly)', async () => {
-    mockApi([])
-    renderGoals()
-    fireEvent.click(await screen.findByRole('button', { name: /active zone minutes/i }))
-    expect(screen.queryByRole('switch', { name: 'Days a week' })).toBeNull()
-  })
 })
 
 describe('edit flow', () => {
-  it('turns days a week on for a daily goal', async () => {
-    const fetchMock = mockApi([dailySteps()])
+  it('has no kind control, and changes only the days with a number', async () => {
+    const fetchMock = mockApi([stepsWeekly()])
     renderGoals()
-    fireEvent.click(await screen.findByRole('button', { name: /edit steps goal/i }))
-    const card = screen.getByRole('article', { name: 'Steps' })
-    fireEvent.click(within(card).getByRole('switch', { name: 'Days a week' }))
+    fireEvent.click(await screen.findByRole('button', { name: /edit steps/i }))
+    const card = screen.getByRole('article', { name: 'Steps · 5 days a week' })
+    expect(within(card).queryByRole('switch')).toBeNull()
+    expect(within(card).queryByRole('button', { name: 'Every day' })).toBeNull()
+    expect(within(card).getAllByText('5 days a week').length).toBeGreaterThan(0)
+    fireEvent.click(within(card).getByRole('button', { name: 'More days' }))
     fireEvent.click(within(card).getByRole('button', { name: 'Save' }))
     await vi.waitFor(() => {
-      expect(fetchMock).toHaveBeenCalledWith('/api/goals/1', expect.objectContaining({ method: 'PATCH', body: JSON.stringify({ target: 10000, days_per_week: 5 }) }))
+      expect(fetchMock).toHaveBeenCalledWith('/api/goals/1', expect.objectContaining({ method: 'PATCH', body: JSON.stringify({ target: 8000, days_per_week: 6 }) }))
     })
   })
 
-  it('turns days a week off again with null, and sends nothing extra when it did not change', async () => {
+  it('sends only the target when the days did not change, and never null', async () => {
     const fetchMock = mockApi([stepsWeekly()])
     renderGoals()
-    fireEvent.click(await screen.findByRole('button', { name: /edit steps goal/i }))
-    const card = screen.getByRole('article', { name: 'Steps' })
-    const sw = within(card).getByRole('switch', { name: 'Days a week' })
-    expect(sw).toHaveAttribute('aria-checked', 'true')
-    expect(within(card).getByText('5 days a week')).toBeInTheDocument()
-    fireEvent.click(sw)
+    fireEvent.click(await screen.findByRole('button', { name: /edit steps/i }))
+    const card = screen.getByRole('article', { name: 'Steps · 5 days a week' })
     fireEvent.click(within(card).getByRole('button', { name: 'Save' }))
     await vi.waitFor(() => {
-      expect(fetchMock).toHaveBeenCalledWith('/api/goals/1', expect.objectContaining({ body: JSON.stringify({ target: 8000, days_per_week: null }) }))
+      expect(fetchMock).toHaveBeenCalledWith('/api/goals/1', expect.objectContaining({ method: 'PATCH', body: JSON.stringify({ target: 8000 }) }))
     })
+    expect(JSON.stringify(fetchMock.mock.calls)).not.toContain('null')
+  })
+
+  it('an every-day goal edits the target only: no stepper, no kind control', async () => {
+    mockApi([dailySteps()])
+    renderGoals()
+    fireEvent.click(await screen.findByRole('button', { name: /edit steps/i }))
+    const card = screen.getByRole('article', { name: 'Steps · every day' })
+    expect(within(card).queryByRole('button', { name: 'More days' })).toBeNull()
+    expect(within(card).queryByRole('switch')).toBeNull()
   })
 
   it('edits a bedtime goal: time and nights a week (no switch: time goals always count nights)', async () => {
@@ -351,19 +359,19 @@ describe('days-a-week daily goal card', () => {
     const points = [{ date: '2026-12-14', value: 9000 }, { date: '2026-12-15', value: 4000 }, { date: '2026-12-16', value: 8500 }]
     mockApi([stepsWeekly()], { series: { steps: points } })
     renderGoals()
-    const card = await screen.findByRole('article', { name: 'Steps' })
+    const card = await screen.findByRole('article', { name: 'Steps · 5 days a week' })
     expect(within(card).getByText('2/5')).toBeInTheDocument()
     expect(within(card).getByText(/^This week:/)).toHaveTextContent('This week: 2 of 5 days so far · last week missed (4 of 5)')
     expect(within(card).getByText('1,200')).toBeInTheDocument()
     expect(await within(card).findByRole('group', { name: /Last 14 days/ })).toBeInTheDocument()
-    expect(within(card).getByText(/5 days a week/)).toBeInTheDocument()
+    expect(within(card).getByText(/^target/)).toHaveTextContent('5 days a week')
     expect(within(card).queryByText(/pace/)).toBeNull()
   })
 
   it('the Last weeks tab opens a past week with its days', async () => {
     mockApi([stepsWeekly()])
     renderGoals()
-    const card = await screen.findByRole('article', { name: 'Steps' })
+    const card = await screen.findByRole('article', { name: 'Steps · 5 days a week' })
     fireEvent.click(within(card).getByRole('button', { name: 'Last weeks' }))
     expect(within(card).getByRole('group', { name: /^The week of Dec 7: goal met on 1 of 2 days/ })).toBeInTheDocument()
     expect(within(card).getByText(/^Week of Dec 7:/)).toHaveTextContent('4 of 5 days · not met')

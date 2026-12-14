@@ -58,14 +58,13 @@ def _sleep_durations_minutes(conn: sqlite3.Connection, window_days: int) -> list
 
 
 def effective_sleep_goal(conn: sqlite3.Connection) -> int | float:
-    """Nightly sleep goal in minutes (R2-16): the user's newest
-    `sleep_minutes_per_night` goal, else the config.yaml default."""
-    row = conn.execute(
-        "SELECT target FROM goals WHERE metric = 'sleep_minutes_per_night' "
-        "ORDER BY created_at DESC, id DESC LIMIT 1"
-    ).fetchone()
-    if row is not None and row[0] and row[0] > 0:
-        return row[0]
+    """Nightly sleep goal in minutes (R2-16, RG-15): the reference sleep goal (newest every-day
+    goal, else newest days-a-week goal), else the config.yaml default."""
+    from app.metrics.goals import reference_goal
+
+    goal = reference_goal(conn, "sleep_minutes_per_night")
+    if goal is not None and goal["target"] and goal["target"] > 0:
+        return goal["target"]
     return load_config()["sleep"]["goal_minutes_per_night"]
 
 
