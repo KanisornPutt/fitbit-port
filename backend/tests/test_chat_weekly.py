@@ -204,6 +204,15 @@ def test_a_far_too_long_line_is_cut_at_a_sentence_end():
     assert len(out) <= weekly.LINE_MAX_CHARS and out.endswith(".") and "…" not in out
 
 
+def test_worst_case_review_is_saved_whole():
+    """0.12.2 review: a review at every format limit must not be cut when it is saved."""
+    raw = " ".join(["w" * 6 + "."] * 120) + "\n\n" + "\n".join("- " + "y" * 300 for _ in range(9)) + "\n- Next week: " + "z" * 300
+    out = weekly.format_review(raw)
+    assert out.endswith("z" * 300)  # "Next week:" is never cut by the formatter
+    note = weekly.save_weekly_review(out, "2026-12-12")
+    assert note["note"] == out
+
+
 def test_api_settings_and_payload():
     client = TestClient(app)
     body = client.get("/api/coach/weekly").json()

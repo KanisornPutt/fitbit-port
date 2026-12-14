@@ -39,13 +39,15 @@ export function useWeeklySettings() {
   })
 }
 
-/** The review text as a recap paragraph and its "- " lines. */
+/** The review text as a recap paragraph and its "- " lines. Line by line, so a review with
+    no recap (it starts with "- ") or with extra blank lines still splits the right way. */
 export function splitReview(text: string): { recap: string; lines: string[] } {
-  const [recap = '', rest = ''] = text.split(/\n\s*\n/, 2)
-  const lines = rest
-    .split('\n')
-    .map((l) => l.trim())
-    .filter((l) => l.startsWith('- '))
-    .map((l) => l.slice(2))
-  return { recap: recap.trim(), lines }
+  const recap: string[] = []
+  const lines: string[] = []
+  for (const raw of text.split('\n')) {
+    const l = raw.trim()
+    if (l.startsWith('- ')) lines.push(l.slice(2).trim())
+    else if (l && lines.length === 0) recap.push(l)
+  }
+  return { recap: recap.join(' '), lines }
 }

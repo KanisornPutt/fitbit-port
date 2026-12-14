@@ -33,7 +33,9 @@ KINDS = ("note", "try", "insight")
 # normal notes list (Today's card, get_coach_notes); list_weekly_reviews() reads it.
 REVIEW_KIND = "review"
 REVIEW_SOURCE = "weekly"
-REVIEW_MAX_CHARS = 1600
+# Above the longest review format_review can make (recap 640 + 7 lines of up to 242 + breaks,
+# about 2,340), so a saved review is never cut here; this is only a guard against runaway text.
+REVIEW_MAX_CHARS = 2600
 STATUSES = ("open", "done", "skipped")
 TRY_EXPIRY_DAYS = 7
 DEFAULT_LIST_LIMIT = 30

@@ -37,6 +37,7 @@ An early-warning signal when several vitals drift together, and a weekly review 
 
 ### Fixed
 - Coach lines (weekly review and morning digest) are no longer cut off with "…" when they run a little long.
+- A long weekly review is saved whole. The save limit was below the longest review the app allows, so a wordy week could lose its last lines, "Next week:" included. A review with no opening paragraph now shows as a list instead of one raw block.
 
 ## [0.12.1] — not released (built on `release-0.12.1`, to follow 0.12.0)
 
