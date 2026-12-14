@@ -213,9 +213,9 @@ def test_weekly_goal_lists_the_last_eight_weeks_against_the_target(tmp_db):
     assert (by_back[2]["total"], by_back[2]["met"]) == (40, False)
     assert (by_back[3]["total"], by_back[3]["met"]) == (None, None)
     assert by_back[4]["met"] is True  # exactly the target counts
-    last = goal["last_week"]
-    assert last["start"] == past[-1]["start"] and [d["value"] for d in last["daily"][:3]] == [100, 60, None]
-    assert (last["total"], last["met"], len(last["daily"])) == (160, True, 7)
+    last = past[-1]
+    assert [d["value"] for d in last["daily"][:3]] == [100, 60, None] and len(last["daily"]) == 7
+    assert last["daily"][0]["date"] == last["start"] and last["daily"][-1]["date"] == last["end"]
 
 
 def test_daily_goals_have_no_past_weeks(tmp_db):

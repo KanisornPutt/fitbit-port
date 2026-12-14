@@ -318,3 +318,15 @@ You asked whether you can check earlier weeks of the Active zone minutes goal. Y
   - `/api/goals` gains `last_week` (start, end, the 7 days, total, met).
 - **RPW-03 stays:** the coach still gets the 8 `past_weeks` in `get_goals`.
 - **Checks:** 631 frontend and 882 backend tests pass. `ui-check.js` on the demo Goals page with "Last week" selected, at 1512 light and 375 and 1920 dark, found no problems, apart from the "Daily target" label flag from before.
+
+**Part C, second review (2026-12-14): "Last weeks" tab with tappable weeks.** The tabs stay, and the 8 weeks come back.
+- **Tabs:** the zone-minutes card has "This week" and "Last weeks".
+- **Last weeks:**
+  - It shows the 8-week chart (RPW-02, as before).
+  - Each week bar is a button; tapping one outlines it and shows that week's 7 days below, with its total, Met or "N short", and the pace line.
+  - The newest past week is picked first.
+  - The ‹ › arrows step between weeks; › after the newest week goes to This week.
+  - Tapping "now" switches to the This week tab.
+- **API:** `past_weeks` entries gain `daily` (the 7 days); the `last_week` field from the first review is removed.
+- **Tap size:** week bars span their whole column, about 38 by 96 px on desktop and 27 by 96 px on a 375 px phone. That is under 44 px wide on a phone, so the 44 px ‹ › arrows are the full-size way to change week.
+- **Checks:** 634 frontend and 882 backend tests pass. On the demo Goals page, `ui-check.js` was run at 1512 light, 375 dark and 1920 dark. It found no contrast, overflow or small-text problems. Its tap-size flags are the narrow week bars, at 1512 and 375 only, plus the "Daily target" label from before.

@@ -65,8 +65,8 @@ PAST_WEEKS = 8
 
 def past_weeks(conn, metric: str, target: float, weeks: int = PAST_WEEKS) -> list[dict]:
     """0.12.2 RPW-01: the last `weeks` completed Monday-to-Sunday weeks, oldest first, each
-    judged against today's target: {start, end, total, days_with_data, met}. A week with no
-    synced day has total and met None."""
+    judged against today's target: {start, end, daily (7 days), total, days_with_data, met}.
+    A week with no synced day has total and met None."""
     today = date.fromisoformat(today_str())
     this_start = week_start(today)
     first = this_start - timedelta(weeks=weeks)
@@ -79,7 +79,14 @@ def past_weeks(conn, metric: str, target: float, weeks: int = PAST_WEEKS) -> lis
         total = round(sum(values), 2) if values else None
         met = goal_progress(total, target, "higher")[1] if total is not None and target else None
         out.append(
-            {"start": days[0], "end": days[-1], "total": total, "days_with_data": len(values), "met": met}
+            {
+                "start": days[0],
+                "end": days[-1],
+                "daily": [{"date": d, "value": series.get(d)} for d in days],
+                "total": total,
+                "days_with_data": len(values),
+                "met": met,
+            }
         )
     return out
 
@@ -109,21 +116,8 @@ def weekly_progress(conn, metric: str, target: float) -> dict:
         # The week is open until Sunday ends: reaching the target settles it.
         "in_progress": not met,
         "past_weeks": past_weeks(conn, metric, target),
-        "last_week": _week_days(conn, metric, target, start - timedelta(weeks=1)),
     }
 
-
-def _week_days(conn, metric: str, target: float, start: date) -> dict:
-    """0.12.2: one completed Monday-to-Sunday week with its 7 days, for the Goals card's
-    "Last week" tab: {start, end, daily, total, met} (total and met None with no data)."""
-    today = date.fromisoformat(today_str())
-    series = dict(goal_series(conn, metric, (today - start).days + 1))
-    days = [(start + timedelta(days=i)).isoformat() for i in range(7)]
-    daily = [{"date": d, "value": series.get(d)} for d in days]
-    values = [x["value"] for x in daily if x["value"] is not None]
-    total = round(sum(values), 2) if values else None
-    met = goal_progress(total, target, "higher")[1] if total is not None and target else None
-    return {"start": days[0], "end": days[-1], "daily": daily, "total": total, "met": met}
 
 
 def with_progress(conn, goal_id: int, metric: str, target: float, created_at: str) -> dict:

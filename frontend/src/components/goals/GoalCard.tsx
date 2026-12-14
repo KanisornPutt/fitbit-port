@@ -7,7 +7,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import type { MetricSummary } from '../../lib/api'
 import { METRIC_COLOR } from '../../lib/chart'
-import { formatDay } from '../../lib/dates'
+import { formatDay, formatShortDate } from '../../lib/dates'
 import { formatDurationWords, weeklyToDaily } from '../../lib/duration'
 import { plural } from '../../lib/format'
 import { CountUp, Skeleton } from '../Motion'
@@ -18,6 +18,7 @@ import { DurationTarget } from './DurationTarget'
 import { GoalHistory } from './GoalHistory'
 import { GoalIcon } from './GoalIcon'
 import { formatGoalValue, historyStats, maxTarget, metaFor, targetProblem } from './goalMeta'
+import { PastWeeks } from './PastWeeks'
 import { WeeklyProgress } from './WeeklyProgress'
 
 /** Compact icon button with a 44 px hit area (the visible chip is 28 px). */
@@ -96,19 +97,23 @@ export function GoalCard({
     save.mutate({ id: goal.id, target: parsed })
   }
   const color = METRIC_COLOR[meta.family]
-  // 0.12.2: weekly goals switch between this week and last week, like the Night / Nap tabs.
-  const [weekTab, setWeekTab] = useState<'this' | 'last'>('this')
-  const lastWeek = weekly ? goal.last_week : undefined
-  const showLast = weekTab === 'last' && !!lastWeek
-  const shown: GoalFull = showLast
+  // 0.12.2: weekly goals switch between this week and the last 8 weeks, like the Night / Nap
+  // tabs. In "Last weeks" a tapped week shows its 7 days; the newest past week is picked first.
+  const [weekTab, setWeekTab] = useState<'this' | 'weeks'>('this')
+  const pastWeeks = weekly ? (goal.past_weeks ?? []) : []
+  const [picked, setPicked] = useState<number | null>(null)
+  const weekIndex = picked ?? pastWeeks.length - 1
+  const pastWeek = weekTab === 'weeks' ? pastWeeks[weekIndex] : undefined
+  const weekName = pastWeek ? `the week of ${formatShortDate(pastWeek.start)}` : undefined
+  const shown: GoalFull = pastWeek
     ? {
         ...goal,
-        current: lastWeek.total,
-        progress: lastWeek.total === null || !goal.target ? null : Math.min(1, lastWeek.total / goal.target),
-        met: lastWeek.met,
+        current: pastWeek.total,
+        progress: pastWeek.total === null || !goal.target ? null : Math.min(1, pastWeek.total / goal.target),
+        met: pastWeek.met,
         in_progress: false,
-        current_date: lastWeek.end,
-        daily: lastWeek.daily,
+        current_date: pastWeek.end,
+        daily: pastWeek.daily,
       }
     : goal
   const hasData = shown.current !== null && shown.progress !== null
@@ -123,7 +128,7 @@ export function GoalCard({
   else
     pill = (
       <StatusPill status="neutral" icon={lower ? 'up' : 'down'}>
-        {lower ? `${fmt(gap)} ${meta.unit} above` : `${fmt(gap)} to go`}
+        {lower ? `${fmt(gap)} ${meta.unit} above` : pastWeek ? `${fmt(gap)} short` : `${fmt(gap)} to go`}
       </StatusPill>
     )
 
@@ -270,7 +275,7 @@ export function GoalCard({
             </div>
             {hasData && shown.current_date && (
               <div className="mt-0.5 text-sm text-fg-muted">
-                {weekly ? (showLast ? 'Last week' : 'This week so far') : goal.in_progress ? 'Today so far' : formatDay(shown.current_date)}
+                {weekly ? (pastWeek ? `${formatShortDate(pastWeek.start)} – ${formatShortDate(pastWeek.end)}` : 'This week so far') : goal.in_progress ? 'Today so far' : formatDay(shown.current_date)}
               </div>
             )}
           </div>
@@ -279,12 +284,12 @@ export function GoalCard({
         <div className="min-w-0">
           {weekly ? (
             <>
-              {lastWeek && (
-                <div role="group" aria-label="Show this week or last week" className="mb-3 inline-flex gap-1 rounded-full border border-border p-1">
+              {pastWeeks.length > 0 && (
+                <div role="group" aria-label="Show this week or the last weeks" className="mb-3 inline-flex gap-1 rounded-full border border-border p-1">
                   {(
                     [
                       ['this', 'This week'],
-                      ['last', 'Last week'],
+                      ['weeks', 'Last weeks'],
                     ] as const
                   ).map(([id, label]) => (
                     <button
@@ -299,14 +304,51 @@ export function GoalCard({
                   ))}
                 </div>
               )}
+              {pastWeek && (
+                <>
+                  <PastWeeks
+                    weeks={pastWeeks}
+                    thisWeek={{ start: goal.period_start ?? goal.daily![0].date, total: goal.current ?? null }}
+                    target={goal.target}
+                    unit={meta.unit}
+                    family={meta.family}
+                    duration={meta.duration}
+                    selected={weekIndex}
+                    onSelect={setPicked}
+                    onThisWeek={() => setWeekTab('this')}
+                  />
+                  <div className="mt-4 mb-1 flex items-center gap-1">
+                    <button
+                      type="button"
+                      aria-label="Earlier week"
+                      disabled={weekIndex === 0}
+                      onClick={() => setPicked(weekIndex - 1)}
+                      className="grid size-11 place-items-center rounded-full text-lg font-bold text-fg hover:bg-surface-2 disabled:opacity-40"
+                    >
+                      ‹
+                    </button>
+                    <h3 className="m-0 min-w-0 flex-1 text-center text-sm font-semibold text-fg" aria-live="polite">
+                      {formatShortDate(pastWeek.start)} – {formatShortDate(pastWeek.end)}
+                    </h3>
+                    <button
+                      type="button"
+                      aria-label={weekIndex === pastWeeks.length - 1 ? 'This week' : 'Later week'}
+                      onClick={() => (weekIndex === pastWeeks.length - 1 ? setWeekTab('this') : setPicked(weekIndex + 1))}
+                      className="grid size-11 place-items-center rounded-full text-lg font-bold text-fg hover:bg-surface-2"
+                    >
+                      ›
+                    </button>
+                  </div>
+                </>
+              )}
               <WeeklyProgress
                 daily={shown.daily!}
                 target={goal.target}
                 unit={meta.unit}
                 family={meta.family}
-                todayKey={showLast ? '9999-12-31' : todayKey}
+                todayKey={pastWeek ? '9999-12-31' : todayKey}
                 duration={meta.duration}
-                period={showLast ? 'last' : 'this'}
+                week={weekName}
               />
             </>
           ) : stats ? (

@@ -201,30 +201,37 @@ describe('Goals', () => {
     expect(within(card).getByRole('group', { name: /this week: 40m of 2h 30m/i })).toBeInTheDocument()
   })
 
-  it('switches a weekly goal between this week and last week', async () => {
+  it('opens the last 8 weeks, shows a tapped week\'s days, and goes back to this week from "now"', async () => {
     const monday = daysBack(0)
     const daily = Array.from({ length: 7 }, (_, i) => ({ date: monday, value: i === 0 ? 40 : null }))
-    const lastDaily = Array.from({ length: 7 }, (_, i) => ({ date: `2026-11-${String(30 + i).slice(-2)}`, value: 30 }))
+    const past = Array.from({ length: 8 }, (_, w) => {
+      const start = `2026-10-${String(19 + w).padStart(2, '0')}` // dates only need to differ here
+      return { start, end: start, daily: Array.from({ length: 7 }, () => ({ date: start, value: 10 * (w + 1) })), total: 70 * (w + 1), days_with_data: 7, met: 70 * (w + 1) >= 150 }
+    })
     mockApi([
       {
         id: 5, metric: 'active_zone_minutes', target: 150, created_at: '2026-11-20T00:00:00+00:00', current: 40, current_date: monday, direction: 'higher',
-        progress: 0.27, met: false, in_progress: true, period: 'week', period_start: monday, daily,
-        last_week: { start: '2026-11-30', end: '2026-12-06', daily: lastDaily, total: 210, met: true },
+        progress: 0.27, met: false, in_progress: true, period: 'week', period_start: monday, daily, past_weeks: past,
       },
     ])
     renderGoals()
     const card = await screen.findByRole('article', { name: 'Active zone minutes' })
+    fireEvent.click(within(card).getByRole('button', { name: 'Last weeks' }))
+    expect(within(card).getByTestId('past-weeks')).toHaveTextContent('Met in 6 of the last 8 weeks')
+    // the newest week is picked first and its days are shown
+    expect(within(card).getByRole('group', { name: /^the week of oct 26: 9h 20m of 2h 30m/i })).toBeInTheDocument()
+    fireEvent.click(within(card).getByRole('button', { name: /^Week of Oct 19: 1h 10m, not met/ }))
+    expect(within(card).getByRole('button', { name: /^Week of Oct 19/ })).toHaveAttribute('aria-pressed', 'true')
+    expect(within(card).getByRole('group', { name: /^the week of oct 19: 1h 10m of 2h 30m/i })).toBeInTheDocument()
+    expect(within(card).getByText('1h 20m short')).toBeInTheDocument()
+    fireEvent.click(within(card).getByRole('button', { name: 'Later week' }))
+    expect(within(card).getByRole('group', { name: /^the week of oct 20:/i })).toBeInTheDocument()
+    fireEvent.click(within(card).getByRole('button', { name: /^This week so far/ }))
     expect(within(card).getByRole('button', { name: 'This week' })).toHaveAttribute('aria-pressed', 'true')
-    fireEvent.click(within(card).getByRole('button', { name: 'Last week' }))
-    expect(within(card).getByRole('button', { name: 'Last week' })).toHaveAttribute('aria-pressed', 'true')
-    expect(within(card).getByRole('group', { name: /^last week: 3h 30m of 2h 30m/i })).toBeInTheDocument()
-    expect(within(card).getByText('Met')).toBeInTheDocument()
-    expect(card.querySelector('figcaption')).toHaveTextContent(/3h 30m of 2h 30m last week\./)
-    fireEvent.click(within(card).getByRole('button', { name: 'This week' }))
     expect(within(card).getByText(/this week so far/i)).toBeInTheDocument()
   })
 
-  it('shows no tabs when the server sends no last week', async () => {
+  it('shows no tabs when the server sends no past weeks', async () => {
     const monday = daysBack(0)
     const daily = Array.from({ length: 7 }, (_, i) => ({ date: monday, value: i === 0 ? 40 : null }))
     mockApi([
@@ -232,7 +239,7 @@ describe('Goals', () => {
     ])
     renderGoals()
     const card = await screen.findByRole('article', { name: 'Active zone minutes' })
-    expect(within(card).queryByRole('button', { name: 'Last week' })).toBeNull()
+    expect(within(card).queryByRole('button', { name: 'Last weeks' })).toBeNull()
   })
 
   it('offers a sleep goal in hours and minutes, stored as minutes', async () => {

@@ -22,7 +22,7 @@ export function WeeklyProgress({
   family,
   todayKey,
   duration = false,
-  period = 'this',
+  week,
 }: {
   daily: GoalDay[]
   target: number
@@ -31,8 +31,9 @@ export function WeeklyProgress({
   todayKey: string
   /** Values are minutes: show "2h 30m" and a per-day pace in plain words. */
   duration?: boolean
-  /** 'last' for a finished week (the Goals card's "Last week" tab): no today, no "so far". */
-  period?: 'this' | 'last'
+  /** A finished week, named e.g. "the week of Dec 7" (the Goals card's "Last weeks" tab):
+      no today and no "so far". Omitted for this week. */
+  week?: string
 }) {
   const fmt = (v: number) => (duration ? formatDuration(v) : formatNumber(v))
   const color = METRIC_COLOR[family]
@@ -42,8 +43,8 @@ export function WeeklyProgress({
   const peak = Math.max(...values, target / 7, 1) * 1.1
   const pace = target / 7
   const todayValue = daily.find((d) => d.date === todayKey)?.value ?? null
-  const when = period === 'last' ? 'last week' : 'this week'
-  const summary = `${period === 'last' ? 'Last week' : 'This week'}: ${fmt(total)} of ${fmt(target)}${duration ? '' : ` ${unit}`}. ${daily
+  const when = week ?? 'this week'
+  const summary = `${when[0].toUpperCase()}${when.slice(1)}: ${fmt(total)} of ${fmt(target)}${duration ? '' : ` ${unit}`}. ${daily
     .map((d) => `${formatDay(d.date)} ${d.value === null ? 'no data' : fmt(d.value)}`)
     .join(', ')}.`
 
@@ -117,7 +118,7 @@ export function WeeklyProgress({
         {duration ? '' : ` ${unit.replace(' / week', '')}`} {when}.
         Each day's bar is its share; the dashed line is an even pace
         {duration && ` of about ${formatDurationWords(weeklyToDaily(target))} a day`}.
-        {period === 'this' && duration && todayValue !== null && ` Today so far: ${formatDurationWords(todayValue)}.`}
+        {!week && duration && todayValue !== null && ` Today so far: ${formatDurationWords(todayValue)}.`}
       </figcaption>
     </figure>
   )
