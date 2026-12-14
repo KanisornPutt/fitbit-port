@@ -1,6 +1,6 @@
 # FitBit Port — Requirements: habit goals (bedtime, wake time) and results as context
 
-_Status: **APPROVED 2026-12-14** as recommended, with your changes to D-G4 (both bedtime figures shown), D-G9 (in this release, every daily goal) and D-G10 (sleep goal shows in bed and asleep, judged on asleep). Design picked (option B). **BUILT 2026-12-14** on `release-0.13` (build log at the end), not pushed. Release: your call (suggested 0.13.0, after the 0.12 line is tagged). · Backlog item 20._
+_Status: **APPROVED 2026-12-14** as recommended, with your changes to D-G4 (both bedtime figures shown), D-G9 (in this release, every daily goal) and D-G10 (sleep goal shows in bed and asleep, judged on asleep). Design picked (option B). **BUILT 2026-12-14** on `release-0.12.3` (build log at the end), not pushed. **Release 0.12.3** (your call, 2026-12-14: the version only moves to 0.13 after a release; the 0.12 line isn't released yet). · Backlog item 20._
 
 ## Background
 
@@ -101,9 +101,64 @@ The sleep card (asleep bar inside a lighter in-bed bar, plus the levers line) an
 - Movement through the day ("250 steps each hour"): it needs hourly step data, which hasn't been checked.
 - Reminders or notifications at bedtime.
 
+## Part B — every-day and days-a-week goals side by side (added 2026-12-14)
+
+_Status: **APPROVED 2026-12-14** as recommended. Same build as Part A, release 0.12.3 (your call, 2026-12-14)._
+
+**Your request (2026-12-14):** "every day" and "N days a week" shouldn't replace each other. In Part A, days a week is a **switch on one goal**, so turning it on changes the every-day goal into a weekly one. You'd rather have them as **two goals that live side by side**, e.g. "8,000 steps every day" *and* "10,000 steps on 5 days a week". Active zone minutes also gets "N days a week", next to its weekly total.
+
+### Decisions
+
+- **D-G12 — Goal kinds.** A goal has a **kind**: **every day**, **days a week**, or (active zone minutes only) **weekly total**. **At most one goal of each kind per metric.**
+
+  | Metric | Kinds |
+  |---|---|
+  | Steps, active energy, total calories, sleep | every day, days a week |
+  | Active zone minutes | weekly total, days a week (new, D-G14) |
+  | Bedtime, wake time | nights a week only (one goal each, as in Part A) |
+
+  The kind isn't a new column: it follows from `days_per_week` (null means every day, or weekly total for active zone minutes; a number means days a week). So existing goals keep their kind with no migration. _Recommended._
+
+- **D-G13 — Choosing and changing a kind.** _Recommended:_
+  - The add form asks for the kind first, with a two-way choice ("Every day" / "Days a week", or "Weekly total" / "Days a week"). This **replaces Part A's switch**. A kind you already have for that metric is disabled, with "You already have one: edit it from its card".
+  - **Edit** changes the target and, for days a week, N. It **never changes the kind**. To switch, add the other kind and delete the old one, so one goal never quietly turns into another.
+  - Each card's title line names its kind ("Steps · every day", "Steps · 5 days a week"), so two steps cards are easy to tell apart.
+
+  _Alternative:_ keep the switch, but have it create a second goal. That's confusing, because a switch looks like it changes the goal you're on.
+
+- **D-G14 — Active zone minutes on N days a week.** _Recommended:_ the target is a **daily** figure, e.g. "20 minutes on 5 days a week". A day is a hit when that day's zone minutes reach it. Today is "still to come" until it's a hit, as for steps (D-G9). The card is the same option B card as steps on days a week: a ring, the daily bar chart with the daily target line, the footer and "Last weeks".
+
+- **D-G15 — One goal line per chart: every day first (your call, 2026-12-14).** Wherever the app shows a single goal for a metric, it uses the **every-day goal, or the days-a-week goal if there's no every-day goal**. Specifically:
+  - **Activity page:** the steps chart's goal line follows this rule. The zone-minutes chart keeps the weekly total's pace line; if there's only a days-a-week goal, its daily target is the line.
+  - **Sleep page and the sleep score:** the goal line, `/api/sleep`'s `goal_minutes_per_night` and the score's duration part use this rule (newest goal of the chosen kind; the config default if there's none). So adding a days-a-week sleep goal next to an every-day one doesn't move your score.
+  - **Today's goal strip** shows every goal as its own tile, as now.
+
+- **D-G16 — The coach.** _Recommended:_
+  - `get_goals` reports each goal's `kind`.
+  - `set_goal` gets a `kind` (`every_day`, `days_a_week`, `weekly_total`). Without it, the coach changes the metric's only goal, creates an every-day (weekly total) goal if there's none, and if there are two it asks which one rather than guessing.
+  - "Turning days a week off" is no longer a thing; the coach adds or changes the right kind instead.
+
+### Requirements
+
+- **RG-13 (backend: kinds).** `goal_kind(metric, days_per_week)` in `app.metrics.goals`, returned as `kind` on every goal. `days_per_week` is now allowed on `active_zone_minutes` (D-G14). `POST /api/goals` refuses a second goal of the same metric and kind (HTTP 400: "You already have an every-day steps goal; edit it instead"). `PATCH` may change N but refuses null ↔ number (a kind change). Existing duplicates, if any, are left alone; only new ones are blocked.
+- **RG-14 (backend: zone minutes on days a week).** Progress uses the daily zone-minutes series (`active_zone_minutes_total`) with the D-G9 rules: accumulating, with `daily`, `hits`, `needed`, `met` and `past_weeks`.
+- **RG-15 (backend: reference goal).** `reference_goal(conn, metric)`: the newest every-day goal (weekly total for zone minutes), else the newest days-a-week goal, else None. `effective_sleep_goal` uses it, and so does everything that reads it (sleep score, `/api/sleep`).
+- **RG-16 (coach).** `kind` in `get_goals`. `set_goal(metric, target, kind=None, days_per_week=None)` per D-G16, in the MCP tool schema, `goal_writes` and the chat confirmation cards ("Set a steps goal of 10,000 on 5 days a week", "Change your every-day steps goal from 8,000 to 9,000").
+- **RG-17 (frontend: add and edit).** The kind choice replaces the days-a-week switch, with a taken kind disabled. Edit shows the target and, for days a week, the N stepper, with no kind control. Card titles name the kind.
+- **RG-18 (frontend: reference goal).** One shared helper picks the reference goal (D-G15). The Activity page's steps and zone-minutes charts use it, replacing today's "first goal of the metric".
+- **RG-19 (demo).** The demo has an every-day steps goal *and* a days-a-week steps goal, plus a zone-minutes days-a-week goal next to the weekly total.
+- **RG-20 (tests).**
+  - Backend: kinds, duplicate refusal, refused kind change on PATCH, zone minutes on days a week, `reference_goal` order (every day before days a week, newest first), the sleep score unchanged when a days-a-week sleep goal is added, and `set_goal` with and without `kind`.
+  - Frontend: kind choice and disabled taken kind, edit without a kind control, card titles, Activity lines from the reference goal, and the zone-minutes days-a-week card.
+
+## Part C — Settings order (added 2026-12-14)
+
+- **RG-21.** The Settings page (the cards and the side list of sections) starts with **Connection, Sync, Appearance, Health profile, Coach**, then History, Backups, Logs and Wipe data as now (your call, 2026-12-14).
+- **Unchanged (your call, 2026-12-14):** the "Wipe data…" button keeps its "…". It's **by design**: the usual convention for a button that opens a further step (here the confirmation dialog) rather than acting at once. "Change…", "Choose a backup file…" and "Choose export…" in Settings follow it too. The button inside the dialog that actually wipes reads "Wipe data" with no "…".
+
 ## Build log (2026-12-14)
 
-Built on `release-0.13` (branched from `release-0.12.2`), not pushed.
+Built on `release-0.12.3` (branched from `release-0.12.2`; first named `release-0.13`, renamed 2026-12-14), not pushed.
 
 - **RG-01:** `goals.days_per_week` column, added by `_migrate()`.
 - **RG-02/RG-03:** `bedtime` and `wake_time` in `app/metrics/goals.py`: nights from the main sleep per wake date, noon-to-noon bedtime check, `nights`, `recent` (14) and `past_weeks` (8) with hit / miss / no data / to come.
