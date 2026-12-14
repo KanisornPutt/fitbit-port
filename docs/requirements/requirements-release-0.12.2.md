@@ -212,7 +212,7 @@ Built on `release-0.12.2` (branched from `release-0.12.1`). Committed locally, n
   - Reviews are coach notes with `kind = review` and `source = weekly`. A review for the same 7 days replaces the old one.
   - Reviews are left out of `list_coach_notes`, so they stay off Today's card and out of the coach's `get_coach_notes`.
   - The coach's own save tool can't write one.
-  - **Not done from RWR-03:** a way for the coach to ask for past reviews. It doesn't see them yet.
+  - **RWR-03, added on review (2026-12-14):** the coach reads past reviews with the read-only `get_weekly_reviews` tool (chat and Claude Desktop). Both weekly review routines read the last one and say how its "Next week:" suggestion went.
 - **API:** `GET /api/coach/weekly`, `PUT /api/coach/weekly/settings` (switch and day) and `POST /api/coach/weekly/run`.
 - **UI:**
   - The weekly review in the Coach's view card at the top of Insights (merged on 2026-12-14; see below): dates, recap and lines with "Next week" in bold, Run now (shows "Writing…" and re-reads every 4 s while running), Discuss in chat (prefills the review), a "Review settings" link, and "Previous weeks".
@@ -263,3 +263,13 @@ You found "Week in review" and "Coach's view" redundant, and picked option 1: me
 - **Nap tags** on the sleep chart are drawn over the goal and average lines with the same halo as the night values.
 - **Sleep-score rings on a phone:** the row uses the card's side padding and drops its gaps, so each night is 46 px wide (it was 42). `ui-check.js` on Sleep at 375 is now clean in light and dark.
 - **Checks:** 877 backend and 624 frontend tests pass.
+
+## Third round (2026-12-14)
+
+- **The morning digest now keeps its lines whole too.**
+  - It now uses the same rule as the weekly review: a bullet a little over the 90 characters asked for stays whole. Past 180 it's cut at a sentence or clause end (`digest.cap_line`, shared by both).
+  - The digest's storage guard went from 1000 to 1600 characters to fit.
+  - None of the last 8 real digests had been cut.
+- **The coach reads past weekly reviews** with `get_weekly_reviews` (see RWR-03 above).
+- **Chart labels:** you prefer labels on the chart (as on Steps) over the legend. Options are being discussed; the change is not made yet.
+- **Checks:** 880 backend tests pass.

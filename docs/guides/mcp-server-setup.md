@@ -187,6 +187,19 @@ HRV and steps. It says so when there isn't enough data.
 
 Correlations are patterns, not proof of cause, and are worded as such.
 
+### `get_weekly_reviews(limit=4)` (0.12.2)
+
+The automatic weekly reviews shown on the Insights page, newest week first:
+each has `start` and `end` (the 7 days covered), `written_at` (UTC) and `text`.
+`limit` is 1-12. Both weekly review routines read the last one, so the coach can
+say how last week's "Next week:" suggestion went.
+
+> *"How did this week compare with my last review?"*
+
+```json
+{"reviews": [{"start": "2026-12-06", "end": "2026-12-12", "written_at": "2026-12-13T02:10:00+00:00", "text": "A steadier week…\n\n- Sleep: 7h 10m a night\n- Next week: keep the earlier bedtime"}]}
+```
+
 ## Resources and prompts (Release 0.4, phase 2)
 
 ### Prompts: one-click coaching routines

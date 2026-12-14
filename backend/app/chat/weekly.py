@@ -152,25 +152,9 @@ def _refund_manual() -> None:
 # -- Output --------------------------------------------------------------------
 
 
-def _cap_line(item: str) -> str:
-    """The line as written if it fits LINE_MAX_CHARS; otherwise cut at the last sentence end,
-    then the last "; " or " · ", within the cap, and only failing both at a word with "…"."""
-    if len(item) <= LINE_MAX_CHARS:
-        return item
-    head = item[:LINE_MAX_CHARS]
-    ends = [m.end() for m in re.finditer(r"[.!?](?=\s|$)", head)]
-    if ends and ends[-1] > LINE_MAX_CHARS // 2:
-        return head[: ends[-1]].strip()
-    for sep in ("; ", " · "):
-        at = head.rfind(sep)
-        if at > LINE_MAX_CHARS // 2:
-            return head[:at].strip()
-    return head.rsplit(" ", 1)[0].rstrip(" ,;:-·") + "…"
-
-
 def format_review(text: str) -> str:
     """The recap paragraph (cut to RECAP_MAX_WORDS at a sentence end), a blank line, then up
-    to MAX_LINES "- " lines, kept whole unless far too long (_cap_line). "Next week:" is
+    to MAX_LINES "- " lines, kept whole unless far too long (digest.cap_line). "Next week:" is
     always kept last, and whole."""
     recap_lines: list[str] = []
     lines: list[str] = []
@@ -180,7 +164,7 @@ def format_review(text: str) -> str:
             item = line[2:].strip()
             if item:
                 if not re.match(r"next week\b", item, re.IGNORECASE):
-                    item = _cap_line(item)
+                    item = digest.cap_line(item, LINE_MAX_CHARS)
                 lines.append(f"- {item}")
         elif line and not lines:
             recap_lines.append(line)

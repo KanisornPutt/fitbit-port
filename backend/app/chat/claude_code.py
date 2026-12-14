@@ -62,7 +62,7 @@ warnings.filterwarnings("ignore", category=CanUseToolShadowedWarning)
 
 MCP_SERVER_NAME = "fitbit-port"
 _PREFIX = f"mcp__{MCP_SERVER_NAME}__"
-READ_TOOLS = ("get_day", "get_metric_trend", "get_goals", "get_coach_notes", "get_insights")
+READ_TOOLS = ("get_day", "get_metric_trend", "get_goals", "get_coach_notes", "get_insights", "get_weekly_reviews")
 # Writes: CONFIRM_TOOLS reach `can_use_tool`, which never lets them run (R4-14); the
 # user confirms them in the app. These two are not available in chat at all.
 NEVER_TOOLS = ("delete_coach_note", "ping")
@@ -272,7 +272,7 @@ _METRIC_WORDS = {"rhr": "resting HR", "hrv": "HRV", "spo2": "SpO2", "breathing_r
                  "skin_temp": "skin temperature", "azm": "active zone minutes", "felt_rating": "mood"}
 
 
-_TOOL_WORDS = {"get_goals": "your goals", "get_coach_notes": "coach notes", "get_insights": "your insights"}
+_TOOL_WORDS = {"get_goals": "your goals", "get_coach_notes": "coach notes", "get_insights": "your insights", "get_weekly_reviews": "your weekly reviews"}
 
 
 def _args_summary(tool_input: Any, tool: str = "") -> str:

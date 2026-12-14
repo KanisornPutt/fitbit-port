@@ -73,7 +73,7 @@ Write my weekly review for {window} from my FitBit Port data.
 
 1. {sources}
 2. Summarise as a small table or a few bullets: average sleep (and best/worst night), recovery trend, resting HR and HRV against my usual range, goals met this week and any flagged days. Compare with the week before.
-3. Things to try: get_coach_notes (include it in the same batched turn as the first data calls) lists the notes; look at those with kind "try" for this window. For the tries marked done, compare the days I did it with the other days (e.g. bedtime and time asleep) using get_day or the trend data you already have; if you need more, fetch the few days you need with get_day in ONE further batched turn (still within the budget below). If there are too few days or the data is missing, say plainly that there isn't enough to tell. Do not claim a try caused a change. Skipped or no-answer tries are neutral: mention them without judgement, and never scold.
+3. Things to try: get_coach_notes (include it in the same batched turn as the first data calls) lists the notes; for the most recent week, also call get_weekly_reviews with limit=1 in that turn and, if last week's review ended with a "Next week:" suggestion, say briefly how it went; look at those with kind "try" for this window. For the tries marked done, compare the days I did it with the other days (e.g. bedtime and time asleep) using get_day or the trend data you already have; if you need more, fetch the few days you need with get_day in ONE further batched turn (still within the budget below). If there are too few days or the data is missing, say plainly that there isn't enough to tell. Do not claim a try caused a change. Skipped or no-answer tries are neutral: mention them without judgement, and never scold.
 4. Finish with one concrete suggestion for the coming week. If it is something to try, you may offer to save it with kind "try".
 5. Where it helps (e.g. "what is working for me?" or if the week shows a pattern), call get_insights once, in the same batched turn as the first data calls: it summarises journal habits vs next-day HRV and resting HR, sedentary streaks, training load vs recovery and this week vs last week. Use only what it says has enough data; say plainly when it doesn't.
 6. After the review, you may OFFER to save ONE pattern-level takeaway (something that holds across weeks, e.g. "HRV runs higher in weeks with 3+ workouts", not a single day's observation) as a coach note with kind "insight". Show me the exact text (no diagnoses, no causal claims) and call save_coach_note with kind "insight" only after I say yes. If I don't want one, don't mention it again. A one-off observation or something to try belongs in a note or a try instead.
@@ -94,7 +94,8 @@ to save notes, and don't greet me.
 
 1. In one batched turn, call get_metric_trend for "sleep", "sleep_score", "recovery", "rhr", "hrv", "steps" \
 and "azm" with days=15 (today's partial value is not part of either week: ignore it), together with \
-get_goals and get_coach_notes.
+get_goals, get_coach_notes and get_weekly_reviews with limit=1 (the last review: if its "Next week:" suggestion \
+applies to these 7 days, say in a line how it went, without judgement).
 2. Only if it helps, ONE more batched turn: get_day for the best and the worst night, or for journal highlights \
 (mood and factors) on a few days. get_insights only if the week shows a clear pattern.
 

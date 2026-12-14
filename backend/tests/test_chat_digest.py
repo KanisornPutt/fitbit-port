@@ -185,14 +185,20 @@ def test_format_keeps_recap_blank_line_and_bullets():
     assert digest.format_digest(raw) == raw
 
 
+def test_a_bullet_a_little_over_90_stays_whole():
+    line = "Sleep: 6h 38m, up 25 min on your usual, with a 22 min nap at 2 PM after a short Sunday night"
+    assert len(line) > 90
+    assert digest.format_digest(f"Recap.\n\n- {line}") == f"Recap.\n\n- {line}"
+
+
 def test_format_caps_bullets_and_their_length_and_drops_stray_lines():
-    bullets = [f"- Item {i}: " + "x" * 120 for i in range(9)]
+    bullets = [f"- Item {i}: " + "word " * 60 for i in range(9)]
     raw = "Recap here.\n\n" + "\n".join(bullets[:3]) + "\nStray prose line.\n" + "\n".join(bullets[3:])
     out = digest.format_digest(raw)
     recap, _, rest = out.partition("\n\n")
     lines = rest.split("\n")
     assert recap == "Recap here." and len(lines) == 6
-    assert all(line.startswith("- ") and len(line) <= 90 and line.endswith("…") for line in lines)
+    assert all(line.startswith("- ") and len(line) <= digest.BULLET_HARD_MAX_CHARS + 2 and line.endswith("…") for line in lines)
     assert "Stray" not in out
 
 

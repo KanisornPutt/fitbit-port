@@ -37,7 +37,10 @@ MAX_ATTEMPTS_PER_DAY = 3
 MAX_WORDS = 60  # the recap only; the bullets are not word-counted
 RECAP_MAX_CHARS = 420
 MAX_BULLETS = 6
-BULLET_MAX_CHARS = 90
+BULLET_MAX_CHARS = 90  # what the prompt asks for
+# A safety cap only: a bullet a little over 90 stays whole; past this it is cut at a sentence
+# or clause end (cap_line), never mid-word unless there is no other place (2026-12-14).
+BULLET_HARD_MAX_CHARS = 180
 
 DIGEST_PROMPT = """\
 Write today's morning digest for the dashboard's Today page. Use the tools to read \
@@ -214,10 +217,28 @@ def trim_words(text: str, max_words: int = MAX_WORDS, max_chars: int = RECAP_MAX
     return cut.rstrip(" ,;:-") + "…"
 
 
+def cap_line(item: str, limit: int) -> str:
+    """The line as written if it fits `limit`; otherwise cut at the last sentence end, then
+    the last "; " or " · ", in the second half of the limit, and only failing both at a word
+    with "…". Shared by the digest and the weekly review."""
+    if len(item) <= limit:
+        return item
+    head = item[:limit]
+    ends = [m.end() for m in re.finditer(r"[.!?](?=\s|$)", head)]
+    if ends and ends[-1] > limit // 2:
+        return head[: ends[-1]].strip()
+    for sep in ("; ", " · "):
+        at = head.rfind(sep)
+        if at > limit // 2:
+            return head[:at].strip()
+    return head.rsplit(" ", 1)[0].rstrip(" ,;:-·") + "…"
+
+
 def format_digest(text: str) -> str:
     """Wire format: the recap paragraph, a blank line, then up to MAX_BULLETS lines that
     start with "- ". The word limit applies to the recap only; a bullet over
-    BULLET_MAX_CHARS is cut with an ellipsis; any other line after the recap is dropped.
+    BULLET_HARD_MAX_CHARS is cut by cap_line (a bullet a little over the asked-for
+    BULLET_MAX_CHARS stays whole); any other line after the recap is dropped.
     With no bullets the recap is saved alone."""
     recap_lines: list[str] = []
     bullets: list[str] = []
@@ -226,9 +247,7 @@ def format_digest(text: str) -> str:
         if line.startswith(("- ", "* ", "• ")):
             item = line[2:].strip()
             if item and len(bullets) < MAX_BULLETS:
-                if len(item) > BULLET_MAX_CHARS - 2:
-                    item = item[: BULLET_MAX_CHARS - 3].rstrip(" ,;:-·") + "…"
-                bullets.append(f"- {item}")
+                bullets.append(f"- {cap_line(item, BULLET_HARD_MAX_CHARS)}")
         elif line and not bullets:
             recap_lines.append(line)
     recap = trim_words(" ".join(recap_lines))

@@ -200,7 +200,7 @@ def test_lines_a_little_long_are_kept_whole_and_next_week_is_never_cut():
 
 def test_a_far_too_long_line_is_cut_at_a_sentence_end():
     line = "First point about sleep that runs on for a while. " * 4 + "Then a clause with no end " * 10
-    out = weekly._cap_line(line.strip())
+    out = digest.cap_line(line.strip(), weekly.LINE_MAX_CHARS)
     assert len(out) <= weekly.LINE_MAX_CHARS and out.endswith(".") and "…" not in out
 
 
@@ -231,3 +231,27 @@ def test_the_coach_cannot_save_a_review_itself():
 
     with pytest.raises(InvalidNoteError):
         save_coach_note("Sneaky review", kind="review")
+
+
+def test_the_coach_can_read_past_reviews_newest_first():
+    from app.coach_tools import get_weekly_reviews
+    from app.coach_tools.notes import InvalidNoteError, list_coach_notes, save_weekly_review
+
+    assert get_weekly_reviews() == {"reviews": []}
+    save_weekly_review("Older week.\n\n- Next week: earlier bedtime", "2026-12-05")
+    save_weekly_review("Last week.\n\n- Sleep: steady", "2026-12-12")
+    out = get_weekly_reviews(limit=2)["reviews"]
+    assert [(r["start"], r["end"]) for r in out] == [("2026-12-06", "2026-12-12"), ("2026-11-29", "2026-12-05")]
+    assert out[1]["text"].endswith("earlier bedtime") and out[0]["written_at"]
+    assert len(get_weekly_reviews(limit=1)["reviews"]) == 1
+    assert all(n["kind"] != "review" for n in list_coach_notes(50)["notes"])  # still apart from notes
+    for bad in (0, 13, True, "2"):
+        with pytest.raises(InvalidNoteError):
+            get_weekly_reviews(limit=bad)  # type: ignore[arg-type]
+
+
+def test_both_weekly_prompts_read_the_last_review():
+    from app.coach_tools import prompts
+
+    assert "get_weekly_reviews with limit=1" in prompts.weekly_auto_prompt("2026-12-06", "2026-12-12")
+    assert "get_weekly_reviews with limit=1" in prompts.weekly_review()

@@ -17,7 +17,7 @@ whose `for_date` is more than 7 days before today is reported as
 or deleted.
 """
 
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, timedelta
 
 from app.api._queries import TZ, today_str
 from app.coach_tools.reads import InvalidDateError, _parse_day
@@ -25,7 +25,7 @@ from app.db.session import get_connection
 
 NOTE_MAX_CHARS = 600
 # Morning digest notes are a short recap plus up to six data bullets, so they get more room.
-DIGEST_NOTE_MAX_CHARS = 1000
+DIGEST_NOTE_MAX_CHARS = 1600  # recap 420 + 6 bullets up to the 180-char safety cap (0.12.2)
 SOURCES = ("desktop", "chat", "digest")
 KINDS = ("note", "try", "insight")
 # 0.12.2 RWR-03: the automatic weekly review is stored as a coach note too, but only
@@ -162,6 +162,25 @@ def list_weekly_reviews(limit: int = 9) -> list[dict]:
     return [_row(r) for r in rows]
 
 
+def get_weekly_reviews(limit: int = 4) -> dict:
+    """The coach's read of past automatic weekly reviews (0.12.2), newest period first:
+    {"reviews": [{"start", "end", "written_at", "text"}]}. limit is 1-12."""
+    if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 12:
+        raise InvalidNoteError("limit must be a whole number from 1 to 12.")
+    out = []
+    for r in list_weekly_reviews(limit):
+        end = date.fromisoformat(r["for_date"])
+        out.append(
+            {
+                "start": (end - timedelta(days=6)).isoformat(),
+                "end": r["for_date"],
+                "written_at": r["created_at"],
+                "text": r["note"],
+            }
+        )
+    return {"reviews": out}
+
+
 def get_coach_note(note_id: int) -> dict:
     with get_connection() as conn:
         row = conn.execute(f"SELECT {_COLUMNS} FROM coach_notes WHERE id = ?", (note_id,)).fetchone()
@@ -201,6 +220,7 @@ def update_coach_note(note_id: int, status: str, allow_open: bool = False) -> di
 
 __all__ = [
     "DIGEST_NOTE_MAX_CHARS",
+    "get_weekly_reviews",
     "KINDS",
     "list_weekly_reviews",
     "save_weekly_review",

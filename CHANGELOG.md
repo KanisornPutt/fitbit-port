@@ -29,7 +29,11 @@ An early-warning signal when several vitals drift together, and a weekly review 
   - Every Sunday morning (the day is set in Settings → Coach), the coach writes a review of the last 7 days against the week before. It covers sleep, recovery, resting heart rate and HRV, steps and zone minutes against your goals, your tries and journal highlights, plus one suggestion for next week.
   - It shows at the top of Insights in the **Coach's view** card, which now holds the week's review, earlier weeks, the latest pattern you kept and your tries, all in one card. Today shows a line that day.
   - Run now writes a fresh one any day, up to 3 times a day.
-  - The weekly review in chat is unchanged.
+  - The weekly review in chat is unchanged, except that it now checks how last week's "Next week" suggestion went.
+  - The coach can read past weekly reviews (`get_weekly_reviews`).
+
+### Fixed
+- Coach lines (weekly review and morning digest) are no longer cut off with "…" when they run a little long.
 
 ## [0.12.1] — not released (built on `release-0.12.1`, to follow 0.12.0)
 

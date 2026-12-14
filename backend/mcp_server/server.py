@@ -5,7 +5,7 @@ so it's fast, works offline, and adds no rate-limit pressure. Tools are thin
 wrappers over app.coach_tools (FR-029): `log_journal` (write) and the
 read-only `get_day`, `get_metric_trend`, `get_goals` (Release 0.4 phase 1), `get_insights` (phase 7),
 the confirm-first writes `set_goal` / `save_coach_note` plus `get_coach_notes`
-and `delete_coach_note` (phase 3),
+and `delete_coach_note` (phase 3), `get_weekly_reviews` (0.12.2),
 plus the `profile://me` / `summary://week` resources and the `morning_checkin`
 / `evening_reflection` / `weekly_review` prompts (phase 2).
 All read output is daily summaries, never intraday data (FR-037).
@@ -26,6 +26,7 @@ from app.coach_tools import get_day as _get_day
 from app.coach_tools import get_goals as _get_goals
 from app.coach_tools import get_insights as _get_insights
 from app.coach_tools import get_metric_trend as _get_metric_trend
+from app.coach_tools import get_weekly_reviews as _get_weekly_reviews
 from app.coach_tools import list_coach_notes as _list_coach_notes
 from app.coach_tools import save_coach_note as _save_coach_note
 from app.coach_tools import update_coach_note as _update_coach_note
@@ -185,6 +186,25 @@ def get_coach_notes(limit: int = 30) -> dict:
     """
     try:
         return _list_coach_notes(limit)
+    except InvalidNoteError as exc:
+        raise ToolError(str(exc)) from exc
+
+
+@mcp.tool(
+    description=(
+        "List the automatic weekly reviews the coach wrote earlier (shown on the Insights page), "
+        "newest week first, each with start and end (the 7 days covered), written_at (UTC) and text. "
+        "Read-only. Use it when I ask how this week compares with an earlier review, or to follow up "
+        "on last week's 'Next week:' suggestion. limit is 1-12 (default 4). An empty list means no "
+        "weekly review has been written yet."
+    )
+)
+def get_weekly_reviews(limit: int = 4) -> dict:
+    """Args:
+    limit: How many of the newest reviews to return, 1-12.
+    """
+    try:
+        return _get_weekly_reviews(limit)
     except InvalidNoteError as exc:
         raise ToolError(str(exc)) from exc
 

@@ -44,6 +44,7 @@ def test_options_for_a_normal_run():
         "mcp__fitbit-port__get_goals",
         "mcp__fitbit-port__get_coach_notes",
         "mcp__fitbit-port__get_insights",
+        "mcp__fitbit-port__get_weekly_reviews",
     ]
     for tool in ("delete_coach_note", "ping"):
         assert f"mcp__fitbit-port__{tool}" in opts.disallowed_tools
