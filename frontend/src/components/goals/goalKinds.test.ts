@@ -18,8 +18,8 @@ describe('goal kinds', () => {
   it('offers a two-way choice only where there is one', () => {
     expect(kindChoices('steps')).toEqual(['every_day', 'days_a_week'])
     expect(kindChoices('active_zone_minutes')).toEqual(['weekly_total', 'days_a_week'])
-    expect(kindChoices('bedtime')).toBeNull()
-    expect(kindChoices('wake_time')).toBeNull()
+    expect(kindChoices('bedtime')).toEqual(['every_day', 'nights_a_week'])
+    expect(kindChoices('wake_time')).toEqual(['every_day', 'nights_a_week'])
   })
 
   it('names the kind in the card title', () => {
@@ -27,7 +27,9 @@ describe('goal kinds', () => {
     expect(goalTitle(g(1, 'steps', 'a', 5))).toBe('Steps · 5 days a week')
     expect(goalTitle(g(1, 'active_zone_minutes', 'a'))).toBe('Active zone minutes · weekly total')
     expect(goalTitle(g(1, 'active_zone_minutes', 'a', 5))).toBe('Active zone minutes · 5 days a week')
-    expect(goalTitle(g(1, 'bedtime', 'a', 5))).toBe('Bedtime')
+    expect(goalTitle(g(1, 'bedtime', 'a', 5))).toBe('Bedtime · 5 nights a week')
+    expect(goalTitle(g(1, 'wake_time', 'a'))).toBe('Wake time · every day')
+    expect(goalKind(g(1, 'bedtime', 'a'))).toBe('every_day')
   })
 })
 

@@ -580,9 +580,27 @@ def _past_week_counts(info: dict) -> list[dict]:
     return [{"start": w["start"], "hits": w["hits"], "needed": w["needed"], "met": w["met"]} for w in info["past_weeks"]]
 
 
-def _time_goal(goal_id: int, metric: str, target: float, days_per_week: int, info: dict) -> dict:
-    """RG-06 / D-G11(a): a bedtime or wake time goal with this week's nights and 8 past weeks.
-    `time` is when you settled (bedtime) or woke; `asleep_time` is the first non-awake stage."""
+def _time_goal(goal_id: int, metric: str, target: float, days_per_week: int | None, info: dict) -> dict:
+    """RG-06 / D-G11(a): a bedtime or wake time goal with this week's nights and 8 past weeks
+    (nights a week), or the last 14 nights (every day, RD-01). `time` is when you settled
+    (bedtime) or woke; `asleep_time` is the first non-awake stage."""
+    if days_per_week is None:
+        return {
+            "id": goal_id,
+            "metric": metric,
+            "unit": _GOAL_UNITS[metric],
+            "target": _goal_clock(target),
+            "target_minutes": int(target),
+            "kind": info["kind"],
+            "period": "day",
+            "direction": "lower",
+            "judged_on": "when you settle down" if metric == goal_metrics.BEDTIME else "your final wake-up",
+            "last_14_nights": {
+                "nights": [{k: n[k] for k in ("date", "time", "asleep_time", "status")} for n in info["recent"]],
+                "hits": info["hits"],
+                "judged": info["judged"],
+            },
+        }
     return {
         "id": goal_id,
         "metric": metric,

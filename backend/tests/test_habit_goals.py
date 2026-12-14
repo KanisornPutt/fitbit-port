@@ -183,7 +183,6 @@ def test_current_progress_and_met_this_week(tmp_db):
 @pytest.mark.parametrize(
     ("body", "fragment"),
     [
-        ({"metric": "bedtime", "target": 1380}, "days_per_week"),
         ({"metric": "bedtime", "target": 1440, "days_per_week": 5}, "0 to 1439"),
         ({"metric": "bedtime", "target": -1, "days_per_week": 5}, "0 to 1439"),
         ({"metric": "bedtime", "target": 1380.5, "days_per_week": 5}, "0 to 1439"),
@@ -396,9 +395,15 @@ def test_set_goal_refuses_bad_times(tmp_db, target):
         coach_tools.set_goal("bedtime", target, days_per_week=5)
 
 
-def test_set_goal_needs_nights_a_week_for_a_time_goal(tmp_db):
+def test_set_goal_without_nights_makes_an_every_day_time_goal(tmp_db):
+    """RD-01: a time goal without a number of nights is judged every night."""
+    result = coach_tools.set_goal("bedtime", "23:00")
+    assert result["after"]["kind"] == "every_day"
+    assert result["after"]["days_per_week"] is None
     with pytest.raises(InvalidGoalError, match="days_per_week"):
-        coach_tools.set_goal("bedtime", "23:00")
+        coach_tools.set_goal("wake_time", "07:00", kind="nights_a_week")
+    p = actions._prepare_set_goal({"metric": "bedtime", "target": "23:30"})
+    assert p.summary == "Change your every-day bedtime goal from 11:00 PM to 11:30 PM"
 
 
 @pytest.mark.parametrize("metric", ["resting_heart_rate_bpm", "heart_rate_variability_ms"])
@@ -463,3 +468,53 @@ def test_get_goals_reports_days_per_week_goals_and_sleep_in_bed(tmp_db):
     sleep = coach_tools.get_goals()["goals"][1]
     assert sleep["period"] == "day"
     assert sleep["this_week"]["in_bed_minutes"][day.isoformat()] == 480.0 if day >= gm.week_start(_today()) else True
+
+
+# ---------------------------------------------------------------------------
+# Part D (RD-01): every-day bedtime / wake time goals
+# ---------------------------------------------------------------------------
+
+
+def test_every_day_bedtime_goal_judges_the_last_14_nights(tmp_db):
+    today = _today()
+    add_night(tmp_db, "n1", today - timedelta(days=3), "22:40")  # hit
+    add_night(tmp_db, "n2", today - timedelta(days=2), "23:20")  # miss
+    add_night(tmp_db, "n3", today - timedelta(days=1), "22:55", asleep_after=20)  # hit
+    client = TestClient(app)
+    goal = create_goal(client, "bedtime", 23 * 60).json()
+
+    assert goal["kind"] == "every_day" and goal["days_per_week"] is None
+    assert goal["period"] == "day" and goal.get("needed") is None
+    assert len(goal["recent"]) == 14 and goal["recent"][-1]["date"] == today.isoformat()
+    assert (goal["hits"], goal["judged"]) == (2, 3)
+    # Latest judged night: yesterday's wake date, settled 22:55, a hit.
+    assert goal["current"] == 22 * 60 + 55 and goal["current_date"] == (today - timedelta(days=1)).isoformat()
+    assert goal["met"] is True and goal["in_progress"] is False
+    assert goal["recent"][-2]["asleep_time"] == "23:15"
+    assert goal["recent"][-1]["status"] == "to_come"  # no night yet for today
+
+
+def test_every_day_and_nights_a_week_time_goals_live_side_by_side(tmp_db):
+    client = TestClient(app)
+    assert create_goal(client, "wake_time", 7 * 60).status_code == 200
+    assert create_goal(client, "wake_time", 7 * 60 + 30, 4).status_code == 200
+    dup = create_goal(client, "wake_time", 6 * 60)
+    assert dup.status_code == 400 and "every-day" in dup.json()["detail"]
+    kinds = sorted(g["kind"] for g in client.get("/api/goals").json()["goals"])
+    assert kinds == ["every_day", "nights_a_week"]
+    every_day = next(g for g in client.get("/api/goals").json()["goals"] if g["kind"] == "every_day")
+    # A kind change is refused.
+    r = client.patch(f"/api/goals/{every_day['id']}", json={"days_per_week": 5})
+    assert r.status_code == 400
+    # The reference goal (levers line) is the every-day one.
+    assert gm.reference_goal(tmp_db, "wake_time")["kind"] == "every_day"
+
+
+def test_coach_kind_every_day_for_a_time_goal(tmp_db):
+    coach_tools.set_goal("bedtime", "23:00", days_per_week=5)
+    created = coach_tools.set_goal("bedtime", "22:30", kind="every_day")
+    assert created["action"] == "created" and created["after"]["kind"] == "every_day"
+    with pytest.raises(InvalidGoalError, match="kind"):
+        coach_tools.set_goal("bedtime", "22:45")  # two goals: asks which
+    summary = actions._prepare_set_goal({"metric": "bedtime", "target": "23:30", "kind": "nights_a_week"}).summary
+    assert summary == "Change your bedtime goal from 11:00 PM, 5 nights a week to 11:30 PM, 5 nights a week"

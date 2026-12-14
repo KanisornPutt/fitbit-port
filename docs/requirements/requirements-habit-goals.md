@@ -156,6 +156,29 @@ _Status: **APPROVED 2026-12-14** as recommended; **BUILT 2026-12-14** on `releas
 - **RG-21.** The Settings page (the cards and the side list of sections) starts with **Connection, Sync, Appearance, Health profile, Coach**, then History, Backups, Logs and Wipe data as now (your call, 2026-12-14).
 - **Unchanged (your call, 2026-12-14):** the "Wipe data…" button keeps its "…". It's **by design**: the usual convention for a button that opens a further step (here the confirmation dialog) rather than acting at once. "Change…", "Choose a backup file…" and "Choose export…" in Settings follow it too. The button inside the dialog that actually wipes reads "Wipe data" with no "…".
 
+## Part D — weekly charts show the week; every-day bedtime and wake goals (added 2026-12-14)
+
+_Status: **your call, 2026-12-14** (from live review of Part B); **BUILT 2026-12-14** on `release-0.12.3` (build log at the end)._
+
+**What you saw:** days-a-week and nights-a-week cards draw the **last 14 days**, so the chart doesn't match the week the ring and footer count. The zone-minutes weekly-total card already draws **Monday to Sunday**.
+
+- **D-G17 — Which chart a goal draws.**
+  - **Weekly goals** (days a week, nights a week, weekly total): **this week, Monday to Sunday**. Days still to come are empty slots, and today is marked. "Last weeks" shows a past week the same way, as now.
+  - **Every-day goals:** the **last 14 days**, as now.
+- **D-G18 — Every-day bedtime and wake time.** Bedtime and wake time get the same two kinds as steps: **every day** and **nights a week**, side by side, one of each. An every-day time goal is judged every night (D-G6 rules). Its card follows the every-day pattern:
+  - The ring shows **nights hit out of the last 14**.
+  - The latest time is shown large, with the fall-asleep time under it for bedtime.
+  - The 14-night clock chart.
+  - The footer reads "Met on 9 of 14 nights · 3-night streak".
+  - The levers line and the coach use the every-day goal first (D-G15). For the coach, a new time goal with a number of nights is nights a week ("11 pm, 5 nights a week" works as before), and one without is every day.
+
+### Requirements
+
+- **RD-01 (backend).** `bedtime` / `wake_time` allow `days_per_week` null, which is kind `every_day`. Progress for an every-day time goal: `period: "day"`, `recent` (14 entries), `hits` and `judged` over those 14, `current` / `current_date` for the latest night, `met` for the latest night, and `in_progress` false. Duplicate-kind and kind-change rules as in RG-13. `set_goal` accepts `kind="every_day"` for time goals.
+- **RD-02 (frontend: weekly charts).** Weekly habit cards chart the current Monday-to-Sunday week (`nights` / `daily`) on the This week tab. Every-day cards keep the 14-day chart.
+- **RD-03 (frontend: every-day time goals).** The add form offers "Every day" / "Nights a week" for bedtime and wake time. The every-day time card is described in D-G18. Card titles: "Bedtime · every day", "Bedtime · 5 nights a week". `referenceGoal` and the levers line prefer the every-day time goal.
+- **RD-04 (tests).** Backend: every-day time goal progress, duplicate and kind rules, and `set_goal` with `kind="every_day"`. Frontend: the weekly chart shows 7 slots Monday to Sunday, the every-day time card, and the add form's kinds for time goals.
+
 ## Build log (2026-12-14)
 
 Built on `release-0.12.3` (branched from `release-0.12.2`; first named `release-0.13`, renamed 2026-12-14), not pushed.
@@ -190,3 +213,13 @@ Built on `release-0.12.3` (branched from `release-0.12.2`; first named `release-
 **Checks:** `make check`: 956 backend, 692 frontend, `tsc` clean, build OK. `ui-check.js` on the demo's Goals, Activity, Today and Settings at 375 (dark) and 1512 (light): no overflow, contrast failures, small text or chart problems. The only flagged targets are existing form labels ("Daily target", "Birth date", "Review day", "Look back"), not part of this change. Ruff reports the same 11 findings on the changed files as before the change.
 
 **Left:** the real coach check: "Set me a bedtime goal of 11 pm, 5 nights a week", "Set a resting heart rate goal", and with two steps goals, "Change my steps goal to 9,000" (it should ask which one).
+
+### Part D build (2026-12-14)
+
+- **RD-01:** a bedtime or wake time goal without `days_per_week` is kind `every_day`. `time_daily_progress` covers the last 14 nights, with `hits` / `judged`, the latest night as `current`, and `met` for that night. The coach's `set_goal` accepts `kind="every_day"` for time goals. A time goal given without a number of nights is every day. The confirmation card reads "Change your every-day bedtime goal from 11:00 PM to 11:30 PM". `get_goals` reports an every-day time goal with `last_14_nights`.
+- **RD-02:** days-a-week and nights-a-week cards chart this week, Monday to Sunday, on the This week tab: one weekday letter per column, today in bold, and empty slots for days still to come. Past weeks use the same axis. Every-day goals keep the 14-day chart.
+- **RD-03:** the add form offers Every day / Nights a week for bedtime and wake time, every day first. The every-day time card shows a ring of nights hit out of the nights judged in the last 14, the latest time, the 14-night clock chart and "Last 14 nights: met on X of Y nights" with a night streak. It has no week tabs. Titles read "Bedtime · every day" and "Bedtime · 5 nights a week". The levers line uses the every-day goal first. On Today, its tile reads "Goal met" / "Not met" with "X/Y nights".
+- **RD-04:** 3 new backend tests, plus 2 Part A tests rewritten (a time goal no longer needs nights). Frontend: new tests for the week chart, the every-day time card and the add form's time-goal kinds; existing tests updated for the new titles and charts.
+- **Demo:** an every-day wake time goal (07:30) alongside the 5-nights one.
+
+**Checks:** `make check`: 958 backend, 694 frontend, `tsc` clean, build OK. `ui-check.js` on the demo's Goals at 375 (light and dark) and 1512 (light), and Today at 1512: no overflow, contrast failures, small text or chart problems. The only flag is the existing "Daily target" label.

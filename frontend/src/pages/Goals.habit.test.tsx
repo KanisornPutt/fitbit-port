@@ -116,6 +116,8 @@ describe('add flow: time goals', () => {
     const fetchMock = mockApi([])
     renderGoals()
     fireEvent.click(await screen.findByRole('button', { name: /^bedtime$/i }))
+    expect(screen.getByRole('button', { name: 'Every day', pressed: true })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Nights a week' }))
     expect(screen.getByRole('button', { name: formatTimeOfDay(1380), pressed: true })).toBeInTheDocument()
     expect(screen.getByText('5 nights a week')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: formatTimeOfDay(1410) }))
@@ -130,24 +132,35 @@ describe('add flow: time goals', () => {
     })
   })
 
-  it('adds a wake-time goal from the time input', async () => {
+  it('adds an every-day wake-time goal from the time input (RD-03): no nights stepper, no days_per_week', async () => {
     const fetchMock = mockApi([])
     renderGoals()
     fireEvent.click(await screen.findByRole('button', { name: /^wake time$/i }))
     fireEvent.change(screen.getByLabelText('Time'), { target: { value: '06:45' } })
+    expect(screen.queryByRole('button', { name: 'Fewer nights' })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: /add goal/i }))
     await vi.waitFor(() => {
       expect(fetchMock).toHaveBeenCalledWith(
         '/api/goals',
-        expect.objectContaining({ body: JSON.stringify({ metric: 'wake_time', target: 405, days_per_week: 5 }) }),
+        expect.objectContaining({ body: JSON.stringify({ metric: 'wake_time', target: 405 }) }),
       )
     })
+  })
+
+  it('with a nights-a-week bedtime goal, the add form lands on Every day and disables the taken kind', async () => {
+    mockApi([bedGoal()])
+    renderGoals()
+    await screen.findByRole('article', { name: /^Bedtime/ })
+    fireEvent.click(screen.getByRole('button', { name: /^bedtime\s*1 of 2 set$/i }))
+    expect(screen.getByRole('button', { name: 'Nights a week' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Every day', pressed: true })).toBeInTheDocument()
   })
 
   it('accepts midnight (00:00) and keeps the nights stepper between 1 and 7', async () => {
     const fetchMock = mockApi([])
     renderGoals()
     fireEvent.click(await screen.findByRole('button', { name: /^bedtime$/i }))
+    fireEvent.click(screen.getByRole('button', { name: 'Nights a week' }))
     fireEvent.change(screen.getByLabelText('Time'), { target: { value: '00:00' } })
     for (let i = 0; i < 4; i++) fireEvent.click(screen.getByRole('button', { name: 'Fewer nights' }))
     expect(screen.getByText('1 night a week')).toBeInTheDocument()
@@ -241,7 +254,7 @@ describe('edit flow', () => {
   it('edits a bedtime goal: time and nights a week (no switch: time goals always count nights)', async () => {
     const fetchMock = mockApi([bedGoal()])
     renderGoals()
-    fireEvent.click(await screen.findByRole('button', { name: /edit bedtime goal/i }))
+    fireEvent.click(await screen.findByRole('button', { name: /edit bedtime · 5 nights a week goal/i }))
     const card = screen.getByRole('article', { name: /^Bedtime/ })
     expect(within(card).queryByRole('switch')).toBeNull()
     expect(within(card).getByLabelText('Time')).toHaveValue('23:00')
@@ -285,26 +298,41 @@ describe('time-goal card', () => {
     expect(within(card).queryByText(/fell asleep/)).toBeNull()
   })
 
-  it('chart: a tooltip per night with settled and asleep times, misses and no-data nights told apart', async () => {
+  it('chart: this week Monday to Sunday (RD-02), a tooltip per night, misses and no-data nights told apart', async () => {
     mockApi([bedGoal()])
     renderGoals()
     const card = await screen.findByRole('article', { name: /^Bedtime/ })
-    const chart = within(card).getByRole('group', { name: /Last 14 nights: bedtime goal by .*met on 9 of 10 nights/ })
+    const chart = within(card).getByRole('group', { name: /^This week: bedtime goal by .*met on 2 of 3 nights/ })
     const marks = within(chart).getAllByRole('img')
-    expect(marks).toHaveLength(14)
+    expect(marks).toHaveLength(7)
+    expect(within(chart).getAllByText('T')).toHaveLength(2) // weekday letters, M to S
     expect(marks.filter((m) => m.tabIndex === 0)).toHaveLength(1)
-    fireEvent.mouseEnter(marks[7])
+    fireEvent.mouseEnter(marks[0])
     expect(screen.getByRole('tooltip')).toHaveTextContent(`Settled ${formatTimeOfDay(22 * 60 + 52)} · asleep ${formatTimeOfDay(23 * 60 + 10)}`)
     expect(screen.getByRole('tooltip')).toHaveTextContent('Goal met')
-    fireEvent.mouseLeave(marks[7])
-    fireEvent.mouseEnter(marks[8])
+    fireEvent.mouseLeave(marks[0])
+    fireEvent.mouseEnter(marks[1])
     expect(screen.getByRole('tooltip')).toHaveTextContent('Missed the goal')
-    fireEvent.mouseLeave(marks[8])
-    fireEvent.mouseEnter(marks[10])
+    fireEvent.mouseLeave(marks[1])
+    fireEvent.mouseEnter(marks[3])
     expect(screen.getByRole('tooltip')).toHaveTextContent('No data')
-    fireEvent.mouseLeave(marks[10])
-    fireEvent.mouseEnter(marks[12])
+    fireEvent.mouseLeave(marks[3])
+    fireEvent.mouseEnter(marks[4])
     expect(screen.getByRole('tooltip')).toHaveTextContent('Still to come')
+  })
+
+  it('an every-day bedtime goal (RD-03): nights hit of the last 14, a 14-night chart, no week tabs', async () => {
+    const recent = [...LAST_WEEK, ...THIS_WEEK]
+    mockApi([bedGoal({ days_per_week: null, kind: 'every_day', period: 'day', period_start: null, nights: null, needed: undefined, past_weeks: undefined, recent, hits: 9, judged: 10, met: true, in_progress: false, current: 1350, current_date: '2026-12-16', progress: 0.9 })])
+    renderGoals()
+    const card = await screen.findByRole('article', { name: /^Bedtime · every day/ })
+    expect(within(card).getByText('9/10')).toBeInTheDocument()
+    expect(within(card).getByRole('img', { name: '9 of 10 judged nights in the last 14' })).toBeInTheDocument()
+    expect(within(card).getByRole('group', { name: /^Last 14 nights: bedtime goal by .*met on 9 of 10 nights/ })).toBeInTheDocument()
+    expect(within(card).getByText(/^Bed by/)).toHaveTextContent('every night')
+    expect(within(card).getByText(/^Last 14 nights:/)).toHaveTextContent(/^Last 14 nights: met on 9 of 10 nights$/)
+    expect(within(card).queryByRole('button', { name: 'Last weeks' })).toBeNull()
+    expect(within(card).getByText('Met')).toBeInTheDocument()
   })
 
   it('wake-time tooltip says "Up" with the time', async () => {
@@ -312,7 +340,7 @@ describe('time-goal card', () => {
     renderGoals()
     const card = await screen.findByRole('article', { name: /^Wake time/ })
     fireEvent.mouseEnter(within(card).getAllByRole('img', { name: /Up / })[0])
-    expect(screen.getByRole('tooltip')).toHaveTextContent(`Up ${formatTimeOfDay(22 * 60 + 45)}`)
+    expect(screen.getByRole('tooltip')).toHaveTextContent(`Up ${formatTimeOfDay(22 * 60 + 52)}`)
   })
 
   it('a met week says so, with a check on the pill; a missed past week reads "missed"', async () => {
@@ -363,7 +391,7 @@ describe('days-a-week daily goal card', () => {
     expect(within(card).getByText('2/5')).toBeInTheDocument()
     expect(within(card).getByText(/^This week:/)).toHaveTextContent('This week: 2 of 5 days so far · last week missed (4 of 5)')
     expect(within(card).getByText('1,200')).toBeInTheDocument()
-    expect(await within(card).findByRole('group', { name: /Last 14 days/ })).toBeInTheDocument()
+    expect(within(card).getByRole('group', { name: /^This week: goal met on 2 of 3 days/ })).toBeInTheDocument()
     expect(within(card).getByText(/^target/)).toHaveTextContent('5 days a week')
     expect(within(card).queryByText(/pace/)).toBeNull()
   })

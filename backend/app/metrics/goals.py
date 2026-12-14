@@ -48,8 +48,8 @@ GOAL_METRICS = (ALL_METRICS - set(RESULT_METRICS)) | {SLEEP_GOAL_METRIC} | set(W
 def goal_kind(metric: str, days_per_week: int | None) -> str:
     """RG-13 / D-G12: every_day, days_a_week, weekly_total (zone minutes without N) or
     nights_a_week (bedtime, wake time). Follows from days_per_week, so it is never stored."""
-    if metric in TIME_METRICS:
-        return NIGHTS_A_WEEK
+    if metric in TIME_METRICS:  # RD-01: every day, or nights a week
+        return EVERY_DAY if days_per_week is None else NIGHTS_A_WEEK
     if days_per_week is not None:
         return DAYS_A_WEEK
     return WEEKLY_TOTAL if metric in WEEKLY_METRICS else EVERY_DAY
@@ -299,6 +299,28 @@ def time_progress(conn, metric: str, target: int, needed: int) -> dict:
     }
 
 
+def time_daily_progress(conn, metric: str, target: int) -> dict:
+    """RD-01 / D-G18: an every-day bedtime / wake time goal: every night judged, the last 14
+    nights shown. `hits` / `judged` count those 14; `met` is the latest night's verdict."""
+    today = today_str()
+    nights = main_nights(conn, RECENT_NIGHTS + 1)
+    recent_days = [(date.fromisoformat(today) - timedelta(days=RECENT_NIGHTS - 1 - i)).isoformat() for i in range(RECENT_NIGHTS)]
+    recent = [_time_entry(metric, target, d, nights.get(d), today) for d in recent_days]
+    judged = [e for e in recent if e["status"] in ("hit", "miss")]
+    hits = sum(1 for e in judged if e["status"] == "hit")
+    latest = judged[-1] if judged else None
+    return {
+        "recent": recent,
+        "hits": hits,
+        "judged": len(judged),
+        "current": _clock_minutes(latest["time"]) if latest else None,
+        "current_date": latest["date"] if latest else None,
+        "met": latest["status"] == "hit" if latest else None,
+        "progress": hits / len(judged) if judged else None,
+        "in_progress": False,
+    }
+
+
 def days_per_week_progress(conn, metric: str, target: float, needed: int) -> dict:
     """RG-03b: a daily goal judged on N days of the Monday-to-Sunday week."""
     today = today_str()
@@ -349,7 +371,9 @@ def with_progress(
         "daily": None,
     }
     if metric in TIME_METRICS:
-        return {**base, **time_progress(conn, metric, int(target), days_per_week or 1)}
+        if days_per_week is None:
+            return {**base, **time_daily_progress(conn, metric, int(target))}
+        return {**base, **time_progress(conn, metric, int(target), days_per_week)}
     if days_per_week is not None and metric in DAYS_PER_WEEK_METRICS:
         return {**base, **days_per_week_progress(conn, metric, target, days_per_week)}
     if metric in WEEKLY_METRICS:
@@ -502,8 +526,6 @@ def validate_goal(metric: str, target: float, days_per_week: int | None = None) 
     if metric in TIME_METRICS:
         if not _is_whole(target) or not 0 <= target <= 1439:
             raise InvalidGoalError("target must be a time of day: whole minutes after midnight, 0 to 1439")
-        if days_per_week is None:
-            raise InvalidGoalError("days_per_week (nights a week, 1 to 7) is required for a bedtime or wake time goal")
     elif not target > 0:
         raise InvalidGoalError("target must be greater than 0")
     if days_per_week is not None:

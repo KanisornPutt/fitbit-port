@@ -8,7 +8,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router'
 import { METRIC_COLOR } from '../../lib/chart'
 import { formatDay } from '../../lib/dates'
-import { type GoalFull, fetchGoalsFull, isHabitGoal, isTimeGoal, isTotalWeekly } from '../goals/goalApi'
+import { type GoalFull, fetchGoalsFull, isEveryDayTime, isHabitGoal, isTimeGoal, isTotalWeekly } from '../goals/goalApi'
 import { formatGoalValue, goalTitle, metaForGoal } from '../goals/goalMeta'
 import { StatusPill } from '../ui'
 
@@ -18,6 +18,7 @@ function Tile({ goal }: { goal: GoalFull }) {
   const weekly = isTotalWeekly(goal)
   const habit = isHabitGoal(goal)
   const time = isTimeGoal(goal)
+  const everyDayTime = isEveryDayTime(goal)
   const noun = time ? 'nights' : 'days'
   const hasData = goal.current !== null && goal.progress !== null
   const lower = goal.direction === 'lower'
@@ -29,6 +30,7 @@ function Tile({ goal }: { goal: GoalFull }) {
     pill = goal.met ? <StatusPill status="good">Goal met</StatusPill> : goal.in_progress ? <StatusPill status="info">In progress</StatusPill> : <StatusPill status="neutral">Not met</StatusPill>
   } else if (!hasData) pill = <StatusPill status="neutral">No data yet</StatusPill>
   else if (goal.met) pill = <StatusPill status="good">Goal met</StatusPill>
+  else if (everyDayTime) pill = <StatusPill status="neutral">Not met</StatusPill>
   else if (goal.in_progress) pill = <StatusPill status="info">In progress</StatusPill>
   else
     pill = (
@@ -63,6 +65,7 @@ function Tile({ goal }: { goal: GoalFull }) {
           {fmt(goal.target)}
           {!time && !meta.duration && meta.unit && !weekly ? ` ${meta.unit}` : ''}
           {habit ? ` · ${goal.hits ?? 0}/${goal.needed} ${noun}` : ''}
+          {everyDayTime ? ` · ${goal.hits ?? 0}/${goal.judged ?? 0} nights` : ''}
           {weekly && !meta.duration ? ` ${meta.unit}` : ''}
           {weekly && meta.duration ? ' a week' : ''}
           {when ? ` · ${when}` : ''}

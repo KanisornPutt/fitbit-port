@@ -127,9 +127,10 @@ export function axisValue(metric: string, minutes: number): number {
 }
 
 /** The "Your levers" line for the sleep card: only the goals that exist. Null with none. */
-export function leversLine(goals: { metric: string; target: number }[]): string | null {
-  const bed = goals.find((g) => g.metric === 'bedtime')
-  const wake = goals.find((g) => g.metric === 'wake_time')
+export function leversLine(goals: (KindLike & { target: number; id?: number; created_at?: string })[]): string | null {
+  // RD-03: with an every-day and a nights-a-week goal, the every-day one is the lever.
+  const bed = referenceGoal(goals, 'bedtime')
+  const wake = referenceGoal(goals, 'wake_time')
   const parts = [bed && `bed by ${formatTimeOfDay(bed.target)}`, wake && `up by ${formatTimeOfDay(wake.target)}`].filter(Boolean)
   if (parts.length === 0) return null
   return `Your ${parts.length === 1 ? 'lever' : 'levers'}: ${parts.join(', ')}`
@@ -200,7 +201,7 @@ export function metaForGoal(g: { metric: string; days_per_week?: number | null }
 /** A goal's kind: the backend's `kind`, or worked out from the metric and `days_per_week`. */
 export function goalKind(g: KindLike): GoalKind {
   if (g.kind) return g.kind
-  if (g.metric === 'bedtime' || g.metric === 'wake_time') return 'nights_a_week'
+  if (g.metric === 'bedtime' || g.metric === 'wake_time') return g.days_per_week != null ? 'nights_a_week' : 'every_day'
   if (g.days_per_week != null) return 'days_a_week'
   return g.metric === 'active_zone_minutes' ? 'weekly_total' : 'every_day'
 }
@@ -209,6 +210,7 @@ export function goalKind(g: KindLike): GoalKind {
     is no choice (bedtime and wake time count nights a week; the legacy daily zone-minutes goal). */
 export function kindChoices(metric: string): [GoalKind, GoalKind] | null {
   if (metric === 'active_zone_minutes') return ['weekly_total', 'days_a_week']
+  if (metric === 'bedtime' || metric === 'wake_time') return ['every_day', 'nights_a_week'] // RD-03
   if (GOAL_METRICS.some((m) => m.metric === metric && m.kind !== 'time')) return ['every_day', 'days_a_week']
   return null
 }
@@ -225,6 +227,7 @@ export function kindSuffix(g: KindLike): string {
   if (!kindChoices(g.metric)) return ''
   const kind = goalKind(g)
   if (kind === 'days_a_week') return g.days_per_week != null ? `${g.days_per_week} ${g.days_per_week === 1 ? 'day' : 'days'} a week` : 'days a week'
+  if (kind === 'nights_a_week') return g.days_per_week != null ? `${g.days_per_week} ${g.days_per_week === 1 ? 'night' : 'nights'} a week` : 'nights a week'
   return KIND_LABEL[kind].toLowerCase()
 }
 
@@ -252,5 +255,5 @@ export function referenceGoal<T extends KindLike & { id?: number; created_at?: s
     }, undefined)
   const mine = goals.filter((g) => g.metric === metric)
   const plain = metric === 'active_zone_minutes' ? 'weekly_total' : 'every_day'
-  return newest(mine.filter((g) => goalKind(g) === plain)) ?? newest(mine.filter((g) => goalKind(g) === 'days_a_week'))
+  return newest(mine.filter((g) => goalKind(g) === plain)) ?? newest(mine.filter((g) => goalKind(g) === 'days_a_week' || goalKind(g) === 'nights_a_week'))
 }

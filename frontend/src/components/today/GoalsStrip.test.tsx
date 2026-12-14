@@ -91,7 +91,7 @@ describe('Goals strip with habit goals', () => {
     expect(items[0]).toHaveTextContent(formatTimeOfDay(1370))
     expect(items[0]).toHaveTextContent(`bed by ${formatTimeOfDay(1380)} · 3/5 nights`)
     expect(within(items[0]).getByText('In progress')).toBeInTheDocument()
-    expect(within(items[0]).getByRole('progressbar', { name: 'Bedtime progress' })).toHaveAttribute('aria-valuenow', '60')
+    expect(within(items[0]).getByRole('progressbar', { name: 'Bedtime · 5 nights a week progress' })).toHaveAttribute('aria-valuenow', '60')
     expect(items[1]).toHaveTextContent(`up by ${formatTimeOfDay(420)} · 4/4 nights`)
     // Earlier is better for a time goal, but "lower is better" would read oddly next to a clock time.
     expect(items[0]).not.toHaveTextContent('lower is better')

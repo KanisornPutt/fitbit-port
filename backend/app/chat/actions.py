@@ -132,6 +132,8 @@ def _goal_phrase(metric: str, target: float, days: int | None) -> str:
     """"bedtime goal of 1:30 AM, 5 nights a week" / "steps goal of 10,000 on 5 days a week"."""
     name = metric.replace("_", " ")
     if metric in goal_metrics.TIME_METRICS:
+        if not days:  # RD-01: an every-day time goal
+            return f"{name} goal of {_clock_text(target)} every day"
         return f"{name} goal of {_clock_text(target)}, {days} {'night' if days == 1 else 'nights'} a week"
     if metric in goal_metrics.WEEKLY_METRICS and not days:
         return f"{name} goal of {_number(target)} a week"
@@ -170,8 +172,12 @@ def _prepare_set_goal(args: dict) -> Prepared:
     }
     name = metric.replace("_", " ")
     if metric in goal_metrics.TIME_METRICS:
-        change = f"{_clock_text(current['target'])}, {current['days_per_week']} nights a week to {_clock_text(target)}, {new_days} nights a week"
-        label = ""
+        if current["days_per_week"]:
+            change = f"{_clock_text(current['target'])}, {current['days_per_week']} nights a week to {_clock_text(target)}, {new_days} nights a week"
+            label = ""  # the text already says "nights a week"
+        else:
+            change = f"{_clock_text(current['target'])} to {_clock_text(target)}"
+            label = "every-day"
     else:
         change = f"{_number(current['target'])} to {_number(target)}"
         if new_days != current["days_per_week"]:

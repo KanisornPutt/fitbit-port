@@ -49,7 +49,7 @@ def plan_set_goal(conn, metric: str, kind, days_per_week):
     if days_per_week is not None and (isinstance(days_per_week, bool) or not goal_metrics._is_whole(days_per_week)):
         raise InvalidGoalError("days_per_week must be a whole number from 1 to 7")
     if kind is not None:
-        allowed = (goal_metrics.NIGHTS_A_WEEK,) if metric in goal_metrics.TIME_METRICS else _COACH_KINDS
+        allowed = (goal_metrics.EVERY_DAY, goal_metrics.NIGHTS_A_WEEK) if metric in goal_metrics.TIME_METRICS else _COACH_KINDS
         if kind not in allowed:
             raise InvalidGoalError(f"kind must be one of: {', '.join(allowed)}")
         if kind == goal_metrics.WEEKLY_TOTAL and metric not in goal_metrics.WEEKLY_METRICS:
@@ -60,7 +60,9 @@ def plan_set_goal(conn, metric: str, kind, days_per_week):
         if days_per_week is not None and have in (goal_metrics.EVERY_DAY, goal_metrics.WEEKLY_TOTAL):
             raise InvalidGoalError(
                 f"Your {metric.replace('_', ' ')} goal is {have.replace('_', ' ')}: "
-                "days_per_week would change its kind. Use kind=days_a_week to add a days-a-week goal"
+                "days_per_week would change its kind. Use kind="
+                + ("nights_a_week" if metric in goal_metrics.TIME_METRICS else "days_a_week")
+                + " to add one"
             )
         days = existing["days_per_week"] if days_per_week is None else days_per_week
         return existing, have, days
@@ -75,7 +77,7 @@ def plan_set_goal(conn, metric: str, kind, days_per_week):
         if metric not in goal_metrics.WEEKLY_METRICS and create_kind == goal_metrics.WEEKLY_TOTAL:
             raise InvalidGoalError("weekly_total is only for active_zone_minutes")
     elif days_per_week is None:
-        raise InvalidGoalError("days_per_week (1 to 7) is required for a days-a-week goal")
+        raise InvalidGoalError("days_per_week (1 to 7) is required for a days-a-week or nights-a-week goal")
     return None, create_kind, days_per_week
 
 

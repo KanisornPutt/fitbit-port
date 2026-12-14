@@ -1,8 +1,10 @@
 /* The body of a habit goal's card (design option B): a ring of hits out of the nights (days)
-   needed this week, the latest night's time (or day's value) large, and a chart of the last
-   14 nights above a footer line. A time goal (bedtime, wake time) draws the clock chart; a
-   daily goal set to "N days a week" keeps its bar chart. "This week / Last weeks" tabs browse
-   the last 8 weeks, and a tapped week shows its own nights. */
+   needed this week, the latest night's time (or day's value) large, and a chart of this week,
+   Monday to Sunday (RD-02), above a footer line. A time goal (bedtime, wake time) draws the
+   clock chart; a daily goal set to "N days a week" keeps its bar chart. "This week / Last
+   weeks" tabs browse the last 8 weeks, and a tapped week shows its own nights.
+   An every-day bedtime or wake time goal (RD-03) has no weeks: its ring is nights hit out of
+   those judged in the last 14, and its chart is those 14 nights. */
 
 import { useState } from 'react'
 import { METRIC_COLOR } from '../../lib/chart'
@@ -10,13 +12,30 @@ import { formatDay, formatShortDate } from '../../lib/dates'
 import { CountUp, Skeleton } from '../Motion'
 import { ProgressRing } from '../ui'
 import { ClockChart } from './ClockChart'
-import { type GoalFull, type HabitWeek, isTimeGoal, weeksMetRun } from './goalApi'
+import { type GoalDay, type GoalFull, type HabitWeek, type TimeNight, isEveryDayTime, isTimeGoal, weeksMetRun } from './goalApi'
 import { GoalHistory } from './GoalHistory'
 import { type GoalMetric, type HistoryStats, formatGoalValue, formatTimeOfDay, parseClock } from './goalMeta'
 import { HabitWeeks } from './HabitWeeks'
 import { WeekNav, WeekTabs } from './WeekTabs'
 
 const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? '' : 's'}`
+
+/** A week's days as bar-chart stats; today (still filling up) is marked. */
+function dayStats(daily: GoalDay[], todayKey: string): HistoryStats {
+  const days = daily.map((d) => ({ date: d.date, value: d.value, met: d.status === 'hit' ? true : d.status === 'miss' ? false : null, today: d.date === todayKey }))
+  const judged = days.filter((d) => d.met !== null)
+  return { days, judged: judged.length, met: judged.filter((d) => d.met).length, streak: 0 }
+}
+
+/** Nights hit in a row, back from the latest judged night; nights without data are skipped (D-G8). */
+export function nightStreak(nights: TimeNight[]): number {
+  let run = 0
+  for (const n of [...nights].reverse()) {
+    if (n.status === 'hit') run += 1
+    else if (n.status === 'miss') break
+  }
+  return run
+}
 
 export function HabitBody({
   goal,
@@ -36,9 +55,10 @@ export function HabitBody({
   extraLine?: React.ReactNode
 }) {
   const time = isTimeGoal(goal)
+  const everyDay = isEveryDayTime(goal)
   const bed = goal.metric === 'bedtime'
   const noun = time ? 'night' : 'day'
-  const needed = goal.needed ?? 0
+  const needed = everyDay ? (goal.judged ?? 0) : (goal.needed ?? 0)
   const hits = goal.hits ?? 0
   const color = METRIC_COLOR[meta.family]
   const weeks = (goal.past_weeks ?? []) as HabitWeek[]
@@ -47,7 +67,7 @@ export function HabitBody({
   const weekIndex = picked ?? weeks.length - 1
   const pastWeek = tab === 'weeks' ? weeks[weekIndex] : undefined
   const fmt = (v: number) => formatGoalValue(meta, v)
-  const perWeek = `${needed} ${needed === 1 ? noun : `${noun}s`} a week`
+  const perWeek = everyDay ? 'every night' : `${needed} ${needed === 1 ? noun : `${noun}s`} a week`
 
   // Ring: this week, or the week that is open on the Last weeks tab.
   const shownHits = pastWeek ? pastWeek.hits : hits
@@ -81,24 +101,26 @@ export function HabitBody({
 
   const lastWeek = weeks[weeks.length - 1]
   const run = weeksMetRun(weeks, goal.met)
-  const ringLabel = `${shownHits} of ${needed} ${noun}s ${pastWeek ? `in the week of ${formatShortDate(pastWeek.start)}` : 'this week'}${ringMet ? ', met' : ''}`
-
-  const weekStats = (w: HabitWeek): HistoryStats => {
-    const days = (w.daily ?? []).map((d) => ({ date: d.date, value: d.value, met: d.status === 'hit' ? true : d.status === 'miss' ? false : null, today: false }))
-    const judged = days.filter((d) => d.met !== null)
-    return { days, judged: judged.length, met: judged.filter((d) => d.met).length, streak: 0 }
-  }
+  const ringLabel = everyDay
+    ? `${shownHits} of ${needed} judged nights in the last 14`
+    : `${shownHits} of ${needed} ${noun}s ${pastWeek ? `in the week of ${formatShortDate(pastWeek.start)}` : 'this week'}${ringMet ? ', met' : ''}`
+  const streak = everyDay ? nightStreak(goal.recent ?? []) : 0
 
   let chart: React.ReactNode
   if (pastWeek) {
     const name = `the week of ${formatShortDate(pastWeek.start)}`
     chart = time ? (
-      <ClockChart nights={pastWeek.nights ?? []} target={goal.target} metric={goal.metric as 'bedtime' | 'wake_time'} todayKey="9999-12-31" label={name[0].toUpperCase() + name.slice(1)} />
+      <ClockChart nights={pastWeek.nights ?? []} target={goal.target} metric={goal.metric as 'bedtime' | 'wake_time'} todayKey="9999-12-31" label={name[0].toUpperCase() + name.slice(1)} weekdays />
     ) : (
-      <GoalHistory stats={weekStats(pastWeek)} target={goal.target} family={meta.family} unit={meta.unit} digits={meta.digits} duration={meta.duration} zeroBased={meta.accumulates} summaryLabel={name[0].toUpperCase() + name.slice(1)} />
+      <GoalHistory stats={dayStats(pastWeek.daily ?? [], '9999-12-31')} target={goal.target} family={meta.family} unit={meta.unit} digits={meta.digits} duration={meta.duration} zeroBased={meta.accumulates} summaryLabel={name[0].toUpperCase() + name.slice(1)} weekdays />
     )
-  } else if (time) {
-    chart = <ClockChart nights={goal.recent ?? goal.nights ?? []} target={goal.target} metric={goal.metric as 'bedtime' | 'wake_time'} todayKey={todayKey} label="Last 14 nights" />
+  } else if (everyDay) {
+    chart = <ClockChart nights={goal.recent ?? []} target={goal.target} metric={goal.metric as 'bedtime' | 'wake_time'} todayKey={todayKey} label="Last 14 nights" />
+  } else if (time && goal.nights) {
+    // RD-02: this week, Monday to Sunday, like the weekly total card.
+    chart = <ClockChart nights={goal.nights} target={goal.target} metric={goal.metric as 'bedtime' | 'wake_time'} todayKey={todayKey} label="This week" weekdays />
+  } else if (goal.daily) {
+    chart = <GoalHistory stats={dayStats(goal.daily, todayKey)} target={goal.target} family={meta.family} unit={meta.unit} digits={meta.digits} duration={meta.duration} zeroBased={meta.accumulates} summaryLabel="This week" weekdays todayKey={todayKey} />
   } else if (stats) {
     chart = <GoalHistory stats={stats} target={goal.target} family={meta.family} unit={meta.unit} digits={meta.digits} duration={meta.duration} zeroBased={meta.accumulates} />
   } else if (historyLoading) {
@@ -166,6 +188,16 @@ export function HabitBody({
             <>
               Week of {formatShortDate(pastWeek.start)}: <b className="font-semibold text-fg">{shownHits} of {count(needed, noun)}</b>
               {pastWeek.met === null ? ' · no data' : pastWeek.met ? ' · met' : ' · not met'}
+            </>
+          ) : everyDay ? (
+            <>
+              Last 14 nights: met on <b className="font-semibold text-fg">{shownHits} of {count(needed, noun)}</b>
+              {streak > 1 && (
+                <>
+                  {' · '}
+                  <b className="font-semibold text-good-text">{streak}-night streak</b>
+                </>
+              )}
             </>
           ) : tab === 'this' ? (
             <>

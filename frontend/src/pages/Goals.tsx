@@ -3,9 +3,10 @@ import { useLayoutEffect, useRef } from 'react'
 import { AddGoal } from '../components/goals/AddGoal'
 import { GoalCard } from '../components/goals/GoalCard'
 import { GoalIcon } from '../components/goals/GoalIcon'
+import { nightStreak } from '../components/goals/HabitBody'
 import { historyStats, kindSuffix, leversLine, metaFor, seriesMetric, type HistoryStats } from '../components/goals/goalMeta'
 import { Results } from '../components/goals/Results'
-import { type GoalFull, type GoalsResponse, type HabitWeek, fetchGoalSeries, fetchGoalsFull, isHabitGoal, isTimeGoal, isTotalWeekly, saveGoalOrder, weeksMetRun } from '../components/goals/goalApi'
+import { type GoalFull, type GoalsResponse, type HabitWeek, fetchGoalSeries, fetchGoalsFull, isEveryDayTime, isHabitGoal, isTimeGoal, isTotalWeekly, saveGoalOrder, weeksMetRun } from '../components/goals/goalApi'
 import { Skeleton } from '../components/Motion'
 import { Card, EmptyState, Masthead, StoryHeadline, StorySkeleton } from '../components/ui'
 import { localDateKey } from '../lib/dates'
@@ -16,6 +17,7 @@ const HISTORY_DAYS = 14
 /** A goal's current run: days for a daily goal, weeks met for a habit goal (N nights or days a week). */
 function runOf(g: GoalFull, s: HistoryStats | null): { n: number; unit: 'day' | 'week' } {
   if (isHabitGoal(g)) return { n: weeksMetRun((g.past_weeks ?? []) as HabitWeek[], g.met), unit: 'week' }
+  if (isEveryDayTime(g)) return { n: nightStreak(g.recent ?? []), unit: 'day' }
   return { n: s?.streak ?? 0, unit: 'day' }
 }
 

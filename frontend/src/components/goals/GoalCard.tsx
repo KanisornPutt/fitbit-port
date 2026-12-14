@@ -13,7 +13,7 @@ import { plural } from '../../lib/format'
 import { CountUp, Skeleton } from '../Motion'
 import { drawProps, useInnerMotion } from '../../lib/motion'
 import { Button, Card, Metric, ProgressRing, StatusPill } from '../ui'
-import { type GoalFull, type PastWeek, deleteGoal, isHabitGoal, isTimeGoal, isTotalWeekly, updateGoal } from './goalApi'
+import { type GoalFull, type PastWeek, deleteGoal, isEveryDayTime, isHabitGoal, isTimeGoal, isTotalWeekly, updateGoal } from './goalApi'
 import { DurationTarget } from './DurationTarget'
 import { GoalHistory } from './GoalHistory'
 import { GoalIcon } from './GoalIcon'
@@ -79,7 +79,9 @@ export function GoalCard({
   const [error, setError] = useState<string | null>(null)
   const invalid = error !== null
   const weekly = isTotalWeekly(goal)
-  const habit = isHabitGoal(goal)
+  // An every-day bedtime / wake time goal (RD-03) uses the habit card too, with no weeks.
+  const everyDayTime = isEveryDayTime(goal)
+  const habit = isHabitGoal(goal) || everyDayTime
   const time = isTimeGoal(goal)
   // Days (nights) a week: only goals already judged that way have it; the kind itself never changes here.
   const hasDays = goal.days_per_week != null
@@ -273,7 +275,7 @@ export function GoalCard({
 
       {mode === 'delete' && (
         <div role="alertdialog" aria-label={`Delete ${title} goal?`} className="flex flex-wrap items-center gap-3 rounded-[14px] bg-surface-2 p-3">
-          <span className="text-[0.9375rem] font-semibold text-fg">Delete this {meta.label.toLowerCase()} goal ({time ? (goal.metric === 'bedtime' ? 'by ' : 'by ') : ''}{fmt(goal.target)}{weekly ? ' a week' : habit ? `, ${goal.needed} ${time ? 'nights' : 'days'} a week` : goalKind(goal) === 'every_day' ? ' every day' : ''})? This can't be undone.</span>
+          <span className="text-[0.9375rem] font-semibold text-fg">Delete this {meta.label.toLowerCase()} goal ({time ? (goal.metric === 'bedtime' ? 'by ' : 'by ') : ''}{fmt(goal.target)}{weekly ? ' a week' : everyDayTime ? ' every night' : habit ? `, ${goal.needed} ${time ? 'nights' : 'days'} a week` : goalKind(goal) === 'every_day' ? ' every day' : ''})? This can't be undone.</span>
           <Button type="button" disabled={remove.isPending} onClick={() => remove.mutate(goal.id)}>
             {remove.isPending ? 'Deleting…' : 'Delete goal'}
           </Button>

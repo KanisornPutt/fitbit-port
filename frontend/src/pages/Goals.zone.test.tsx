@@ -107,7 +107,8 @@ describe('zone minutes days-a-week card', () => {
     expect(within(card).getByText(/^This week:/)).toHaveTextContent('This week: 2 of 5 days so far · last week missed (4 of 5)')
     expect(within(card).getByText(/^target/)).toHaveTextContent('target 20m · 5 days a week')
     expect(within(card).getByRole('button', { name: 'Last weeks' })).toBeInTheDocument()
-    expect(await within(card).findByRole('group', { name: /Last 14 days/ })).toBeInTheDocument()
+    // RD-02: this week, Monday to Sunday.
+    expect(within(card).getByRole('group', { name: /^This week: goal met on 2 of 3 days/ })).toBeInTheDocument()
     expect(screen.getByRole('article', { name: 'Active zone minutes · weekly total' })).toBeInTheDocument()
     const urls = fetchMock.mock.calls.map((c) => String(c[0]))
     expect(urls.some((u) => u.includes('metric=active_zone_minutes_total'))).toBe(true)

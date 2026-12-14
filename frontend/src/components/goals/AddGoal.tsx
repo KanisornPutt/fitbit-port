@@ -44,6 +44,7 @@ export function AddGoal({ existing, emphasised = false }: { existing: Goal[]; em
   // The kind in use: the chosen one when this metric offers a choice, else none.
   const kind: GoalKind | null = choices ? (choices.includes(chosen) ? chosen : choices[0]) : null
   const daysAWeek = kind === 'days_a_week'
+  const nightsAWeek = kind === 'nights_a_week'
   const meta = metaFor(metric, daysAWeek)
   const [target, setTarget] = useState(() => String(meta.suggestions[1] ?? ''))
   const [error, setError] = useState<string | null>(null)
@@ -97,11 +98,11 @@ export function AddGoal({ existing, emphasised = false }: { existing: Goal[]; em
       return
     }
     setError(null)
-    mutation.mutate(isTime || daysAWeek ? { metric, target: parsed, days_per_week: days } : { metric, target: parsed })
+    mutation.mutate(nightsAWeek || daysAWeek ? { metric, target: parsed, days_per_week: days } : { metric, target: parsed })
   }
 
   const kindTaken = kind !== null && takenKinds.includes(kind)
-  const step = isTime ? 2 : choices ? 3 : 2
+  const step = choices ? 3 : 2
   const lower = LOWER_IS_BETTER.has(metric)
   const avgSuggestion = avg28 === null ? null : avg28 >= 1000 ? Math.round(avg28 / 100) * 100 : Math.round(avg28)
   const suggestions = isTime ? [] : Array.from(new Set([...meta.suggestions, ...(avgSuggestion ? [avgSuggestion] : [])]))
@@ -234,7 +235,7 @@ export function AddGoal({ existing, emphasised = false }: { existing: Goal[]; em
             ))}
           </div>
           )}
-          {(isTime || daysAWeek) && <DaysPerWeek value={days} onChange={setDays} noun={isTime ? 'nights' : 'days'} />}
+          {(nightsAWeek || daysAWeek) && <DaysPerWeek value={days} onChange={setDays} noun={nightsAWeek ? 'nights' : 'days'} />}
           <p id={`${id}-hint`} className="m-0 text-sm text-fg-muted">
             {invalid ? (
               <span className="font-semibold text-attention-text">{error}</span>

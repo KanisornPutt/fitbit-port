@@ -6,6 +6,8 @@
 import { formatDuration } from '../../lib/duration'
 import { formatCompact, formatNumber } from '../../lib/format'
 import { formatDay, formatShortDate } from '../../lib/dates'
+
+export const WEEKDAY_LETTER = ['M', 'T', 'W', 'T', 'F', 'S', 'S']
 import { METRIC_COLOR, type MetricKey } from '../../lib/chart'
 import type { HistoryStats } from './goalMeta'
 import { barAnchor, useChartTip } from '../ChartTooltip'
@@ -23,6 +25,8 @@ export function GoalHistory({
   zeroBased,
   duration = false,
   summaryLabel,
+  weekdays = false,
+  todayKey,
 }: {
   stats: HistoryStats
   target: number
@@ -35,6 +39,9 @@ export function GoalHistory({
   duration?: boolean
   /** Names a finished week ("The week of Dec 7"): the summary then has no streak. */
   summaryLabel?: string
+  /** RD-02: a Monday-to-Sunday week: one weekday letter under each bar, today in bold. */
+  weekdays?: boolean
+  todayKey?: string
 }) {
   const color = METRIC_COLOR[family]
   const values = stats.days.map((d) => d.value).filter((v): v is number => v !== null)
@@ -117,10 +124,20 @@ export function GoalHistory({
         </div>
         {tip.node}
       </div>
-      <div aria-hidden="true" className="flex justify-between text-xs text-fg-muted">
-        <span>{formatShortDate(first.date)}</span>
-        <span>{last.today ? 'Today' : formatShortDate(last.date)}</span>
-      </div>
+      {weekdays ? (
+        <div aria-hidden="true" className="flex gap-[3px] text-xs text-fg-muted">
+          {stats.days.map((d, i) => (
+            <span key={d.date} className={`min-w-0 flex-1 text-center ${d.date === todayKey ? 'font-bold text-fg' : ''}`}>
+              {WEEKDAY_LETTER[i]}
+            </span>
+          ))}
+        </div>
+      ) : (
+        <div aria-hidden="true" className="flex justify-between text-xs text-fg-muted">
+          <span>{formatShortDate(first.date)}</span>
+          <span>{last.today ? 'Today' : formatShortDate(last.date)}</span>
+        </div>
+      )}
       <figcaption className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-fg-muted">
         <span className="inline-flex items-center gap-1.5">
           <i aria-hidden="true" className="inline-block h-3 w-3 rounded-[3px]" style={{ background: color.fill }} />

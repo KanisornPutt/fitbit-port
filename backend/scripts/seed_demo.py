@@ -544,8 +544,8 @@ def main(argv: list[str] | None = None) -> None:
         log_journal(date=d, felt_rating=rating, note=note, mood_tags=tags, factors=factors, **h)
 
     # RG-11 / RG-19: steps every day AND 10,000 on 5 days a week, zone minutes as a weekly total
-    # (150) and 20 on 5 days a week, a 7h sleep goal, plus a bedtime (23:00) and wake time (07:00)
-    # goal, 5 nights each.
+    # (150) and 20 on 5 days a week, a 7h sleep goal, a bedtime (23:00) and a wake time (07:00) on
+    # 5 nights a week, and an every-day wake time (07:30, RD-03).
     create_goal(GoalCreate(metric="steps", target=STEPS_GOAL))
     create_goal(GoalCreate(metric="steps", target=10000, days_per_week=5))
     create_goal(GoalCreate(metric="active_zone_minutes", target=150))
@@ -553,6 +553,7 @@ def main(argv: list[str] | None = None) -> None:
     create_goal(GoalCreate(metric="sleep_minutes_per_night", target=7 * 60))  # shows in bed vs asleep and the levers line (RG-10)
     create_goal(GoalCreate(metric="bedtime", target=23 * 60, days_per_week=5))
     create_goal(GoalCreate(metric="wake_time", target=7 * 60, days_per_week=5))
+    create_goal(GoalCreate(metric="wake_time", target=7 * 60 + 30))  # RD-03: every day
     with get_connection() as conn:  # RHR / HRV are results, not goals (RG-04)
         conn.execute("DELETE FROM goals WHERE metric IN ('resting_heart_rate_bpm', 'heart_rate_variability_ms')")
         conn.commit()

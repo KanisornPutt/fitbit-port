@@ -6,6 +6,7 @@
 
 import { METRIC_COLOR } from '../../lib/chart'
 import { formatDay, formatShortDate } from '../../lib/dates'
+import { WEEKDAY_LETTER } from './GoalHistory'
 import { barAnchor, useChartTip } from '../ChartTooltip'
 import { useMeasuredWidth } from '../vitals/chartMath'
 import type { TimeNight } from './goalApi'
@@ -24,6 +25,7 @@ export function ClockChart({
   metric,
   todayKey,
   label,
+  weekdays = false,
 }: {
   nights: TimeNight[]
   /** Goal time, minutes after midnight. */
@@ -32,6 +34,8 @@ export function ClockChart({
   todayKey: string
   /** Names the chart: "Last 14 nights" or "The week of Dec 7". */
   label: string
+  /** RD-02: a Monday-to-Sunday week: one weekday letter under each night, today in bold. */
+  weekdays?: boolean
 }) {
   const color = METRIC_COLOR.sleep
   const bed = metric === 'bedtime'
@@ -120,12 +124,22 @@ export function ClockChart({
                 </g>
               )
             })}
-            <text x={L} y={H - 6} fill="var(--fg-muted)">
-              {formatShortDate(first.date)}
-            </text>
-            <text x={W - R} y={H - 6} textAnchor="end" fill="var(--fg-muted)">
-              {last.date === todayKey ? 'Today' : formatShortDate(last.date)}
-            </text>
+            {weekdays ? (
+              parsed.map((p, i) => (
+                <text key={`wd-${p.night.date}`} x={x(i)} y={H - 6} textAnchor="middle" fill={p.night.date === todayKey ? 'var(--fg)' : 'var(--fg-muted)'} fontWeight={p.night.date === todayKey ? 700 : 400}>
+                  {WEEKDAY_LETTER[i]}
+                </text>
+              ))
+            ) : (
+              <>
+                <text x={L} y={H - 6} fill="var(--fg-muted)">
+                  {formatShortDate(first.date)}
+                </text>
+                <text x={W - R} y={H - 6} textAnchor="end" fill="var(--fg-muted)">
+                  {last.date === todayKey ? 'Today' : formatShortDate(last.date)}
+                </text>
+              </>
+            )}
             {parsed.map((p, i) => (
               <rect
                 key={`hit-${p.night.date}`}

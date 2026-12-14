@@ -48,11 +48,15 @@ export type GoalFull = Goal & {
   /** Time goals: the 7 nights of this week and the last 14 nights, oldest first. */
   nights?: TimeNight[]
   recent?: TimeNight[]
+  /** Every-day time goals: nights judged out of the last 14. */
+  judged?: number
 }
 
 export type GoalsResponse = { goals: GoalFull[]; results?: GoalResult[] }
 
 export const isTimeGoal = (g: { metric: string }) => g.metric === 'bedtime' || g.metric === 'wake_time'
+/** RD-01: a bedtime / wake time goal judged every night (no nights a week). */
+export const isEveryDayTime = (g: GoalFull) => isTimeGoal(g) && g.days_per_week == null
 /** A goal judged by hits out of N a week: a time goal, or a daily goal with days a week on. */
 export const isHabitGoal = (g: GoalFull) => g.period === 'week' && g.needed != null
 /** The weekly total goal (active zone minutes): a per-week sum, not hits. */
