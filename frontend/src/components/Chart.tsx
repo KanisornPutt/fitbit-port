@@ -27,9 +27,13 @@ import {
   Tooltip,
   XAxis,
   YAxis,
+  usePlotArea,
+  useYAxisScale,
 } from 'recharts'
 import { AXIS_TICK, GRID, METRIC_COLOR, type MetricKey, type XFormat, niceTicks, tooltipProps, useChartAnimation, xTickFormatterFor } from '../lib/chart'
 import { formatNumber } from '../lib/format'
+import { REF_GUTTER, REF_GUTTER_MIN_WIDTH, type RefLabel, RefLabels } from './RefLabels'
+import { useElementWidth } from './sleep/useElementWidth'
 import { LegendItem } from './ui'
 
 export type ChartSeries = {
@@ -44,6 +48,31 @@ export type ChartSeries = {
 export type ChartPoint = { date: string } & Record<string, number | string | null | undefined>
 
 type RefLine = { value: number; label: string }
+
+/** Option A labels inside a recharts chart: reads the plot area and y scale from the chart. */
+function TrendRefLabels({ goal, baseline }: { goal?: RefLine; baseline?: RefLine }) {
+  const plot = usePlotArea()
+  const scale = useYAxisScale()
+  if (!plot || !scale) return null
+  const labels: RefLabel[] = []
+  for (const [line, kind] of [
+    [goal, 'goal'],
+    [baseline, 'avg'],
+  ] as const) {
+    if (!line) continue
+    const y = scale(line.value)
+    if (typeof y !== 'number' || Number.isNaN(y)) continue
+    labels.push({ y, ...splitRefLabel(line.label), kind })
+  }
+  return <RefLabels x={plot.x + plot.width} top={plot.y} bottom={plot.y + plot.height} labels={labels} />
+}
+
+/** "28-day avg 63" → name "28-day avg", value "63"; "pace 30/day · 210/week" → "pace", "30/day". */
+export function splitRefLabel(label: string): { name: string; value: string } {
+  const first = label.split(' · ')[0]
+  const m = /^(.*?)\s+(\S*\d\S*)$/.exec(first)
+  return m ? { name: m[1], value: m[2] } : { name: first, value: '' }
+}
 
 export function TrendChart({
   data,
@@ -104,11 +133,16 @@ export function TrendChart({
   const ticks = yTicks ?? niceTicks(lo, hi)
   const domain: [number, number] = yDomain ?? (ticks.length ? [ticks[0], ticks[ticks.length - 1]] : [lo, hi])
 
+  // Option A (2026-12-14): goal and average are named at the right end of their lines when
+  // the chart is wide enough; narrower, the legend names them.
+  const [boxRef, boxWidth] = useElementWidth<HTMLDivElement>()
+  const gutter = !!(goal || baseline) && boxWidth >= REF_GUTTER_MIN_WIDTH
+
   return (
     <figure className="m-0 min-w-0" role="group" aria-label={ariaLabel}>
-      <div className="mb-1 text-xs text-fg-muted">{unit}</div>
+      <div ref={boxRef} className="mb-1 text-xs text-fg-muted">{unit}</div>
       <ResponsiveContainer width="100%" aspect={aspect} minHeight={minHeight} maxHeight={maxHeight}>
-        <ComposedChart data={data} margin={{ top: 22, right: 12, bottom: 0, left: 0 }} accessibilityLayer>
+        <ComposedChart data={data} margin={{ top: 22, right: gutter ? REF_GUTTER : 12, bottom: 0, left: 0 }} accessibilityLayer>
           <CartesianGrid {...GRID} />
           {band && (
             <ReferenceArea
@@ -201,19 +235,19 @@ export function TrendChart({
               ifOverflow="extendDomain"
             />
           )}
+          {gutter && <TrendRefLabels goal={goal} baseline={baseline} />}
         </ComposedChart>
       </ResponsiveContainer>
-      {/* Goal and average lines are named here, not on the plot, where their labels ran into
-          the bars (2026-12-14). With one series only the lines are listed. */}
-      {(series.length > 1 || goal || baseline) && (
+      {/* Series, and the goal / average lines when the chart is too narrow to name them on the right. */}
+      {(series.length > 1 || (!gutter && (goal || baseline))) && (
         <figcaption className="mt-2.5 flex flex-wrap gap-x-4 gap-y-1.5 text-sm" data-testid="chart-legend">
           {series.length > 1 && series.map((s) => (
             <LegendItem key={s.key} color={s.kind === 'bar' ? METRIC_COLOR[s.metric].fill : METRIC_COLOR[s.metric].text}>
               {s.label}
             </LegendItem>
           ))}
-          {goal && <LegendItem color="var(--ink-text)" kind="dashed">{goal.label}</LegendItem>}
-          {baseline && <LegendItem color="var(--fg-muted)" kind="dotted">{baseline.label}</LegendItem>}
+          {goal && !gutter && <LegendItem color="var(--ink-text)" kind="dashed">{goal.label}</LegendItem>}
+          {baseline && !gutter && <LegendItem color="var(--fg-muted)" kind="dotted">{baseline.label}</LegendItem>}
         </figcaption>
       )}
       {footer && <div className="mt-2.5">{footer}</div>}

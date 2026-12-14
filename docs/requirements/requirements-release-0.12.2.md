@@ -273,3 +273,14 @@ You found "Week in review" and "Coach's view" redundant, and picked option 1: me
 - **The coach reads past weekly reviews** with `get_weekly_reviews` (see RWR-03 above).
 - **Chart labels:** you prefer labels on the chart (as on Steps) over the legend. Options are being discussed; the change is not made yet.
 - **Checks:** 880 backend tests pass.
+
+## Chart labels, option A (2026-12-14, branch `chart-labels-a`)
+
+You picked option A from three mockups: goal and average labels sit just past the right end of their lines. You may still keep the `release-0.12.2` version, where the labels are in the legend.
+- **Layout.**
+  - `components/RefLabels.tsx` draws a strip 84 px wide on the right of each chart, wherever the chart is at least 360 px wide.
+  - Each label is a short name over its value ("goal / 8h", "7-day avg / 6h 58m", "28-day avg / 56"), joined to its line by a small tick.
+  - When the two lines are close, their labels move apart.
+  - Narrower charts (phones) list the lines in the legend instead.
+- **Charts using it:** Sleep "The past seven nights", the Steps chart, and the shared `TrendChart` (Active zone minutes and others). Steps bar values are now drawn over the goal line with a halo, like the sleep chart's.
+- **Checks:** 629 frontend tests pass and `tsc` is clean. `ui-check.js` on the demo Sleep, Activity and Goals pages at 1512 light, and 1920 and 375 dark, found no problems, apart from the "Daily target" label on Goals, which was flagged before this change.

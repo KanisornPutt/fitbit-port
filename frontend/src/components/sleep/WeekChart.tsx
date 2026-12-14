@@ -3,6 +3,7 @@
    average. Unsynced nights are a dashed outline marked "not synced". Bespoke
    SVG (as in the mockup) because Recharts can't mark naps and gaps this way. */
 
+import { REF_GUTTER, REF_GUTTER_MIN_WIDTH, RefLabels } from '../RefLabels'
 import { formatDay, formatShortDate, formatWeekday } from '../../lib/dates'
 import { formatDuration } from '../../lib/duration'
 import { growProps, useInnerMotion } from '../../lib/motion'
@@ -61,7 +62,9 @@ export function WeekChart({
   const h = chartHeightFor(w)
   const small = w < 560
   const l = small ? 38 : 46
-  const r = 12
+  // Option A: a strip on the right names the goal and average lines when there is room.
+  const gutter = w >= REF_GUTTER_MIN_WIDTH
+  const r = gutter ? REF_GUTTER : 12
   const t = small ? 26 : 32
   const b = small ? 42 : 48
   const iw = Math.max(0, w - l - r)
@@ -191,6 +194,17 @@ export function WeekChart({
                 <line x1={l} x2={w - r} y1={Y(average)} y2={Y(average)} stroke="var(--fg-muted)" strokeWidth={1.5} strokeDasharray="2 3" />
               </>
             )}
+            {gutter && (
+              <RefLabels
+                x={w - r}
+                top={t}
+                bottom={t + ih}
+                labels={[
+                  { y: Y(goal), name: 'goal', value: formatDuration(goal), kind: 'goal' },
+                  ...(average !== null ? [{ y: Y(average), name: '7-day avg', value: formatDuration(average), kind: 'avg' as const }] : []),
+                ]}
+              />
+            )}
             {/* Each night's value and nap tags, drawn after the goal and average lines so a line never runs
                 through it (the halo in T masks the line behind the text). */}
             {dates.map((d, i) => {
@@ -241,10 +255,12 @@ export function WeekChart({
           <i aria-hidden="true" className="inline-block h-3 w-3 rounded-[3px] border-[1.5px] border-sleep-text bg-sleep-nap" />
           Nap
         </span>
-        <LegendItem color="var(--ink-text)" kind="dashed">
-          {formatDuration(goal)} goal
-        </LegendItem>
-        {average !== null && (
+        {!gutter && (
+          <LegendItem color="var(--ink-text)" kind="dashed">
+            {formatDuration(goal)} goal
+          </LegendItem>
+        )}
+        {!gutter && average !== null && (
           <LegendItem color="var(--fg-muted)" kind="dotted">
             7-day average {formatDuration(average)}
           </LegendItem>

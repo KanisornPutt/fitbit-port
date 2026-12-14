@@ -2,6 +2,7 @@
    a check above days that met it, and today hatched "so far". Bespoke SVG so
    today's in-progress bar and the checks read without any text. */
 
+import { REF_GUTTER, REF_GUTTER_MIN_WIDTH, RefLabels } from '../RefLabels'
 import { niceTicks } from '../../lib/chart'
 import { formatDay, formatShortDate, formatWeekday } from '../../lib/dates'
 import { formatCompact, formatNumber } from '../../lib/format'
@@ -17,7 +18,9 @@ export function StepsChart({ points, goal, todayKey }: { points: DayPoint[]; goa
   const h = chartHeightFor(w)
   const small = w < 560
   const l = small ? 40 : 48
-  const r = 12
+  // Option A (2026-12-14): the goal is named in a strip on the right, as on every chart.
+  const gutter = goal !== null && w >= REF_GUTTER_MIN_WIDTH
+  const r = gutter ? REF_GUTTER : 12
   const t = small ? 26 : 30
   const b = small ? 40 : 46
   const iw = Math.max(0, w - l - r)
@@ -77,7 +80,6 @@ export function StepsChart({ points, goal, todayKey }: { points: DayPoint[]; goa
             {points.map((p, i) => {
               const cx = l + band * i + band / 2
               const isToday = p.date === todayKey
-              const met = goal !== null && p.value !== null && p.value >= goal && !isToday
               const showLabel = i % labelEvery === (points.length - 1) % labelEvery
               return (
                 <g key={p.date}>
@@ -111,18 +113,6 @@ export function StepsChart({ points, goal, todayKey }: { points: DayPoint[]; goa
                         strokeWidth={isToday ? 1.5 : undefined}
                         strokeDasharray={isToday ? '4 3' : undefined}
                       />
-                      {showValues ? (
-                        <text x={cx} y={Y(p.value) - 8} textAnchor="middle" fontSize={13} fontWeight={700} fill={met ? 'var(--good-text)' : isToday ? 'var(--ink-text)' : 'var(--fg)'}>
-                          {met ? '✓ ' : ''}
-                          {formatCompact(p.value)}
-                        </text>
-                      ) : (
-                        met && (
-                          <text x={cx} y={Y(p.value) - 6} textAnchor="middle" fontSize={12} fontWeight={700} fill="var(--good-text)">
-                            ✓
-                          </text>
-                        )
-                      )}
                     </>
                   )}
                 </g>
@@ -131,16 +121,34 @@ export function StepsChart({ points, goal, todayKey }: { points: DayPoint[]; goa
             {goal !== null && (
               <>
                 <line x1={l} x2={w - r} y1={Y(goal)} y2={Y(goal)} stroke="var(--ink-text)" strokeWidth={2} strokeDasharray="6 4" />
-                {!small && (
-                  <>
-                    <rect x={w - r - 92} y={Y(goal) - 21} width={92} height={18} fill="var(--surface)" />
-                    <text x={w - r} y={Y(goal) - 7} textAnchor="end" fontSize={13} fontWeight={700} fill="var(--ink-text)">
-                      goal {formatCompact(goal)}
-                    </text>
-                  </>
+                {gutter && (
+                  <RefLabels x={w - r} top={t} bottom={t + ih} labels={[{ y: Y(goal), name: 'goal', value: formatCompact(goal), kind: 'goal' }]} />
                 )}
               </>
             )}
+            {/* Bar values after the goal line, with a halo, so the line never runs through them. */}
+            {points.map((p) => {
+              if (p.value === null) return null
+              const cx = l + band * points.indexOf(p) + band / 2
+              const isToday = p.date === todayKey
+              const met = goal !== null && p.value >= goal && !isToday
+              return (
+                <g key={p.date}>
+                        {showValues ? (
+                          <text x={cx} y={Y(p.value) - 8} textAnchor="middle" fontSize={13} fontWeight={700} stroke="var(--surface)" strokeWidth={4} strokeLinejoin="round" style={{ paintOrder: 'stroke' }} fill={met ? 'var(--good-text)' : isToday ? 'var(--ink-text)' : 'var(--fg)'}>
+                            {met ? '✓ ' : ''}
+                            {formatCompact(p.value)}
+                          </text>
+                        ) : (
+                          met && (
+                            <text x={cx} y={Y(p.value) - 6} textAnchor="middle" fontSize={12} fontWeight={700} stroke="var(--surface)" strokeWidth={4} strokeLinejoin="round" style={{ paintOrder: 'stroke' }} fill="var(--good-text)">
+                              ✓
+                            </text>
+                          )
+                        )}
+                </g>
+              )
+            })}
             {points.map((p, i) => (
               <rect key={p.date} x={l + band * i} y={t} width={band} height={ih} fill="transparent" className="outline-offset-[-2px] focus-visible:outline-2 focus-visible:outline-ink-text" {...tip.bind(i)} />
             ))}
@@ -161,9 +169,11 @@ export function StepsChart({ points, goal, todayKey }: { points: DayPoint[]; goa
         </span>
         {goal !== null && (
           <>
-            <LegendItem color="var(--ink-text)" kind="dashed">
-              {formatNumber(goal)} goal
-            </LegendItem>
+            {!gutter && (
+              <LegendItem color="var(--ink-text)" kind="dashed">
+                {formatNumber(goal)} goal
+              </LegendItem>
+            )}
             <span className="inline-flex items-center gap-1 text-good-text">✓ goal met</span>
           </>
         )}
