@@ -2,23 +2,24 @@
 
 All notable changes to FitBit Port. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.12.3] — 2026-12-14
 
-One Google account per database, wiping and restoring data from Settings, and a new importer for Google Health's Takeout export. Targeted for 0.12.0.
+Habit goals: goals are things you can decide to do. Bedtime and wake time are new goals, a goal can count every day or N days a week, and sleep score, resting heart rate and HRV move to a Results section as context. Released together with 0.12.0, 0.12.1 and 0.12.2, which were built but not tagged on their own. Requirements: [requirements-habit-goals.md](docs/requirements/requirements-habit-goals.md).
 
 ### Added
-- **One account per database, Disconnect and Wipe data.** Sign-in now checks which Google account it is before saving anything. The first sign-in records the account, and a different account is refused with a pointer to Wipe data, so two people's data never mix. **Disconnect** revokes and deletes the sign-in and keeps the data. **Wipe data** (last card in Settings, type `WIPE`) always makes a kept-forever `fitbit-before-wipe-…` backup first, then clears everything that belongs to the person and keeps your preferences, backups and logs. Requirements: [requirements-account-switch.md](docs/requirements/requirements-account-switch.md).
-- **Restore a backup from Settings.** **Backups → Restore…**: pick a backup (or a file), check it, see what you'd lose, then restore. A kept-forever `fitbit-before-restore-…` backup is made first, so a restore can be undone. Your current sign-in, backup folder and schedule are kept. A backup from a different account is refused. Requirements: [requirements-backup-restore.md](docs/requirements/requirements-backup-restore.md).
-- **Import from Google Takeout (Google Health CSV export).** **History → Import from Google Takeout** reads the `.zip` in place (or the extracted folder, or several parts), checks whose export it is, previews what's new and fills only the gaps: data already fetched from Google is never changed. Built and checked against a real export: watch-only steps and distance, every source for active energy, newest version of each sleep, workouts the API already has under another ID skipped. Location, social and survey files are never opened. Requirements: [requirements-takeout-import.md](docs/requirements/requirements-takeout-import.md); guide: [takeout-import.md](docs/guides/takeout-import.md).
+- **Bedtime and wake time goals.** Bedtime is judged on when you settle down (the start of the main sleep). The time you fell asleep is shown beside it for reference. Wake time is your final wake-up. Both count at or before the target. Each can be **every day** (every night judged) or **N nights a week** (default 5). A night with no data is neither a hit nor a miss. Naps never count.
+- **Goals on N days a week.** Steps, active energy, total calories, sleep and zone minutes (with a daily target) can count on N days a week, next to the every-day goal (weekly total for zone minutes). You can have one goal of each kind per metric. The add form asks "How often", and card titles name the kind ("Steps · every day", "Bedtime · 5 nights a week").
+- **Habit cards.** A ring of hits out of what the week needs, the latest time or value large, and this week's chart, Monday to Sunday. The "Last weeks" tab shows your past 8 weeks, and you can tap a week to see its days. Every-day bedtime and wake time cards show the last 14 nights instead.
+- **Results.** Sleep score, resting heart rate and HRV now sit in a Results section on Goals: this week against last week and your usual range, with a plain word (steady, better or worse). They are context, not goals.
+- **Your levers.** With a bedtime or wake time goal, the Goals page and the sleep goal card show "Your levers: bed by X, up by Y". The sleep goal card shows time in bed as well as time asleep (still judged on time asleep).
+- **The coach** can read and set the new goals: `set_goal` takes a `kind`, and with two goals for one metric it asks which one you mean. It refuses resting heart rate and HRV goals and says why.
 
 ### Changed
-- **Bring back minute detail** checks the backup's account: a different account is refused, a backup made before 0.12.0 merges with a warning.
-- While a wipe, restore or import runs, the scheduled sync, History fetch and the coach's warm session pause, and other changes answer "Busy" until it ends.
+- **Resting heart rate and HRV goals are removed.** Existing ones are deleted when the app starts, because they are results, not habits.
+- **One goal line per chart.** Where one goal line is shown (Activity, Sleep, the sleep score's duration part), the every-day goal is used first, then the days-a-week one.
+- **Settings order:** Connection, Sync, Appearance, Health profile and Coach come first, then History, Backups, Logs and Wipe data.
 
-### Fixed
-- **Settings → "On this page": clicking Wipe data highlighted Backups.** The smooth scroll passed the other cards, they took the highlight, and the last cards can't scroll up far enough to take it back. The clicked card now keeps the highlight until the scroll ends, the bottom of the page highlights the last card, and the top highlights the first.
-
-## [0.12.2] — not released (built on `release-0.12.2`, to follow 0.12.1)
+## [0.12.2] — 2026-12-14
 
 An early-warning signal when several vitals drift together, and a weekly review that writes itself. Requirements: [requirements-release-0.12.2.md](docs/requirements/requirements-release-0.12.2.md).
 
@@ -42,7 +43,7 @@ An early-warning signal when several vitals drift together, and a weekly review 
 - Coach lines (weekly review and morning digest) are no longer cut off with "…" when they run a little long.
 - A long weekly review is saved whole. The save limit was below the longest review the app allows, so a wordy week could lose its last lines, "Next week:" included. A review with no opening paragraph now shows as a list instead of one raw block.
 
-## [0.12.1] — not released (built on `release-0.12.1`, to follow 0.12.0)
+## [0.12.1] — 2026-12-14
 
 Allowed addresses from `.env`, a dev-only page to see the motion that demo data can't set off, and nap detail. Requirements: [requirements-release-0.12.1.md](docs/requirements/requirements-release-0.12.1.md), [requirements-naps.md](docs/requirements/requirements-naps.md).
 
@@ -55,6 +56,22 @@ Allowed addresses from `.env`, a dev-only page to see the motion that demo data 
 ### Fixed
 - **Insights left big gaps between cards** on wide screens, because cards in a row shared its height. The middle cards now stack in two columns like Today, each card at its natural height.
 - **The Undo bar on a coach try ran along the bottom of the whole Coach notes card** instead of the try you answered. Found with the new preview page.
+
+## [0.12.0] — 2026-12-14
+
+One Google account per database, wiping and restoring data from Settings, and a new importer for Google Health's Takeout export.
+
+### Added
+- **One account per database, Disconnect and Wipe data.** Sign-in now checks which Google account it is before saving anything. The first sign-in records the account, and a different account is refused with a pointer to Wipe data, so two people's data never mix. **Disconnect** revokes and deletes the sign-in and keeps the data. **Wipe data** (last card in Settings, type `WIPE`) always makes a kept-forever `fitbit-before-wipe-…` backup first, then clears everything that belongs to the person and keeps your preferences, backups and logs. Requirements: [requirements-account-switch.md](docs/requirements/requirements-account-switch.md).
+- **Restore a backup from Settings.** **Backups → Restore…**: pick a backup (or a file), check it, see what you'd lose, then restore. A kept-forever `fitbit-before-restore-…` backup is made first, so a restore can be undone. Your current sign-in, backup folder and schedule are kept. A backup from a different account is refused. Requirements: [requirements-backup-restore.md](docs/requirements/requirements-backup-restore.md).
+- **Import from Google Takeout (Google Health CSV export).** **History → Import from Google Takeout** reads the `.zip` in place (or the extracted folder, or several parts), checks whose export it is, previews what's new and fills only the gaps: data already fetched from Google is never changed. Built and checked against a real export: watch-only steps and distance, every source for active energy, newest version of each sleep, workouts the API already has under another ID skipped. Location, social and survey files are never opened. Requirements: [requirements-takeout-import.md](docs/requirements/requirements-takeout-import.md); guide: [takeout-import.md](docs/guides/takeout-import.md).
+
+### Changed
+- **Bring back minute detail** checks the backup's account: a different account is refused, a backup made before 0.12.0 merges with a warning.
+- While a wipe, restore or import runs, the scheduled sync, History fetch and the coach's warm session pause, and other changes answer "Busy" until it ends.
+
+### Fixed
+- **Settings → "On this page": clicking Wipe data highlighted Backups.** The smooth scroll passed the other cards, they took the highlight, and the last cards can't scroll up far enough to take it back. The clicked card now keeps the highlight until the scroll ends, the bottom of the page highlights the last card, and the top highlights the first.
 
 ## [0.11.1] — 2026-12-13
 

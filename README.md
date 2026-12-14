@@ -6,7 +6,7 @@
 
 A local-only, single-user health dashboard for Fitbit Air data. It syncs from the Google Health API into SQLite on your machine and shows sleep, activity, vitals, goals, insights and a daily journal in a React dashboard. It includes an **AI coach** that answers questions about your own data, writes a short morning digest and notes on each page, and can save notes, tries and goals after your yes. The coach runs on your Claude Pro/Max plan through Claude Code (no API key) and is also available in Claude Code and Claude Desktop through an MCP server.
 
-**Current version: 0.11.1** ([release notes for 0.11.0 and 0.11.1](docs/releases/v0.11.0-v0.11.1.md)). All release notes are in [docs/releases/](docs/releases/) and the [CHANGELOG](CHANGELOG.md). Documentation: [docs/README.md](docs/README.md).
+**Current version: 0.12.3** ([release notes for 0.12.0 to 0.12.3](docs/releases/v0.12.0-v0.12.3.md)). All release notes are in [docs/releases/](docs/releases/) and the [CHANGELOG](CHANGELOG.md). Documentation: [docs/README.md](docs/README.md).
 
 | Light | Dark |
 |---|---|
@@ -16,7 +16,7 @@ A local-only, single-user health dashboard for Fitbit Air data. It syncs from th
 
 ## Features
 
-- **Today:** last night's sleep with its sleep score, a 0–100 recovery score, steps, the journal check-in, coach notes, goals and a health monitor.
+- **Today:** last night's sleep with its sleep score, a 0–100 recovery score, steps, the journal check-in, coach notes, goals and a health monitor with an early warning when several vitals drift together *(0.12.2)*.
 - **Sleep score and breakdown** *(0.11)*: our own 0–100 score for each night, built from five parts. Each part is measured against a published standard for your age group (National Sleep Foundation) or against your own usual:
   - **Duration** (35 points): time asleep against your goal.
   - **Continuity** (25): time to fall asleep, wake-ups over 5 minutes, awake time and short stirs.
@@ -25,13 +25,15 @@ A local-only, single-user health dashboard for Fitbit Air data. It syncs from th
   - **Regularity** (10): bedtime against your usual. Going to bed earlier is treated as progress, down to 10 PM.
   - **What the Sleep page shows:** a score dial with the five parts and what cost the most points, the last seven nights' scores, "Through the night" (the stage timeline with your HRV every five minutes under it), and "Against the standard / usual" ranges for every measure.
   - **What Today shows:** the dial, the band (Great, Good, Fair or Low) and the parts that lost the most points.
+- **Naps** *(0.12.1)*: a Night/Nap switch on the Sleep page with the nap's stages and heart rate, a line on Today, and a Naps card in Insights. Naps never count toward the sleep score, totals or goals.
 - **Overnight HRV** *(0.11.1)*: 5-minute HRV readings from your tracker during sleep. A night whose readings cover less than half of your time asleep counts as a low-quality reading and is left out of the recovery score, the trend and Insights.
 - **Health profile:** a birth date (stays on your computer) picks the age group for the sleep standards. Height and weight are shown from Fitbit.
 - **Sleep, Activity and Vitals:** day-by-day charts, each measured against your own usual range.
-- **Insights:** trends across weeks, training load vs. recovery, and which habits go with better or worse recovery.
-- **Journal and Goals:** a daily check-in (mood, feelings, factors, habits) and goals you can track and reorder.
+- **Insights:** trends across weeks, training load vs. recovery, which habits go with better or worse recovery, and the coach's **weekly review** *(0.12.2)*, written every Sunday morning.
+- **Journal:** a daily check-in (mood, feelings, factors, habits).
+- **Goals** *(habit goals, 0.12.3)*: goals are things you can decide to do: steps, energy, calories, sleep, zone minutes, **bedtime** and **wake time**. Each can count **every day** or **N days a week**, side by side. Habit cards show this week from Monday to Sunday and your past 8 weeks. Sleep score, resting heart rate and HRV are shown as **Results** (context, not goals), and "Your levers" names your bedtime and wake-up targets.
 - **Coach:** chat about your own data, a morning digest and short notes on each page.
-- **Settings:** health profile, connection (with Disconnect, and a check that refuses a different Google account), appearance (with Auto theme switch times), the coach, sync and history (with Import from Google Takeout), backups (with Restore), logs and Wipe data.
+- **Settings:** connection (with Disconnect, and a check that refuses a different Google account), sync, appearance (with Auto theme switch times), health profile, the coach, history (with Import from Google Takeout), backups (with Restore), logs and Wipe data *(0.12.0)*.
 - Light, dark and auto themes, and a layout that works from phone width up.
 
 ## Pages
@@ -81,7 +83,7 @@ Full-page screenshots in the order of the tabs (demo data, dark theme, 1440 px w
 </details>
 
 <details>
-<summary><b>Goals</b></summary>
+<summary><b>Goals</b>: habit goals (every day or N days a week), bedtime and wake time, and Results</summary>
 
 ![Goals page, full page (demo data)](docs/images/pages/goals.png)
 </details>

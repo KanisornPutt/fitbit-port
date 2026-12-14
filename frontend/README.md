@@ -19,7 +19,7 @@ From the repository root, `make frontend` runs the dev server and `make demo` ru
 
 ```
 src/pages/          one file per page: Today, Sleep, Vitals, Activity, Insights, Journal, Goals, Coach, Settings
-src/components/     shared pieces (InfoTip, charts, cards) and per-page folders (today/, vitals/, insights/, ...)
+src/components/     shared pieces (InfoTip, charts, cards) and per-page folders (today/, goals/, vitals/, insights/, ...)
 src/lib/            API client and types (api.ts), formatting, theme and panel preferences
 scripts/ui-check.js in-browser UI check: contrast, text size, tap targets, overflow, chart proportions
 ```
