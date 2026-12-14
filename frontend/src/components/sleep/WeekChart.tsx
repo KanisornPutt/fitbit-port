@@ -29,7 +29,18 @@ const T = ({
   color?: string
   weight?: number
 }) => (
-  <text x={x} y={y} textAnchor={anchor} fontSize={size} fill={color} fontWeight={weight} style={{ fontVariantNumeric: 'tabular-nums' }}>
+  <text
+    x={x}
+    y={y}
+    textAnchor={anchor}
+    fontSize={size}
+    fill={color}
+    fontWeight={weight}
+    stroke="var(--surface)"
+    strokeWidth={4}
+    strokeLinejoin="round"
+    style={{ fontVariantNumeric: 'tabular-nums', paintOrder: 'stroke' }}
+  >
     {children}
   </text>
 )
@@ -145,8 +156,6 @@ export function WeekChart({
               }
               const sessions = [night.main, ...night.naps]
               let base = 0
-              const mainMin = nightMinutes(night.main)
-              const met = mainMin >= goal
               const grow = growProps(inner, i, 'y')
               const rects = sessions.map((s, j) => {
                 const y0 = Y(base)
@@ -180,41 +189,32 @@ export function WeekChart({
                 <g key={d}>
                   {labels}
                   {rects}
-                  {narrow ? (
-                    met && (
-                      <T x={cx} y={Y(base) - 8} anchor="middle" size={13} color="var(--good-text)" weight={700}>
-                        ✓
-                      </T>
-                    )
-                  ) : (
-                    <T x={cx} y={Y(base) - 8} anchor="middle" size={13} color={met ? 'var(--good-text)' : 'var(--fg)'} weight={700}>
-                      {met ? '✓ ' : ''}
-                      {formatDuration(mainMin)}
-                    </T>
-                  )}
                 </g>
               )
             })}
 
             <line x1={l} x2={w - r} y1={Y(goal)} y2={Y(goal)} stroke="var(--ink-text)" strokeWidth={2} strokeDasharray="6 4" />
-            {!narrow && (
-              <>
-                <rect x={w - r - 64} y={Y(goal) - 21} width={64} height={18} fill="var(--surface)" />
-                <T x={w - r} y={Y(goal) - 7} anchor="end" size={13} color="var(--ink-text)" weight={700}>
-                  goal {formatDuration(goal)}
-                </T>
-              </>
-            )}
             {average !== null && (
               <>
                 <line x1={l} x2={w - r} y1={Y(average)} y2={Y(average)} stroke="var(--fg-muted)" strokeWidth={1.5} strokeDasharray="2 3" />
-                {!narrow && (
-                  <T x={w - r} y={Y(average) + 17} anchor="end" weight={600}>
-                    7-day avg {formatDuration(average)}
-                  </T>
-                )}
               </>
             )}
+            {/* Each night's value, drawn after the goal and average lines so a line never runs
+                through it (the halo in T masks the line behind the text). */}
+            {dates.map((d, i) => {
+              const night = nights[d]
+              if (!night) return null
+              const cx = l + band * i + band / 2
+              const mainMin = nightMinutes(night.main)
+              const met = mainMin >= goal
+              if (narrow && !met) return null
+              return (
+                <T key={d} x={cx} y={Y(totals[i]) - 8} anchor="middle" size={13} color={met ? 'var(--good-text)' : 'var(--fg)'} weight={700}>
+                  {met ? (narrow ? '✓' : '✓ ') : ''}
+                  {narrow ? '' : formatDuration(mainMin)}
+                </T>
+              )
+            })}
             {dates.map((d, i) => (
               <rect key={d} x={l + band * i} y={t} width={band} height={ih} fill="transparent" className="outline-offset-[-2px] focus-visible:outline-2 focus-visible:outline-ink-text" {...tip.bind(i)} />
             ))}
@@ -234,7 +234,7 @@ export function WeekChart({
         </LegendItem>
         {average !== null && (
           <LegendItem color="var(--fg-muted)" kind="dotted">
-            7-day average
+            7-day average {formatDuration(average)}
           </LegendItem>
         )}
         <span className="inline-flex items-center gap-1.5">

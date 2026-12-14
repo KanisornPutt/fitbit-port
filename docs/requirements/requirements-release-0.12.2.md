@@ -246,3 +246,13 @@ You found "Week in review" and "Coach's view" redundant, and picked option 1: me
   - `CoachInsightCard` is gone. Its helpers moved to `components/insights/coachView.ts`, and the card is `CoachViewCard`.
   - The Insights page waits for the weekly state as well as the notes, so the card doesn't push the page down as it loads.
 - **Checks:** 622 frontend tests pass and `tsc` is clean. `ui-check.js` on the demo Insights page at 1512 light, 375 dark and 1920 dark found no problems.
+
+## Your review notes (2026-12-14, evening)
+
+- **When the review was written.** The line under the review now starts "Written Mon, Dec 14 · 9:12 AM." (Bangkok time) before "Compared with the 7 days before. Next one on …", so a Run now review on a Monday says so.
+- **While it writes.** A status line reads "Running… the coach is writing a review of the last 7 days. This takes a minute or two." (with a pulsing dot, still under reduced motion). The button reads "Writing…". If the last try failed, the line says when and suggests Run now.
+- **Chart labels (Sleep "The past seven nights", Activity "Active zone minutes" and every chart using the shared `TrendChart`).**
+  - The goal and average labels sat on the plot and ran into the bars and each other.
+  - They now live in the legend under the chart with their values ("8h goal", "7-day average 6h 58m", "pace 30/day · 210/week", "28-day avg 56"). The dashed and dotted lines stay on the plot.
+  - On the sleep chart, each night's value is drawn after the lines, with a halo in the card colour, so a line never runs through it.
+- **Checks:** 624 frontend tests pass and `tsc` is clean. `ui-check.js` on the demo Sleep, Activity and Insights pages at 375 and 1920 dark and 1512 light found no problems, apart from Sleep at 375, which flags the seven sleep-score rings (42 px wide each). Those come from 0.11, not this change.

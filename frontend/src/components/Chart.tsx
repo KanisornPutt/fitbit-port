@@ -190,7 +190,6 @@ export function TrendChart({
               strokeWidth={1.5}
               strokeDasharray="2 3"
               ifOverflow="extendDomain"
-              label={{ value: baseline.label, position: 'insideBottomRight', fontSize: 12, fill: 'var(--fg-muted)', fontWeight: 600 }}
             />
           )}
           {goal && (
@@ -200,14 +199,15 @@ export function TrendChart({
               strokeWidth={2}
               strokeDasharray="6 4"
               ifOverflow="extendDomain"
-              label={{ value: goal.label, position: 'insideTopRight', fontSize: 13, fill: 'var(--ink-text)', fontWeight: 700 }}
             />
           )}
         </ComposedChart>
       </ResponsiveContainer>
-      {series.length > 1 && (
+      {/* Goal and average lines are named here, not on the plot, where their labels ran into
+          the bars (2026-12-14). With one series only the lines are listed. */}
+      {(series.length > 1 || goal || baseline) && (
         <figcaption className="mt-2.5 flex flex-wrap gap-x-4 gap-y-1.5 text-sm" data-testid="chart-legend">
-          {series.map((s) => (
+          {series.length > 1 && series.map((s) => (
             <LegendItem key={s.key} color={s.kind === 'bar' ? METRIC_COLOR[s.metric].fill : METRIC_COLOR[s.metric].text}>
               {s.label}
             </LegendItem>

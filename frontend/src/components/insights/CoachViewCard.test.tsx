@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -71,6 +71,24 @@ function wrap(node: ReactNode, prefill = vi.fn()) {
 afterEach(() => vi.unstubAllGlobals())
 
 describe("Coach's view: the week (0.12.2 RWR-05)", () => {
+  it('says when the review was written, in Bangkok time, beside the next review day', async () => {
+    stub(state({ latest: { ...review(3, '2026-12-08', '2026-12-14', TEXT), created_at: '2026-12-15T02:12:00+00:00' } }))
+    wrap(<CoachViewCard />)
+    const meta = await screen.findByTestId('review-meta')
+    expect(meta).toHaveTextContent('Written Tue, Dec 15 · 9:12 AM.')
+    expect(meta).toHaveTextContent('Next one on Sun, Dec 13')
+  })
+
+  it('shows "Running…" while a review is being written, and a failed last try', async () => {
+    stub(state({ running: true }))
+    wrap(<CoachViewCard />)
+    expect(await screen.findByTestId('review-status')).toHaveTextContent(/^Running… the coach is writing/)
+    cleanup()
+    stub(state({ last_status: 'failed', last_run_at: '2026-12-14T03:00:00+00:00' }))
+    wrap(<CoachViewCard />)
+    expect(await screen.findByTestId('review-status')).toHaveTextContent("The last try, Mon, Dec 14 · 10:00 AM, didn't finish.")
+  })
+
   it('shows the latest review with its dates, the next-week line and previous weeks on demand', async () => {
     stub(state())
     wrap(<CoachViewCard />)

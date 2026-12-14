@@ -8,7 +8,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { type WeeklyReview, fetchCoachNotes } from '../../lib/api'
-import { formatDay, formatShortDate } from '../../lib/dates'
+import { formatDay, formatShortDate, formatWrittenAt } from '../../lib/dates'
 import { useChat } from '../coach/ChatProvider'
 import { Card, CardHead, EmptyState, WhyDisabled } from '../ui'
 import { plural } from '../../lib/format'
@@ -75,7 +75,8 @@ export function CoachViewCard() {
         (latest ? (
           <section aria-label={`Week in review, ${weekRange(latest)}`}>
             <ReviewBody review={latest} />
-            <p className="m-0 mt-3 text-sm text-fg-muted">
+            <p className="m-0 mt-3 text-sm text-fg-muted" data-testid="review-meta">
+              {formatWrittenAt(latest.created_at) && <>Written {formatWrittenAt(latest.created_at)}. </>}
               Compared with the 7 days before. Next one on {formatDay(data.next_review_day)}
               {data.enabled ? '' : ' (automatic reviews are off; Run now still works)'}.
             </p>
@@ -87,6 +88,19 @@ export function CoachViewCard() {
               : 'Automatic reviews are off in Settings. You can still write one now for the last 7 days.'}
           </EmptyState>
         ))}
+
+      {data && (
+        <p role="status" className="m-0 mt-2 text-sm font-semibold empty:hidden" data-testid="review-status">
+          {writing ? (
+            <span className="inline-flex items-center gap-2 text-main-text">
+              <span aria-hidden="true" className="inline-block h-2 w-2 animate-pulse rounded-full bg-main motion-reduce:animate-none" />
+              Running… the coach is writing a review of the last 7 days. This takes a minute or two.
+            </span>
+          ) : data.last_status === 'failed' && data.last_run_at ? (
+            <span className="text-warn-text">The last try, {formatWrittenAt(data.last_run_at)}, didn't finish. Run now to try again.</span>
+          ) : null}
+        </p>
+      )}
 
       <div className="mt-3 flex flex-wrap items-center gap-2">
         {data ? (

@@ -40,12 +40,27 @@ describe('TrendChart', () => {
     expect(METRIC_COLOR.heart.text).toBe('var(--c-heart-text)')
   })
 
-  it('shows a legend only for more than one series', () => {
+  it('lists series only when there are several, and always names goal and average lines', () => {
     const { rerender } = render(
       <TrendChart data={data} series={[{ key: 'steps', label: 'Steps', metric: 'steps' }]} unit="steps" ariaLabel="steps" />,
     )
     expect(screen.queryByTestId('chart-legend')).not.toBeInTheDocument()
     expect(screen.getByRole('group', { name: 'steps' })).toHaveTextContent('steps')
+
+    rerender(
+      <TrendChart
+        data={data}
+        series={[{ key: 'steps', label: 'Steps', metric: 'steps', kind: 'bar' }]}
+        unit="steps"
+        ariaLabel="one"
+        goal={{ value: 8000, label: 'goal 8,000' }}
+        baseline={{ value: 7000, label: '28-day avg 7,000' }}
+      />,
+    )
+    const single = screen.getByTestId('chart-legend')
+    expect(single).toHaveTextContent('goal 8,000')
+    expect(single).toHaveTextContent('28-day avg 7,000')
+    expect(single).not.toHaveTextContent('Steps')
 
     rerender(
       <TrendChart

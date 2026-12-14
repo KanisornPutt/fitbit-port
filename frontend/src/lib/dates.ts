@@ -82,6 +82,12 @@ function bangkokParts(iso: string): { dateKey: string; clock: string } | null {
   }
 }
 
+/** "Mon, Dec 14 · 9:12 AM" for a UTC instant, in Asia/Bangkok time. Null if unreadable. */
+export function formatWrittenAt(iso: string): string | null {
+  const p = bangkokParts(iso)
+  return p ? `${formatDay(p.dateKey)} · ${p.clock}` : null
+}
+
 /** The journal "when was this logged" line, in Asia/Bangkok time:
     "Logged 8:45 PM", "Logged 8:45 PM · edited 9:10 PM" (edit more than a minute
     later), or "Logged Sat, Dec 6 · 8:45 PM" when logged on another day than the
