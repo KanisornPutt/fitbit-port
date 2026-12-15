@@ -1,6 +1,6 @@
 # FitBit Port — Requirements: heart rate through the day
 
-_Status: **DRAFT 2026-12-15**, awaiting your approval. Release **0.13.0** (your call, 2026-12-15). · Backlog item 22._
+_Status: **DRAFT 2026-12-15, updated 2026-12-16 with your answers** (D-H1 Vitals, D-H2 every minute, D-H4 arrows and zoom, D-H7 detail tool); mockups next, then build. Release **0.13.0** (your call, 2026-12-15). · Backlog item 22._
 
 ## Background
 
@@ -22,64 +22,83 @@ No page draws a day's heart rate, and the coach can't read it either: `get_day` 
 
 ## Decisions
 
-- **D-H1. Where the chart lives.** _Recommended:_ **a "Heart rate through the day" card on the Activity page,** under the calendar and the day-detail panel, for the day you picked. Activity already has a day picker and is about what you did during the day. _Alternatives:_ (b) on the Vitals page, which is about nightly measures (resting heart rate, HRV and so on) and has no day picker; (c) a small version on Today as well, see D-H6.
-- **D-H2. How much detail.** _Recommended:_ **5-minute averages as the line,** with a faint band from the lowest to the highest reading in each 5 minutes. Hovering or tapping shows the time and the bpm. _Alternatives:_ per-minute (noisy, and the dips you're looking for are harder to see), or a switch between 1, 5 and 15 minutes (more controls for little gain).
-- **D-H3. Context drawn on the chart.** _Recommended:_ all of these, kept quiet:
+_Answered by you on 2026-12-16: D-H1 moved to Vitals, D-H2 gets every minute, D-H4 gets date arrows and zoom, D-H7 gets a detail tool; the rest as recommended._
+
+- **D-H1. Where the chart lives.** **A full-width "Heart rate through the day" card at the top of the Vitals page** (your call, 2026-12-16). Heart rate is a vital and sits next to your resting heart rate there; the card picks its own day (D-H4), so it doesn't need Activity's calendar. It's the only card on Vitals that changes during the day, so it goes first, above the nightly trend cards. Activity's day-detail panel gets a small "Heart rate for this day →" link that opens Vitals on that day.
+- **D-H2. How much detail.** **The detail follows the zoom, like Grafana:**
+  - **Whole day or a long range:** 5-minute averages as the line, with a faint band from the lowest to the highest reading in each 5 minutes.
+  - **Zoomed to 3 hours or less:** every minute, on its own, so push-and-rest intervals in a workout show clearly. The band then shows each minute's lowest and highest reading.
+  - **A small "Auto / 1 min / 5 min" switch** forces either one. Auto is the default.
+
+  One minute is the finest the app has: the sync stores minute summaries, not the raw readings every few seconds. Hovering or tapping shows the time and the bpm (average, plus lowest and highest).
+- **D-H3. Context drawn on the chart.** All of these, kept quiet:
   - **(a) Sleep and naps** shaded in the background, so the night is easy to tell apart from the day.
   - **(b) Workouts** as a labelled strip along the top (from `workouts`).
   - **(c) Your resting heart rate** as a reference line labelled at the right end, the way goal and average lines are labelled since 0.12.2.
   - **(d) Gaps** of 10 minutes or more left as a break in the line, not joined up.
+- **D-H4. Time range, day stepping and zoom.**
+  - **Range switch:** "Waking hours" (default: from that day's wake-up to its bedtime, or 06:00 to 22:00 with no sleep record) or "24 hours" (midnight to midnight).
+  - **Day stepping:** ‹ › arrows to step one day back or forward, in both modes, plus a "Today" button when you're on another day. The arrow forward stops at today. The date shows between the arrows ("Tue, Dec 15").
+  - **Zoom:** drag across the chart to zoom into that time range (press and drag on a phone). Clicking an hour label on the time axis zooms to that hour. A "Zoom out" button goes back one step, and double-click resets to the full range. The zoomed range shows as text ("2:00–4:00 PM").
+  - **Zoom stays when you step days,** so you can compare the same hours across several days. Switching between Waking hours and 24 hours resets the zoom.
+- **D-H5. Pointing out low stretches.** **Mark the day's quietest awake stretch:** the 30 minutes with the lowest average while awake and outside sleep or naps, shaded on the chart, with one line under it: "Quietest stretch while awake: 2:40–3:10 PM." It's plain wording, with no "drowsy" or "sleepy" label: a low heart rate can mean being sleepy, sitting still or just being calm, and the app can't tell which.
+- **D-H6. Today.** **Nothing new on Today** for now. Maybe later: a link from Today to the card.
+- **D-H7. The coach.** Two parts:
+  - **`get_day` gets a small hourly summary** (`heart_rate_by_hour`: hour, average, lowest and highest bpm, minutes covered) and the quietest awake stretch (D-H5). That's enough for "when was I flagging at work?" and keeps every chat and digest light.
+  - **A new `get_heart_rate(date, from, to)` tool** for detail, used only when you ask about it: 5-minute rows, or every minute when the range is 2 hours or less. So "how did my intervals look at 6 PM?" gets real detail. A range longer than 24 hours is refused.
 
-  _Alternative:_ the line alone.
-- **D-H4. Time range.** _Recommended:_ **the whole day (midnight to midnight), with a "Waking hours" / "24 hours" switch** that defaults to waking hours (from that day's wake-up to its bedtime, or 06:00 to 22:00 when there's no sleep record). Most of the time you'll be asking about the day, and the night already has its own chart on the Sleep page. _Alternative:_ 24 hours only.
-- **D-H5. Pointing out low stretches.** _Recommended:_ **mark the day's quietest awake stretch:** the 30 minutes with the lowest average while awake and outside sleep or naps, shaded on the chart, with one line under it: "Quietest stretch while awake: 2:40–3:10 PM." It is plain wording, with no "drowsy" or "sleepy" label: a low heart rate can mean being sleepy, sitting still, or just being calm, and the app can't tell which. _Alternative:_ nothing marked; you read the chart yourself.
-- **D-H6. Today.** _Recommended:_ **nothing new on Today** for now. Today is already full, and the chart is one tap away on Activity. _Alternative:_ a small sparkline of today's heart rate on Today that links to the Activity card.
-- **D-H7. The coach.** _Recommended:_ **`get_day` gets an hourly summary** (`heart_rate_by_hour`: hour, average, lowest and highest bpm, minutes covered) and the quietest awake stretch (D-H5). That's enough for "when was I flagging at work?" without sending per-minute rows, the same rule as for sleep stages and naps. One playbook line: a low daytime stretch is worth mentioning together with a short night or low recovery, never as a diagnosis, and anything like fainting or a racing heart means see a doctor. _Alternative:_ the coach doesn't see it.
-- **D-H8. Days with no minute data** (freed, or before the first sync). _Recommended:_ the card shows "No minute-by-minute heart rate for this day," and adds "(minute detail was freed)" when the day falls before the freed cutoff. No chart is drawn.
+  One playbook line: a low daytime stretch is worth mentioning together with a short night or low recovery, never as a diagnosis, and anything like fainting or a racing heart means see a doctor.
+- **D-H8. Days with no minute data** (freed, or before the first sync). The card shows "No minute-by-minute heart rate for this day," and adds "(minute detail was freed)" when the day falls before the freed cutoff. No chart is drawn; the day arrows still work.
 
 ## Requirements
 
 ### Backend
 
 - **RD-01 (`GET /api/heart-rate/day?date=YYYY-MM-DD`).** Returns, for that local day:
-  - `buckets`: a list of `{t, avg, min, max, minutes}`, one per 5-minute slot that has at least one reading (`t` = local "HH:MM").
+  - `minutes`: a list of `[t, avg, min, max]`, one per minute that has a reading (`t` = local "HH:MM"). A full day is at most 1,440 rows, small enough to send whole; the page makes the 5-minute view and zooms from it without asking again.
   - `sleep`: the day's main sleep and naps as `{start, end, kind}` (local times; a night that crosses midnight is clipped to the day).
-  - `workouts`: `{start, end, name}`.
+  - `workouts`: `{start, end, name}` (name from the workout's payload).
   - `resting_hr`: that day's resting heart rate, or `null`.
   - `quietest_awake`: `{start, end, avg}` per D-H5, or `null` when there's under 2 hours of awake data.
   - `waking_window`: `{start, end}` per D-H4.
   - `minute_detail`: `"present"`, `"freed"` or `"none"` (D-H8).
+  - `last_synced`: when heart rate last synced (for today's "Updated at" line).
 
-  Averages are minute-weighted (`sum_bpm / samples` over the slot). Times are local, like the rest of the API.
-- **RD-02 (quietest awake stretch).** One function in `app/metrics/` that both RD-01 and RD-03 use: a 30-minute sliding window over minutes that are inside the waking window and outside sleep or naps, ignoring windows with under 20 minutes of readings. Ties go to the earlier window.
-- **RD-03 (`get_day`).** Adds `heart_rate_by_hour` (24 rows or fewer: `{hour, avg, min, max, minutes}`) and `quietest_awake` per D-H7. No per-minute data.
-- **RD-04 (playbook).** The D-H7 line in `playbook.md`.
+  Times are local, like the rest of the API. A date after today is refused.
+- **RD-02 (quietest awake stretch).** One function in `app/metrics/` that RD-01 and RD-03 both use: a 30-minute sliding window over minutes that are inside the waking window and outside sleep or naps, ignoring windows with under 20 minutes of readings. Ties go to the earlier window.
+- **RD-03 (`get_day`).** Adds `heart_rate_by_hour` (24 rows or fewer: `{hour, avg, min, max, minutes}`) and `quietest_awake`. No per-minute data.
+- **RD-04 (`get_heart_rate` tool).** On the MCP server and the in-app coach: `get_heart_rate(date, from="HH:MM", to="HH:MM")` returns rows of `{t, avg, min, max}`: per minute when the range is 2 hours or less, else per 5 minutes (minute-weighted averages). Same day only; read-only.
+- **RD-05 (playbook).** The D-H7 line in `playbook.md`, plus when to reach for `get_heart_rate` (a question about a specific time, a workout or intervals).
 
 ### Frontend
 
-- **RD-05 (Activity card).** "Heart rate through the day" card for the day picked on the calendar (today by default):
-  - the D-H2 line and band in the heart colour, using the shared `TimeCurve`/chart drawing and the existing tooltip;
-  - the D-H3 context (sleep shading, workout strip, resting-heart-rate line labelled at the right end, gaps as breaks);
-  - the D-H4 switch (segmented control, 44 px targets, `aria-pressed`, keyboard-operable), reset to Waking hours when you pick another day;
-  - the D-H5 shading and one-line note;
-  - the D-H8 empty states;
-  - on today, a muted "Updated at 2:30 PM" from the last sync.
-- **RD-06 (accessibility).** The chart gets a text summary for screen readers (range, lowest and highest 5-minute averages with their times, and the quietest awake stretch).
-- **RD-07 (demo).** `seed_demo.py` already writes heart-rate minutes. Check that demo days have a realistic daytime shape (higher when active, an after-lunch dip) so screenshots show the card well; adjust the generator if they're flat.
+- **RD-06 (Vitals card).** A full-width "Heart rate through the day" card at the top of Vitals:
+  - the header: the date with ‹ › arrows and a "Today" button (D-H4); the range switch (Waking hours / 24 hours); the detail switch (Auto / 1 min / 5 min, D-H2);
+  - the chart: line and band in the heart colour, with the D-H3 context (sleep shading, workout strip, resting-heart-rate line labelled at the right end, gaps as breaks), using the shared chart drawing and the existing tooltip;
+  - zoom (D-H4): drag to select, click an hour label, "Zoom out" and double-click reset, the zoomed range as text; zoom kept when stepping days and reset when the range switch changes;
+  - the D-H5 shading and one-line note, the D-H8 empty states;
+  - on today, a muted "Updated at 2:30 PM" from `last_synced`;
+  - the picked day in the URL (`/vitals?day=2026-12-15`), so the Activity link and a reload land on the same day.
+
+  Every control: 44 px targets, keyboard-operable, `aria-pressed` on switches. Keyboard zoom: with the chart focused, + and − zoom around the middle, ← and → pan.
+- **RD-07 (Activity link).** The day-detail panel gets "Heart rate for this day →", which opens `/vitals?day=…`.
+- **RD-08 (accessibility).** The chart has a text summary for screen readers: the range shown, the lowest and highest readings with their times, and the quietest awake stretch.
+- **RD-09 (demo).** `seed_demo.py` already writes heart-rate minutes. Check that demo days have a realistic daytime shape (higher when active, an after-lunch dip, a workout with intervals) so screenshots show the card well; adjust the generator if they're flat.
 
 ### Tests
 
-- **RD-08.** Backend: bucket maths (minute-weighted, empty slots left out), a night that crosses midnight clipped to the day, gap handling, RD-02 (ignores sleep and naps, too little data gives `null`, ties), the `freed`/`none` states, and `get_day`'s hourly rows. Frontend: the card follows the calendar, the switch changes range and resets on a new day, the quietest-stretch note appears only with data, and the empty states.
+- **RD-10.** Backend: the minute list and its context, a night that crosses midnight clipped to the day, a future date refused, RD-02 (ignores sleep and naps, too little data gives `null`, ties), the `freed`/`none` states, `get_day`'s hourly rows, and `get_heart_rate` (per minute at 2 hours or less, per 5 minutes above, other days and over-long ranges refused). Frontend: 5-minute buckets from minutes (minute-weighted, gaps of 10 minutes or more break the line), Auto switching to every minute at 3 hours or less, day arrows (no stepping past today), zoom kept across days and reset by the range switch, the URL day, the quietest-stretch note only with data, and the empty states.
 
 ## Design step
 
-Before building, 2–3 clickable mockups of the card using your real day (git-ignored in `design/mockups/daytime-hr/`), so you can pick the look: line + band style, how strong the sleep shading is, and how the quietest stretch is marked.
+Before building, 2–3 clickable mockups of the Vitals card using your real days (git-ignored in `design/mockups/daytime-hr/`), with working day arrows, zoom and detail switching, so you can pick the look: line and band style, how strong the sleep shading is, and how the quietest stretch is marked.
 
 ## Checks
 
 - [ ] `make check` passes.
-- [ ] Demo: the Activity card at 375, 1512 and 1920, light and dark, with `ui-check.js`.
+- [ ] Demo: the Vitals card at 375, 1512 and 1920, light and dark, with `ui-check.js`.
 - [ ] Real data, read-only: the card for 2026-12-15 shows the work-hours dip and marks it as the quietest awake stretch.
+- [ ] Real data: zoom into a workout shows every minute and the intervals.
 - [ ] A day before the minute-detail cutoff (if any) shows the "freed" state.
 - [ ] Coach (real, after you approve the build): ask "When was my heart rate lowest at work today?" and check that it uses the hourly summary and words it as a possibility.
 
@@ -87,4 +106,6 @@ Before building, 2–3 clickable mockups of the card using your real day (git-ig
 
 - Heart-rate zones by time of day, and alerts for high or low heart rate.
 - Any medical reading of the chart (arrhythmia, "you were asleep" detection).
-- Per-minute data for the coach.
+- Per-minute data in `get_day` (detail only through `get_heart_rate`).
+- Raw readings finer than one minute (not stored).
+- Ranges across midnight in one view (step days instead).
