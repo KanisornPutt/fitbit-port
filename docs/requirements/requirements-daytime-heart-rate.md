@@ -1,6 +1,6 @@
 # FitBit Port — Requirements: heart rate through the day
 
-_Status: **APPROVED 2026-12-16** (your answers and mockup picks folded in); **building on `release-0.13`**. Release **0.13.0** (your call, 2026-12-15). · Backlog item 22._
+_Status: **APPROVED 2026-12-16** (your answers and mockup picks folded in); **BUILT 2026-12-16 on `release-0.13`** (build log at the end; pushed, not released). Release **0.13.0** (your call, 2026-12-15). · Backlog item 22._
 
 ## Background
 
@@ -128,3 +128,21 @@ Mockups (git-ignored, `design/mockups/daytime-hr/`, your last 10 days): A line a
 - Per-minute data in `get_day` (detail only through `get_heart_rate`).
 - Raw readings finer than one minute (not stored).
 - Ranges across midnight in one view (step days instead).
+
+## Build log (2026-12-16)
+
+Built on `release-0.13` by two Sonnet workers (backend, frontend) and reviewed; pushed, not tagged or released.
+
+- **Backend:** `app/metrics/daytime_hr.py` (constants, `find_dips`, `quietest_awake`, `hourly_summary`, `load_day`, which the endpoint and `get_day` share), `app/api/heart_rate.py` (RD-01), `get_day` fields and `get_heart_rate` (RD-03/RD-04, in the MCP server and the in-app coach's read tools), playbook and prompt lines (RD-05), demo seed with a realistic daytime shape (RD-09).
+- **Frontend:** `components/heartrate/` (card, chart, overview, layer control, `hrModel`), Vitals page, Activity day-panel link, a `--c-nap` colour token.
+- **Fixed in review:**
+  - the heart-rate line had no colour: the draw-in animation's props replaced the line's style, so the stroke was lost;
+  - the Vitals page shifted as the card loaded (its placeholder was much shorter than the card): the page now waits for the card's data too, the 0.10 rule;
+  - the phone switch measured the content inside the card, so it flipped at about a 600 px card; it now flips at about 560 px.
+- **Judgement calls by the workers, kept:** lowest/highest times show the slot's start; stepping days replaces the address instead of adding history; the previous day stays (dimmed) while the next loads; today refetches every 5 minutes; a zoom that doesn't fit the next day's window is clamped to it; `get_heart_rate` raises errors (turned into clean tool errors) like the other tools; the dips median is a true median.
+
+**Checks:**
+- `make check`: 986 backend, 727 frontend, `tsc` clean, build passes. One coach chat test failed once under full-suite load and passed on 3 reruns and the next full run; it isn't touched by this work.
+- `ui-check.js` on the demo at 375 (light and dark, Layers sheet open), 895 dark, 1512 light, 1920 light: no overflow, contrast failures, small text, small targets or layout shift.
+- Real data, on a scratch copy of the database (deleted after): the work-hours dip on 2026-12-15 is one of the day's dips, a nap day shows the nap, and `get_day` / `get_heart_rate` answer.
+- Not done yet: the real coach check (ask "When was my heart rate lowest at work today?"), and a zoom into a real workout in the browser.

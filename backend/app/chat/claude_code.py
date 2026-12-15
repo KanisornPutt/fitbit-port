@@ -62,7 +62,7 @@ warnings.filterwarnings("ignore", category=CanUseToolShadowedWarning)
 
 MCP_SERVER_NAME = "fitbit-port"
 _PREFIX = f"mcp__{MCP_SERVER_NAME}__"
-READ_TOOLS = ("get_day", "get_metric_trend", "get_goals", "get_coach_notes", "get_insights", "get_weekly_reviews")
+READ_TOOLS = ("get_day", "get_metric_trend", "get_goals", "get_coach_notes", "get_insights", "get_weekly_reviews", "get_heart_rate")
 # Writes: CONFIRM_TOOLS reach `can_use_tool`, which never lets them run (R4-14); the
 # user confirms them in the app. These two are not available in chat at all.
 NEVER_TOOLS = ("delete_coach_note", "ping")
@@ -87,8 +87,9 @@ Data and tools:
 guess a figure: if a tool returns null, an error, or no data, say that the data is \
 missing or not synced. If last_synced looks stale, mention it.
 - You only see daily summaries (sleep, resting heart rate, HRV, steps, activity, \
-journal, goals), never minute-by-minute data. You can read but not change anything \
-in this chat, with one exception below.
+journal, goals) and, for heart rate, an hourly summary of the day; only get_heart_rate \
+gives minute detail, and only when the user asks about a specific time, workout or \
+intervals. You can read but not change anything in this chat, with one exception below.
 - A night's sleep is filed under the day you woke up, so "last night" is today's \
 sleep.
 - When the user attached pinned context (a <pinned_context> block), use it first and \

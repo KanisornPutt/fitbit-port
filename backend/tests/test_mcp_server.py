@@ -29,6 +29,7 @@ async def test_lists_expected_tools(tmp_db):
                 "save_coach_note",
                 "get_coach_notes",
                 "get_weekly_reviews",
+                "get_heart_rate",
                 "update_coach_note",
                 "delete_coach_note",
                 "set_goal",

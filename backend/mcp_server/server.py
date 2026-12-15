@@ -8,7 +8,8 @@ the confirm-first writes `set_goal` / `save_coach_note` plus `get_coach_notes`
 and `delete_coach_note` (phase 3), `get_weekly_reviews` (0.12.2),
 plus the `profile://me` / `summary://week` resources and the `morning_checkin`
 / `evening_reflection` / `weekly_review` prompts (phase 2).
-All read output is daily summaries, never intraday data (FR-037).
+Read output is daily summaries (FR-037); the one exception is `get_heart_rate` (0.13), which
+returns minute or 5-minute heart-rate rows for a time range the user asked about.
 """
 
 from pydantic import ValidationError
@@ -19,11 +20,13 @@ from app.coach_tools import (
     InvalidGoalError,
     InvalidMetricError,
     InvalidNoteError,
+    InvalidRangeError,
     NoteNotFoundError,
 )
 from app.coach_tools import delete_coach_note as _delete_coach_note
 from app.coach_tools import get_day as _get_day
 from app.coach_tools import get_goals as _get_goals
+from app.coach_tools import get_heart_rate as _get_heart_rate
 from app.coach_tools import get_insights as _get_insights
 from app.coach_tools import get_metric_trend as _get_metric_trend
 from app.coach_tools import get_weekly_reviews as _get_weekly_reviews
@@ -62,7 +65,10 @@ _METRIC_LIST = "; ".join(f"{name} ({unit}: {meaning})" for name, (unit, meaning)
         "habits, note), the recovery score and any anomaly flags. Use it for questions about a "
         "specific day (how did I sleep last night? what happened on Tuesday?) and before giving "
         "advice about today. For patterns over many days use get_metric_trend instead. "
-        "Data is a daily summary, never minute-by-minute. Dates are local; a night counts for the "
+        "Data is a daily summary; heart rate through the day comes as heart_rate_by_hour (hour, avg, "
+        "min, max bpm, minutes covered) plus dips (up to 3 half-hours clearly below the level around "
+        "them while awake) and quietest_awake; for a specific time, a workout or intervals use "
+        "get_heart_rate. Dates are local; a night counts for the "
         "morning you woke up, so LAST NIGHT's sleep is get_day(\"today\"). For today and "
         "yesterday the result includes last_synced (local time of the latest sync): if it is "
         "hours old, tell the user the data may be stale. "
@@ -77,6 +83,31 @@ def get_day(date: str = "today") -> dict:
     try:
         return _get_day(date)
     except InvalidDateError as exc:
+        raise ToolError(str(exc)) from exc
+
+
+@mcp.tool(
+    description=(
+        "Get the user's heart rate for part of ONE day, as rows {t, avg, min, max} (local HH:MM, bpm): "
+        "one row per minute when the range is 2 hours or less, otherwise one per 5 minutes (t is the "
+        "start of the 5 minutes). Use it ONLY when the question needs detail inside the day: how heart "
+        "rate looked at a specific time, during a workout or its intervals, or around a dip that get_day "
+        "reported; for 'when was it lowest at work' start with get_day's heart_rate_by_hour and dips. "
+        "One day only (a range over 24 hours is refused) and to_time must be after from_time; "
+        "use a short range (2 hours or less) for per-minute detail. Rows are missing for minutes with no "
+        "reading (watch off, charging); say so rather than guess. A lower heart rate can mean being "
+        "sleepy, sitting still or just calm: describe it as a possibility, never a diagnosis."
+    )
+)
+def get_heart_rate(date: str, from_time: str = "00:00", to_time: str = "24:00") -> dict:
+    """Args:
+    date: YYYY-MM-DD, or "today" / "yesterday".
+    from_time: Start of the range, local HH:MM (default 00:00).
+    to_time: End of the range, local HH:MM, after from_time ("24:00" = end of the day; default).
+    """
+    try:
+        return _get_heart_rate(date, from_time, to_time)
+    except (InvalidDateError, InvalidRangeError) as exc:
         raise ToolError(str(exc)) from exc
 
 

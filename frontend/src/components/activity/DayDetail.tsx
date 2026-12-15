@@ -2,6 +2,7 @@
    to its content: steps vs goal as a bar, active and sitting time as two
    facts, then that day's workouts. */
 
+import { Link } from 'react-router'
 import type { Workout } from '../../lib/api'
 import { formatDay } from '../../lib/dates'
 import { formatDuration } from '../../lib/duration'
@@ -98,6 +99,11 @@ export function DayDetail({
           </ul>
         )}
       </div>
+      {date <= todayKey && (
+        <Link to={`/vitals?day=${date}`} className="mt-3 inline-flex min-h-11 items-center font-semibold text-main-text underline underline-offset-2">
+          Heart rate for this day →
+        </Link>
+      )}
       </Crossfade>
     </Card>
   )

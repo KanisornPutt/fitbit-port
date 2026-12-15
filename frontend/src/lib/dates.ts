@@ -82,6 +82,11 @@ function bangkokParts(iso: string): { dateKey: string; clock: string } | null {
   }
 }
 
+/** "2:30 PM" for a UTC instant, in Asia/Bangkok time. Null if unreadable. */
+export function formatClockAt(iso: string): string | null {
+  return bangkokParts(iso)?.clock ?? null
+}
+
 /** "Mon, Dec 14 · 9:12 AM" for a UTC instant, in Asia/Bangkok time. Null if unreadable. */
 export function formatWrittenAt(iso: string): string | null {
   const p = bangkokParts(iso)

@@ -42,6 +42,7 @@ html {
   --c-hrv-text: #1f6f80;
   --c-mood: #43291f;
   --c-mood-text: #43291f;
+  --c-nap: #7c5cbf;
   --good: #174c3a;
   --good-text: #174c3a;
   --warn: #d98e04;
@@ -83,6 +84,7 @@ html[data-theme="dark"] {
   --c-hrv-text: #6cb4c2;
   --c-mood: #c9a08c;
   --c-mood-text: #c9a08c;
+  --c-nap: #a58be0;
   --good: #2e8a68;
   --good-text: #39a07a;
   --warn: #f0a830;
@@ -105,6 +107,10 @@ html {
   --band-hrv: color-mix(in srgb, var(--c-hrv) 14%, var(--surface));
   --band-steps: color-mix(in srgb, var(--c-steps) 16%, var(--surface));
   --band-sleep: color-mix(in srgb, var(--c-sleep) 18%, var(--surface));
+  /* Daytime heart-rate chart (0.13): naps (violet), workouts, dips. */
+  --band-nap: color-mix(in srgb, var(--c-nap) 14%, var(--surface));
+  --band-work: color-mix(in srgb, var(--c-steps) 12%, var(--surface));
+  --band-quiet: color-mix(in srgb, var(--c-hrv) 14%, var(--surface));
   --highlight: var(--hl-fill);
   --sleep-nap: color-mix(in srgb, var(--c-sleep) 32%, var(--surface));
   --st-deep: var(--sleep-strong);
@@ -169,6 +175,7 @@ html[data-theme="dark"] {
   --color-heart-text: var(--c-heart-text);
   --color-hrv: var(--c-hrv);
   --color-hrv-text: var(--c-hrv-text);
+  --color-nap: var(--c-nap);
   --color-mood: var(--c-mood);
   --color-mood-text: var(--c-mood-text);
   --color-mood-tint: var(--mood-tint);

@@ -275,6 +275,38 @@ def day_minutes(
     return steps, hr
 
 
+def daytime_hr(rng: random.Random, day: date, steps: dict[datetime, int], workout: dict | None) -> dict[datetime, int]:
+    """0.13 RD-09: a realistic daytime curve for every worn minute (the sparse samples from
+    `day_minutes` are too thin to draw): calm at a desk, higher while walking, a morning lift, an
+    after-lunch dip, and a workout with warm-up, push/rest intervals and a cool-down. Uses its own
+    generator, so the rest of the seed is unchanged."""
+    out: dict[datetime, int] = {}
+    drift = 0.0
+    for m in sorted(steps):
+        mod = m.hour * 60 + m.minute
+        drift = 0.9 * drift + rng.gauss(0, 0.6)
+        base = 66.0 + (4.0 if 8 * 60 <= mod < 12 * 60 else 0.0)  # a little higher through the morning
+        lunch_dip = -11.0 * math.exp(-(((mod - (14 * 60 + 15)) / 22.0) ** 2))  # the after-lunch lull
+        evening = -2.0 if mod >= 20 * 60 else 0.0
+        active = 17.0 if steps[m] >= 10 else 0.0  # walking about
+        out[m] = round(base + lunch_dip + evening + active + drift + rng.gauss(0, 1.2))
+    if workout:
+        lo, hi = workout["bpm"]
+        n = max(1, int((workout["end"] - workout["start"]).total_seconds() // 60))
+        for i in range(n):
+            m = workout["start"] + timedelta(minutes=i)
+            if m not in steps:
+                continue
+            if i < 5:  # warm-up: ramp from walking pace to the low end
+                level = 80 + (lo - 80) * i / 5
+            elif i >= n - 4:  # cool-down
+                level = lo - 6 * (i - (n - 5))
+            else:  # push for 3 minutes, rest for 2
+                level = hi - 3 if (i - 5) % 5 < 3 else lo + 4
+            out[m] = round(level + rng.gauss(0, 1.5))
+    return out
+
+
 def main(argv: list[str] | None = None) -> None:
     args = _parse_args(argv)
     out = args.out.expanduser().resolve()
@@ -467,6 +499,7 @@ def main(argv: list[str] | None = None) -> None:
             steps, hr = day_minutes(rng, d, target, wake, bed, workouts.get(d), cutoff)
             if not steps:
                 continue
+            hr = daytime_hr(random.Random(SEED + 3 + d.toordinal()), d, steps, workouts.get(d))
             store.upsert_steps(
                 conn,
                 [

@@ -76,6 +76,11 @@ def _typical_day(conn, target: str) -> None:
             json.dumps({"exercise_type": "RUNNING", "display_name": "Run", "metrics_summary": {"averageHeartRateBeatsPerMinute": 150}}),
         ),
     )
+    for t in range(10 * 60, 11 * 60):  # an hour of heart rate: get_day carries it as one hourly row
+        conn.execute(
+            "INSERT INTO heart_rate_minutes VALUES (?, 68, 72.5, 80, 3, 0, 0, 0, NULL)",
+            (f"{target}T{t // 60:02d}:{t % 60:02d}",),
+        )
     conn.commit()
     log_journal(
         date=target,
@@ -116,6 +121,8 @@ def test_get_day_full_snapshot(tmp_db):
     assert day["journal"]["note"] == "Good day"
     assert isinstance(day["recovery"], float)
     assert day["flags"] == []
+    assert day["heart_rate_by_hour"] == [{"hour": 10, "avg": 72.5, "min": 68, "max": 80, "minutes": 60}]
+    assert day["dips"] == [] and day["quietest_awake"] is None
     assert "in_progress" not in day
 
 

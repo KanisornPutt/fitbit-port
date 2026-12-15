@@ -4,8 +4,10 @@ and `get_goals`.
 Plain Python, no MCP- or Anthropic-specific code. Everything here is a thin
 shaping layer over the same functions the dashboard uses (app.api._queries,
 app.metrics.service / goals / sleep), so the coach and the dashboard never
-disagree. All output is a daily summary (FR-037): no intraday heart rate,
-steps or sleep-stage timelines ever leave this module.
+disagree. All output is a daily summary (FR-037): no intraday steps or sleep-stage
+timelines ever leave this module. Heart rate through the day comes in two sizes (0.13):
+`get_day` carries an hourly summary and the day's dips; only `get_heart_rate` returns
+minute or 5-minute rows, for one asked-about time range.
 
 Conventions
 - Dates are local civil dates (settings.timezone), `YYYY-MM-DD`. `get_day`
@@ -29,6 +31,7 @@ from app.db.session import get_connection
 from app.metrics import anomaly, baselines
 from app.metrics import goals as goal_metrics
 from app.metrics.config import load_config
+from app.metrics.daytime_hr import clock, hourly_summary, load_day, minute_detail_state, minute_rows
 from app.metrics.early_warning import early_warning_by_day
 from app.metrics.service import compute_anomaly_flags, compute_hrv_trend, recovery_by_day
 from app.metrics.sleep import (
@@ -346,6 +349,7 @@ def get_day(date: str = "today") -> dict:  # noqa: A002 - public parameter name 
         # Our sleep score for that night (same computation as /api/sleep); saves any
         # missing sleep_nightly rows first.
         score_entry = night_qualities(conn, day, today).get(day) if session is not None else None
+        hr_day = load_day(conn, parsed)
 
     sleep = None
     if session is None:
@@ -384,6 +388,11 @@ def get_day(date: str = "today") -> dict:  # noqa: A002 - public parameter name 
     if azm is None:
         miss("azm")
 
+    # 0.13 RD-03: heart rate through the day, as hours (no per-minute rows) and the day's dips.
+    hr_hours = hourly_summary(hr_day["rows"])
+    if not hr_hours:
+        miss("heart_rate_by_hour", "minute detail was freed" if hr_day["minute_detail"] == "freed" else reason)
+
     journal = _journal_block(day)
     if journal is None:
         miss("journal", "not logged")
@@ -402,6 +411,12 @@ def get_day(date: str = "today") -> dict:  # noqa: A002 - public parameter name 
         "journal": journal,
         "recovery": recovery,
         "flags": flags,
+        # Hours with readings only: avg / min / max bpm and the minutes covered; [] without minute data.
+        "heart_rate_by_hour": hr_hours,
+        # Up to 3 half-hours clearly below the level around them while awake (worth mentioning with a
+        # short night or low recovery; never a diagnosis), and the single quietest awake half hour.
+        "dips": hr_day["dips"],
+        "quietest_awake": hr_day["quietest_awake"],
         # 0.12.2 REW-03: several vitals drifting the worse way together; None when off.
         "early_warning": _early_warning_block(warning),
         "missing": missing,
@@ -439,6 +454,79 @@ def _last_synced(raw: str | None) -> str | None:
         return datetime.fromisoformat(raw).astimezone().strftime("%Y-%m-%d %H:%M")
     except ValueError:
         return None
+
+
+# --------------------------------------------------------------------------
+# get_heart_rate (0.13 RD-04)
+
+HR_DETAIL_MAX_MIN = 120  # up to this long a range: one row per minute; longer: 5-minute rows
+HR_BUCKET_MIN = 5
+
+
+class InvalidRangeError(ValueError):
+    """A time range get_heart_rate can't use."""
+
+
+def _hr_time(value: str, name: str) -> int:
+    text = str(value).strip()
+    try:
+        if len(text) != 5 or text[2] != ":":
+            raise ValueError
+        h, m = int(text[:2]), int(text[3:])
+    except ValueError:
+        raise InvalidRangeError(f"Invalid {name} {value!r}: use HH:MM (24:00 allowed for the end)") from None
+    if not (0 <= m < 60 and (0 <= h < 24 or (h == 24 and m == 0))):
+        raise InvalidRangeError(f"Invalid {name} {value!r}: use HH:MM between 00:00 and 24:00")
+    return h * 60 + m
+
+
+def get_heart_rate(date: str, from_time: str = "00:00", to_time: str = "24:00") -> dict:  # noqa: A002
+    """Heart rate for part of ONE local day: rows `{t, avg, min, max}` (local HH:MM, bpm).
+
+    `date`: YYYY-MM-DD, "today" or "yesterday". `from_time` / `to_time`: HH:MM, the range is
+    [from_time, to_time) on that day (to_time "24:00" = midnight). One row per minute when the
+    range is 2 hours or less, else one per 5 minutes (avg = mean of the minute averages, min = lowest
+    minimum, max = highest maximum). Raises InvalidDateError (bad or future date) or
+    InvalidRangeError (bad times, to_time not after from_time, a range over 24 hours)."""
+    parsed = _parse_day(date)
+    start, end = _hr_time(from_time, "from_time"), _hr_time(to_time, "to_time")
+    if end <= start:
+        raise InvalidRangeError(f"to_time {to_time} must be after from_time {from_time} (one day only)")
+    if end - start > 24 * 60:
+        raise InvalidRangeError("The range can be at most 24 hours")
+    with get_connection() as conn:
+        day_rows = minute_rows(conn, parsed)
+        detail = minute_detail_state(conn, parsed, bool(day_rows))
+    rows = [r for r in day_rows if start <= r[0] < end]
+    step = 1 if end - start <= HR_DETAIL_MAX_MIN else HR_BUCKET_MIN
+    out = []
+    if step == 1:
+        out = [{"t": clock(t), "avg": round(a, 1), "min": mn, "max": mx} for t, a, mn, mx in rows]
+    else:
+        buckets: dict[int, list] = {}
+        for r in rows:
+            buckets.setdefault(r[0] // step * step, []).append(r)
+        out = [
+            {
+                "t": clock(b),
+                "avg": round(sum(r[1] for r in rs) / len(rs), 1),
+                "min": min(r[2] for r in rs),
+                "max": max(r[3] for r in rs),
+            }
+            for b, rs in sorted(buckets.items())
+        ]
+    result = {
+        "date": parsed.isoformat(),
+        "from": clock(start),
+        "to": clock(end),
+        "step_min": step,
+        "rows": out,
+    }
+    if not out:
+        result["note"] = (
+            "minute detail was freed for this day" if detail == "freed" else "no heart-rate readings in this range"
+        )
+    return result
 
 
 # --------------------------------------------------------------------------

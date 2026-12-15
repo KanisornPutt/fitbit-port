@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, within } from '@testing-library/react'
+import { MemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { addDays } from '../components/vitals/chartMath'
 import type { AnomalyFlag, HrvTrend } from '../lib/api'
@@ -55,20 +56,26 @@ function hrvTrend(over: Partial<HrvTrend> = {}): HrvTrend {
 function renderVitals(flags: Record<string, AnomalyFlag>, trend?: HrvTrend) {
   vi.stubGlobal(
     'fetch',
-    vi.fn().mockResolvedValue({
+    vi.fn(async (url: string) => ({
       ok: true,
-      json: async () => ({
-        days: 28,
-        metrics: Object.fromEntries(KEYS.map((k) => [k, metric(k, [56, 57, 55, 61, 61, 60, 62])])),
-        anomaly_flags: flags,
-        ...(trend ? { hrv_trend: trend } : {}),
-      }),
-    }),
+      // The heart-rate card (0.13) asks for its own day; it has its own tests.
+      json: async () =>
+        url.startsWith('/api/heart-rate')
+          ? { date: today, minutes: [], sleep: [], workouts: [], resting_hr: null, waking_window: { start: '06:00', end: '22:00' }, dips: [], quietest_awake: null, minute_detail: 'none', last_synced: null }
+          : {
+              days: 28,
+              metrics: Object.fromEntries(KEYS.map((k) => [k, metric(k, [56, 57, 55, 61, 61, 60, 62])])),
+              anomaly_flags: flags,
+              ...(trend ? { hrv_trend: trend } : {}),
+            },
+    })),
   )
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
     <QueryClientProvider client={client}>
-      <Vitals />
+      <MemoryRouter>
+        <Vitals />
+      </MemoryRouter>
     </QueryClientProvider>,
   )
 }
@@ -76,6 +83,14 @@ function renderVitals(flags: Record<string, AnomalyFlag>, trend?: HrvTrend) {
 afterEach(() => vi.unstubAllGlobals())
 
 describe('Vitals', () => {
+  it('puts the heart-rate-through-the-day card first, above the nightly cards (D-H1)', async () => {
+    renderVitals({ resting_heart_rate_bpm: ok(56, 1.5), heart_rate_variability_ms: ok(60, 5) })
+    const card = await screen.findByTestId('hr-day-card')
+    const first = (await screen.findAllByRole('article'))[0]
+    expect(card.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+
   it('tells the flagged story, leads with the flagged vital and labels the flag in words', async () => {
     renderVitals({
       resting_heart_rate_bpm: ok(56.46, 1.5, { flagged: true, consecutive_count: 4, latest_z: 2.4 }),

@@ -14,6 +14,7 @@ from app.api import data as data_router
 from app.api import page_notes as page_notes_router
 from app.api import profile as profile_router
 from app.api import goals as goals_router
+from app.api import heart_rate as heart_rate_router
 from app.api import insights as insights_router
 from app.api import journal as journal_router
 from app.api import logs as logs_router
@@ -149,6 +150,7 @@ app.include_router(service_router.router)
 app.include_router(summary_router.router)
 app.include_router(sleep_router.router)
 app.include_router(vitals_router.router)
+app.include_router(heart_rate_router.router)
 app.include_router(trends_router.router)
 app.include_router(journal_router.router)
 app.include_router(insights_router.router)

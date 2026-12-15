@@ -288,6 +288,28 @@ export async function fetchVitals(days = 28): Promise<VitalsResponse> {
   return res.json()
 }
 
+/** 0.13 (daytime heart rate): one local day of minute-by-minute heart rate with its context.
+    Times are local "HH:MM" ("24:00" = end of the day). */
+export type HeartRateDay = {
+  date: string
+  /** [time, average, lowest, highest] per minute that has a reading. */
+  minutes: [string, number, number, number][]
+  sleep: { start: string; end: string; kind: 'sleep' | 'nap' }[]
+  workouts: { start: string; end: string; name: string }[]
+  resting_hr: number | null
+  waking_window: { start: string; end: string }
+  dips: { start: string; end: string; avg: number; around: number; drop: number }[]
+  quietest_awake: { start: string; end: string; avg: number } | null
+  minute_detail: 'present' | 'freed' | 'none'
+  last_synced: string | null
+}
+
+export async function fetchHeartRateDay(date: string): Promise<HeartRateDay> {
+  const res = await fetch(`/api/heart-rate/day?date=${encodeURIComponent(date)}`)
+  if (!res.ok) throw new Error('failed to load heart rate')
+  return res.json()
+}
+
 export async function fetchTrend(metric: string, days = 28): Promise<MetricSummary> {
   const res = await fetch(`/api/trends?metric=${metric}&days=${days}`)
   if (!res.ok) throw new Error(`failed to load trend for ${metric}`)

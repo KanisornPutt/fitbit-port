@@ -2,6 +2,25 @@
 
 All notable changes to FitBit Port. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased] — 0.13.0 (in progress on `release-0.13`)
+
+Heart rate through the day. Requirements: [requirements-daytime-heart-rate.md](docs/requirements/requirements-daytime-heart-rate.md).
+
+### Added
+- **"Heart rate through the day" on Vitals.** A full-width card at the top of the page shows one day's heart rate.
+  - **Picking a day:** ‹ › arrows and a Today button; the day is in the address (`/vitals?day=…`).
+  - **Range and detail:** waking hours or 24 hours. Detail is 5-minute averages, or every minute when you zoom to 3 hours or less (Auto / 1 min / 5 min).
+  - **Zoom:** drag across the chart, click an hour label, or drag on the overview strip under the chart. Zoom out goes back one step, double-click resets, and the zoom stays when you step days.
+  - **Context on the chart:** asleep, naps (in their own colour), workouts, dips and the quietest awake stretch. Pick which ones to show with chips at full width, or with a Layers button and bottom sheet on a phone. The choice is remembered.
+  - **Dips:** up to 3 half-hours a day that are clearly lower than the 90 minutes either side (at least 4 bpm and 6%), skipping sleep, naps, workouts and the first half hour after waking. They are listed under the chart and worded as a dip, never as "sleepy".
+  - **Phones:** the resting-rate line has no label, so the chart uses the full width.
+- **Activity's day panel** links to that day's heart rate ("Heart rate for this day →").
+- **The coach** gets an hourly heart-rate summary, the day's dips and the quietest awake stretch in `get_day`. A new `get_heart_rate(date, from, to)` tool gives 5-minute rows, or every minute for 2 hours or less, for questions about a specific time or a workout.
+- `GET /api/heart-rate/day`. The demo seed now has a realistic daytime heart rate (an after-lunch dip, workouts with intervals).
+
+### Changed
+- **The Vitals page waits for the heart-rate card's data** before it appears, so nothing shifts as it loads.
+
 ## [0.12.3] — 2026-12-14
 
 Habit goals: goals are things you can decide to do. Bedtime and wake time are new goals, a goal can count every day or N days a week, and sleep score, resting heart rate and HRV move to a Results section as context. Released together with 0.12.0, 0.12.1 and 0.12.2, which were built but not tagged on their own. Requirements: [requirements-habit-goals.md](docs/requirements/requirements-habit-goals.md).

@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import { AskAboutThis } from '../components/coach/AskAboutThis'
 import { CountUp, Skeleton } from '../components/Motion'
 import { Card, EmptyState, Masthead, Note, StatusPill, StoryHeadline, StorySkeleton } from '../components/ui'
+import { HeartRateDayCard, heartRateDayQuery, useDay } from '../components/heartrate/HeartRateDayCard'
 import { VitalChart } from '../components/vitals/VitalChart'
 import { addDays } from '../components/vitals/chartMath'
 import { InfoTip } from '../components/InfoTip'
@@ -380,7 +381,13 @@ function VitalCard({
 }
 
 export function Vitals() {
-  const { data, isLoading, isError } = useQuery({ queryKey: ['vitals'], queryFn: () => fetchVitals(WINDOW_DAYS) })
+  const vq = useQuery({ queryKey: ['vitals'], queryFn: () => fetchVitals(WINDOW_DAYS) })
+  // The heart-rate card's first load counts as the page's: everything lands together (no shift).
+  const [hrDay, hrToday] = useDay()
+  const hrq = useQuery(heartRateDayQuery(hrDay, hrDay === hrToday))
+  const isLoading = vq.isLoading || hrq.isLoading
+  const isError = vq.isError
+  const data = isLoading ? undefined : vq.data
 
   const keys = data
     ? [...ORDER.filter((k) => k in data.metrics), ...Object.keys(data.metrics).filter((k) => !ORDER.includes(k))]
@@ -409,25 +416,29 @@ export function Vitals() {
       />
       {story ? <StoryHeadline coachPage="vitals" headline={story.headline} lede={story.lede} /> : isLoading && <StorySkeleton />}
 
+      {data && <EarlyWarningNote warning={data.early_warning} className="mb-5 @[704px]:mb-6" />}
+      {!isLoading && <HeartRateDayCard />}
+
       {isLoading && (
-        <div className="grid gap-5 pt-6 @[704px]:grid-cols-2 @[704px]:gap-6">
+        <div className="grid gap-5 @[704px]:grid-cols-2 @[704px]:gap-6">
           <p className="sr-only" role="status">
             Loading vitals…
           </p>
+          {/* The heart-rate card's place (it's about this tall at full width). */}
+          <Skeleton className="h-[48rem] @[704px]:col-span-2 @[704px]:h-[49.5rem]" />
           <Skeleton className="h-80 @[704px]:col-span-2" />
           <Skeleton className="h-80" />
           <Skeleton className="h-80" />
         </div>
       )}
       {isError && (
-        <div className="pt-6">
+        <div>
           <EmptyState title="Couldn't load vitals" icon="alert">
             The local server didn't answer. Check it's running, then reload.
           </EmptyState>
         </div>
       )}
 
-      {data && <EarlyWarningNote warning={data.early_warning} className="mb-5 @[704px]:mb-6" />}
       {data && (
         <div className="grid gap-5 @[704px]:grid-cols-2 @[704px]:gap-6">
           {sorted.map((k, i) => (
