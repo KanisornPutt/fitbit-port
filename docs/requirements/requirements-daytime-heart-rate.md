@@ -1,6 +1,6 @@
 # FitBit Port — Requirements: heart rate through the day
 
-_Status: **DRAFT 2026-12-15, updated 2026-12-16 with your answers** (D-H1 Vitals, D-H2 every minute, D-H4 arrows and zoom, D-H7 detail tool); look picked 2026-12-16 (B + overview), relative dips (D-H5), layer control chips/Layers menu and no resting label on phone (D-H3); awaiting your approval to build. Release **0.13.0** (your call, 2026-12-15). · Backlog item 22._
+_Status: **APPROVED 2026-12-16** (your answers and mockup picks folded in); **building on `release-0.13`**. Release **0.13.0** (your call, 2026-12-15). · Backlog item 22._
 
 ## Background
 
