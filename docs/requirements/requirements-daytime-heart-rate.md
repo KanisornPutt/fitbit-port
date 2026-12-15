@@ -42,7 +42,7 @@ _Answered by you on 2026-12-16: D-H1 moved to Vitals, D-H2 gets every minute, D-
   - **Quietest awake stretch:** per D-H5, a dashed outline.
 
   Asleep, Naps, Workouts and Dips are on by default; Quietest awake stretch is off. Your choice is remembered on this device (`localStorage`) and applies to the overview and the notes under the chart too. Always drawn, with no control: your resting heart rate as a dashed reference line, and gaps of 10 minutes or more left as a break in the line.
-  - **Resting line label:** at full width it's labelled at the right end ("resting 56"), as goal and average lines are since 0.12.2. **On a phone it has no label** (your call, 2026-12-16), so the chart can use the whole width; the resting figure is already in the figures above the chart.
+  - **Resting line label:** at full width it's labelled at the right end ("resting" and the figure), as goal and average lines are since 0.12.2. **On a phone it has no label** (your call, 2026-12-16), so the chart can use the whole width; the resting figure is already in the figures above the chart.
 - **D-H4. Time range, day stepping and zoom.**
   - **Range switch:** "Waking hours" (default: from that day's wake-up to its bedtime, or 06:00 to 22:00 with no sleep record) or "24 hours" (midnight to midnight).
   - **Day stepping:** ‹ › arrows to step one day back or forward, in both modes, plus a "Today" button when you're on another day. The arrow forward stops at today. The date shows between the arrows ("Tue, Dec 15").
