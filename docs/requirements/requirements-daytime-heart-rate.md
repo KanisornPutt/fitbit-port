@@ -1,6 +1,6 @@
 # FitBit Port — Requirements: heart rate through the day
 
-_Status: **DRAFT 2026-12-15, updated 2026-12-16 with your answers** (D-H1 Vitals, D-H2 every minute, D-H4 arrows and zoom, D-H7 detail tool); look picked 2026-12-16 (B + overview), relative dips (D-H5), Show tick boxes (D-H3); awaiting your approval to build. Release **0.13.0** (your call, 2026-12-15). · Backlog item 22._
+_Status: **DRAFT 2026-12-15, updated 2026-12-16 with your answers** (D-H1 Vitals, D-H2 every minute, D-H4 arrows and zoom, D-H7 detail tool); look picked 2026-12-16 (B + overview), relative dips (D-H5), layer control chips/Layers menu and no resting label on phone (D-H3); awaiting your approval to build. Release **0.13.0** (your call, 2026-12-15). · Backlog item 22._
 
 ## Background
 
@@ -31,14 +31,18 @@ _Answered by you on 2026-12-16: D-H1 moved to Vitals, D-H2 gets every minute, D-
   - **A small "Auto / 1 min / 5 min" switch** forces either one. Auto is the default.
 
   One minute is the finest the app has: the sync stores minute summaries, not the raw readings every few seconds. Hovering or tapping shows the time and the bpm (average, plus lowest and highest).
-- **D-H3. Context drawn on the chart, with tick boxes.** The legend under the chart is a row of **"Show" tick boxes** (your call, 2026-12-16, because with everything on the chart got crowded), one per kind of context:
+- **D-H3. Context drawn on the chart, and a control to pick it.** You choose which kinds of context are drawn (your call, 2026-12-16, because with everything on the chart got crowded). After trying tick boxes, chips, a Layers menu and a tappable legend in the mockup, your pick:
+  - **Full width: chips** in a row under the overview, one per kind, in that kind's colour. On: filled with the colour, bold. Off: plain outline, muted text. One tap toggles. They replace the legend.
+  - **Phone: a "Layers · 4" button** in the controls row (beside Auto / 1 min / 5 min), with small colour bars for what's on. It opens a **bottom sheet** titled "Show on chart" with an on/off switch per kind and a Done button.
+  - The kinds:
   - **Asleep:** the main sleep, shaded green.
   - **Naps:** shaded in their own colour (violet), so they don't look like the night.
   - **Workouts:** tinted down the whole height of the chart, plus a labelled strip along the top (from `workouts`).
   - **Dips:** per D-H5.
   - **Quietest awake stretch:** per D-H5, a dashed outline.
 
-  Asleep, Naps, Workouts and Dips are on by default; Quietest awake stretch is off. Your choice is remembered on this device (`localStorage`) and applies to the overview too. Always drawn, with no tick box: your resting heart rate as a reference line labelled at the right end (as goal and average lines are since 0.12.2), and gaps of 10 minutes or more left as a break in the line.
+  Asleep, Naps, Workouts and Dips are on by default; Quietest awake stretch is off. Your choice is remembered on this device (`localStorage`) and applies to the overview and the notes under the chart too. Always drawn, with no control: your resting heart rate as a dashed reference line, and gaps of 10 minutes or more left as a break in the line.
+  - **Resting line label:** at full width it's labelled at the right end ("resting 56"), as goal and average lines are since 0.12.2. **On a phone it has no label** (your call, 2026-12-16), so the chart can use the whole width; the resting figure is already in the figures above the chart.
 - **D-H4. Time range, day stepping and zoom.**
   - **Range switch:** "Waking hours" (default: from that day's wake-up to its bedtime, or 06:00 to 22:00 with no sleep record) or "24 hours" (midnight to midnight).
   - **Day stepping:** ‹ › arrows to step one day back or forward, in both modes, plus a "Today" button when you're on another day. The arrow forward stops at today. The date shows between the arrows ("Tue, Dec 15").
@@ -84,7 +88,8 @@ _Answered by you on 2026-12-16: D-H1 moved to Vitals, D-H2 gets every minute, D-
 - **RD-06 (Vitals card).** A full-width "Heart rate through the day" card at the top of Vitals:
   - the header: the date with ‹ › arrows and a "Today" button (D-H4); the range switch (Waking hours / 24 hours); the detail switch (Auto / 1 min / 5 min, D-H2);
   - the chart: the soft area and line in the heart colour (see Design step), with the D-H3 context, using the shared chart drawing and the existing tooltip;
-  - the D-H3 "Show" tick boxes under the chart (each a real checkbox with a label, 44 px tall on touch screens), remembered in `localStorage`, applied to the chart, the overview and the notes under the chart;
+  - the D-H3 layer control: chips under the overview at full width (`aria-pressed` toggle buttons); on a phone the "Layers" button and bottom sheet (`role="dialog"`, switches with `role="switch"`, 44 px rows, focus returns to the button on close, Escape closes); the switch point is the card's own width (under 560 px = phone); choices in `localStorage`, applied to the chart, the overview and the notes;
+  - on a phone: no resting-line label and a narrow right margin, so the chart and overview use the full width;
   - zoom (D-H4): drag to select, click an hour label, "Zoom out" and double-click reset, the zoomed range as text; zoom kept when stepping days and reset when the range switch changes;
   - the D-H5 dip shading, level line and drop label, and its one-line note; the quietest-stretch outline and its note when ticked; the D-H8 empty states;
   - on today, a muted "Updated at 2:30 PM" from `last_synced`;
@@ -97,7 +102,7 @@ _Answered by you on 2026-12-16: D-H1 moved to Vitals, D-H2 gets every minute, D-
 
 ### Tests
 
-- **RD-10.** Backend: the minute list and its context, a night that crosses midnight clipped to the day, a future date refused, RD-02 (a clear dip found, a shallow one ignored, sleep/naps/workouts and the half hour after waking left out, overlapping candidates keep the deepest, at most 3), the `freed`/`none` states, `get_day`'s hourly rows, and `get_heart_rate` (per minute at 2 hours or less, per 5 minutes above, other days and over-long ranges refused). Frontend: 5-minute buckets from minutes (minute-weighted, gaps of 10 minutes or more break the line), Auto switching to every minute at 3 hours or less, day arrows (no stepping past today), zoom kept across days and reset by the range switch, the URL day, the dip note and its "no clear dips" form, the tick boxes (defaults, hiding each kind from chart, overview and notes, remembered across reloads), and the empty states.
+- **RD-10.** Backend: the minute list and its context, a night that crosses midnight clipped to the day, a future date refused, RD-02 (a clear dip found, a shallow one ignored, sleep/naps/workouts and the half hour after waking left out, overlapping candidates keep the deepest, at most 3), the `freed`/`none` states, `get_day`'s hourly rows, and `get_heart_rate` (per minute at 2 hours or less, per 5 minutes above, other days and over-long ranges refused). Frontend: 5-minute buckets from minutes (minute-weighted, gaps of 10 minutes or more break the line), Auto switching to every minute at 3 hours or less, day arrows (no stepping past today), zoom kept across days and reset by the range switch, the URL day, the dip note and its "no clear dips" form, the layer control (chips at full width, Layers sheet under 560 px, defaults, hiding each kind from chart, overview and notes, remembered across reloads), and no resting label under 560 px, and the empty states.
 
 ## Design step
 
