@@ -1,6 +1,6 @@
 # FitBit Port — Requirements: heart rate through the day
 
-_Status: **DRAFT 2026-12-15, updated 2026-12-16 with your answers** (D-H1 Vitals, D-H2 every minute, D-H4 arrows and zoom, D-H7 detail tool); look picked 2026-12-16 (B + overview), relative dips (D-H5); awaiting your approval to build. Release **0.13.0** (your call, 2026-12-15). · Backlog item 22._
+_Status: **DRAFT 2026-12-15, updated 2026-12-16 with your answers** (D-H1 Vitals, D-H2 every minute, D-H4 arrows and zoom, D-H7 detail tool); look picked 2026-12-16 (B + overview), relative dips (D-H5), Show tick boxes (D-H3); awaiting your approval to build. Release **0.13.0** (your call, 2026-12-15). · Backlog item 22._
 
 ## Background
 
@@ -31,11 +31,14 @@ _Answered by you on 2026-12-16: D-H1 moved to Vitals, D-H2 gets every minute, D-
   - **A small "Auto / 1 min / 5 min" switch** forces either one. Auto is the default.
 
   One minute is the finest the app has: the sync stores minute summaries, not the raw readings every few seconds. Hovering or tapping shows the time and the bpm (average, plus lowest and highest).
-- **D-H3. Context drawn on the chart.** All of these, kept quiet:
-  - **(a) Sleep and naps** shaded in the background, so the night is easy to tell apart from the day.
-  - **(b) Workouts** as a labelled strip along the top (from `workouts`).
-  - **(c) Your resting heart rate** as a reference line labelled at the right end, the way goal and average lines are labelled since 0.12.2.
-  - **(d) Gaps** of 10 minutes or more left as a break in the line, not joined up.
+- **D-H3. Context drawn on the chart, with tick boxes.** The legend under the chart is a row of **"Show" tick boxes** (your call, 2026-12-16, because with everything on the chart got crowded), one per kind of context:
+  - **Asleep:** the main sleep, shaded green.
+  - **Naps:** shaded in their own colour (violet), so they don't look like the night.
+  - **Workouts:** tinted down the whole height of the chart, plus a labelled strip along the top (from `workouts`).
+  - **Dips:** per D-H5.
+  - **Quietest awake stretch:** per D-H5, a dashed outline.
+
+  Asleep, Naps, Workouts and Dips are on by default; Quietest awake stretch is off. Your choice is remembered on this device (`localStorage`) and applies to the overview too. Always drawn, with no tick box: your resting heart rate as a reference line labelled at the right end (as goal and average lines are since 0.12.2), and gaps of 10 minutes or more left as a break in the line.
 - **D-H4. Time range, day stepping and zoom.**
   - **Range switch:** "Waking hours" (default: from that day's wake-up to its bedtime, or 06:00 to 22:00 with no sleep record) or "24 hours" (midnight to midnight).
   - **Day stepping:** ‹ › arrows to step one day back or forward, in both modes, plus a "Today" button when you're on another day. The arrow forward stops at today. The date shows between the arrows ("Tue, Dec 15").
@@ -44,7 +47,8 @@ _Answered by you on 2026-12-16: D-H1 moved to Vitals, D-H2 gets every minute, D-
 - **D-H5. Pointing out dips.** **Mark relative dips** (your call, 2026-12-16): up to 3 half-hours a day that are clearly lower than the level around them, so a day with several dips shows each one. Changed from "the day's quietest stretch", which on the day you asked about picked the low just after waking instead of the work dip.
   - **Rule:** a 30-minute window is a dip when its average is at least **4 bpm and 6%** below the median of the 90 minutes on either side of it. Sleep, naps and workouts (from 10 minutes before to 20 minutes after) are left out of both the window and its surroundings, as is the first half hour after waking. Overlapping candidates keep the deepest one; dips are at least 15 minutes apart; at most 3, the deepest first.
   - **Shown as:** each dip shaded in the quiet colour, with a dashed line at the level around it and the drop under it ("−6"); the same shading on the overview. One line under the chart: "Dips while awake: 2:40–3:10 PM (7 bpm below the level around it) · …", or "No clear dips while awake on this day."
-  - **Wording:** "dip", never "drowsy" or "sleepy": a low heart rate can mean being sleepy, sitting still or just being calm, and the app can't tell which.
+  - **Quietest awake stretch (optional, off by default):** the single 30-minute stretch with the lowest average while awake, outside sleep and naps, skipping the first hour after waking and the last hour before bed, with at least 20 readings. Drawn as a dashed outline, with its own line under the chart: "Quietest stretch while awake: 2:40–3:10 PM, about … bpm." It can land on the low just after waking, which is why dips are the default.
+  - **Wording:** "dip" or "quietest", never "drowsy" or "sleepy": a low heart rate can mean being sleepy, sitting still or just being calm, and the app can't tell which.
   - **Tried on your last 10 days (mockup):** 1 to 3 dips a day; each lands on a visible low in the chart. A slow, shallow low that lasts all morning can fall under the threshold; the thresholds stay in one place so they can be tuned after a few weeks of use.
 - **D-H6. Today.** **Nothing new on Today** for now. Maybe later: a link from Today to the card.
 - **D-H7. The coach.** Two parts:
@@ -64,13 +68,14 @@ _Answered by you on 2026-12-16: D-H1 moved to Vitals, D-H2 gets every minute, D-
   - `workouts`: `{start, end, name}` (name from the workout's payload).
   - `resting_hr`: that day's resting heart rate, or `null`.
   - `dips`: a list of `{start, end, avg, around, drop}` per D-H5 (empty when there are none).
+  - `quietest_awake`: `{start, end, avg}` per D-H5, or `null` when there's under 2 hours of awake data.
   - `waking_window`: `{start, end}` per D-H4.
   - `minute_detail`: `"present"`, `"freed"` or `"none"` (D-H8).
   - `last_synced`: when heart rate last synced (for today's "Updated at" line).
 
   Times are local, like the rest of the API. A date after today is refused.
-- **RD-02 (dips).** One function in `app/metrics/` that RD-01 and RD-03 both use, with the D-H5 rule and its thresholds as named constants (window 30, sides 90, at least 4 bpm and 6%, at most 3, half an hour after waking skipped). Needs at least 20 readings in the window and 60 around it.
-- **RD-03 (`get_day`).** Adds `heart_rate_by_hour` (24 rows or fewer: `{hour, avg, min, max, minutes}`) and `dips`. No per-minute data.
+- **RD-02 (dips).** One function in `app/metrics/` that RD-01 and RD-03 both use, with the D-H5 rule and its thresholds as named constants (window 30, sides 90, at least 4 bpm and 6%, at most 3, half an hour after waking skipped). Needs at least 20 readings in the window and 60 around it. A second function in the same module finds the quietest awake stretch (D-H5); ties go to the earlier window.
+- **RD-03 (`get_day`).** Adds `heart_rate_by_hour` (24 rows or fewer: `{hour, avg, min, max, minutes}`), `dips` and `quietest_awake`. No per-minute data.
 - **RD-04 (`get_heart_rate` tool).** On the MCP server and the in-app coach: `get_heart_rate(date, from="HH:MM", to="HH:MM")` returns rows of `{t, avg, min, max}`: per minute when the range is 2 hours or less, else per 5 minutes (minute-weighted averages). Same day only; read-only.
 - **RD-05 (playbook).** The D-H7 line in `playbook.md`, plus when to reach for `get_heart_rate` (a question about a specific time, a workout or intervals).
 
@@ -78,9 +83,10 @@ _Answered by you on 2026-12-16: D-H1 moved to Vitals, D-H2 gets every minute, D-
 
 - **RD-06 (Vitals card).** A full-width "Heart rate through the day" card at the top of Vitals:
   - the header: the date with ‹ › arrows and a "Today" button (D-H4); the range switch (Waking hours / 24 hours); the detail switch (Auto / 1 min / 5 min, D-H2);
-  - the chart: line and band in the heart colour, with the D-H3 context (sleep shading, workout strip, resting-heart-rate line labelled at the right end, gaps as breaks), using the shared chart drawing and the existing tooltip;
+  - the chart: the soft area and line in the heart colour (see Design step), with the D-H3 context, using the shared chart drawing and the existing tooltip;
+  - the D-H3 "Show" tick boxes under the chart (each a real checkbox with a label, 44 px tall on touch screens), remembered in `localStorage`, applied to the chart, the overview and the notes under the chart;
   - zoom (D-H4): drag to select, click an hour label, "Zoom out" and double-click reset, the zoomed range as text; zoom kept when stepping days and reset when the range switch changes;
-  - the D-H5 dip shading, level line and drop label, and the one-line note; the D-H8 empty states;
+  - the D-H5 dip shading, level line and drop label, and its one-line note; the quietest-stretch outline and its note when ticked; the D-H8 empty states;
   - on today, a muted "Updated at 2:30 PM" from `last_synced`;
   - the picked day in the URL (`/vitals?day=2026-12-15`), so the Activity link and a reload land on the same day.
 
@@ -91,7 +97,7 @@ _Answered by you on 2026-12-16: D-H1 moved to Vitals, D-H2 gets every minute, D-
 
 ### Tests
 
-- **RD-10.** Backend: the minute list and its context, a night that crosses midnight clipped to the day, a future date refused, RD-02 (a clear dip found, a shallow one ignored, sleep/naps/workouts and the half hour after waking left out, overlapping candidates keep the deepest, at most 3), the `freed`/`none` states, `get_day`'s hourly rows, and `get_heart_rate` (per minute at 2 hours or less, per 5 minutes above, other days and over-long ranges refused). Frontend: 5-minute buckets from minutes (minute-weighted, gaps of 10 minutes or more break the line), Auto switching to every minute at 3 hours or less, day arrows (no stepping past today), zoom kept across days and reset by the range switch, the URL day, the dip note and its "no clear dips" form, and the empty states.
+- **RD-10.** Backend: the minute list and its context, a night that crosses midnight clipped to the day, a future date refused, RD-02 (a clear dip found, a shallow one ignored, sleep/naps/workouts and the half hour after waking left out, overlapping candidates keep the deepest, at most 3), the `freed`/`none` states, `get_day`'s hourly rows, and `get_heart_rate` (per minute at 2 hours or less, per 5 minutes above, other days and over-long ranges refused). Frontend: 5-minute buckets from minutes (minute-weighted, gaps of 10 minutes or more break the line), Auto switching to every minute at 3 hours or less, day arrows (no stepping past today), zoom kept across days and reset by the range switch, the URL day, the dip note and its "no clear dips" form, the tick boxes (defaults, hiding each kind from chart, overview and notes, remembered across reloads), and the empty states.
 
 ## Design step
 
