@@ -1,6 +1,6 @@
 # FitBit Port — Requirements: heart rate through the day
 
-_Status: **DRAFT 2026-12-15, updated 2026-12-16 with your answers** (D-H1 Vitals, D-H2 every minute, D-H4 arrows and zoom, D-H7 detail tool); mockups next, then build. Release **0.13.0** (your call, 2026-12-15). · Backlog item 22._
+_Status: **DRAFT 2026-12-15, updated 2026-12-16 with your answers** (D-H1 Vitals, D-H2 every minute, D-H4 arrows and zoom, D-H7 detail tool); look picked 2026-12-16 (B + overview); awaiting your approval to build. Release **0.13.0** (your call, 2026-12-15). · Backlog item 22._
 
 ## Background
 
@@ -91,7 +91,11 @@ _Answered by you on 2026-12-16: D-H1 moved to Vitals, D-H2 gets every minute, D-
 
 ## Design step
 
-Before building, 2–3 clickable mockups of the Vitals card using your real days (git-ignored in `design/mockups/daytime-hr/`), with working day arrows, zoom and detail switching, so you can pick the look: line and band style, how strong the sleep shading is, and how the quietest stretch is marked.
+Mockups (git-ignored, `design/mockups/daytime-hr/`, your last 10 days): A line and band, B soft area with context behind, C Grafana-style with a whole-day overview. **Your pick (2026-12-16): B with C's overview under it.** So, in RD-06:
+
+- **Main chart:** a filled soft area under the heart-rate line (gradient from the heart colour to clear), no low-to-high band. Workouts are tinted down the whole height of the chart as well as the strip on top. The quietest stretch is filled in the quiet colour and labelled "quietest". Big figures above the chart: average, lowest and highest (with times) and resting, for the range on screen.
+- **Overview under the chart:** the whole range (waking hours or 24 hours) on the card colour with a thin border, **not grey** (on grey the soft area was hard to see in the light theme). It carries the same soft area and line, sleep and workout tints, and marks the zoomed part with an outline only, without fading the rest. Drag on it to zoom to that range; tap it to centre the current zoom width there (2 hours when not zoomed).
+- The hover tooltip still shows each slot's lowest and highest reading, since the band is gone.
 
 ## Checks
 
