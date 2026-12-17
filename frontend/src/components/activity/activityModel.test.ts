@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Workout } from '../../lib/api'
-import { activityHeadline, groupWorkoutsByDay, lastDays, weeklyGoalStatus, workoutKind, workoutMinutes, workoutName, workoutStats } from './activityModel'
+import { activityHeadline, groupWorkoutsByDay, lastDays, weeklyGoalStatus, workoutKind, workoutMinutes, workoutName, workoutStats, workoutVitalsUrl } from './activityModel'
 
 const workout = (id: string, start: string, end: string, exercise_type = 'WALKING', metrics: Record<string, unknown> | null = null): Workout => ({
   id,
@@ -82,5 +82,14 @@ describe('weeklyGoalStatus', () => {
 
   it('is met once the week reaches the target', () => {
     expect(weeklyGoalStatus({ '2026-11-23': 100, '2026-11-25': 60 }, 150, wed).met).toBe(true)
+  })
+})
+
+describe('workoutVitalsUrl (RA-03)', () => {
+  it('opens that day on Vitals, zoomed to the workout plus the margin, by its local clock', () => {
+    expect(workoutVitalsUrl(workout('a', '2026-12-10T17:40:00+07:00', '2026-12-10T18:25:00+07:00'))).toBe('/vitals?day=2026-12-10&from=17:35&to=18:30')
+  })
+  it('cuts a workout that runs past midnight at the end of its day', () => {
+    expect(workoutVitalsUrl(workout('a', '2026-12-10T23:30:00+07:00', '2026-12-11T00:20:00+07:00'))).toBe('/vitals?day=2026-12-10&from=23:25&to=24:00')
   })
 })

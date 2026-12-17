@@ -8,6 +8,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { drawProps, useInnerMotion } from '../../lib/motion'
 import { ChartTooltip } from '../ChartTooltip'
 import {
+  type Bar,
   type Bucket,
   type DayModel,
   type Layers,
@@ -18,8 +19,10 @@ import {
   clockMin,
   gapFor,
   lineSegments,
+  barText,
   padsFor,
   rangeText,
+  zoneColor,
 } from './hrModel'
 
 const px = (n: number) => Math.round(n * 10) / 10
@@ -35,6 +38,10 @@ export function HeartRateChart({
   phone,
   summary,
   zoomed,
+  zonesOn,
+  workoutView,
+  bars,
+  onBar,
   onZoom,
   onKeyZoom,
   onReset,
@@ -49,6 +56,13 @@ export function HeartRateChart({
   phone: boolean
   summary: string
   zoomed: boolean
+  /** Zones 1-5 drawn behind the line, which then turns ink (D-A5). */
+  zonesOn: boolean
+  /** The view is exactly one workout: zone 5's start fits in the scale. */
+  workoutView: boolean
+  /** Workout, nap and sleep bars on the top strip: click or Enter zooms to one (D-A2). */
+  bars: Bar[]
+  onBar: (b: Bar) => void
   /** A new zoom (drag, or an hour label). */
   onZoom: (a: number, b: number) => void
   onKeyZoom: (key: 'in' | 'out' | 'left' | 'right') => void
@@ -60,6 +74,7 @@ export function HeartRateChart({
   const gradId = `hr-area-${useId().replace(/:/g, '')}`
   const box = useRef<HTMLDivElement>(null)
   const [hover, setHover] = useState<number | null>(null)
+  const [hoverBar, setHoverBar] = useState<number | null>(null)
   const [drag, setDrag] = useState<{ a: number; b: number } | null>(null)
   const dragFrom = useRef<number | null>(null)
 
@@ -73,6 +88,12 @@ export function HeartRateChart({
   // Vertical scale from what is drawn (the resting line counts, so it is never off the chart).
   const vals = bs.map((b) => b.a)
   if (m.rhr !== null) vals.push(m.rhr)
+  const zb = zonesOn ? m.zones?.bounds : undefined
+  if (zb && vals.length) {
+    // Room for the zones that matter: zone 3 always, zone 5's start with a little above it.
+    vals.push(zb[2][0])
+    if (workoutView) vals.push(zb[4][0] + 6)
+  }
   const all = vals.length ? vals : m.mins.map((x) => x.a).concat(60, 90)
   const y0 = Math.floor((Math.min(...all) - 4) / 10) * 10
   const y1 = Math.ceil((Math.max(...all) + 4) / 10) * 10
@@ -159,6 +180,7 @@ export function HeartRateChart({
 
   const tip = hover === null ? null : bs[hover]
   const bandH = plotH
+  const lineColor = zonesOn ? 'var(--fg)' : 'var(--c-heart)'
   const vis = (a: number, b: number): [number, number] | null => {
     const lo = Math.max(a, t0)
     const hi = Math.min(b, t1)
@@ -196,8 +218,8 @@ export function HeartRateChart({
       >
         <defs>
           <linearGradient id={gradId} x1="0" x2="0" y1="0" y2="1">
-            <stop offset="0" style={{ stopColor: 'var(--c-heart)', stopOpacity: 0.28 }} />
-            <stop offset="1" style={{ stopColor: 'var(--c-heart)', stopOpacity: 0 }} />
+            <stop offset="0" style={{ stopColor: lineColor, stopOpacity: zonesOn ? 0.16 : 0.28 }} />
+            <stop offset="1" style={{ stopColor: lineColor, stopOpacity: 0 }} />
           </linearGradient>
         </defs>
         <g aria-hidden="true">
@@ -209,6 +231,30 @@ export function HeartRateChart({
               </text>
             </g>
           ))}
+          {zb &&
+            zb.map((q, k) => {
+              const top = k < 4 ? zb[k + 1][0] : y1 // zone 5 takes everything at or above its lower bound
+              const hiV = Math.min(top, y1)
+              const loV = Math.max(q[0], y0)
+              if (q[0] >= y1 || hiV <= loV) return null
+              const midY = (Y(hiV) + Y(loV)) / 2
+              return (
+                <g key={`z${k}`} data-testid={`hr-zone-${k + 1}`}>
+                  <rect x={padL} y={Y(hiV)} width={plotW} height={Y(loV) - Y(hiV)} style={{ fill: zoneColor(k + 1), fillOpacity: 'var(--zone-band-opacity)' }} />
+                  <text
+                    x={phone ? width - padR - 4 : width - padR + 6}
+                    y={midY + 4}
+                    fontSize="11"
+                    fontWeight="600"
+                    textAnchor={phone ? 'end' : 'start'}
+                    data-testid={`hr-zone-label-${k + 1}`}
+                    style={{ fill: phone ? 'var(--fg)' : 'var(--fg-muted)' }}
+                  >
+                    {`Z${k + 1}`}
+                  </text>
+                </g>
+              )
+            })}
           {m.sleep.map((s, i) => {
             const k = s.kind === 'nap' ? 'nap' : 'sleep'
             const v = layers[k] && vis(s.s, s.e)
@@ -225,19 +271,13 @@ export function HeartRateChart({
             )
           })}
           {layers.work &&
+            !zonesOn &&
             m.workouts.map((w, i) => {
               const v = vis(w.s, w.e)
               if (!v) return null
-              const wd = Math.max(3, X(v[1]) - X(v[0]))
               return (
                 <g key={`w${i}`} data-testid="hr-workout">
-                  <rect x={X(v[0])} y={padT} width={Math.max(2, wd)} height={bandH} style={{ fill: 'var(--band-work)' }} />
-                  <rect x={X(v[0])} y={padT - 18} width={wd} height="8" rx="3" style={{ fill: 'var(--c-steps)' }} />
-                  {wd > 60 && (
-                    <text x={X(v[0]) + 2} y={padT - 22} fontSize="11" style={{ fill: 'var(--fg-muted)' }}>
-                      {w.name}
-                    </text>
-                  )}
+                  <rect x={X(v[0])} y={padT} width={Math.max(2, X(v[1]) - X(v[0]), 3)} height={bandH} style={{ fill: 'var(--band-work)' }} />
                 </g>
               )
             })}
@@ -289,7 +329,9 @@ export function HeartRateChart({
               strokeLinejoin="round"
               strokeLinecap="round"
               {...draw}
-              style={{ ...draw.style, stroke: 'var(--c-heart)' }}
+              data-testid="hr-line"
+              data-ink={zonesOn ? 'true' : undefined}
+              style={{ ...draw.style, stroke: lineColor }}
             />
           </g>
         ))}
@@ -303,6 +345,56 @@ export function HeartRateChart({
             )}
           </g>
         )}
+        <g data-testid="hr-bars">
+          {bars.map((b, i) => {
+            const k = b.kind === 'nap' ? 'nap' : b.kind === 'sleep' ? 'sleep' : 'work'
+            const v = layers[k] && vis(b.s, b.e)
+            if (!v) return null
+            const x = X(v[0])
+            const wd = Math.max(3, X(v[1]) - X(v[0]))
+            const hitW = Math.max(44, wd)
+            const hx = x + wd / 2 - hitW / 2
+            const color = b.kind === 'nap' ? 'var(--c-nap)' : b.kind === 'sleep' ? 'var(--c-sleep)' : 'var(--c-steps)'
+            const text = barText(b)
+            return (
+              <g
+                key={`b${i}`}
+                role="button"
+                tabIndex={0}
+                aria-label={`${text}. Zoom in.`}
+                data-testid="hr-bar"
+                data-kind={b.kind}
+                className="cursor-pointer outline-none focus-visible:[&>rect:first-child]:stroke-[color:var(--fg)]"
+                onPointerDown={(e) => e.stopPropagation()}
+                onPointerMove={(e) => e.stopPropagation()}
+                onPointerEnter={() => {
+                  setHover(null)
+                  setHoverBar(i)
+                }}
+                onPointerLeave={() => setHoverBar((h) => (h === i ? null : h))}
+                onFocus={() => setHoverBar(i)}
+                onBlur={() => setHoverBar((h) => (h === i ? null : h))}
+                onDoubleClick={(e) => e.stopPropagation()}
+                onClick={() => onBar(b)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault()
+                    e.stopPropagation()
+                    onBar(b)
+                  }
+                }}
+              >
+                <rect x={hx} y={padT - 28} width={hitW} height="44" fill="transparent" strokeWidth="2" rx="4" />
+                <rect x={x} y={padT - 18} width={wd} height="8" rx="3" style={{ fill: color }} pointerEvents="none" />
+                {b.kind === 'workout' && wd > 60 && (
+                  <text x={x + 2} y={padT - 22} fontSize="12" pointerEvents="none" style={{ fill: 'var(--fg-muted)' }}>
+                    {b.label}
+                  </text>
+                )}
+              </g>
+            )
+          })}
+        </g>
         <g>
           {labels.map((t) => (
             <g key={t}>
@@ -337,7 +429,7 @@ export function HeartRateChart({
         {tip && !drag && (
           <g aria-hidden="true">
             <line x1={X(tip.t)} x2={X(tip.t)} y1={padT} y2={H - padB} strokeWidth="1" style={{ stroke: 'var(--fg-muted)' }} />
-            <circle cx={X(tip.t)} cy={Y(tip.a)} r="4" strokeWidth="2" style={{ fill: 'var(--c-heart)', stroke: 'var(--surface)' }} />
+            <circle cx={X(tip.t)} cy={Y(tip.a)} r="4" strokeWidth="2" style={{ fill: lineColor, stroke: 'var(--surface)' }} />
           </g>
         )}
       </svg>
@@ -354,6 +446,17 @@ export function HeartRateChart({
           }}
         />
       )}
+      {hoverBar !== null && !drag && bars[hoverBar] && (() => {
+        const b = bars[hoverBar]
+        const v = vis(b.s, b.e)
+        if (!v) return null
+        return (
+          <ChartTooltip
+            anchor={{ x: (X(v[0]) + X(v[1])) / 2, top: padT - 18 - 4, bottom: padT - 10 + 4, halfW: Math.max(12, (X(v[1]) - X(v[0])) / 2), flipBelow: true }}
+            content={{ title: `${barText(b)} · click to zoom in`, rows: [] }}
+          />
+        )
+      })()}
       {zoomed && <span className="sr-only">Zoomed in. Press minus or double-click to zoom out.</span>}
     </div>
   )

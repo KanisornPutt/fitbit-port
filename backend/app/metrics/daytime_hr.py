@@ -19,6 +19,7 @@ from statistics import median
 from zoneinfo import ZoneInfo
 
 from app.config import settings
+from app.metrics import hr_zones
 from app.metrics.sleep import duration_minutes, main_sleep_by_night, night_date
 
 TZ = ZoneInfo(settings.timezone)
@@ -211,20 +212,57 @@ def waking_window(blocks: list[dict], day: date) -> tuple[int, int]:
     return wake, bed if bed is not None else DAY_MIN
 
 
+def _num(value) -> float | None:
+    try:
+        return None if value is None else float(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _seconds(value) -> float | None:
+    """'1234s' (or a number) as seconds."""
+    if isinstance(value, str):
+        value = value.strip().removesuffix("s")
+    return _num(value)
+
+
+def _extras(payload: dict) -> dict:
+    """What Google's workout summary gives beyond the minutes (each None when it didn't)."""
+    m = payload.get("metrics_summary") or {}
+    mm, pace, kcal, avg = (_num(m.get(k)) for k in (
+        "distanceMillimeters", "averagePaceSecondsPerMeter", "caloriesKcal", "averageHeartRateBeatsPerMinute"))
+    durations = m.get("heartRateZoneDurations")
+    zones = None
+    if isinstance(durations, dict):
+        zones = {}
+        for name in ("light", "moderate", "vigorous", "peak"):
+            sec = _seconds(durations.get(f"{name}Time"))
+            zones[name] = None if sec is None else round(sec / 60)
+    return {
+        "distance_km": None if mm is None else round(mm / 1_000_000, 2),
+        "pace_sec_per_km": None if pace is None else round(pace * 1000),
+        "calories": None if kcal is None else round(kcal),
+        "google_avg_hr": None if avg is None else round(avg),
+        "google_zone_minutes": zones,
+    }
+
+
 def _workout_blocks(conn: sqlite3.Connection, day: date) -> list[dict]:
     d, nxt = day.isoformat(), (day + timedelta(days=1)).isoformat()
     rows = conn.execute(
-        "SELECT start_time, end_time, payload_json FROM workouts WHERE start_time < ? AND end_time >= ? "
+        "SELECT id, start_time, end_time, payload_json FROM workouts WHERE start_time < ? AND end_time >= ? "
         "ORDER BY start_time",
         (nxt, d),
     ).fetchall()
     out = []
-    for s, e, payload_json in rows:
+    for wid, s, e, payload_json in rows:
         span = _clip(s, e, day)
         if span is None:
             continue
-        name = (json.loads(payload_json).get("display_name") or "").strip() or "Workout"
-        out.append({"start": span[0], "end": span[1], "name": name})
+        payload = json.loads(payload_json)
+        name = (payload.get("display_name") or "").strip() or "Workout"
+        out.append({"id": wid, "start": span[0], "end": span[1], "name": name,
+                    "type": payload.get("exercise_type"), "extras": _extras(payload)})
     return out
 
 
@@ -262,7 +300,7 @@ def minute_detail_state(conn: sqlite3.Connection, day: date, has_rows: bool) -> 
 def load_day(conn: sqlite3.Connection, day: date) -> dict:
     """Everything about one local day's heart rate, in minutes of the day:
     `rows` [(minute, avg, min, max)], `sleep` and `workouts` (clipped spans with kind/name),
-    `resting_hr`, `wake`, `bed`, `dips`, `quietest_awake`, `minute_detail`, `last_synced`."""
+    `zones` (see hr_zones.zones_for_day), `resting_hr`, `wake`, `bed`, `dips`, `quietest_awake`, `minute_detail`, `last_synced`."""
     d = day.isoformat()
     rows = minute_rows(conn, day)
     blocks = _sleep_blocks(conn, day)
@@ -271,6 +309,10 @@ def load_day(conn: sqlite3.Connection, day: date) -> dict:
     sleep_spans = [(b["start"], b["end"]) for b in blocks]
     workout_spans = [(w["start"], max(w["end"], w["start"] + 5)) for w in workouts]
     series = [(t, a) for t, a, _, _ in rows]
+    zones = hr_zones.zones_for_day(conn, day)
+    bounds = zones["bounds"] if zones else None
+    for w in workouts:
+        w["hr"] = hr_zones.workout_hr(rows, w["start"], w["end"], bounds)
     resting = conn.execute(
         "SELECT value FROM vitals_daily WHERE date = ? AND metric = 'resting_heart_rate_bpm'", (d,)
     ).fetchone()
@@ -279,6 +321,7 @@ def load_day(conn: sqlite3.Connection, day: date) -> dict:
         "rows": rows,
         "sleep": blocks,
         "workouts": workouts,
+        "zones": zones,
         "resting_hr": None if resting is None or resting[0] is None else resting[0],
         "wake": wake,
         "bed": bed,

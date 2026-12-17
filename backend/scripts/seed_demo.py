@@ -191,6 +191,11 @@ WORKOUT_KINDS = [
 ]
 
 
+# Highest heart rate a demo workout reaches (the effort builds towards it), so the run and the ride
+# visit zones up to 5 and 4 for the demo's age and resting rate.
+WORKOUT_PEAK_BPM = {"RUNNING": 181, "BIKING": 168, "STRENGTH_TRAINING": 158, "WALKING": 126}
+
+
 def plan_workouts(rng: random.Random, days: list[date], today: date) -> dict[date, dict]:
     """About three a week, never on `today`; Mon/Wed/Sat-ish with some jitter."""
     out: dict[date, dict] = {}
@@ -291,18 +296,25 @@ def daytime_hr(rng: random.Random, day: date, steps: dict[datetime, int], workou
         active = 17.0 if steps[m] >= 10 else 0.0  # walking about
         out[m] = round(base + lunch_dip + evening + active + drift + rng.gauss(0, 1.2))
     if workout:
-        lo, hi = workout["bpm"]
+        lo = workout["bpm"][0]
+        peak = WORKOUT_PEAK_BPM[workout["type"]]
         n = max(1, int((workout["end"] - workout["start"]).total_seconds() // 60))
         for i in range(n):
             m = workout["start"] + timedelta(minutes=i)
             if m not in steps:
                 continue
+            main_len = max(1, n - 9)  # minutes between the 5-minute warm-up and the 4-minute cool-down
+            t = min(1.0, max(0.0, (i - 5) / main_len))  # effort builds through the session
             if i < 5:  # warm-up: ramp from walking pace to the low end
                 level = 80 + (lo - 80) * i / 5
             elif i >= n - 4:  # cool-down
                 level = lo - 6 * (i - (n - 5))
-            else:  # push for 3 minutes, rest for 2
-                level = hi - 3 if (i - 5) % 5 < 3 else lo + 4
+            elif i >= n - 6:  # the finish: all out
+                level = peak
+            elif (i - 5) % 5 < 3:  # push for 3 minutes, rising from steady to hard ...
+                level = lo + 8 + (peak - lo - 8) * t
+            else:  # ... rest for 2, easing a little less than the pushes
+                level = lo + 2 + 0.3 * (peak - lo) * t
             out[m] = round(level + rng.gauss(0, 1.5))
     return out
 

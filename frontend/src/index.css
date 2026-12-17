@@ -43,6 +43,13 @@ html {
   --c-mood: #43291f;
   --c-mood-text: #43291f;
   --c-nap: #7c5cbf;
+  /* Heart-rate zones 1-5 ("Heat": pale yellow to deep red). Bands use --zone-band-opacity. */
+  --zone-1: #fde3a7;
+  --zone-2: #fbbf62;
+  --zone-3: #f28c38;
+  --zone-4: #dd5427;
+  --zone-5: #a8231f;
+  --zone-band-opacity: 0.3;
   --good: #174c3a;
   --good-text: #174c3a;
   --warn: #d98e04;
@@ -85,6 +92,12 @@ html[data-theme="dark"] {
   --c-mood: #c9a08c;
   --c-mood-text: #c9a08c;
   --c-nap: #a58be0;
+  --zone-1: #5b4a24;
+  --zone-2: #8a6526;
+  --zone-3: #b9702c;
+  --zone-4: #e0703d;
+  --zone-5: #ff9a85;
+  --zone-band-opacity: 0.36;
   --good: #2e8a68;
   --good-text: #39a07a;
   --warn: #f0a830;

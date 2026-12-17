@@ -5,20 +5,22 @@ import json
 from datetime import date, datetime
 
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.api._queries import TZ
 from app.db.session import get_connection
-from app.metrics import sleep_quality
+from app.metrics import hr_zones, sleep_quality
 
 router = APIRouter(prefix="/api", tags=["profile"])
 
 BIRTH_KEY = "profile_birth_date"
 MAX_AGE = 120
+MAX_HR_KEY = "profile_max_hr"
 
 
 class ProfileUpdate(BaseModel):
     birth_date: date | None = None
+    max_hr: int | None = Field(None, ge=hr_zones.MAX_HR_MIN, le=hr_zones.MAX_HR_MAX)
 
 
 def _measure(conn, key: str) -> dict | None:
@@ -37,11 +39,18 @@ def _profile(conn) -> dict:
 
     today = datetime.now(TZ).date()
     born, group, source = profile_age(conn, today)
+    raw_max = conn.execute("SELECT value FROM app_settings WHERE key = ?", (MAX_HR_KEY,)).fetchone()
+    try:
+        max_hr = int(float(raw_max[0])) if raw_max and raw_max[0] else None
+    except ValueError:
+        max_hr = None
     return {
         "birth_date": born.isoformat() if born else None,
         "age": sleep_quality.age_years(born, today),
         "age_group": group,
         "age_group_source": source,
+        "max_hr": max_hr,
+        "max_hr_estimate": hr_zones.estimate_max_hr(born, today),
         "height": _measure(conn, "profile_height"),
         "weight": _measure(conn, "profile_weight"),
     }
@@ -70,5 +79,13 @@ def put_profile(body: ProfileUpdate) -> dict:
                 "INSERT INTO app_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
                 (BIRTH_KEY, born.isoformat()),
             )
+        if "max_hr" in body.model_fields_set:  # only when the body says so
+            if body.max_hr is None:
+                conn.execute("DELETE FROM app_settings WHERE key = ?", (MAX_HR_KEY,))
+            else:
+                conn.execute(
+                    "INSERT INTO app_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                    (MAX_HR_KEY, str(body.max_hr)),
+                )
         conn.commit()
         return _profile(conn)

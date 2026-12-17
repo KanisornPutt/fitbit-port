@@ -17,7 +17,19 @@ def day_payload(data: dict) -> dict:
         "date": data["date"],
         "minutes": [[clock(t), round(a, 1), mn, mx] for t, a, mn, mx in data["rows"]],
         "sleep": [{"start": clock(b["start"]), "end": clock(b["end"]), "kind": b["kind"]} for b in data["sleep"]],
-        "workouts": [{"start": clock(w["start"]), "end": clock(w["end"]), "name": w["name"]} for w in data["workouts"]],
+        "workouts": [
+            {
+                "id": w["id"],
+                "type": w["type"],
+                "start": clock(w["start"]),
+                "end": clock(w["end"]),
+                "name": w["name"],
+                "hr": w["hr"],
+                "extras": w["extras"],
+            }
+            for w in data["workouts"]
+        ],
+        "zones": data["zones"],
         "resting_hr": data["resting_hr"],
         "waking_window": {"start": clock(data["wake"]), "end": clock(data["bed"])},
         "dips": data["dips"],

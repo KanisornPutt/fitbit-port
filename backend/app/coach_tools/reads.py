@@ -31,6 +31,7 @@ from app.db.session import get_connection
 from app.metrics import anomaly, baselines
 from app.metrics import goals as goal_metrics
 from app.metrics.config import load_config
+from app.metrics import hr_zones
 from app.metrics.daytime_hr import clock, hourly_summary, load_day, minute_detail_state, minute_rows
 from app.metrics.early_warning import early_warning_by_day
 from app.metrics.service import compute_anomaly_flags, compute_hrv_trend, recovery_by_day
@@ -235,8 +236,8 @@ def _vitals_block(conn, day: str, usual: dict[str, dict], latest_dates: dict[str
 
 def _workouts(conn, day: str) -> list[dict]:
     out = []
-    for start, end, payload_json in conn.execute(
-        "SELECT start_time, end_time, payload_json FROM workouts "
+    for wid, start, end, payload_json in conn.execute(
+        "SELECT id, start_time, end_time, payload_json FROM workouts "
         "WHERE substr(start_time, 1, 10) = ? ORDER BY start_time",
         (day,),
     ):
@@ -244,14 +245,37 @@ def _workouts(conn, day: str) -> list[dict]:
         summary = payload.get("metrics_summary") or {}
         out.append(
             {
+                "_id": wid,  # used to attach the minute-based heart rate, then dropped
                 "type": payload.get("exercise_type"),
                 "name": payload.get("display_name"),
                 "start": _clock(start),
                 "minutes": round(duration_minutes(start, end)),
                 "avg_hr": summary.get("averageHeartRateBeatsPerMinute"),
+                "max_hr": None,
+                "zone_minutes": None,
             }
         )
     return out
+
+
+def _attach_workout_hr(workouts: list[dict], hr_day: dict) -> None:
+    """Average and highest heart rate and minutes per zone, worked out from the minutes (the same
+    numbers as the Vitals page); Google's average stays when there are no minutes."""
+    by_id = {w["id"]: w["hr"] for w in hr_day["workouts"]}
+    for w in workouts:
+        hr = by_id.get(w.pop("_id"))
+        if not hr:
+            continue
+        w["avg_hr"], w["max_hr"] = hr["avg"], hr["max"]
+        if hr["zone_minutes"] is not None:
+            w["zone_minutes"] = {**{f"Z{i}": m for i, m in enumerate(hr["zone_minutes"], 1)}, "below": hr["below_minutes"]}
+
+
+def _zones_block(zones: dict | None) -> dict | None:
+    """The day's zones as the coach sees them (bounds and how they were set)."""
+    if zones is None:
+        return None
+    return {k: zones[k] for k in ("bounds", "resting", "max", "max_source")}
 
 
 def _journal_block(day: str) -> dict | None:
@@ -350,6 +374,7 @@ def get_day(date: str = "today") -> dict:  # noqa: A002 - public parameter name 
         # missing sleep_nightly rows first.
         score_entry = night_qualities(conn, day, today).get(day) if session is not None else None
         hr_day = load_day(conn, parsed)
+        _attach_workout_hr(workouts, hr_day)
 
     sleep = None
     if session is None:
@@ -417,6 +442,8 @@ def get_day(date: str = "today") -> dict:  # noqa: A002 - public parameter name 
         # short night or low recovery; never a diagnosis), and the single quietest awake half hour.
         "dips": hr_day["dips"],
         "quietest_awake": hr_day["quietest_awake"],
+        # Zones 1-5 from heart-rate reserve (resting to max); max_source says how the max was set.
+        "heart_rate_zones": _zones_block(hr_day["zones"]),
         # 0.12.2 REW-03: several vitals drifting the worse way together; None when off.
         "early_warning": _early_warning_block(warning),
         "missing": missing,
@@ -481,7 +508,8 @@ def _hr_time(value: str, name: str) -> int:
 
 
 def get_heart_rate(date: str, from_time: str = "00:00", to_time: str = "24:00") -> dict:  # noqa: A002
-    """Heart rate for part of ONE local day: rows `{t, avg, min, max}` (local HH:MM, bpm).
+    """Heart rate for part of ONE local day: rows `{t, avg, min, max, zone}` (local HH:MM, bpm; zone 0 = below zone 1,
+    1-5 from heart-rate reserve, None when the day has no zones).
 
     `date`: YYYY-MM-DD, "today" or "yesterday". `from_time` / `to_time`: HH:MM, the range is
     [from_time, to_time) on that day (to_time "24:00" = midnight). One row per minute when the
@@ -496,12 +524,18 @@ def get_heart_rate(date: str, from_time: str = "00:00", to_time: str = "24:00") 
         raise InvalidRangeError("The range can be at most 24 hours")
     with get_connection() as conn:
         day_rows = minute_rows(conn, parsed)
+        zones = hr_zones.zones_for_day(conn, parsed)
         detail = minute_detail_state(conn, parsed, bool(day_rows))
     rows = [r for r in day_rows if start <= r[0] < end]
     step = 1 if end - start <= HR_DETAIL_MAX_MIN else HR_BUCKET_MIN
+    bounds = zones["bounds"] if zones else None
+
+    def zone(avg: float) -> int | None:
+        return None if bounds is None else hr_zones.zone_of(avg, bounds)
+
     out = []
     if step == 1:
-        out = [{"t": clock(t), "avg": round(a, 1), "min": mn, "max": mx} for t, a, mn, mx in rows]
+        out = [{"t": clock(t), "avg": round(a, 1), "min": mn, "max": mx, "zone": zone(a)} for t, a, mn, mx in rows]
     else:
         buckets: dict[int, list] = {}
         for r in rows:
@@ -512,6 +546,7 @@ def get_heart_rate(date: str, from_time: str = "00:00", to_time: str = "24:00") 
                 "avg": round(sum(r[1] for r in rs) / len(rs), 1),
                 "min": min(r[2] for r in rs),
                 "max": max(r[3] for r in rs),
+                "zone": zone(sum(r[1] for r in rs) / len(rs)),
             }
             for b, rs in sorted(buckets.items())
         ]

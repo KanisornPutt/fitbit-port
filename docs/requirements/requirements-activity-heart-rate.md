@@ -1,6 +1,6 @@
 # FitBit Port — Requirements: heart rate during an activity, with zones
 
-_Status: **APPROVED 2026-12-17** (your go: "build it"); design picked (B · List, Heat); **building on `release-0.13`** (all recommendations accepted: your answer, 2026-12-17); mockups next, then approval. Release **0.13.x** (0.13 is still open; your call on whether it joins 0.13.0). · Backlog item 23._
+_Status: **APPROVED 2026-12-17** (your go: "build it"); design picked (B · List, Heat); **BUILT 2026-12-17 on `release-0.13`** (not released; build log at the end) (all recommendations accepted: your answer, 2026-12-17); mockups next, then approval. Release **0.13.x** (0.13 is still open; your call on whether it joins 0.13.0). · Backlog item 23._
 
 ## Background
 
@@ -96,7 +96,7 @@ Mockup with your real workouts in the git-ignored `design/mockups/activity-hr/`.
 
 1. ~~Your answers~~ done: all as recommended.
 2. ~~Mockups~~ done: B · List, Heat.
-3. ~~Approve~~ approved 2026-12-17; building (see Build contract).
+3. ~~Approve~~ approved and built 2026-12-17.
 
 ## Build contract (2026-12-17)
 
@@ -117,3 +117,12 @@ What the backend returns and the frontend reads, so both halves can be built at 
 **Coach:** `get_day` workouts gain `avg_hr`, `max_hr`, `zone_minutes` `{"Z1".."Z5", "below"}`; `get_day` gains `heart_rate_zones` (bounds and how they were set); `get_heart_rate` rows gain `zone` (0 = below, 1–5).
 
 **URL:** `/vitals?day=YYYY-MM-DD&from=HH:MM&to=HH:MM`. The margin around a workout (RA-01) is 10% of its length, at least 5 minutes, clamped to the day.
+
+## Build log (2026-12-17)
+
+- Built by two Sonnet workers in parallel against the build contract (backend, frontend), then reviewed here.
+- **Backend:** `app/metrics/hr_zones.py` (max heart rate, resting, bounds, zone of a minute, workout heart rate); the day payload's `zones` and workout `id`, `type`, `hr`, `extras`; `max_hr` and `max_hr_estimate` on the profile API (PUT changes `max_hr` only when sent; a PUT without `birth_date` still clears it, so the Settings card always sends it); coach `get_day` and `get_heart_rate`; demo workouts with a warm-up, efforts and a cool-down.
+- **Frontend:** zoom in the URL (replace, never a history entry per step); clickable bars on the chart and the overview; the Zones layer with the Heat tokens and the ink line; `WorkoutPanel` (option B); workout rows on Activity as links; the Max heart rate field.
+- **Fixed in review:** bar click areas raised to 44 px wide (44 px tall on the chart; 24 px tall on the overview strip, which is also a drag area); the workout label on the chart from 11 to 12 px; zone rows given fixed columns so the bars line up on a phone, and the bpm range kept on one line.
+- **Checks:** `make check` 1013 backend and 778 frontend tests, tsc and the build clean. `ui-check.js` on demo data at 375, 1512 and 1920, light and dark: no overflow, no contrast failures, no small text, no layout shift on Vitals (Activity 0.0014, under the 0.01 limit). Still flagged by design: the overview bars' 24 px height and the inline "Settings" link in the zones note.
+- Browser Back after opening a workout from Activity returns to Activity.

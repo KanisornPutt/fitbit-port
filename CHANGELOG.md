@@ -4,7 +4,7 @@ All notable changes to FitBit Port. The format follows [Keep a Changelog](https:
 
 ## [Unreleased] — 0.13.0 (in progress on `release-0.13`)
 
-Heart rate through the day. Requirements: [requirements-daytime-heart-rate.md](docs/requirements/requirements-daytime-heart-rate.md).
+Heart rate through the day, and heart rate during an activity with zones 1–5. Requirements: [requirements-daytime-heart-rate.md](docs/requirements/requirements-daytime-heart-rate.md), [requirements-activity-heart-rate.md](docs/requirements/requirements-activity-heart-rate.md).
 
 ### Added
 - **"Heart rate through the day" on Vitals.** A full-width card at the top of the page shows one day's heart rate.
@@ -17,6 +17,13 @@ Heart rate through the day. Requirements: [requirements-daytime-heart-rate.md](d
 - **Activity's day panel** links to that day's heart rate ("Heart rate for this day →").
 - **The coach** gets an hourly heart-rate summary, the day's dips and the quietest awake stretch in `get_day`. A new `get_heart_rate(date, from, to)` tool gives 5-minute rows, or every minute for 2 hours or less, for questions about a specific time or a workout.
 - `GET /api/heart-rate/day`. The demo seed now has a realistic daytime heart rate (an after-lunch dip, workouts with intervals).
+- **Heart rate during an activity.** Every workout on Activity (the Workouts list and the day panel) opens Vitals zoomed to that workout.
+  - **Clickable bars:** every workout, nap and sleep bar on the chart and on the overview strip zooms to it (click, tap, or Tab and Enter).
+  - **The zoom is in the address** (`/vitals?day=…&from=HH:MM&to=HH:MM`), so a link, Back, a bookmark or a refresh lands on the same view.
+  - **Workout panel** under the chart: average and highest heart rate, duration, distance, pace and calories, and time in each of zones 1–5 (zone 5 on top). If too much heart rate is missing, it says so and shows Google's own summary instead.
+  - **Heart-rate zones 1–5** from your heart-rate reserve (resting rate to max: 50–60% … 90–100%). Shown as bands behind the line in the Heat colours (pale yellow to deep red). The heart line turns ink while zones are on. Zones turn on by themselves for a workout; a tap on the Zones chip changes it for that view only.
+  - **Max heart rate** in Settings → Health profile: blank means estimated from your age (208 − 0.7 × age), or the highest you've reached in 90 days if that's higher.
+- **The coach** gets heart rate and time in zones for each workout and the day's zones in `get_day`, and a zone for each row of `get_heart_rate`.
 
 ### Changed
 - **The Vitals page waits for the heart-rate card's data** before it appears, so nothing shifts as it loads.

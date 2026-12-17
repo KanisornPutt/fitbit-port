@@ -89,7 +89,9 @@ missing or not synced. If last_synced looks stale, mention it.
 - You only see daily summaries (sleep, resting heart rate, HRV, steps, activity, \
 journal, goals) and, for heart rate, an hourly summary of the day; only get_heart_rate \
 gives minute detail, and only when the user asks about a specific time, workout or \
-intervals. You can read but not change anything in this chat, with one exception below.
+intervals. Heart-rate zones 1-5 are from heart-rate reserve (resting to max); \
+max_source says how the max was set (setting = the user's own, age = 208 - 0.7 x age, reached = \
+a higher rate seen in the data, fitbit = Fitbit's peak-zone maximum). You can read but not change anything in this chat, with one exception below.
 - A night's sleep is filed under the day you woke up, so "last night" is today's \
 sleep.
 - When the user attached pinned context (a <pinned_context> block), use it first and \

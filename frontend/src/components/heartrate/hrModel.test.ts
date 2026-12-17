@@ -12,12 +12,22 @@ import {
   dayModel,
   dipsNote,
   effectiveZoom,
+  barForZoom,
+  dayBars,
   figures,
+  hhmm,
   lineSegments,
   loadLayers,
   pan,
+  paceText,
+  parseZoom,
   saveLayers,
+  searchOf,
   stepFor,
+  vitalsUrl,
+  workoutZoom,
+  zoneOf,
+  zonesShown,
   zoomIn,
 } from './hrModel'
 
@@ -123,5 +133,95 @@ describe('layers (D-H3)', () => {
     expect(loadLayers()).toMatchObject({ work: false, quiet: true, sleep: true })
     localStorage.setItem(LAYERS_KEY, '{nope')
     expect(loadLayers()).toEqual(DEFAULT_LAYERS)
+  })
+})
+
+describe('workout zoom and the URL (RA-01, RA-02)', () => {
+  it('adds 10% of the length each side, at least 5 minutes, kept inside the day', () => {
+    expect(workoutZoom(1060, 1105)).toEqual([1055, 1110]) // 45 min: 10% = 4.5 -> 5 minimum
+    expect(workoutZoom(600, 800)).toEqual([580, 820]) // 200 min: 20 each side
+    expect(workoutZoom(2, 40)).toEqual([0, 45]) // clamped at midnight
+    expect(workoutZoom(1420, 1440)).toEqual([1415, 1440]) // clamped at the end of the day
+    expect(workoutZoom(600, 601)).toEqual([595, 610]) // shorter than 5 minutes counts as 5
+  })
+
+  it('formats and parses HH:MM, with 24:00 as the end of the day', () => {
+    expect(hhmm(1075)).toBe('17:55')
+    expect(hhmm(1440)).toBe('24:00')
+    expect(hhmm(-4)).toBe('00:00')
+    expect(vitalsUrl('2026-12-10')).toBe('/vitals?day=2026-12-10')
+    expect(vitalsUrl('2026-12-10', 1075, 1125)).toBe('/vitals?day=2026-12-10&from=17:55&to=18:45')
+    expect(parseZoom('17:55', '18:45')).toEqual([1075, 1125])
+    expect(parseZoom('23:00', '24:00')).toEqual([1380, 1440])
+    expect(parseZoom('10:00', '10:02')).toEqual([600, 605]) // widened to the 5-minute minimum
+  })
+
+  it.each([
+    [null, '10:00'],
+    ['10:00', null],
+    ['', ''],
+    ['18:45', '17:55'],
+    ['10:00', '10:00'],
+    ['1:00', '2:00'],
+    ['24:00', '24:00'],
+    ['10:60', '11:00'],
+    ['ab:cd', '11:00'],
+    ['10:00', '25:00'],
+  ])('ignores bad or reversed values (%s, %s)', (from, to) => {
+    expect(parseZoom(from, to)).toBeNull()
+  })
+
+  it('keeps colons readable in a query string', () => {
+    expect(searchOf(new URLSearchParams({ day: '2026-12-10', from: '17:55', to: '18:45' }))).toBe('?day=2026-12-10&from=17:55&to=18:45')
+    expect(searchOf(new URLSearchParams())).toBe('')
+  })
+
+  it('finds the bar a zoom is exactly (and none for any other zoom)', () => {
+    const m = dayModel({
+      date: '2026-12-10',
+      minutes: [],
+      sleep: [{ start: '13:00', end: '13:30', kind: 'nap' }],
+      workouts: [{ start: '18:00', end: '18:40', name: 'Run' }],
+      resting_hr: null,
+      waking_window: { start: '06:00', end: '22:00' },
+      dips: [],
+      quietest_awake: null,
+      minute_detail: 'present',
+      last_synced: null,
+    })
+    const bars = dayBars(m)
+    expect(bars.map((b) => [b.kind, b.label])).toEqual([
+      ['nap', 'Nap'],
+      ['workout', 'Run'],
+    ])
+    expect(barForZoom(bars, [1075, 1125])?.label).toBe('Run')
+    expect(barForZoom(bars, [1075, 1126])).toBeNull()
+    expect(barForZoom(bars, null)).toBeNull()
+  })
+})
+
+describe('zones helpers (D-A5)', () => {
+  const bounds: [number, number][] = [
+    [120, 133],
+    [133, 146],
+    [146, 159],
+    [159, 172],
+    [172, 185],
+  ]
+  it('puts a heart rate in its zone, 0 below zone 1', () => {
+    expect(zoneOf(100, bounds)).toBe(0)
+    expect(zoneOf(120, bounds)).toBe(1)
+    expect(zoneOf(158, bounds)).toBe(3)
+    expect(zoneOf(190, bounds)).toBe(5)
+  })
+  it('a tap wins over automatic; with no tap it is automatic', () => {
+    expect(zonesShown(true, null)).toBe(true)
+    expect(zonesShown(false, null)).toBe(false)
+    expect(zonesShown(true, false)).toBe(false)
+    expect(zonesShown(false, true)).toBe(true)
+  })
+  it('words a pace', () => {
+    expect(paceText(330)).toBe('5:30')
+    expect(paceText(305.4)).toBe('5:05')
   })
 })

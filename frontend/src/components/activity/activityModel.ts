@@ -3,6 +3,7 @@
 import type { Workout } from '../../lib/api'
 import { localDateKey } from '../../lib/dates'
 import { formatNumber } from '../../lib/format'
+import { vitalsUrl, workoutZoom } from '../heartrate/hrModel'
 
 export type DayPoint = { date: string; value: number | null }
 
@@ -17,6 +18,22 @@ export function lastDays(byDate: Record<string, number>, count: number, today = 
 
 /** Local wall date of a workout (its ISO string carries the recorded offset). */
 export const workoutDate = (w: Workout) => w.start_time.slice(0, 10)
+
+/** The Vitals link for a workout (RA-03): its day, zoomed to it plus the margin. Times are the local clock in the
+    ISO string (as formatClock reads them); a workout that ends after midnight is cut at the end of its day. */
+export function workoutVitalsUrl(w: Workout): string {
+  const day = workoutDate(w)
+  const clock = (iso: string): number | null => {
+    const m = /T(\d{2}):(\d{2})/.exec(iso)
+    return m ? Number(m[1]) * 60 + Number(m[2]) : null
+  }
+  const a = clock(w.start_time)
+  let b = clock(w.end_time)
+  if (a === null) return vitalsUrl(day)
+  if (b === null || w.end_time.slice(0, 10) > day) b = b === null ? a + 5 : 1440
+  const [from, to] = workoutZoom(a, b)
+  return vitalsUrl(day, from, to)
+}
 
 export function workoutMinutes(w: Workout): number {
   return Math.max(0, (Date.parse(w.end_time) - Date.parse(w.start_time)) / 60000)

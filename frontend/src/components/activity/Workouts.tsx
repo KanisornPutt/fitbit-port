@@ -2,13 +2,14 @@
    with "Show more" (backlog: the old list was 2,742px of unbounded text). */
 
 import { useState } from 'react'
+import { Link } from 'react-router'
 import type { Workout } from '../../lib/api'
 import { formatClock, formatDay } from '../../lib/dates'
 import { formatDuration } from '../../lib/duration'
 import { formatNumber } from '../../lib/format'
 import { makePin } from '../../lib/pins'
 import { Card, CardHead } from '../ui'
-import { type ActivityKind, groupWorkoutsByDay, workoutKind, workoutMinutes, workoutName, workoutStats } from './activityModel'
+import { type ActivityKind, groupWorkoutsByDay, workoutKind, workoutMinutes, workoutName, workoutStats, workoutVitalsUrl } from './activityModel'
 
 const S = { fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round' } as const
 
@@ -70,22 +71,32 @@ export function WorkoutRow({ workout, maxMinutes }: { workout: Workout; maxMinut
   const minutes = workoutMinutes(workout)
   const { km, kcal } = workoutStats(workout)
   const extras = [km !== null ? `${formatNumber(km, 1)} km` : null, kcal !== null ? `${formatNumber(kcal)} kcal` : null].filter(Boolean)
+  const name = workoutName(workout)
   return (
-    <li className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 py-2">
-      <WorkoutIcon workout={workout} />
-      <div className="min-w-0">
-        <div className="truncate font-semibold">{workoutName(workout)}</div>
-        <div className="truncate text-sm text-fg-muted tabular-nums">
-          {formatClock(workout.start_time)}
-          {extras.length > 0 && <> · {extras.join(' · ')}</>}
+    <li className="py-0.5">
+      <Link
+        to={workoutVitalsUrl(workout)}
+        aria-label={`${name} at ${formatClock(workout.start_time)}, ${formatDuration(minutes)}. See its heart rate`}
+        className="grid min-h-11 grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center gap-x-3 gap-y-1 rounded-card-sm px-1.5 py-2 text-fg no-underline hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-main"
+      >
+        <WorkoutIcon workout={workout} />
+        <div className="min-w-0">
+          <div className="truncate font-semibold">{name}</div>
+          <div className="truncate text-sm text-fg-muted tabular-nums">
+            {formatClock(workout.start_time)}
+            {extras.length > 0 && <> · {extras.join(' · ')}</>}
+          </div>
         </div>
-      </div>
-      <div className="flex items-center gap-2.5">
-        <span aria-hidden="true" className="relative hidden h-2 w-20 rounded-full bg-track sm:block">
-          <i className="absolute inset-y-0 left-0 rounded-full bg-main" style={{ width: `${Math.min(100, (minutes / maxMinutes) * 100)}%` }} />
+        <div className="flex items-center gap-2.5">
+          <span aria-hidden="true" className="relative hidden h-2 w-20 rounded-full bg-track sm:block">
+            <i className="absolute inset-y-0 left-0 rounded-full bg-main" style={{ width: `${Math.min(100, (minutes / maxMinutes) * 100)}%` }} />
+          </span>
+          <b className="min-w-[4.5ch] text-right font-heading tabular-nums">{formatDuration(minutes)}</b>
+        </div>
+        <span aria-hidden="true" className="text-xl leading-none text-fg-muted">
+          ›
         </span>
-        <b className="min-w-[4.5ch] text-right font-heading tabular-nums">{formatDuration(minutes)}</b>
-      </div>
+      </Link>
     </li>
   )
 }

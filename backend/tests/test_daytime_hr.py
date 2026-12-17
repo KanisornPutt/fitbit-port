@@ -176,7 +176,7 @@ def test_the_day_with_its_context(tmp_db):
     body = r.json()
     assert set(body) == {
         "date", "minutes", "sleep", "workouts", "resting_hr", "waking_window", "dips",
-        "quietest_awake", "minute_detail", "last_synced",
+        "quietest_awake", "minute_detail", "last_synced", "zones",
     }
     assert body["date"] == day
     assert body["minutes"] == [["09:00", 71.3, 60, 90], ["09:01", 71.3, 60, 90], ["09:02", 71.3, 60, 90]]
@@ -185,10 +185,13 @@ def test_the_day_with_its_context(tmp_db):
         {"start": "14:00", "end": "14:40", "kind": "nap"},
         {"start": "23:30", "end": "24:00", "kind": "sleep"},  # tonight's, clipped at midnight
     ]
+    no_extras = {"distance_km": None, "pace_sec_per_km": None, "calories": None,
+                 "google_avg_hr": None, "google_zone_minutes": None}
     assert body["workouts"] == [
-        {"start": "18:00", "end": "18:45", "name": "Evening run"},
-        {"start": "19:00", "end": "19:10", "name": "Workout"},
+        {"id": "w", "type": None, "start": "18:00", "end": "18:45", "name": "Evening run", "hr": None, "extras": no_extras},
+        {"id": "w2", "type": None, "start": "19:00", "end": "19:10", "name": "Workout", "hr": None, "extras": no_extras},
     ]
+    assert body["zones"] is None  # no max heart rate known
     assert body["resting_hr"] == 57.0
     assert body["waking_window"] == {"start": "07:00", "end": "23:30"}
     assert body["dips"] == [] and body["quietest_awake"] is None
@@ -298,7 +301,7 @@ def test_per_minute_rows_for_two_hours_or_less(tmp_db):
     tmp_db.commit()
     out = get_heart_rate(day, "18:00", "20:00")
     assert out["step_min"] == 1 and len(out["rows"]) == 120
-    assert out["rows"][0] == {"t": "18:00", "avg": 100.5, "min": 90, "max": 120}
+    assert out["rows"][0] == {"t": "18:00", "avg": 100.5, "min": 90, "max": 120, "zone": None}
     assert out["rows"][-1]["t"] == "19:59"  # [from, to): 20:00 is out
 
 
@@ -310,7 +313,7 @@ def test_five_minute_rows_above_two_hours(tmp_db):
     out = get_heart_rate(day, "09:00", "12:00")
     assert out["step_min"] == 5 and len(out["rows"]) == 36
     # Minutes 0..4 of the bucket: avg of 60..64, lowest min 50, highest max 84.
-    assert out["rows"][0] == {"t": "09:00", "avg": 62.0, "min": 50, "max": 84}
+    assert out["rows"][0] == {"t": "09:00", "avg": 62.0, "min": 50, "max": 84, "zone": None}
     default = get_heart_rate(day)  # the whole day: 5-minute rows
     assert default["from"] == "00:00" and default["to"] == "24:00" and default["step_min"] == 5
 
@@ -356,3 +359,86 @@ async def test_get_heart_rate_over_mcp(tmp_db):
             bad = await session.call_tool("get_heart_rate", {"date": day, "from_time": "10:00", "to_time": "09:00"})
     assert ok.is_error is False and '"09:01"' in ok.content[0].text
     assert bad.is_error is True and "after from_time" in bad.content[0].text
+
+
+# ---------------------------------------------------------------- zones and workouts on the day
+
+
+def test_workout_hr_extras_and_zones_come_through_the_endpoint(tmp_db):
+    day = _day()
+    tmp_db.execute("INSERT INTO app_settings VALUES ('profile_max_hr', '190')")
+    tmp_db.execute("INSERT INTO vitals_daily VALUES (?, 'resting_heart_rate_bpm', 60.0)", (day,))
+    payload = {
+        "exercise_type": "RUNNING", "display_name": "Morning run",
+        "metrics_summary": {
+            "distanceMillimeters": 5_432_100.0, "averagePaceSecondsPerMeter": 0.3302, "caloriesKcal": 311.4,
+            "averageHeartRateBeatsPerMinute": "152",
+            "heartRateZoneDurations": {"lightTime": "120s", "moderateTime": "600s", "vigorousTime": "1230s"},
+        },
+    }
+    tmp_db.execute("INSERT INTO workouts VALUES ('r1', ?, ?, ?)",
+                   (f"{day}T08:00:00+07:00", f"{day}T08:10:00+07:00", json.dumps(payload)))
+    _minutes(tmp_db, day, 8 * H, 8 * H + 4, avg=100.0, mn=95, mx=110)  # below zone 1 (zone 1 starts at 125)
+    _minutes(tmp_db, day, 8 * H + 4, 8 * H + 6, avg=130.0, mn=120, mx=140)  # zone 1
+    _minutes(tmp_db, day, 8 * H + 6, 8 * H + 7, avg=186.0, mn=180, mx=191)  # zone 5
+    tmp_db.commit()
+
+    body = _client().get("/api/heart-rate/day", params={"date": day}).json()
+
+    assert body["zones"] == {
+        "bounds": [[125, 138], [138, 151], [151, 164], [164, 177], [177, 190]],
+        "resting": 60, "resting_date": day, "max": 190, "max_source": "setting",
+    }
+    (w,) = body["workouts"]
+    assert (w["id"], w["type"], w["start"], w["end"]) == ("r1", "RUNNING", "08:00", "08:10")
+    assert w["hr"] == {"avg": 121, "max": 191, "zone_minutes": [2, 0, 0, 0, 1], "below_minutes": 4, "coverage": 0.7}
+    assert w["extras"] == {
+        "distance_km": 5.43, "pace_sec_per_km": 330, "calories": 311, "google_avg_hr": 152,
+        "google_zone_minutes": {"light": 2, "moderate": 10, "vigorous": 20, "peak": None},
+    }
+
+
+def test_workout_hr_without_zones_has_null_zone_minutes(tmp_db):
+    day = _day()
+    tmp_db.execute("INSERT INTO workouts VALUES ('w', ?, ?, ?)",
+                   (f"{day}T18:00:00+07:00", f"{day}T18:30:00+07:00", json.dumps({})))
+    _minutes(tmp_db, day, 18 * H, 18 * H + 30, avg=120.0, mn=110, mx=130)
+    tmp_db.commit()
+    body = _client().get("/api/heart-rate/day", params={"date": day}).json()
+    assert body["zones"] is None
+    assert body["workouts"][0]["hr"] == {
+        "avg": 120, "max": 130, "zone_minutes": None, "below_minutes": None, "coverage": 1.0}
+
+
+def test_get_heart_rate_rows_carry_their_zone(tmp_db):
+    day = _day()
+    tmp_db.execute("INSERT INTO app_settings VALUES ('profile_max_hr', '190')")
+    tmp_db.execute("INSERT INTO vitals_daily VALUES (?, 'resting_heart_rate_bpm', 60.0)", (day,))
+    _minutes(tmp_db, day, 9 * H, 9 * H + 1, avg=100.0)
+    _minutes(tmp_db, day, 9 * H + 1, 9 * H + 2, avg=180.0)
+    tmp_db.commit()
+    rows = get_heart_rate(day, "09:00", "09:10")["rows"]
+    assert [r["zone"] for r in rows] == [0, 5]
+    # 5-minute buckets use the bucket's average: (100 + 180) / 2 = 140 -> zone 2.
+    wide = get_heart_rate(day, "08:00", "11:00")["rows"]
+    assert [r["zone"] for r in wide] == [2]
+
+
+def test_get_day_has_zones_and_workout_zone_minutes(tmp_db):
+    day = _day()
+    tmp_db.execute("INSERT INTO app_settings VALUES ('profile_max_hr', '190')")
+    tmp_db.execute("INSERT INTO vitals_daily VALUES (?, 'resting_heart_rate_bpm', 60.0)", (day,))
+    tmp_db.execute("INSERT INTO workouts VALUES ('w', ?, ?, ?)", (
+        f"{day}T18:00:00+07:00", f"{day}T18:04:00+07:00",
+        json.dumps({"exercise_type": "RUNNING", "display_name": "Run",
+                    "metrics_summary": {"averageHeartRateBeatsPerMinute": "99"}})))
+    _minutes(tmp_db, day, 18 * H, 18 * H + 2, avg=100.0, mn=90, mx=105)
+    _minutes(tmp_db, day, 18 * H + 2, 18 * H + 4, avg=180.0, mn=170, mx=188)
+    tmp_db.commit()
+    out = get_day(day)
+    assert out["heart_rate_zones"] == {
+        "bounds": [[125, 138], [138, 151], [151, 164], [164, 177], [177, 190]],
+        "resting": 60, "max": 190, "max_source": "setting"}
+    (w,) = out["workouts"]
+    assert (w["avg_hr"], w["max_hr"]) == (140, 188)
+    assert w["zone_minutes"] == {"Z1": 0, "Z2": 0, "Z3": 0, "Z4": 0, "Z5": 2, "below": 2}

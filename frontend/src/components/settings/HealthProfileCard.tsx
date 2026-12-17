@@ -10,6 +10,17 @@ import { formatDay, localDateKey } from '../../lib/dates'
 import { Button, Card, StatusPill } from '../ui'
 import { CARD_CONTAINER, ZoneRow } from './Zones'
 
+export const MAX_HR_MIN = 120
+export const MAX_HR_MAX = 230
+
+/** The max-heart-rate field's text as a number: null when blank, NaN when it isn't a whole number in range. */
+export function parseMaxHr(text: string): number | null {
+  const t = text.trim()
+  if (t === '') return null
+  const n = Number(t)
+  return Number.isInteger(n) && n >= MAX_HR_MIN && n <= MAX_HR_MAX ? n : Number.NaN
+}
+
 export const DEFAULT_AGE_LINE = 'Not set · using adult (26–64) standards'
 
 /** Whole years between a YYYY-MM-DD birth date and a YYYY-MM-DD "today". */
@@ -47,32 +58,41 @@ function Fact({ label, value, sub }: { label: string; value: string; sub: string
 export function HealthProfileCard() {
   const queryClient = useQueryClient()
   const inputId = useId()
+  const maxId = useId()
   const today = localDateKey()
   const { data, isError, isLoading } = useQuery({ queryKey: ['profile'], queryFn: fetchProfile })
   const [birth, setBirth] = useState('')
+  const [maxHr, setMaxHr] = useState('')
   const [loaded, setLoaded] = useState(false)
   const [saved, setSaved] = useState(false)
 
   useEffect(() => {
     if (data && !loaded) {
       setBirth(data.birth_date ?? '')
+      setMaxHr(data.max_hr != null ? String(data.max_hr) : '')
       setLoaded(true)
     }
   }, [data, loaded])
 
   const save = useMutation({
-    mutationFn: (value: string | null) => saveProfile(value),
+    mutationFn: (v: { birth: string | null; maxHr?: number | null }) => saveProfile(v.birth, v.maxHr),
     onSuccess: (profile: HealthProfile) => {
       queryClient.setQueryData(['profile'], profile)
       setBirth(profile.birth_date ?? '')
+      setMaxHr(profile.max_hr != null ? String(profile.max_hr) : '')
       setSaved(true)
+      // The zones on the heart-rate chart follow the max.
+      void queryClient.invalidateQueries({ queryKey: ['heart-rate-day'] })
       // The score's age group may have changed.
       void queryClient.invalidateQueries({ queryKey: ['sleep'] })
       void queryClient.invalidateQueries({ queryKey: ['summary'] })
     },
   })
 
-  const unchanged = (data?.birth_date ?? '') === birth
+  const maxValue = parseMaxHr(maxHr)
+  const maxInvalid = Number.isNaN(maxValue)
+  const unchanged = (data?.birth_date ?? '') === birth && (data?.max_hr ?? null) === (maxInvalid ? undefined : maxValue)
+  const estimate = data?.max_hr_estimate ?? null
   const invalid = birth !== '' && (birth > today || (ageOn(birth, today) ?? 0) > 120)
   const h = data?.height ?? null
   const w = data?.weight ?? null
@@ -125,6 +145,35 @@ export function HealthProfileCard() {
               <Fact label="Height · from Fitbit" value={h ? `${h.value} cm` : '—'} sub={h ? `updated ${formatDay(h.date)}` : 'not in Fitbit'} />
               <Fact label="Weight · from Fitbit" value={w ? `${w.value} kg` : '—'} sub={w ? `updated ${formatDay(w.date)}` : 'not in Fitbit'} />
             </div>
+            <div className="grid gap-1.5">
+              <label htmlFor={maxId} className="text-sm font-semibold">
+                Max heart rate (bpm)
+              </label>
+              <input
+                id={maxId}
+                type="number"
+                inputMode="numeric"
+                min={MAX_HR_MIN}
+                max={MAX_HR_MAX}
+                step={1}
+                value={maxHr}
+                placeholder={estimate != null ? `Estimated: ${estimate} bpm` : 'Estimated'}
+                disabled={isLoading || isError}
+                aria-describedby={`${maxId}-hint`}
+                aria-invalid={maxInvalid || undefined}
+                onChange={(e) => {
+                  setMaxHr(e.target.value)
+                  setSaved(false)
+                  save.reset()
+                }}
+                className="min-h-[46px] w-full max-w-[240px] rounded-xl border border-border bg-surface-2 px-3.5 py-2 font-body text-[0.9375rem] text-fg outline-none focus-visible:ring-2 focus-visible:ring-[var(--main-text)]"
+              />
+              <div id={`${maxId}-hint`} className={`text-sm ${maxInvalid ? 'font-semibold text-warn-text' : 'text-fg-muted'}`} data-testid="max-hr-hint">
+                {maxInvalid
+                  ? `Use a whole number from ${MAX_HR_MIN} to ${MAX_HR_MAX}, or leave it blank.`
+                  : `Optional. Blank = estimated${estimate != null ? ` (${estimate} bpm from your age)` : ' from your age'}. Sets the heart-rate zones.`}
+              </div>
+            </div>
             <p className="m-0 text-sm text-fg-muted">Sex isn't asked: none of the standards used depend on it.</p>
             {save.isError && (
               <p role="alert" className="m-0 font-semibold text-warn-text">
@@ -132,7 +181,7 @@ export function HealthProfileCard() {
               </p>
             )}
             <div>
-              <Button type="button" disabled={unchanged || invalid || save.isPending} onClick={() => save.mutate(birth || null)}>
+              <Button type="button" disabled={unchanged || invalid || maxInvalid || save.isPending} onClick={() => save.mutate({ birth: birth || null, ...((data?.max_hr ?? null) !== maxValue && { maxHr: maxValue }) })}>
                 {save.isPending ? 'Saving…' : 'Save'}
               </Button>
             </div>

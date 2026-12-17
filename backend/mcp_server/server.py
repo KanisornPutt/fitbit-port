@@ -67,8 +67,9 @@ _METRIC_LIST = "; ".join(f"{name} ({unit}: {meaning})" for name, (unit, meaning)
         "advice about today. For patterns over many days use get_metric_trend instead. "
         "Data is a daily summary; heart rate through the day comes as heart_rate_by_hour (hour, avg, "
         "min, max bpm, minutes covered) plus dips (up to 3 half-hours clearly below the level around "
-        "them while awake) and quietest_awake; for a specific time, a workout or intervals use "
-        "get_heart_rate. Dates are local; a night counts for the "
+        "them while awake) and quietest_awake; workouts carry avg_hr, max_hr and zone_minutes (Z1-Z5, below) "
+        "and heart_rate_zones gives the zone bounds; for a specific time, a workout or intervals use "
+        "get_heart_rate. Zones 1-5 come from heart-rate reserve (resting to max heart rate); max_source says how the max was set (setting = the user's own, age = 208 - 0.7 x age, reached = a higher heart rate seen in the data, fitbit = Fitbit's peak-zone maximum). Dates are local; a night counts for the "
         "morning you woke up, so LAST NIGHT's sleep is get_day(\"today\"). For today and "
         "yesterday the result includes last_synced (local time of the latest sync): if it is "
         "hours old, tell the user the data may be stale. "
@@ -88,14 +89,14 @@ def get_day(date: str = "today") -> dict:
 
 @mcp.tool(
     description=(
-        "Get the user's heart rate for part of ONE day, as rows {t, avg, min, max} (local HH:MM, bpm): "
+        "Get the user's heart rate for part of ONE day, as rows {t, avg, min, max, zone} (local HH:MM, bpm; zone 0 = below zone 1, 1-5, null without zones): "
         "one row per minute when the range is 2 hours or less, otherwise one per 5 minutes (t is the "
         "start of the 5 minutes). Use it ONLY when the question needs detail inside the day: how heart "
         "rate looked at a specific time, during a workout or its intervals, or around a dip that get_day "
         "reported; for 'when was it lowest at work' start with get_day's heart_rate_by_hour and dips. "
         "One day only (a range over 24 hours is refused) and to_time must be after from_time; "
         "use a short range (2 hours or less) for per-minute detail. Rows are missing for minutes with no "
-        "reading (watch off, charging); say so rather than guess. A lower heart rate can mean being "
+        "reading (watch off, charging); say so rather than guess. Zones 1-5 come from heart-rate reserve (resting to max heart rate); max_source says how the max was set (setting = the user's own, age = 208 - 0.7 x age, reached = a higher heart rate seen in the data, fitbit = Fitbit's peak-zone maximum). A lower heart rate can mean being "
         "sleepy, sitting still or just calm: describe it as a possibility, never a diagnosis."
     )
 )

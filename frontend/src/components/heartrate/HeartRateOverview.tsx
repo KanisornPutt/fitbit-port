@@ -4,7 +4,7 @@
    current zoom width (120 minutes when not zoomed). */
 
 import { useId, useRef, useState } from 'react'
-import { type Bucket, type DayModel, type Layers, type Span, DEFAULT_ZOOM_SPAN, MIN_SPAN, centredSpan, padsFor } from './hrModel'
+import { type Bar, type Bucket, type DayModel, type Layers, type Span, DEFAULT_ZOOM_SPAN, MIN_SPAN, barText, centredSpan, padsFor } from './hrModel'
 
 const H = 56
 
@@ -16,6 +16,8 @@ export function HeartRateOverview({
   layers,
   width,
   phone,
+  bars,
+  onBar,
   onPick,
 }: {
   m: DayModel
@@ -26,6 +28,9 @@ export function HeartRateOverview({
   layers: Layers
   width: number
   phone: boolean
+  /** The workout, nap and sleep bars: a coloured strip along the top of each, clickable (D-A2). */
+  bars: Bar[]
+  onBar: (b: Bar) => void
   /** A span to zoom to (drag, or a tap centred on the current zoom width). */
   onPick: (span: Span) => void
 }) {
@@ -118,6 +123,40 @@ export function HeartRateOverview({
           ) : null
         })()}
       <path d={`M${line.join('L')}`} fill="none" strokeWidth="1.2" strokeLinejoin="round" style={{ stroke: 'var(--c-heart)' }} />
+      <g data-testid="hr-ov-bars">
+        {bars.map((b, i) => {
+          const k = b.kind === 'nap' ? 'nap' : b.kind === 'sleep' ? 'sleep' : 'work'
+          const v = layers[k] && vis(b.s, b.e)
+          if (!v) return null
+          const x = X(v[0])
+          const wd = Math.max(3, X(v[1]) - X(v[0]))
+          const hitW = Math.max(44, wd)
+          const color = b.kind === 'nap' ? 'var(--c-nap)' : b.kind === 'sleep' ? 'var(--c-sleep)' : 'var(--c-steps)'
+          return (
+            <g
+              key={`b${i}`}
+              role="button"
+              tabIndex={0}
+              aria-label={`${barText(b)}. Zoom in.`}
+              data-testid="hr-ov-bar"
+              data-kind={b.kind}
+              className="cursor-pointer outline-none focus-visible:[&>rect:first-child]:stroke-[color:var(--fg)]"
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={() => onBar(b)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault()
+                  onBar(b)
+                }
+              }}
+            >
+              <title>{`${barText(b)} · click to zoom in`}</title>
+              <rect x={x + wd / 2 - hitW / 2} y={0} width={hitW} height="24" fill="transparent" strokeWidth="2" rx="4" />
+              <rect x={x} y={3} width={wd} height="6" rx="3" style={{ fill: color }} pointerEvents="none" />
+            </g>
+          )
+        })}
+      </g>
       {zoom && <rect data-testid="hr-ov-window" x={X(zoom[0])} y={1} width={Math.max(3, X(zoom[1]) - X(zoom[0]))} height={H - 2} rx="3" fill="none" strokeWidth="1.5" style={{ stroke: 'var(--fg)' }} />}
       {drag && <rect x={X(Math.min(drag.a, drag.b))} y={1} width={Math.abs(X(drag.b) - X(drag.a))} height={H - 2} style={{ fill: 'var(--fg)', fillOpacity: 0.08 }} />}
     </svg>

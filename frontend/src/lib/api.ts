@@ -108,6 +108,10 @@ export type HealthProfile = {
   age_group_source: 'birth_date' | 'default'
   height: { value: number; date: string } | null
   weight: { value: number; date: string } | null
+  /** Your own maximum heart rate (120–230), or null = estimated. */
+  max_hr?: number | null
+  /** The estimate from your age (208 − 0.7 × age), or null without a birth date. Read-only. */
+  max_hr_estimate?: number | null
 }
 
 export async function fetchProfile(): Promise<HealthProfile> {
@@ -116,11 +120,12 @@ export async function fetchProfile(): Promise<HealthProfile> {
   return res.json()
 }
 
-export async function saveProfile(birthDate: string | null): Promise<HealthProfile> {
+/** PUT the profile. `maxHr` is sent only when given (undefined leaves it alone; null clears it). */
+export async function saveProfile(birthDate: string | null, maxHr?: number | null): Promise<HealthProfile> {
   const res = await fetch('/api/profile', {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ birth_date: birthDate }),
+    body: JSON.stringify(maxHr === undefined ? { birth_date: birthDate } : { birth_date: birthDate, max_hr: maxHr }),
   })
   if (!res.ok) {
     let detail = ''
@@ -290,12 +295,50 @@ export async function fetchVitals(days = 28): Promise<VitalsResponse> {
 
 /** 0.13 (daytime heart rate): one local day of minute-by-minute heart rate with its context.
     Times are local "HH:MM" ("24:00" = end of the day). */
+export type HeartRateZones = {
+  /** [lowest, highest] bpm for zones 1..5. */
+  bounds: [number, number][]
+  resting: number
+  resting_date: string
+  max: number
+  max_source: 'setting' | 'age' | 'reached' | 'fitbit'
+}
+
+export type HeartRateWorkout = {
+  id?: string
+  start: string
+  end: string
+  name: string
+  /** The exercise type (e.g. RUNNING). */
+  type?: string | null
+  /** From the minutes inside the workout; null when there are none. */
+  hr?: {
+    avg: number
+    max: number
+    /** Minutes in zones 1..5; null when there are no zones. */
+    zone_minutes: number[] | null
+    /** Null with no zones. */
+    below_minutes: number | null
+    /** Share of the workout's minutes that have a reading (0–1). */
+    coverage: number
+  } | null
+  extras?: {
+    distance_km: number | null
+    pace_sec_per_km: number | null
+    calories: number | null
+    google_avg_hr: number | null
+    google_zone_minutes: { light: number | null; moderate: number | null; vigorous: number | null; peak: number | null } | null
+  } | null
+}
+
 export type HeartRateDay = {
   date: string
   /** [time, average, lowest, highest] per minute that has a reading. */
   minutes: [string, number, number, number][]
   sleep: { start: string; end: string; kind: 'sleep' | 'nap' }[]
-  workouts: { start: string; end: string; name: string }[]
+  workouts: HeartRateWorkout[]
+  /** Zones 1–5 for this day, or null when there is no resting rate to build them from. */
+  zones?: HeartRateZones | null
   resting_hr: number | null
   waking_window: { start: string; end: string }
   dips: { start: string; end: string; avg: number; around: number; drop: number }[]

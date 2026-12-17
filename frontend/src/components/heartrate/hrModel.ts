@@ -2,7 +2,7 @@
    Everything here works in minutes from midnight of the picked day. Dips and the quietest
    stretch come from the server and are only converted, never recomputed. */
 
-import type { HeartRateDay } from '../../lib/api'
+import type { HeartRateDay, HeartRateWorkout, HeartRateZones } from '../../lib/api'
 import { rangeLabel } from '../sleep/timeline'
 
 export type Minute = { t: number; a: number; mn: number; mx: number }
@@ -43,13 +43,24 @@ export function clockMin(m: number): string {
 /** "2:00–4:00 PM"; a whole day reads "12:00 AM–12:00 AM" (the shared label would drop the first AM). */
 export const rangeText = (a: number, b: number): string => (b - a >= 1440 ? `${clockMin(a)}–${clockMin(b)}` : rangeLabel(a, b))
 
+export type WorkoutBar = {
+  s: number
+  e: number
+  name: string
+  id: string | null
+  type: string | null
+  hr: HeartRateWorkout['hr']
+  extras: HeartRateWorkout['extras']
+}
+
 export type DayModel = {
   mins: Minute[]
   sleep: { s: number; e: number; kind: 'sleep' | 'nap' }[]
-  workouts: { s: number; e: number; name: string }[]
+  workouts: WorkoutBar[]
   dips: { s: number; e: number; avg: number; around: number; drop: number }[]
   quiet: { s: number; e: number; avg: number } | null
   rhr: number | null
+  zones: HeartRateZones | null
   /** Waking-hours range, and the 24-hour one. */
   waking: Span
   last_synced: string | null
@@ -62,11 +73,20 @@ export function dayModel(d: HeartRateDay): DayModel {
     mins: (d.minutes ?? []).map(([t, a, mn, mx]) => ({ t: toMin(t), a, mn, mx })),
     sleep: (d.sleep ?? []).map((s) => ({ s: toMin(s.start), e: endMin(s.end), kind: s.kind })),
     workouts: (d.workouts ?? [])
-      .map((w) => ({ s: toMin(w.start), e: Math.max(endMin(w.end), toMin(w.start) + 5), name: w.name }))
+      .map((w) => ({
+        s: toMin(w.start),
+        e: Math.max(endMin(w.end), toMin(w.start) + 5),
+        name: w.name,
+        id: w.id ?? null,
+        type: w.type ?? null,
+        hr: w.hr ?? null,
+        extras: w.extras ?? null,
+      }))
       .sort((a, b) => a.s - b.s),
     dips: (d.dips ?? []).map((x) => ({ s: toMin(x.start), e: endMin(x.end), avg: x.avg, around: x.around, drop: x.drop })),
     quiet: d.quietest_awake ? { s: toMin(d.quietest_awake.start), e: endMin(d.quietest_awake.end), avg: d.quietest_awake.avg } : null,
     rhr: d.resting_hr ?? null,
+    zones: d.zones ?? null,
     waking: [wake, Math.max(bed, wake + 60)],
     last_synced: d.last_synced ?? null,
   }
@@ -181,6 +201,104 @@ export function pan(cur: Span, dir: -1 | 1, full: Span): Span {
   const shift = Math.max(1, Math.round(w / 4)) * dir
   const a = Math.max(full[0], Math.min(full[1] - w, cur[0] + shift))
   return [a, a + w]
+}
+
+/* ---------- bars, workout zoom and the URL (0.13.x: RA-01, RA-02) ---------- */
+
+export type BarKind = 'workout' | 'nap' | 'sleep'
+export type Bar = { kind: BarKind; s: number; e: number; label: string; workout: WorkoutBar | null }
+
+/** The clickable bars of a day: workouts, naps and the main sleep, in time order. */
+export function dayBars(m: DayModel): Bar[] {
+  const bars: Bar[] = [
+    ...m.workouts.map((w): Bar => ({ kind: 'workout', s: w.s, e: w.e, label: w.name, workout: w })),
+    ...m.sleep.map((x): Bar => ({ kind: x.kind === 'nap' ? 'nap' : 'sleep', s: x.s, e: x.e, label: x.kind === 'nap' ? 'Nap' : 'Asleep', workout: null })),
+  ]
+  return bars.sort((a, b) => a.s - b.s)
+}
+
+/** The zoom for a bar: its range plus 10% of its length (at least 5 minutes) each side, kept inside the day.
+    A bar shorter than 5 minutes counts as 5 (the chart draws it that long). */
+export function workoutZoom(startMin: number, endMinute: number): Span {
+  const s = Math.max(0, Math.min(1440, startMin))
+  const e = Math.max(s + MIN_SPAN, Math.min(1440, endMinute))
+  const margin = Math.max(MIN_SPAN, Math.round((e - s) * 0.1))
+  return [Math.max(0, Math.floor(s - margin)), Math.min(1440, Math.ceil(e + margin))]
+}
+
+export const barZoom = (b: Pick<Bar, 's' | 'e'>): Span => workoutZoom(b.s, b.e)
+
+/** A query string from params, with the colons of `from=17:40` left readable (URLSearchParams would write %3A). */
+export function searchOf(p: URLSearchParams): string {
+  const s = [...p].map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v).replace(/%3A/gi, ':')}`).join('&')
+  return s ? `?${s}` : ''
+}
+
+/** "HH:MM" for a minute of the day; the end of the day is "24:00". */
+export function hhmm(min: number): string {
+  const t = Math.max(0, Math.min(1440, Math.round(min)))
+  return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`
+}
+
+/** `/vitals?day=YYYY-MM-DD` with an optional `&from=HH:MM&to=HH:MM` zoom. */
+export function vitalsUrl(day: string, from?: number | null, to?: number | null): string {
+  const base = `/vitals?day=${day}`
+  return from == null || to == null ? base : `${base}&from=${hhmm(from)}&to=${hhmm(to)}`
+}
+
+/** The `from` / `to` of the URL as a span of minutes; null when either is missing, malformed, or the range is empty or reversed. */
+export function parseZoom(from: string | null, to: string | null): Span | null {
+  if (!from || !to) return null
+  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(from)) return null
+  if (!/^(([01]\d|2[0-3]):[0-5]\d|24:00)$/.test(to)) return null
+  const a = toMin(from)
+  const b = endMin(to)
+  return b > a ? clampSpan(a, b, [0, 1440]) : null
+}
+
+/** The bar a zoom is exactly (its range plus the margin), if any: the view that shows a workout panel
+    and names itself ("Morning run · 5:40 PM–6:25 PM"). */
+export function barForZoom(bars: Bar[], zoom: Span | null): Bar | null {
+  if (!zoom) return null
+  return bars.find((b) => {
+    const z = barZoom(b)
+    return z[0] === zoom[0] && z[1] === zoom[1]
+  }) ?? null
+}
+
+/** "Morning run · 5:40 PM–6:25 PM", "Nap · …", "Asleep · …". */
+export const barText = (b: Pick<Bar, 's' | 'e' | 'label'>): string => `${b.label} · ${rangeText(b.s, b.e)}`
+
+/** True when the span lies inside the waking window (else the range switch moves to 24 hours). */
+export const insideWaking = (m: DayModel, z: Span): boolean => z[0] >= m.waking[0] && z[1] <= m.waking[1]
+
+/* ---------- zones ---------- */
+
+export const ZONE_NUMBERS = [1, 2, 3, 4, 5] as const
+export const zoneColor = (k: number): string => `var(--zone-${k})`
+/** How the max heart rate was set, in words for the note under the chart. */
+export const MAX_SOURCE_WORDS: Record<HeartRateZones['max_source'], string> = {
+  setting: 'your own setting',
+  age: 'estimated from your age',
+  reached: 'the highest you reached in 90 days, above the estimate from your age',
+  fitbit: "Fitbit's peak-zone maximum",
+}
+
+/** Zone (1–5, 0 = below) of a heart rate. */
+export function zoneOf(bpm: number, bounds: [number, number][]): number {
+  for (let k = bounds.length - 1; k >= 0; k--) if (bpm >= bounds[k][0]) return k + 1
+  return 0
+}
+
+/** Whether zones show: a tap for this view wins, else on exactly when the view is a workout. */
+export function zonesShown(auto: boolean, tap: boolean | null): boolean {
+  return tap ?? auto
+}
+
+/** Pace in seconds per km as "5:30". */
+export function paceText(secPerKm: number): string {
+  const t = Math.round(secPerKm)
+  return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`
 }
 
 /* ---------- axis ---------- */

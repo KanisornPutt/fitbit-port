@@ -113,7 +113,8 @@ def test_get_day_full_snapshot(tmp_db):
     assert day["vitals"]["rhr"]["value"] == 56.0
     low, high = day["vitals"]["rhr"]["usual"]
     assert low < 56.0 < high
-    assert day["workouts"] == [{"type": "RUNNING", "name": "Run", "start": "18:00", "minutes": 40, "avg_hr": 150}]
+    assert day["workouts"] == [{"type": "RUNNING", "name": "Run", "start": "18:00", "minutes": 40, "avg_hr": 150,
+                                  "max_hr": None, "zone_minutes": None}]
     assert day["journal"]["mood"] == 4 and day["journal"]["mood_label"] == "Mildly pleasant"
     assert day["journal"]["feelings"] == ["calm", "focused"]
     assert day["journal"]["factors"] == ["fitness", "work"]
@@ -123,6 +124,7 @@ def test_get_day_full_snapshot(tmp_db):
     assert day["flags"] == []
     assert day["heart_rate_by_hour"] == [{"hour": 10, "avg": 72.5, "min": 68, "max": 80, "minutes": 60}]
     assert day["dips"] == [] and day["quietest_awake"] is None
+    assert day["heart_rate_zones"] is None
     assert "in_progress" not in day
 
 

@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { HealthProfile } from '../../lib/api'
-import { HealthProfileCard, ageGroupLine, ageOn } from './HealthProfileCard'
+import { HealthProfileCard, ageGroupLine, ageOn, parseMaxHr } from './HealthProfileCard'
 
 const base: HealthProfile = {
   birth_date: null,
@@ -16,9 +16,10 @@ const base: HealthProfile = {
 function setup(profile: HealthProfile, put: { ok: boolean; body?: unknown } = { ok: true }) {
   const fetchMock = vi.fn(async (url: string, init?: { method?: string; body?: string }) => {
     if (url === '/api/profile' && init?.method === 'PUT') {
-      const bd = JSON.parse(init.body!).birth_date
+      const sent = JSON.parse(init.body!)
+      const bd = sent.birth_date
       return put.ok
-        ? { ok: true, json: async () => ({ ...profile, birth_date: bd, age_group_source: bd ? 'birth_date' : 'default' }) }
+        ? { ok: true, json: async () => ({ ...profile, birth_date: bd, ...('max_hr' in sent ? { max_hr: sent.max_hr } : {}), age_group_source: bd ? 'birth_date' : 'default' }) }
         : { ok: false, status: 422, json: async () => put.body ?? {} }
     }
     if (url === '/api/profile') return { ok: true, json: async () => profile }
@@ -103,5 +104,50 @@ describe('HealthProfileCard', () => {
     )
     expect(await screen.findByText(/couldn't load your profile/i)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+  })
+})
+
+describe('max heart rate (RA-07)', () => {
+  it('parses the field: blank = estimated, 120-230 whole numbers only', () => {
+    expect(parseMaxHr('')).toBeNull()
+    expect(parseMaxHr(' 190 ')).toBe(190)
+    expect(parseMaxHr('120')).toBe(120)
+    expect(parseMaxHr('230')).toBe(230)
+    for (const bad of ['119', '231', '170.5', 'abc']) expect(parseMaxHr(bad)).toBeNaN()
+  })
+
+  it('shows the estimate as the placeholder, saves a typed value, and sends max_hr only when it changed', async () => {
+    const m = setup({ ...base, max_hr: null, max_hr_estimate: 181 })
+    const input = (await screen.findByLabelText('Max heart rate (bpm)')) as HTMLInputElement
+    await waitFor(() => expect(input).not.toBeDisabled())
+    expect(input.placeholder).toBe('Estimated: 181 bpm')
+    expect(input.value).toBe('')
+    fireEvent.change(input, { target: { value: '190' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await screen.findByText('Saved')
+    expect(m).toHaveBeenCalledWith('/api/profile', expect.objectContaining({ method: 'PUT', body: JSON.stringify({ birth_date: null, max_hr: 190 }) }))
+    expect(input.value).toBe('190')
+  })
+
+  it('saving only the max heart rate still sends the current birth date (the server clears a missing one)', async () => {
+    const m = setup({ ...base, birth_date: '1990-01-01', age: 36, age_group_source: 'birth_date', max_hr: null, max_hr_estimate: 181 })
+    const input = (await screen.findByLabelText('Max heart rate (bpm)')) as HTMLInputElement
+    await waitFor(() => expect((screen.getByLabelText('Birth date') as HTMLInputElement).value).toBe('1990-01-01'))
+    fireEvent.change(input, { target: { value: '188' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await screen.findByText('Saved')
+    expect(m).toHaveBeenCalledWith('/api/profile', expect.objectContaining({ method: 'PUT', body: JSON.stringify({ birth_date: '1990-01-01', max_hr: 188 }) }))
+  })
+
+  it('clears it by saving null; an out-of-range value blocks Save', async () => {
+    const m = setup({ ...base, max_hr: 195, max_hr_estimate: 181 })
+    const input = (await screen.findByLabelText('Max heart rate (bpm)')) as HTMLInputElement
+    await waitFor(() => expect(input.value).toBe('195'))
+    fireEvent.change(input, { target: { value: '300' } })
+    expect(screen.getByTestId('max-hr-hint')).toHaveTextContent('Use a whole number from 120 to 230')
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+    fireEvent.change(input, { target: { value: '' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(m).toHaveBeenCalledWith('/api/profile', expect.objectContaining({ body: JSON.stringify({ birth_date: null, max_hr: null }) })))
   })
 })

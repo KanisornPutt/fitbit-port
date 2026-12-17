@@ -126,7 +126,7 @@ def test_retention_derive_saves_sleep_nightly_before_minutes_are_freed(tmp_db):
 def test_profile_get_put_and_validation(tmp_db):
     c = TestClient(app)
     p = c.get("/api/profile").json()
-    assert p == {"birth_date": None, "age": None, "age_group": "adult", "age_group_source": "default", "height": None, "weight": None}
+    assert p == {"birth_date": None, "age": None, "age_group": "adult", "age_group_source": "default", "height": None, "weight": None, "max_hr": None, "max_hr_estimate": None}
     app_settings.set_settings({"profile_height": json.dumps({"value": 178.0, "date": "2026-10-01"})})
     born = date(TODAY.year - 30, 1, 1)
     p = c.put("/api/profile", json={"birth_date": born.isoformat()}).json()
@@ -254,3 +254,20 @@ async def test_client_latest_body_measure_picks_newest(client, monkeypatch):
 
     monkeypatch.setattr(HealthApiClient, "_list", fake_list)
     assert await client.get_latest_body_measure("weight") == {"value": 80.5, "date": "2026-11-01"}
+
+
+def test_profile_max_hr_validation_estimate_and_partial_update(tmp_db):
+    c = TestClient(app)
+    born = TODAY.replace(year=TODAY.year - 40)
+    c.put("/api/profile", json={"birth_date": born.isoformat()})
+    p = c.get("/api/profile").json()
+    assert p["max_hr"] is None and p["max_hr_estimate"] == 180  # 208 - 0.7 x 40
+    for bad in (119, 231, 0, "abc", 150.5):
+        assert c.put("/api/profile", json={"birth_date": born.isoformat(), "max_hr": bad}).status_code == 422
+    p = c.put("/api/profile", json={"birth_date": born.isoformat(), "max_hr": 195}).json()
+    assert p["max_hr"] == 195 and p["max_hr_estimate"] == 180
+    assert c.put("/api/profile", json={"birth_date": born.isoformat(), "max_hr": 120}).json()["max_hr"] == 120
+    # A body without max_hr leaves it alone; with null it clears it.
+    c.put("/api/profile", json={"birth_date": born.isoformat(), "max_hr": 195})
+    assert c.put("/api/profile", json={"birth_date": born.isoformat()}).json()["max_hr"] == 195
+    assert c.put("/api/profile", json={"birth_date": born.isoformat(), "max_hr": None}).json()["max_hr"] is None

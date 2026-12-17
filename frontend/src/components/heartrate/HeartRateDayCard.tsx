@@ -6,8 +6,8 @@
    slots and every zoom are made here from the minutes. */
 
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { useMemo, useState } from 'react'
-import { useSearchParams } from 'react-router'
+import { useEffect, useMemo, useState } from 'react'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
 import { type HeartRateDay, fetchHeartRateDay } from '../../lib/api'
 import { formatClockAt, formatDay, localDateKey } from '../../lib/dates'
 import { Skeleton } from '../Motion'
@@ -16,14 +16,20 @@ import { addDays } from '../vitals/chartMath'
 import { useElementWidth } from '../sleep/useElementWidth'
 import { HeartRateChart } from './HeartRateChart'
 import { HeartRateOverview } from './HeartRateOverview'
-import { LayerChips, LayersButton } from './LayerControl'
+import { LayerChips, LayersButton, type ZonesControl } from './LayerControl'
+import { WorkoutPanel } from './WorkoutPanel'
 import {
+  type Bar,
   type Detail,
   type LayerKey,
   type Layers,
   type Range,
   type Span,
+  MAX_SOURCE_WORDS,
   PHONE_WIDTH,
+  barForZoom,
+  barText,
+  barZoom,
   bucketize,
   chartSummary,
   clampSpan,
@@ -31,13 +37,19 @@ import {
   dayModel,
   dipsNote,
   effectiveZoom,
+  dayBars,
   figures,
   fullRange,
+  hhmm,
+  insideWaking,
   loadLayers,
   pan,
+  parseZoom,
   rangeText,
   saveLayers,
+  searchOf,
   stepFor,
+  zonesShown,
   zoomIn,
 } from './hrModel'
 
@@ -71,19 +83,17 @@ function Figure({ label, value, small }: { label: string; value: string; small?:
 /** The picked day from the URL: a real date that isn't in the future, else today. */
 export function useDay(): [string, string, (d: string) => void] {
   const today = localDateKey()
-  const [params, setParams] = useSearchParams()
+  const params = useSearchParams()[0]
+  const navigate = useNavigate()
+  const { pathname } = useLocation()
   const raw = params.get('day')
   const day = raw && DAY_RE.test(raw) && raw <= today ? raw : today
-  const setDay = (d: string) =>
-    setParams(
-      (p) => {
-        const next = new URLSearchParams(p)
-        if (d === today) next.delete('day')
-        else next.set('day', d)
-        return next
-      },
-      { replace: true },
-    )
+  const setDay = (d: string) => {
+    const next = new URLSearchParams(params)
+    if (d === today) next.delete('day')
+    else next.set('day', d)
+    navigate({ pathname, search: searchOf(next) }, { replace: true })
+  }
   return [day, today, setDay]
 }
 
@@ -105,13 +115,41 @@ export function HeartRateDayCard() {
   const [detail, setDetail] = useState<Detail>('auto')
   // Zoom stack, in minutes of the day: it survives stepping to another day (compare the same
   // hours across days) and is cleared when the range switch changes.
-  const [stack, setStack] = useState<Span[]>([])
+  // A zoom in the URL (`?from=HH:MM&to=HH:MM`, RA-02) opens the card already zoomed; the URL then follows
+  // every zoom with replace, so one view = one history entry.
+  const params = useSearchParams()[0]
+  const navigate = useNavigate()
+  const { pathname } = useLocation()
+  const [stack, setStack] = useState<Span[]>(() => {
+    const z = parseZoom(params.get('from'), params.get('to'))
+    return z ? [z] : []
+  })
+  const [urlChecked, setUrlChecked] = useState(false)
   const [layers, setLayers] = useState<Layers>(loadLayers)
   const [ref, measured] = useElementWidth<HTMLDivElement>()
   const width = measured > 0 ? measured : FALLBACK_WIDTH
   const phone = measured > 0 && measured < PHONE_WIDTH
 
   const q = useQuery(heartRateDayQuery(day, isToday))
+
+  // Once the day is known: a zoom from the URL that lies outside the waking window moves the range to 24 hours.
+  if (!urlChecked && q.data) {
+    setUrlChecked(true)
+    if (stack[0] && !insideWaking(dayModel(q.data), stack[0])) setRange('24h')
+  }
+
+  function syncZoomUrl(from: string | null, to: string | null) {
+    if (params.get('from') === from && params.get('to') === to) return
+    const next = new URLSearchParams(params)
+    if (from && to) {
+      next.set('from', from)
+      next.set('to', to)
+    } else {
+      next.delete('from')
+      next.delete('to')
+    }
+    navigate({ pathname, search: searchOf(next) }, { replace: true })
+  }
 
   const toggle = (k: LayerKey) =>
     setLayers((cur) => {
@@ -172,6 +210,7 @@ export function HeartRateDayCard() {
             onToggle={toggle}
             width={width}
             phone={phone}
+            onZoomUrl={syncZoomUrl}
           />
         )}
       </div>
@@ -193,6 +232,7 @@ function Body({
   onToggle,
   width,
   phone,
+  onZoomUrl,
 }: {
   data: HeartRateDay
   busy: boolean
@@ -207,6 +247,7 @@ function Body({
   onToggle: (k: LayerKey) => void
   width: number
   phone: boolean
+  onZoomUrl: (from: string | null, to: string | null) => void
 }) {
   const m = useMemo(() => dayModel(data), [data])
   const full = fullRange(m, range)
@@ -219,6 +260,32 @@ function Body({
   const hasData = data.minute_detail === 'present' && m.mins.length > 0
 
   const push = (a: number, b: number) => setStack((s) => [...s, clampSpan(a, b, full)])
+  /** A click on a bar: its range plus the margin; the range switch moves to 24 hours when that lies outside the waking window. */
+  function zoomToBar(b: Bar) {
+    const span = barZoom(b)
+    if (range === 'waking' && !insideWaking(m, span)) onRange('24h')
+    setStack((s) => [...s, span])
+  }
+  const bars = useMemo(() => dayBars(m), [m])
+  const barView = barForZoom(bars, zoom)
+  const workoutView = barView?.kind === 'workout' ? barView : null
+
+  // Zones (D-A5): automatic (on exactly when the view is one workout); a tap holds for this view only. The tap
+  // remembers which view it was made in and is dropped the moment the view differs: another workout, Back,
+  // Whole day, a pan, another day or the range switch all return to automatic.
+  const viewKey = `${data.date}|${range}|${zoom ? `${zoom[0]}-${zoom[1]}` : 'whole'}`
+  const [tap, setTap] = useState<{ key: string; on: boolean } | null>(null)
+  if (tap && tap.key !== viewKey) setTap(null)
+  const hasZones = m.zones !== null
+  const zonesOn = hasZones && zonesShown(workoutView !== null, tap && tap.key === viewKey ? tap.on : null)
+  const zonesCtl: ZonesControl = hasZones ? { on: zonesOn, onToggle: () => setTap({ key: viewKey, on: !zonesOn }) } : null
+
+  // The URL follows the zoom (replace).
+  const urlFrom = zoom ? hhmm(zoom[0]) : null
+  const urlTo = zoom ? hhmm(zoom[1]) : null
+  useEffect(() => {
+    onZoomUrl(urlFrom, urlTo)
+  }, [urlFrom, urlTo]) // eslint-disable-line react-hooks/exhaustive-deps
   function onKeyZoom(k: 'in' | 'out' | 'left' | 'right') {
     if (k === 'in') {
       if (t1 - t0 > 5) setStack((s) => [...s, zoomIn([t0, t1])])
@@ -258,7 +325,7 @@ function Body({
             <span className="text-sm text-fg-muted" data-testid="hr-zoom-text">
               {zoom ? (
                 <>
-                  Zoomed: <b className="font-semibold text-fg">{rangeText(t0, t1)}</b> · {step === 1 ? 'every minute' : '5-minute averages'}
+                  Zoomed: <b className="font-semibold text-fg">{barView ? barText(barView) : rangeText(t0, t1)}</b> · {step === 1 ? 'every minute' : '5-minute averages'}
                 </>
               ) : step === 1 ? (
                 'Every minute'
@@ -271,7 +338,12 @@ function Body({
                 Zoom out
               </button>
             )}
-            {phone && <LayersButton layers={layers} onToggle={onToggle} />}
+            {zoom && stack.length > 1 && (
+              <button type="button" className="min-h-11 rounded-full border border-border px-4 text-sm font-semibold text-fg hover:bg-surface-2" onClick={() => setStack([])}>
+                Whole day
+              </button>
+            )}
+            {phone && <LayersButton layers={layers} onToggle={onToggle} zones={zonesCtl} />}
           </>
         )}
       </div>
@@ -303,13 +375,27 @@ function Body({
             phone={phone}
             summary={chartSummary(m, t0, t1, fig, layers, step)}
             zoomed={zoom !== null}
+            zonesOn={zonesOn}
+            workoutView={workoutView !== null}
+            bars={bars}
+            onBar={zoomToBar}
             onZoom={push}
             onKeyZoom={onKeyZoom}
             onReset={() => setStack([])}
           />
-          <HeartRateOverview m={m} bs={overviewBs} full={full} zoom={zoom} layers={layers} width={width} phone={phone} onPick={(s) => setStack([s])} />
-          {!phone && <LayerChips layers={layers} onToggle={onToggle} />}
+          <HeartRateOverview m={m} bs={overviewBs} full={full} zoom={zoom} layers={layers} width={width} phone={phone} bars={bars} onBar={zoomToBar} onPick={(s) => setStack([s])} />
+          {!phone && <LayerChips layers={layers} onToggle={onToggle} zones={zonesCtl} />}
+          {workoutView?.workout && <WorkoutPanel bar={workoutView.workout} day={data.date} zones={m.zones} narrow={phone || width < 640} />}
           <div className="mt-3 grid gap-1.5 text-[0.9375rem]" data-testid="hr-notes">
+            {zonesOn && m.zones && (
+              <p className="m-0 text-sm text-fg-muted" data-testid="hr-zones-note">
+                Zones from your resting heart rate ({m.zones.resting} bpm) and a max of {m.zones.max} bpm ({MAX_SOURCE_WORDS[m.zones.max_source]}). Set your own in{' '}
+                <Link to="/settings#sec-health" className="font-semibold text-main-text underline underline-offset-2">
+                  Settings
+                </Link>
+                .
+              </p>
+            )}
             {layers.dip &&
               (note ? (
                 <p className="m-0">

@@ -4,7 +4,20 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { LAYER_DEFS, type LayerKey, type Layers } from './hrModel'
+import { LAYER_DEFS, type LayerKey, type Layers, ZONE_NUMBERS, zoneColor } from './hrModel'
+
+/** The Zones layer is not one of the saved layers: its state is automatic per view (D-A5). Null = no zones to show. */
+export type ZonesControl = { on: boolean; onToggle: () => void } | null
+
+function ZoneBars({ small = false }: { small?: boolean }) {
+  return (
+    <span aria-hidden="true" className="inline-flex gap-px">
+      {ZONE_NUMBERS.map((k) => (
+        <i key={k} className={`h-3 rounded-sm ${small ? 'w-[2px]' : 'w-[5px]'}`} style={{ background: zoneColor(k) }} />
+      ))}
+    </span>
+  )
+}
 
 type Def = (typeof LAYER_DEFS)[number]
 
@@ -18,7 +31,7 @@ function Swatch({ d, className = '' }: { d: Def; className?: string }) {
   )
 }
 
-export function LayerChips({ layers, onToggle }: { layers: Layers; onToggle: (k: LayerKey) => void }) {
+export function LayerChips({ layers, onToggle, zones = null }: { layers: Layers; onToggle: (k: LayerKey) => void; zones?: ZonesControl }) {
   return (
     <div role="group" aria-label="Show on chart" className="mt-3 flex flex-wrap gap-2" data-testid="layer-chips">
       {LAYER_DEFS.map((d) => {
@@ -41,11 +54,24 @@ export function LayerChips({ layers, onToggle }: { layers: Layers; onToggle: (k:
           </button>
         )
       })}
+      {zones && (
+        <button
+          type="button"
+          aria-pressed={zones.on}
+          onClick={zones.onToggle}
+          data-testid="zones-chip"
+          className={`inline-flex min-h-11 items-center gap-2 rounded-full border px-3.5 text-sm whitespace-nowrap ${zones.on ? 'font-semibold text-fg' : 'border-border text-fg-muted'}`}
+          style={zones.on ? { background: 'color-mix(in srgb, var(--zone-3) 14%, var(--surface))', borderColor: 'var(--zone-4)' } : undefined}
+        >
+          <ZoneBars />
+          Zones
+        </button>
+      )}
     </div>
   )
 }
 
-export function LayersButton({ layers, onToggle }: { layers: Layers; onToggle: (k: LayerKey) => void }) {
+export function LayersButton({ layers, onToggle, zones = null }: { layers: Layers; onToggle: (k: LayerKey) => void; zones?: ZonesControl }) {
   const [open, setOpen] = useState(false)
   const btn = useRef<HTMLButtonElement>(null)
   const on = LAYER_DEFS.filter((d) => layers[d.key])
@@ -68,14 +94,14 @@ export function LayersButton({ layers, onToggle }: { layers: Layers; onToggle: (
             <i key={d.key} className="h-3.5 w-1.5 rounded-sm" style={{ background: d.color }} />
           ))}
         </span>
-        Layers · {on.length}
+        Layers · {on.length + (zones?.on ? 1 : 0)}
       </button>
-      {open && <LayersSheet layers={layers} onToggle={onToggle} onClose={close} />}
+      {open && <LayersSheet layers={layers} onToggle={onToggle} zones={zones} onClose={close} />}
     </>
   )
 }
 
-function LayersSheet({ layers, onToggle, onClose }: { layers: Layers; onToggle: (k: LayerKey) => void; onClose: () => void }) {
+function LayersSheet({ layers, onToggle, zones, onClose }: { layers: Layers; onToggle: (k: LayerKey) => void; zones: ZonesControl; onClose: () => void }) {
   const sheet = useRef<HTMLDivElement>(null)
   const done = useRef<HTMLButtonElement>(null)
   useEffect(() => {
@@ -131,6 +157,23 @@ function LayersSheet({ layers, onToggle, onClose }: { layers: Layers; onToggle: 
             </button>
           )
         })}
+        {zones && (
+          <button
+            type="button"
+            role="switch"
+            aria-checked={zones.on}
+            onClick={zones.onToggle}
+            className="flex min-h-11 w-full items-center gap-2.5 rounded-[10px] px-2.5 text-left text-[0.9375rem] hover:bg-surface-2"
+          >
+            <span className="inline-flex w-3.5 shrink-0 justify-center">
+              <ZoneBars small />
+            </span>
+            <span className="flex-1">Zones</span>
+            <span aria-hidden="true" className={`relative h-[22px] w-9 shrink-0 rounded-full ${zones.on ? 'bg-main' : 'bg-track'}`}>
+              <span className={`absolute top-[3px] h-4 w-4 rounded-full bg-white shadow ${zones.on ? 'left-[17px]' : 'left-[3px]'}`} />
+            </span>
+          </button>
+        )}
         <button
           ref={done}
           type="button"
