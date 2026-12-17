@@ -53,7 +53,13 @@ export function WorkoutPanel({ bar, day, zones, narrow }: { bar: WorkoutBar; day
   const icon = { id: bar.id ?? '', start_time: '', end_time: '', exercise_type: bar.type, display_name: bar.name, metrics_summary: null }
 
   const figures = (
-    <dl className="m-0 flex flex-wrap gap-x-6 gap-y-3" data-testid="wo-figures">
+    <dl
+      className={
+        // Wide: a 3-column grid, centred beside the zone list so neither side looks empty. Narrow: rows that wrap.
+        narrow ? 'm-0 flex flex-wrap gap-x-6 gap-y-3' : 'm-0 grid grid-cols-3 content-center gap-x-6 gap-y-8'
+      }
+      data-testid="wo-figures"
+    >
       {partial ? (
         googleAvg !== null && <Fig label="Average" value={String(Math.round(googleAvg))} small="bpm" />
       ) : (
