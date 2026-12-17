@@ -89,6 +89,10 @@ describe('workoutVitalsUrl (RA-03)', () => {
   it('opens that day on Vitals, zoomed to the workout plus the margin, by its local clock', () => {
     expect(workoutVitalsUrl(workout('a', '2026-12-10T17:40:00+07:00', '2026-12-10T18:25:00+07:00'))).toBe('/vitals?day=2026-12-10&from=17:35&to=18:30')
   })
+  it('rounds the end to the nearest minute, as the Vitals chart does, so the link opens the workout view', () => {
+    // 20:18:10 to 21:14:40 is 20:18 to 21:15 on the chart: 57 min, margin 6.
+    expect(workoutVitalsUrl(workout('a', '2026-12-10T20:18:10+07:00', '2026-12-10T21:14:40+07:00'))).toBe('/vitals?day=2026-12-10&from=20:12&to=21:21')
+  })
   it('cuts a workout that runs past midnight at the end of its day', () => {
     expect(workoutVitalsUrl(workout('a', '2026-12-10T23:30:00+07:00', '2026-12-11T00:20:00+07:00'))).toBe('/vitals?day=2026-12-10&from=23:25&to=24:00')
   })

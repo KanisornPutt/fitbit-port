@@ -195,7 +195,10 @@ describe('workout zoom and the URL (RA-01, RA-02)', () => {
       ['workout', 'Run'],
     ])
     expect(barForZoom(bars, [1075, 1125])?.label).toBe('Run')
-    expect(barForZoom(bars, [1075, 1126])).toBeNull()
+    // A link that rounded the times a minute or two differently still counts as the workout.
+    expect(barForZoom(bars, [1075, 1126])?.label).toBe('Run')
+    expect(barForZoom(bars, [1073, 1127])?.label).toBe('Run')
+    expect(barForZoom(bars, [1075, 1128])).toBeNull()
     expect(barForZoom(bars, null)).toBeNull()
   })
 })

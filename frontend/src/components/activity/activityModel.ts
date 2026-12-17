@@ -23,12 +23,15 @@ export const workoutDate = (w: Workout) => w.start_time.slice(0, 10)
     ISO string (as formatClock reads them); a workout that ends after midnight is cut at the end of its day. */
 export function workoutVitalsUrl(w: Workout): string {
   const day = workoutDate(w)
-  const clock = (iso: string): number | null => {
-    const m = /T(\d{2}):(\d{2})/.exec(iso)
-    return m ? Number(m[1]) * 60 + Number(m[2]) : null
+  // Same minutes as the Vitals chart's bars (backend `_clip`): the start rounds down, the end to the nearest minute.
+  const clock = (iso: string, nearest: boolean): number | null => {
+    const m = /T(\d{2}):(\d{2})(?::(\d{2}))?/.exec(iso)
+    if (!m) return null
+    const sec = nearest && m[3] ? Number(m[3]) : 0
+    return Number(m[1]) * 60 + Number(m[2]) + (sec >= 30 ? 1 : 0)
   }
-  const a = clock(w.start_time)
-  let b = clock(w.end_time)
+  const a = clock(w.start_time, false)
+  let b = clock(w.end_time, true)
   if (a === null) return vitalsUrl(day)
   if (b === null || w.end_time.slice(0, 10) > day) b = b === null ? a + 5 : 1440
   const [from, to] = workoutZoom(a, b)

@@ -258,12 +258,23 @@ export function parseZoom(from: string | null, to: string | null): Span | null {
 
 /** The bar a zoom is exactly (its range plus the margin), if any: the view that shows a workout panel
     and names itself ("Morning run · 5:40 PM–6:25 PM"). */
+/** How far (minutes) a zoom's edges may be from a bar's own zoom and still count as that bar: links
+    made elsewhere (Activity, an old bookmark) can round the workout's times a minute differently. */
+export const BAR_MATCH_SLACK = 2
+
 export function barForZoom(bars: Bar[], zoom: Span | null): Bar | null {
   if (!zoom) return null
-  return bars.find((b) => {
+  let best: Bar | null = null
+  let bestOff = Infinity
+  for (const b of bars) {
     const z = barZoom(b)
-    return z[0] === zoom[0] && z[1] === zoom[1]
-  }) ?? null
+    const off = Math.max(Math.abs(z[0] - zoom[0]), Math.abs(z[1] - zoom[1]))
+    if (off <= BAR_MATCH_SLACK && off < bestOff) {
+      best = b
+      bestOff = off
+    }
+  }
+  return best
 }
 
 /** "Morning run · 5:40 PM–6:25 PM", "Nap · …", "Asleep · …". */
