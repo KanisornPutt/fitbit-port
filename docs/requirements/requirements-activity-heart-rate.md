@@ -1,6 +1,6 @@
 # FitBit Port — Requirements: heart rate during an activity, with zones
 
-_Status: **DECIDED 2026-12-17, design picked (B · List, Heat)** (all recommendations accepted: your answer, 2026-12-17); mockups next, then approval. Release **0.13.x** (0.13 is still open; your call on whether it joins 0.13.0). · Backlog item 23._
+_Status: **APPROVED 2026-12-17** (your go: "build it"); design picked (B · List, Heat); **building on `release-0.13`** (all recommendations accepted: your answer, 2026-12-17); mockups next, then approval. Release **0.13.x** (0.13 is still open; your call on whether it joins 0.13.0). · Backlog item 23._
 
 ## Background
 
@@ -96,4 +96,24 @@ Mockup with your real workouts in the git-ignored `design/mockups/activity-hr/`.
 
 1. ~~Your answers~~ done: all as recommended.
 2. ~~Mockups~~ done: B · List, Heat.
-3. Approve, then build.
+3. ~~Approve~~ approved 2026-12-17; building (see Build contract).
+
+## Build contract (2026-12-17)
+
+What the backend returns and the frontend reads, so both halves can be built at once.
+
+**Zones** (`app/metrics/hr_zones.py`, RA-04):
+- Max heart rate, in order: your own setting (`app_settings.profile_max_hr`); else 208 − 0.7 × age from your birth date, raised to the highest **minute average** in the 90 days up to that day if that's higher (minute averages, not single-reading maxima, so one bad reading can't inflate it); else Fitbit's peak-zone maximum for the nearest earlier day; else none. `max_source`: `setting` / `age` / `reached` / `fitbit`.
+- Resting rate: that day's, else the nearest earlier one within 30 days; else no zones.
+- Zone k (1–5): from resting + (0.4 + 0.1k) × (max − resting) to resting + (0.5 + 0.1k) × (max − resting), rounded. Zone 1 = 50–60% of the reserve … zone 5 = 90–100%. Below zone 1 is "below".
+- A minute's zone is the zone of its average.
+
+**`GET /api/heart-rate/day`** gains:
+- `zones`: `{"bounds": [[lo, hi] ×5], "resting": n, "resting_date": "YYYY-MM-DD", "max": n, "max_source": "..."}` or `null`.
+- each `workouts[]` entry gains `id`, `type` (exercise type), `hr` = `{"avg", "max", "zone_minutes": [z1..z5], "below_minutes", "coverage"}` (from minutes inside the workout; `null` if no minutes; `zone_minutes` `null` if no zones), and `extras` = `{"distance_km", "pace_sec_per_km", "calories", "google_avg_hr", "google_zone_minutes": {"light", "moderate", "vigorous", "peak"}}` (each `null` when Google didn't give it).
+
+**`GET/PUT /api/profile`** gains `max_hr` (int or null, 120–230) and, read-only, `max_hr_estimate` (from age, or null). PUT changes `max_hr` only when the body includes it.
+
+**Coach:** `get_day` workouts gain `avg_hr`, `max_hr`, `zone_minutes` `{"Z1".."Z5", "below"}`; `get_day` gains `heart_rate_zones` (bounds and how they were set); `get_heart_rate` rows gain `zone` (0 = below, 1–5).
+
+**URL:** `/vitals?day=YYYY-MM-DD&from=HH:MM&to=HH:MM`. The margin around a workout (RA-01) is 10% of its length, at least 5 minutes, clamped to the day.
