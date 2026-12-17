@@ -154,7 +154,7 @@ export function WorkoutPanel({ bar, day, zones, narrow }: { bar: WorkoutBar; day
         </div>
       ) : (
         // Wide: header and figure tiles on the left, the zone list on the right, both the same height.
-        <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-x-6">
+        <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-x-6" data-testid="wo-columns">
           <div className="flex min-w-0 flex-col gap-3">
             {header}
             {missing}

@@ -72,10 +72,14 @@ describe('WorkoutPanel (RA-05, design option B)', () => {
   })
 
   it('stacks the figures and zones when narrow', () => {
-    const { container } = show(run, true)
-    expect(container.querySelector('.grid-cols-\\[minmax\\(0\\,1fr\\)_minmax\\(0\\,1\\.3fr\\)\\]')).toBeNull()
+    const { unmount } = show(run, true)
+    expect(screen.queryByTestId('wo-columns')).not.toBeInTheDocument()
+    unmount()
     show(run, false)
-    expect(document.querySelector('.grid-cols-\\[minmax\\(0\\,1fr\\)_minmax\\(0\\,1\\.3fr\\)\\]')).not.toBeNull()
+    // Wide: two columns, the header and figure tiles on the left.
+    const cols = screen.getByTestId('wo-columns')
+    expect(cols.firstElementChild).toContainElement(screen.getByRole('heading', { name: 'Evening run' }))
+    expect(cols.firstElementChild).toContainElement(screen.getByTestId('wo-figures'))
   })
 
   it('missing heart rate (coverage under 75%): says so and shows Google\'s summary instead', () => {
