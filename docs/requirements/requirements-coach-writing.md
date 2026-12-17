@@ -1,6 +1,6 @@
 # FitBit Port — Requirements: a clear "coach is writing" state
 
-_Status: **DRAFT 2026-12-17**, awaiting approval. Design picked: **B + C** (typing dots on the Coach label + a breathing skeleton where the text will land). Release **0.13.x** (0.13 is still open). · Backlog item 25._
+_Status: **APPROVED 2026-12-17** as recommended (your answer: "As recommended"); not built yet. Design picked: **B + C** (typing dots on the Coach label + a breathing skeleton where the text will land). Release **0.13.x** (0.13 is still open). · Backlog item 25._
 
 ## Background
 
@@ -24,9 +24,9 @@ _Answered by you on 2026-12-17 unless marked open._
 - **D-W2. A waiting state may loop.** New exception to the 0.10 rule that motion runs once: a waiting state loops for as long as the coach works, using only opacity (dots, skeleton). Under reduced motion nothing moves: the dots and skeleton show still and the status text says the same thing.
 - **D-W3. Re-writing an existing note:** the old note stays readable, dimmed, and breathes gently (opacity between about 45% and 70%); dots on the label and "Writing a new note…" under it. No skeleton, so the card doesn't change size.
 - **D-W4. Long waits (weekly review) show more:** time so far, the usual length, a thin progress bar, and that you can leave the page.
-  - **Open — the usual length.** _Recommended:_ keep the last 5 run durations on the server and show the middle one, rounded ("usually about 1 min"). With no past runs, show "usually 1–2 min". After twice the usual time, add "taking longer than usual, still working".
-  - **Open — the progress bar.** The server can't tell how far along a review is, so the bar only follows elapsed time against the usual length and stops at 95% until the review arrives. _Recommended: keep it_ (it shows the wait is moving), but it's the one part that can mislead; say "drop it" if you'd rather have only the time line.
-- **D-W5. Page notes: show the state after coming back.** _Recommended:_ `GET /api/page-notes/{page}` reports `writing: true` while a note for that page is being written, and the page polls every few seconds while it's true, so leaving and coming back still shows the writing state and then the new note.
+  - **The usual length** (approved as recommended): keep the last 5 run durations on the server and show the middle one, rounded ("usually about 1 min"). With no past runs, show "usually 1–2 min". After twice the usual time, add "taking longer than usual, still working".
+  - **The progress bar: kept** (approved as recommended). The server can't tell how far along a review is, so the bar only follows elapsed time against the usual length and stops at 95% until the review arrives.
+- **D-W5. Page notes: show the state after coming back** (approved as recommended): `GET /api/page-notes/{page}` reports `writing: true` while a note for that page is being written, and the page polls every few seconds while it's true, so leaving and coming back still shows the writing state and then the new note.
 - **D-W6. Page notes show no timer.** They take seconds, so only dots + skeleton/status line. (The time line is for weekly reviews only.)
 
 ## Requirements
