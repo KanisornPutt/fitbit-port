@@ -94,6 +94,6 @@ Mockup with your real workouts in the git-ignored `design/mockups/activity-hr/`.
 
 ## Next steps
 
-1. Your answers to D-A1–D-A8.
+1. ~~Your answers~~ done: all as recommended.
 2. ~~Mockups~~ done: B · List, Heat.
 3. Approve, then build.
