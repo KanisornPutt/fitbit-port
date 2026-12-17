@@ -1,6 +1,6 @@
 # FitBit Port — Requirements: heart rate during an activity, with zones
 
-_Status: **DRAFT 2026-12-17**, for discussion. Release **0.13.x** (0.13 is still open; your call on whether it joins 0.13.0). · Backlog item 23._
+_Status: **DECIDED 2026-12-17** (all recommendations accepted: your answer, 2026-12-17); mockups next, then approval. Release **0.13.x** (0.13 is still open; your call on whether it joins 0.13.0). · Backlog item 23._
 
 ## Background
 
@@ -19,9 +19,9 @@ _Status: **DRAFT 2026-12-17**, for discussion. Release **0.13.x** (0.13 is still
 5. **Where workouts show now:** the Workouts list on Activity, the day-detail panel on Activity (with the "Heart rate for this day →" link), and the amber strip on the Vitals day chart. None of these can be clicked to see the workout's heart rate.
 6. **The day chart's zoom isn't in the URL.** Only the day is (`/vitals?day=`), so no other page can open it already zoomed.
 
-## Decisions to make
+## Decisions
 
-Each has a recommendation. Answer "as recommended" or change any.
+_All answered "as recommended" by you on 2026-12-17._
 
 - **D-A1. What a click on a workout opens.**
   - **A. Go to Vitals**, on that day, zoomed to the workout (with a few minutes either side), plus a workout panel under the chart (D-A4). One place for heart rate; it's the "seamless" version you described.
@@ -34,7 +34,7 @@ Each has a recommendation. Answer "as recommended" or change any.
   - The range switch moves to "24 hours" by itself if the bar lies outside the waking window (e.g. sleep or an early run).
 
 - **D-A3. Zones 1–5: how they're worked out.** Fitbit gives 4 zones; 5 need our own split. Three ways:
-  - **A. Heart-rate reserve (Karvonen):** zones are set between your resting heart rate and your maximum: zone 1 = 50–60% of the reserve, zone 2 = 60–70%, zone 3 = 70–80%, zone 4 = 80–90%, zone 5 = 90–100%. Uses your own resting rate, so it follows your fitness. I believe Google's newer watches use this method for their 5 zones; I'll confirm before the doc is approved.
+  - **A. Heart-rate reserve (Karvonen):** zones are set between your resting heart rate and your maximum: zone 1 = 50–60% of the reserve, zone 2 = 60–70%, zone 3 = 70–80%, zone 4 = 80–90%, zone 5 = 90–100%. Uses your own resting rate, so it follows your fitness. Google uses the same heart-rate-reserve method for its own **4** zones (checked 2026-12-17: light below 40% of the reserve, moderate 40–59%, vigorous 60–84%, peak 85% and up; max heart rate from 220 − age, or your own). So our zones are built the same way, just cut into five even steps; they won't line up with Google's 4.
   - **B. % of maximum heart rate:** zone 1 = 50–60% of max ... zone 5 = 90–100%. Simpler, but ignores your resting rate.
   - **C. Fitbit's 4 zones plus "below zone"** as zone 1. Matches the zone times in Google's workout summary exactly, but the zones aren't evenly spread and it's still Fitbit's model, not 1–5.
   - **Maximum heart rate** for A and B: estimated from age (208 − 0.7 × age, which fits adults better than 220 − age). If you've reached a higher heart rate than that in your data, we use the higher one instead. If you have no birth date, we use Fitbit's peak-zone maximum.
