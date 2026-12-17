@@ -21,11 +21,11 @@ const GOOGLE_ZONES = [
   ['light', 'Light'],
 ] as const
 
-function Fig({ label, value, small }: { label: string; value: string; small?: string }) {
+function Fig({ label, value, small, tile }: { label: string; value: string; small?: string; tile?: boolean }) {
   return (
-    <div>
+    <div className={tile ? 'flex flex-col justify-center rounded-card-sm bg-surface-2 px-3 py-2' : undefined}>
       <dt className="text-sm text-fg-muted">{label}</dt>
-      <dd className="m-0 font-heading text-lg font-bold tabular-nums">
+      <dd className="m-0 whitespace-nowrap font-heading text-lg font-bold tabular-nums">
         {value}
         {small && (
           <>
@@ -55,23 +55,24 @@ export function WorkoutPanel({ bar, day, zones, narrow }: { bar: WorkoutBar; day
   const figures = (
     <dl
       className={
-        // Wide: a 3-column grid, centred beside the zone list so neither side looks empty. Narrow: rows that wrap.
-        narrow ? 'm-0 flex flex-wrap gap-x-6 gap-y-3' : 'm-0 grid grid-cols-3 content-center gap-x-6 gap-y-8'
+        // Wide: tiles (3 columns from a 700 px panel, else 2) that stretch to the zone list's height (under the header), so neither side has a gap.
+        // Narrow: rows that wrap.
+        narrow ? 'm-0 flex flex-wrap gap-x-6 gap-y-3' : 'm-0 grid flex-1 auto-rows-fr grid-cols-2 gap-2 @[700px]:grid-cols-3'
       }
       data-testid="wo-figures"
     >
       {partial ? (
-        googleAvg !== null && <Fig label="Average" value={String(Math.round(googleAvg))} small="bpm" />
+        googleAvg !== null && <Fig tile={!narrow} label="Average" value={String(Math.round(googleAvg))} small="bpm" />
       ) : (
         <>
-          <Fig label="Average" value={String(Math.round(hr!.avg))} small="bpm" />
-          <Fig label="Highest" value={String(Math.round(hr!.max))} small="bpm" />
+          <Fig tile={!narrow} label="Average" value={String(Math.round(hr!.avg))} small="bpm" />
+          <Fig tile={!narrow} label="Highest" value={String(Math.round(hr!.max))} small="bpm" />
         </>
       )}
-      <Fig label="Duration" value={formatDuration(minutes)} />
-      {extras?.distance_km != null && <Fig label="Distance" value={formatNumber(extras.distance_km, 1)} small="km" />}
-      {extras?.pace_sec_per_km != null && <Fig label="Pace" value={paceText(extras.pace_sec_per_km)} small="/km" />}
-      {extras?.calories != null && <Fig label="Calories" value={formatNumber(extras.calories)} small="kcal" />}
+      <Fig tile={!narrow} label="Duration" value={formatDuration(minutes)} />
+      {extras?.distance_km != null && <Fig tile={!narrow} label="Distance" value={formatNumber(extras.distance_km, 1)} small="km" />}
+      {extras?.pace_sec_per_km != null && <Fig tile={!narrow} label="Pace" value={paceText(extras.pace_sec_per_km)} small="/km" />}
+      {extras?.calories != null && <Fig tile={!narrow} label="Calories" value={formatNumber(extras.calories)} small="kcal" />}
     </dl>
   )
 
@@ -125,26 +126,43 @@ export function WorkoutPanel({ bar, day, zones, narrow }: { bar: WorkoutBar; day
       ) : null
     ) : null
 
-  return (
-    <section aria-label={`${bar.name} workout`} className="mt-4 rounded-card-sm border border-border p-4" data-testid="wo-panel">
-      <header className="mb-3 flex items-center gap-3">
-        <WorkoutIcon workout={icon} />
-        <div className="min-w-0">
-          <h3 className="m-0 truncate font-heading text-[1.0625rem] font-bold">{bar.name}</h3>
-          <p className="m-0 text-sm text-fg-muted tabular-nums">
-            {formatDay(day)} · {rangeText(bar.s, bar.e)}
-          </p>
-        </div>
-      </header>
-      {partial && (
-        <p className="m-0 mb-3 text-sm font-semibold text-warn-text" data-testid="wo-missing">
-          Heart rate is missing for part of this workout
+  const header = (
+    <header className="flex items-center gap-3">
+      <WorkoutIcon workout={icon} />
+      <div className="min-w-0">
+        <h3 className="m-0 truncate font-heading text-[1.0625rem] font-bold">{bar.name}</h3>
+        <p className="m-0 text-sm text-fg-muted tabular-nums">
+          {formatDay(day)} · {rangeText(bar.s, bar.e)}
         </p>
-      )}
-      <div className={narrow ? 'grid gap-4' : 'grid grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)] gap-x-8'}>
-        {figures}
-        {zoneList ?? googleList}
       </div>
+    </header>
+  )
+  const missing = partial && (
+    <p className="m-0 text-sm font-semibold text-warn-text" data-testid="wo-missing">
+      Heart rate is missing for part of this workout
+    </p>
+  )
+
+  return (
+    <section aria-label={`${bar.name} workout`} className="@container mt-4 rounded-card-sm border border-border p-4" data-testid="wo-panel">
+      {narrow ? (
+        <div className="grid gap-4">
+          {header}
+          {missing}
+          {figures}
+          {zoneList ?? googleList}
+        </div>
+      ) : (
+        // Wide: header and figure tiles on the left, the zone list on the right, both the same height.
+        <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-x-6">
+          <div className="flex min-w-0 flex-col gap-3">
+            {header}
+            {missing}
+            {figures}
+          </div>
+          {zoneList ?? googleList}
+        </div>
+      )}
     </section>
   )
 }
