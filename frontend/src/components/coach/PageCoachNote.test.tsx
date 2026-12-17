@@ -106,6 +106,54 @@ describe('PageCoachNote', () => {
   })
 })
 
+describe('PageCoachNote writing state (backlog 25)', () => {
+  it('first note: dots, skeleton and one status line', async () => {
+    setup({
+      'GET /api/page-notes/sleep': () => jsonResponse({ status: 'none' }),
+      'POST /api/page-notes/sleep': () => new Promise(() => {}),
+    })
+    expect(await screen.findByRole('status')).toHaveTextContent('The coach is writing a note…')
+    expect(screen.getAllByRole('status')).toHaveLength(1)
+    expect(screen.getByTestId('writing-skeleton')).toHaveAttribute('aria-hidden', 'true')
+    expect(document.querySelector('.fp-dots')).toHaveAttribute('aria-hidden', 'true')
+  })
+
+  it('re-write keeps the old note dimmed, with no skeleton, and the new note fades in', async () => {
+    let release!: (v: unknown) => void
+    setup({
+      'GET /api/page-notes/sleep': () => jsonResponse(ok('Old note.')),
+      'POST /api/page-notes/sleep': () => new Promise((r) => (release = r)),
+    })
+    fireEvent.click(await screen.findByRole('button', { name: 'Write a new note' }))
+    expect(await screen.findByText('Writing a new note…')).toBeInTheDocument()
+    expect(screen.getByText('Old note.')).toHaveClass('fp-breathe-old')
+    expect(screen.queryByTestId('writing-skeleton')).toBeNull()
+    expect(document.querySelector('.fp-dots')).not.toBeNull()
+    release(jsonResponse({ ...ok('Newer note.'), created_at: '2026-12-07T02:00:00Z' }))
+    const fresh = await screen.findByText('Newer note.')
+    expect(fresh).toHaveClass('fp-fade-note')
+    expect(fresh).not.toHaveClass('fp-breathe-old')
+    expect(document.querySelector('.fp-dots')).toBeNull()
+  })
+
+  it('shows the writing state after coming back, and re-reads every 3 s until the note lands', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      let n = 0
+      const fetchMock = setup({
+        'GET /api/page-notes/sleep': () => (n++ === 0 ? jsonResponse({ ...ok('Old note.'), writing: true }) : jsonResponse(ok('Landed note.'))),
+      })
+      expect(await screen.findByText('Writing a new note…')).toBeInTheDocument()
+      expect(posts(fetchMock)).toHaveLength(0)
+      await vi.advanceTimersByTimeAsync(3100)
+      expect(await screen.findByText('Landed note.')).toBeInTheDocument()
+      expect(screen.queryByText('Writing a new note…')).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})
+
 describe('writtenLabel', () => {
   it('shows the time for a note written today, and the date too for an earlier one', async () => {
     const { writtenLabel } = await import('./PageCoachNote')

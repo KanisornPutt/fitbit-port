@@ -70,6 +70,62 @@ function wrap(node: ReactNode, prefill = vi.fn()) {
 
 afterEach(() => vi.unstubAllGlobals())
 
+const ago = (sec: number) => new Date(Date.now() - sec * 1000).toISOString()
+
+describe('Coach writing state (backlog 25)', () => {
+  it('re-run: dots, dimmed latest review, one status line, time line and bar', async () => {
+    stub(state({ running: true, running_since: ago(42), usual_seconds: 60 }))
+    wrap(<CoachViewCard />)
+    const time = await screen.findByTestId('review-time')
+    expect(time).toHaveTextContent(/^0:4\d so far · usually about 1 min · you can leave this page, it keeps going$/)
+    expect(screen.getAllByRole('status')).toHaveLength(1)
+    expect(screen.getByRole('status')).toHaveTextContent('Writing a review of the last 7 days…')
+    expect(screen.getByText('A steadier week.').closest('.fp-breathe-old')).not.toBeNull()
+    expect(screen.queryByTestId('writing-skeleton')).toBeNull()
+    expect(document.querySelector('.fp-dots')).not.toBeNull()
+    const bar = screen.getByTestId('review-bar')
+    expect(bar.parentElement).toHaveAttribute('aria-hidden', 'true')
+    expect(bar.style.transform).toMatch(/^scaleX\(0\.[67]/)
+  })
+
+  it('first review: a skeleton instead of the empty state; no history says "usually 1–2 min"', async () => {
+    stub(state({ latest: null, previous: [], running: true, running_since: ago(10), usual_seconds: null }))
+    wrap(<CoachViewCard />)
+    expect(await screen.findByTestId('writing-skeleton')).toHaveAttribute('aria-hidden', 'true')
+    expect(screen.getByTestId('review-time')).toHaveTextContent('usually 1–2 min')
+    expect(screen.queryByText('No weekly review yet.')).toBeNull()
+  })
+
+  it('says "usually under a minute" for a short history, and "taking longer than usual" after twice that', async () => {
+    stub(state({ running: true, running_since: ago(30), usual_seconds: 30 }))
+    wrap(<CoachViewCard />)
+    expect(await screen.findByTestId('review-time')).toHaveTextContent('usually under a minute')
+    expect(screen.getByTestId('review-time')).not.toHaveTextContent('taking longer')
+    cleanup()
+    stub(state({ running: true, running_since: ago(130), usual_seconds: 60 }))
+    wrap(<CoachViewCard />)
+    expect(await screen.findByTestId('review-time')).toHaveTextContent('· taking longer than usual, still working')
+    expect(screen.getByTestId('review-bar').style.transform).toBe('scaleX(0.95)')
+  })
+
+  it('shows no time line when idle', async () => {
+    stub(state())
+    wrap(<CoachViewCard />)
+    await screen.findByText('A steadier week.')
+    expect(screen.queryByTestId('review-time')).toBeNull()
+    expect(document.querySelector('.fp-dots')).toBeNull()
+  })
+
+  it('Settings: dots, time and a disabled Writing… button while running', async () => {
+    stub(state({ running: true, running_since: ago(65), usual_seconds: 60 }))
+    wrap(<WeeklyReviewSettings Switch={() => null} />)
+    expect(await screen.findByText('Writing a review now…')).toBeInTheDocument()
+    expect(screen.getByText(/· 1:0\d/)).toBeInTheDocument()
+    expect(document.querySelector('.fp-dots')).not.toBeNull()
+    expect(screen.getByRole('button', { name: 'Writing…' })).toBeDisabled()
+  })
+})
+
 describe("Coach's view: the week (0.12.2 RWR-05)", () => {
   it('says when the review was written, in Bangkok time, beside the next review day', async () => {
     stub(state({ latest: { ...review(3, '2026-12-08', '2026-12-14', TEXT), created_at: '2026-12-15T02:12:00+00:00' } }))
@@ -82,7 +138,7 @@ describe("Coach's view: the week (0.12.2 RWR-05)", () => {
   it('shows "Running…" while a review is being written, and a failed last try', async () => {
     stub(state({ running: true }))
     wrap(<CoachViewCard />)
-    expect(await screen.findByTestId('review-status')).toHaveTextContent(/^Running… the coach is writing/)
+    expect(await screen.findByTestId('review-status')).toHaveTextContent('Writing a review of the last 7 days…')
     cleanup()
     stub(state({ last_status: 'failed', last_run_at: '2026-12-14T03:00:00+00:00' }))
     wrap(<CoachViewCard />)

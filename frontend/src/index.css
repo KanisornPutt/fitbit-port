@@ -345,6 +345,25 @@ html[data-reduced-motion] *::after {
 .fp-dots > span:nth-child(2) { animation-delay: 150ms; }
 .fp-dots > span:nth-child(3) { animation-delay: 300ms; }
 
+/* Coach writing (backlog 25): waiting states loop, opacity only. Skeleton lines breathe
+   .45 -> 1 -> .45, 150 ms apart; a dimmed old note breathes .45 <-> .7. Reduced motion (the
+   rules above kill the animation): skeleton solid, old note still at .6. */
+@keyframes fp-breathe { 0%, 100% { opacity: 0.45; } 50% { opacity: 1; } }
+@keyframes fp-breathe-old { 0%, 100% { opacity: 0.45; } 50% { opacity: 0.7; } }
+.fp-breathe {
+  animation: fp-breathe var(--fp-breathe-ms, 1600ms) ease-in-out infinite;
+}
+.fp-breathe:nth-child(2) { animation-delay: 150ms; }
+.fp-breathe:nth-child(3) { animation-delay: 300ms; }
+.fp-breathe:nth-child(4) { animation-delay: 450ms; }
+.fp-fade-note {
+  animation: fp-fade var(--fp-enter-ms, 280ms) var(--fp-ease-out, ease-out) backwards;
+}
+.fp-breathe-old {
+  opacity: 0.6;
+  animation: fp-breathe-old var(--fp-breathe-ms, 1600ms) ease-in-out infinite;
+}
+
 /* Confirm card result crossfade (RM-06) and the Undo timer bar. */
 .fp-rise-in {
   animation: fp-enter var(--fp-enter-ms, 280ms) var(--fp-ease-out, ease-out) backwards;

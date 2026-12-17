@@ -264,3 +264,58 @@ def test_both_weekly_prompts_read_the_last_review():
 
     assert "get_weekly_reviews with limit=1" in prompts.weekly_auto_prompt("2026-12-06", "2026-12-12")
     assert "get_weekly_reviews with limit=1" in prompts.weekly_review()
+
+
+# -- 0.13 coach-writing: running_since, usual_seconds -----------------------------
+
+
+def test_payload_idle_has_no_running_since_or_usual():
+    p = weekly.payload()
+    assert p["running_since"] is None and p["usual_seconds"] is None
+
+
+@pytest.mark.parametrize("events,good", [(None, True), ([ErrorEvent("engine_error", "x", RunStats())], False)])
+async def test_running_since_set_while_running_and_null_after(events, good):
+    weekly.set_day(dow(today()))
+    gate = asyncio.Event()
+    engine = FakeEngine(events if events is not None else ok(), block=gate)
+    task = weekly.maybe_run_weekly(engine)
+    await asyncio.sleep(0)
+    p = weekly.payload()
+    assert p["running"] is True
+    assert p["running_since"] is not None and p["running_since"].endswith("+00:00")
+    gate.set()
+    await task
+    p = weekly.payload()
+    assert p["running"] is False and p["running_since"] is None
+    assert len(weekly.run_durations()) == (1 if good else 0)
+
+
+async def test_run_now_sets_running_since():
+    gate = asyncio.Event()
+    task = weekly.run_now(FakeEngine(ok(), block=gate))
+    await asyncio.sleep(0)
+    assert weekly.payload()["running_since"] is not None
+    gate.set()
+    await task
+    assert weekly.payload()["running_since"] is None
+    assert len(weekly.run_durations()) == 1
+
+
+def test_usual_is_the_median_of_the_last_five():
+    assert weekly.usual_seconds() is None
+    for s in (10, 200, 30, 40, 50, 60, 70):
+        weekly._record_duration(s)
+    assert weekly.run_durations() == [30, 40, 50, 60, 70]  # capped at 5
+    assert weekly.usual_seconds() == 50
+    assert weekly.payload()["usual_seconds"] == 50
+    weekly.run_durations()  # still a plain list
+    weekly._record_duration(80)
+    assert weekly.usual_seconds() == 60  # [40, 50, 60, 70, 80]
+
+
+async def test_failed_run_records_nothing():
+    weekly.set_day(dow(today()))
+    weekly._record_duration(42)
+    await auto(FakeEngine([ErrorEvent("engine_error", "x", RunStats())]))
+    assert weekly.run_durations() == [42]

@@ -68,13 +68,13 @@ def test_coach_day_boundary_is_six_local():
 def test_none_then_generate_then_cache_hit():
     engine = FakeEngine()
     client = use(engine)
-    assert client.get("/api/page-notes/sleep").json() == {"status": "none"}
+    assert client.get("/api/page-notes/sleep").json() == {"status": "none", "writing": False}
     first = client.post("/api/page-notes/sleep", json=BODY).json()
     assert first["status"] == "ok" and first["text"].startswith("You slept") and first["forces_left"] == 5
     again = client.post("/api/page-notes/sleep", json=BODY).json()  # same coach day: no new call
     assert again == first and len(engine.requests) == 1
-    assert client.get("/api/page-notes/sleep").json() == first
-    assert client.get("/api/page-notes/vitals").json() == {"status": "none"}  # per page
+    assert client.get("/api/page-notes/sleep").json() == {**first, "writing": False}
+    assert client.get("/api/page-notes/vitals").json() == {"status": "none", "writing": False}  # per page
 
 
 def test_old_coach_day_has_expired(monkeypatch):
@@ -83,7 +83,7 @@ def test_old_coach_day_has_expired(monkeypatch):
     monkeypatch.setattr(page_notes, "coach_day", lambda now=None: "2026-12-04")
     client.post("/api/page-notes/goals", json=BODY)
     monkeypatch.setattr(page_notes, "coach_day", lambda now=None: "2026-12-05")  # 06:00 passed
-    assert client.get("/api/page-notes/goals").json() == {"status": "none"}
+    assert client.get("/api/page-notes/goals").json() == {"status": "none", "writing": False}
     client.post("/api/page-notes/goals", json=BODY)
     assert len(engine.requests) == 2
 
@@ -119,7 +119,7 @@ def test_failed_run_stores_nothing_and_costs_no_force():
     client = use(bad)
     r = client.post("/api/page-notes/activity", json=BODY)
     assert r.status_code == 503 and "isn't available" in r.json()["detail"]
-    assert client.get("/api/page-notes/activity").json() == {"status": "none"}
+    assert client.get("/api/page-notes/activity").json() == {"status": "none", "writing": False}
     use(FakeEngine())
     assert client.post("/api/page-notes/activity", json=BODY).json()["status"] == "ok"
     use(bad)
@@ -134,13 +134,13 @@ def test_switch_off_and_coach_disabled(monkeypatch):
     assert client.get("/api/coach/settings").json()["page_notes_enabled"] is True
     client.post("/api/page-notes/sleep", json=BODY)
     assert client.put("/api/coach/settings", json={"page_notes_enabled": False}).json()["page_notes_enabled"] is False
-    assert client.get("/api/page-notes/sleep").json() == {"status": "off"}
+    assert client.get("/api/page-notes/sleep").json() == {"status": "off", "writing": False}
     assert client.post("/api/page-notes/insights", json=BODY).json() == {"status": "off"}
     assert len(engine.requests) == 1
     client.put("/api/coach/settings", json={"page_notes_enabled": True})
     assert client.get("/api/page-notes/sleep").json()["status"] == "ok"
     monkeypatch.setattr(settings, "coach_enabled", False)
-    assert client.get("/api/page-notes/sleep").json() == {"status": "off"}
+    assert client.get("/api/page-notes/sleep").json() == {"status": "off", "writing": False}
     assert client.post("/api/page-notes/goals", json=BODY).json() == {"status": "off"}
     assert len(engine.requests) == 1
 
@@ -186,3 +186,40 @@ def test_prompt_tells_the_coach_not_to_dispute_the_page():
     prompt = build_prompt("sleep", "You've averaged 7h 10m a night", "2 of 7 nights")
     assert "never dispute" in prompt and "at most 3 short sentences" in prompt
     assert "time in bed" not in prompt
+
+
+async def test_writing_true_during_a_write_and_false_after():
+    gate = asyncio.Event()
+    engine = FakeEngine(block=gate)
+    assert page_notes.get_note("sleep") == {"status": "none", "writing": False}
+    t = asyncio.create_task(page_notes.request_note(engine, "sleep", "h", "l"))
+    await asyncio.sleep(0.01)
+    assert page_notes.get_note("sleep") == {"status": "none", "writing": True}
+    assert page_notes.get_note("goals")["writing"] is False  # other pages unaffected
+    gate.set()
+    await t
+    await asyncio.sleep(0)
+    got = page_notes.get_note("sleep")
+    assert got["status"] == "ok" and got["writing"] is False
+
+
+async def test_writing_true_during_a_rewrite_and_false_after_a_failure():
+    await page_notes.request_note(FakeEngine(), "sleep", "h", "l")
+    gate = asyncio.Event()
+    bad = FakeEngine(events=[ErrorEvent("engine_error", "x", RunStats())], block=gate)
+    t = asyncio.create_task(page_notes.request_note(bad, "sleep", "h", "l", force=True))
+    await asyncio.sleep(0.01)
+    got = page_notes.get_note("sleep")
+    assert got["status"] == "ok" and got["writing"] is True
+    gate.set()
+    with pytest.raises(page_notes.PageNoteError):
+        await t
+    await asyncio.sleep(0)
+    assert page_notes.get_note("sleep")["writing"] is False
+
+
+def test_writing_on_the_off_shape_and_over_http(monkeypatch):
+    client = use(FakeEngine())
+    assert client.get("/api/page-notes/sleep").json()["writing"] is False
+    monkeypatch.setattr(settings, "coach_enabled", False)
+    assert client.get("/api/page-notes/sleep").json() == {"status": "off", "writing": False}

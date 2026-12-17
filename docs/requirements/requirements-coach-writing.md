@@ -1,6 +1,6 @@
 # FitBit Port — Requirements: a clear "coach is writing" state
 
-_Status: **APPROVED 2026-12-17** as recommended (your answer: "As recommended"); not built yet. Design picked: **B + C** (typing dots on the Coach label + a breathing skeleton where the text will land). Release **0.13.x** (0.13 is still open). · Backlog item 25._
+_Status: **APPROVED 2026-12-17** as recommended (your answer: "As recommended"); **BUILT 2026-12-17 on `release-0.13`** (not released; build log at the end). Design picked: **B + C** (typing dots on the Coach label + a breathing skeleton where the text will land). Release **0.13.x** (0.13 is still open). · Backlog item 25._
 
 ## Background
 
@@ -44,3 +44,13 @@ _Answered by you on 2026-12-17 unless marked open._
 ## Not in scope
 
 Streaming notes or reviews as they're written; changing chat; a real progress figure from the coach; motion settings in the app.
+
+## Build log (2026-12-17)
+
+- Built by two Sonnet workers (server, frontend) from this doc; reviewed in the main session.
+- Server: `weekly.py` keeps the run's start time and the last 5 successful durations (settings key `weekly_run_seconds`); `page_notes.get_note` adds `writing`.
+- Frontend: `components/coach/CoachWriting.tsx` (TypingDots, also used by chat now; WritingSkeleton; time helpers), `fp-breathe` / `fp-breathe-old` / `fp-fade-note` in `index.css`, `BREATHE_MS` in `lib/motion.ts`. On review: the ticking time in Settings is `aria-hidden`, since it sits in a live region.
+- `make check`: 1022 backend, 788 frontend tests pass.
+- Browser check on the demo through a mock proxy that answers "writing" (the demo has the coach off): first note, re-write, note arrival, weekly review (first, usual known, taking longer), Settings, at 1512 and 375, light and dark, reduced motion (nothing animates, old note at 60%). ui-check: no contrast, size, tap-target or overflow failures.
+- Seen, not from this change: the page's coach note card appears a moment after the page, which can push the cards below it down (layout shift). It happens with or without the writing state.
+- Not done: a real note and a real "Run now" on the service (a real coach call; needs your OK and a service restart onto release-0.13).

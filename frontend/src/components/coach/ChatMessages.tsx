@@ -7,6 +7,7 @@ import { Icon } from '../icons'
 import { BulletItem, parseNote } from '../today/CoachNotesCard'
 import { type ChatMessage, useChat } from './ChatProvider'
 import { ConfirmCard } from './ConfirmCard'
+import { TypingDots } from './CoachWriting'
 
 export function PinChip({ label, onRemove }: { label: string; onRemove?: () => void }) {
   return (
@@ -142,11 +143,7 @@ function ToolLine({ message }: { message: ChatMessage }) {
   return (
     <div className="mb-1.5 flex items-center gap-1.5 text-sm text-fg-muted">
       {thinking ? (
-        <span aria-hidden="true" className="fp-dots flex shrink-0 gap-[3px]">
-          <span className="size-1.5 rounded-full bg-main" />
-          <span className="size-1.5 rounded-full bg-main" />
-          <span className="size-1.5 rounded-full bg-main" />
-        </span>
+        <TypingDots />
       ) : (
         <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-main" />
       )}

@@ -3,10 +3,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { CountUp, MotionPage } from '../components/Motion'
 import { Card } from '../components/ui'
 import {
+  BREATHE_MS,
   ENTER_MS,
   ENTRANCE_WINDOW_MS,
   MAX_STAGGERED,
   STAGGER_MS,
+  applyMotionTokens,
   createPageMotion,
   hasSeenPage,
   resetSeenPages,
@@ -28,6 +30,15 @@ function mockReducedMotion(reduced: boolean) {
 afterEach(() => {
   vi.unstubAllGlobals()
   resetSeenPages()
+})
+
+describe('applyMotionTokens', () => {
+  it('publishes the breathe loop for the waiting states', () => {
+    const root = document.createElement('div')
+    applyMotionTokens(root)
+    expect(BREATHE_MS).toBe(1600)
+    expect(root.style.getPropertyValue('--fp-breathe-ms')).toBe('1600ms')
+  })
 })
 
 describe('createPageMotion', () => {

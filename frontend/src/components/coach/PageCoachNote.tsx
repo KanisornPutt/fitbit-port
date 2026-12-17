@@ -7,10 +7,11 @@
    local boundary), or when the user presses "New note" (the server caps those). */
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { type ReactNode, isValidElement, useEffect, useRef } from 'react'
+import { type ReactNode, isValidElement, useEffect, useRef, useState } from 'react'
 import { type PageKey, type PageNote, PageNoteCapError, fetchPageNote, requestPageNote } from '../../lib/api'
 import { formatDay, localDateKey } from '../../lib/dates'
 import { Icon } from '../icons'
+import { TypingDots, WritingSkeleton } from './CoachWriting'
 
 /** The plain text of a React node (the headline's <em> and the like flattened). */
 export function nodeText(node: ReactNode): string {
@@ -36,7 +37,14 @@ export function PageCoachNote({
 }) {
   const client = useQueryClient()
   const key = ['page-note', page]
-  const query = useQuery({ queryKey: key, queryFn: () => fetchPageNote(page), retry: false })
+  const mutating = useRef(false)
+  const query = useQuery({
+    queryKey: key,
+    queryFn: () => fetchPageNote(page),
+    retry: false,
+    // A note being written on the server (also after coming back to the page): re-read until it lands.
+    refetchInterval: (q) => (q.state.data?.writing && !mutating.current ? 3000 : false),
+  })
   const headlineText = squash(nodeText(headline))
   const ledeText = squash(nodeText(lede))
   const make = useMutation({
@@ -55,10 +63,18 @@ export function PageCoachNote({
   }, [status, headlineText, page, make])
 
   const data = query.data
+  const busy = make.isPending || !!data?.writing
+  useEffect(() => {
+    mutating.current = make.isPending
+  }, [make.isPending])
+  // A note that arrives after a wait fades in, each time (not on a plain page visit).
+  const [armed, setArmed] = useState(false)
+  useEffect(() => {
+    if (busy) setArmed(true)
+  }, [busy])
   if (!data || (data.status !== 'ok' && data.status !== 'none')) return null
 
   const note = data.status === 'ok' ? data : null
-  const busy = make.isPending
   const capped = make.error instanceof PageNoteCapError
   const failed = make.isError && !capped
   const noNoteYet = !note
@@ -69,10 +85,19 @@ export function PageCoachNote({
         <span className="flex items-center gap-1.5 text-xs font-semibold tracking-[0.08em] text-main-text uppercase">
           <Icon name="chat" size={14} />
           Coach
+          {busy && <TypingDots className="ml-1" />}
         </span>
         {note?.created_at && <span className="text-xs text-fg-muted tabular-nums">{writtenLabel(note.created_at)}</span>}
       </div>
-      {note && <p className={`m-0 text-base leading-relaxed text-fg ${busy ? 'opacity-60' : ''}`}>{note.text}</p>}
+      {note && (
+        <p
+          key={note.created_at}
+          className={`m-0 text-base leading-relaxed text-fg ${busy ? 'fp-breathe-old' : armed ? 'fp-fade-note' : ''}`}
+        >
+          {note.text}
+        </p>
+      )}
+      {busy && noNoteYet && <WritingSkeleton />}
       {busy && (
         <p role="status" className="m-0 mt-1 text-sm text-fg-muted">
           {noNoteYet ? 'The coach is writing a note…' : 'Writing a new note…'}

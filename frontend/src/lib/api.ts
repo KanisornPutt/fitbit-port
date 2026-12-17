@@ -641,6 +641,10 @@ export type WeeklyState = {
   is_review_day: boolean
   coach_enabled: boolean
   running: boolean
+  /** ISO time the running review started; null when idle (older servers omit it). */
+  running_since?: string | null
+  /** Middle of the last few run durations in seconds; null with no past runs. */
+  usual_seconds?: number | null
   manual_runs_left: number
   last_run_at: string | null
   last_status: 'ok' | 'failed' | null
@@ -681,9 +685,9 @@ export async function runWeeklyNow(): Promise<WeeklyState> {
 export type PageKey = 'journal' | 'sleep' | 'vitals' | 'activity' | 'insights' | 'goals'
 
 export type PageNote =
-  | { status: 'none' }
-  | { status: 'off' }
-  | { status: 'ok'; page: PageKey; coach_day: string; text: string; created_at: string; model: string; forces_left: number }
+  | { status: 'none'; writing?: boolean }
+  | { status: 'off'; writing?: boolean }
+  | { status: 'ok'; page: PageKey; coach_day: string; text: string; created_at: string; model: string; forces_left: number; writing?: boolean }
 
 export async function fetchPageNote(page: PageKey): Promise<PageNote> {
   const res = await fetch(`/api/page-notes/${page}`)

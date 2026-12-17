@@ -4,7 +4,7 @@ All notable changes to FitBit Port. The format follows [Keep a Changelog](https:
 
 ## [Unreleased] — 0.13.0 (in progress on `release-0.13`)
 
-Heart rate through the day, and heart rate during an activity with zones 1–5. Requirements: [requirements-daytime-heart-rate.md](docs/requirements/requirements-daytime-heart-rate.md), [requirements-activity-heart-rate.md](docs/requirements/requirements-activity-heart-rate.md).
+Heart rate through the day, and heart rate during an activity with zones 1–5. Requirements: [requirements-daytime-heart-rate.md](docs/requirements/requirements-daytime-heart-rate.md), [requirements-activity-heart-rate.md](docs/requirements/requirements-activity-heart-rate.md), [requirements-coach-writing.md](docs/requirements/requirements-coach-writing.md).
 
 ### Added
 - **"Heart rate through the day" on Vitals.** A full-width card at the top of the page shows one day's heart rate.
@@ -24,6 +24,9 @@ Heart rate through the day, and heart rate during an activity with zones 1–5. 
   - **Heart-rate zones 1–5** from your heart-rate reserve (resting rate to max: 50–60% … 90–100%). Shown as bands behind the line in the Heat colours (pale yellow to deep red). The heart line turns ink while zones are on. Zones turn on by themselves for a workout; a tap on the Zones chip changes it for that view only.
   - **Max heart rate** in Settings → Health profile: blank means estimated from your age (208 − 0.7 × age), or the highest you've reached in 90 days if that's higher.
 - **The coach** gets heart rate and time in zones for each workout and the day's zones in `get_day`, and a zone for each row of `get_heart_rate`.
+
+- **A clear "coach is writing" state** on page notes, the weekly review on Insights and in Settings. Typing dots (the chat's) sit next to the Coach label, and grey lines breathe where the note will appear; the note fades in when it lands. When a new note replaces an old one, the old note stays readable, dimmed. The weekly review also shows the time so far, its usual length, a progress bar and that you can leave the page ("taking longer than usual" after twice the usual time). Waiting states loop; with reduced motion they stay still.
+- `GET /api/coach/weekly` adds `running_since` and `usual_seconds` (middle of the last 5 successful runs); `GET /api/page-notes/{page}` adds `writing`, so a note being written still shows after you leave the page and come back.
 
 ### Changed
 - **The Vitals page waits for the heart-rate card's data** before it appears, so nothing shifts as it loads.

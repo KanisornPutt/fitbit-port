@@ -16,8 +16,11 @@ same time as the digest.
 """
 
 import asyncio
+import json
 import logging
 import re
+import statistics
+import time
 from datetime import UTC, date, datetime, timedelta
 
 from app import app_settings
@@ -40,6 +43,8 @@ MANUAL_DATE_KEY = "weekly_manual_date"
 MANUAL_RUNS_KEY = "weekly_manual_runs"
 LAST_RUN_KEY = "weekly_last_run_at"
 LAST_STATUS_KEY = "weekly_last_status"
+DURATIONS_KEY = "weekly_run_seconds"  # JSON list: seconds taken by the last successful runs
+KEEP_DURATIONS = 5
 DEFAULT_DAY = 0  # Sunday
 MAX_ATTEMPTS_PER_WEEK = 3
 MAX_MANUAL_PER_DAY = 3
@@ -54,6 +59,7 @@ DAY_NAMES = ("Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "
 
 _task: asyncio.Task | None = None
 _task_manual = False
+_started_at: str | None = None  # UTC ISO time the current run started
 
 
 # -- Settings ------------------------------------------------------------------
@@ -210,7 +216,7 @@ def maybe_run_weekly(engine: ChatEngine | None = None) -> asyncio.Task | None:
     """Start this week's automatic review in the background if it is due. Never blocks,
     never runs two at once and never runs while the digest is writing (the next sync
     tries again)."""
-    global _task, _task_manual
+    global _task, _task_manual, _started_at
     if _busy():
         return None
     try:
@@ -222,6 +228,7 @@ def maybe_run_weekly(engine: ChatEngine | None = None) -> asyncio.Task | None:
     start, end = auto_period()
     _record_attempt()
     _task_manual = False
+    _started_at = _now_iso()
     _task = asyncio.create_task(_run(_engine(engine), start, end, manual=False))
     return _task
 
@@ -235,7 +242,7 @@ class WeeklyUnavailable(Exception):
 
 
 def run_now(engine: ChatEngine | None = None) -> asyncio.Task:
-    global _task, _task_manual
+    global _task, _task_manual, _started_at
     if not settings.coach_enabled:
         raise WeeklyUnavailable("coach_off", "The coach is off in this app.")
     if _busy():
@@ -245,6 +252,7 @@ def run_now(engine: ChatEngine | None = None) -> asyncio.Task:
     start, end = manual_period()
     _record_manual()
     _task_manual = True
+    _started_at = _now_iso()
     _task = asyncio.create_task(_run(_engine(engine), start, end, manual=True))
     return _task
 
@@ -252,6 +260,7 @@ def run_now(engine: ChatEngine | None = None) -> asyncio.Task:
 async def _run(engine: ChatEngine, start: str, end: str, *, manual: bool) -> None:
     status = "failed"
     refund = False
+    began = time.monotonic()
     try:
         text = ""
         ok = False
@@ -269,6 +278,7 @@ async def _run(engine: ChatEngine, start: str, end: str, *, manual: bool) -> Non
         if ok and text:
             note = save_weekly_review(text, end)
             status = "ok"
+            _record_duration(time.monotonic() - began)
             logger.info("weekly review saved for %s to %s (note %s)", start, end, note["id"])
             if not manual or end == auto_period()[1]:
                 app_settings.set_settings({DONE_KEY: end})
@@ -283,6 +293,27 @@ async def _run(engine: ChatEngine, start: str, end: str, *, manual: bool) -> Non
             _refund_manual() if manual else _refund_attempt()
         else:
             app_settings.set_settings({LAST_RUN_KEY: _now_iso(), LAST_STATUS_KEY: status})
+
+
+def run_durations() -> list[int]:
+    try:
+        data = json.loads(app_settings.get_setting(DURATIONS_KEY) or "[]")
+    except ValueError:
+        return []
+    if not isinstance(data, list):
+        return []
+    return [int(x) for x in data if isinstance(x, int | float) and not isinstance(x, bool)][-KEEP_DURATIONS:]
+
+
+def _record_duration(seconds: float) -> None:
+    kept = [*run_durations(), round(seconds)][-KEEP_DURATIONS:]
+    app_settings.set_settings({DURATIONS_KEY: json.dumps(kept)})
+
+
+def usual_seconds() -> int | None:
+    """The middle of the last (up to 5) successful run durations, None with no past runs."""
+    durations = run_durations()
+    return round(statistics.median(durations)) if durations else None
 
 
 def _now_iso() -> str:
@@ -316,6 +347,8 @@ def payload() -> dict:
         "is_review_day": _sunday_first(today) == get_day(),
         "coach_enabled": settings.coach_enabled,
         "running": running(),
+        "running_since": _started_at if running() else None,
+        "usual_seconds": usual_seconds(),
         "manual_runs_left": max(MAX_MANUAL_PER_DAY - manual_runs_today(), 0),
         "last_run_at": app_settings.get_setting(LAST_RUN_KEY),
         "last_status": app_settings.get_setting(LAST_STATUS_KEY),

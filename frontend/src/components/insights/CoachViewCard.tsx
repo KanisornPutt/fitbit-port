@@ -10,6 +10,15 @@ import { Link } from 'react-router'
 import { type WeeklyReview, fetchCoachNotes } from '../../lib/api'
 import { formatDay, formatShortDate, formatWrittenAt } from '../../lib/dates'
 import { useChat } from '../coach/ChatProvider'
+import {
+  TypingDots,
+  WritingSkeleton,
+  formatElapsed,
+  progressFraction,
+  takingLonger,
+  usualLabel,
+  useElapsedSeconds,
+} from '../coach/CoachWriting'
 import { Card, CardHead, EmptyState, WhyDisabled } from '../ui'
 import { plural } from '../../lib/format'
 import { splitReview, useWeekly, useWeeklyRun } from '../weekly/useWeekly'
@@ -52,6 +61,8 @@ export function CoachViewCard() {
   const data = weekly.data // undefined on an older server: no automatic review there
   const latest = data?.latest ?? null
   const writing = !!data?.running || run.isPending
+  const elapsed = useElapsedSeconds(writing ? data?.running_since : null)
+  const usual = data?.usual_seconds ?? null
   const notes = notesQuery.data?.notes ?? []
   const insight = notes.find((n) => n.kind === 'insight')
   const tries = summarizeTries(notes)
@@ -69,12 +80,20 @@ export function CoachViewCard() {
   return (
     <Card as="section" aria-labelledby="coach-view-h" className="mb-5 @[704px]:mb-6" data-testid="coach-view">
       <CardHead id="coach-view-h" title="Coach's view" aside={latest ? `Week of ${weekRange(latest)}` : undefined} />
+      {writing && (
+        <div className="-mt-1 mb-2 flex items-center gap-1.5 text-xs font-semibold tracking-[0.08em] text-main-text uppercase">
+          Coach
+          <TypingDots className="ml-1" />
+        </div>
+      )}
 
       {/* The week: the automatic weekly review (0.12.2 Part B). */}
       {data &&
         (latest ? (
           <section aria-label={`Week in review, ${weekRange(latest)}`}>
-            <ReviewBody review={latest} />
+            <div className={writing ? 'fp-breathe-old' : undefined}>
+              <ReviewBody review={latest} />
+            </div>
             <p className="m-0 mt-3 text-sm text-fg-muted" data-testid="review-meta">
               {formatWrittenAt(latest.created_at) && <>Written {formatWrittenAt(latest.created_at)}. </>}
               Compared with the 7 days before. Next one on {formatDay(data.next_review_day)}
@@ -82,24 +101,41 @@ export function CoachViewCard() {
             </p>
           </section>
         ) : (
-          <EmptyState title={writing ? 'Writing your first weekly review…' : 'No weekly review yet.'} icon="chat">
-            {data.enabled
-              ? `The coach writes one every ${data.day_name} morning, after your sleep syncs. Or write one now for the last 7 days.`
-              : 'Automatic reviews are off in Settings. You can still write one now for the last 7 days.'}
-          </EmptyState>
+          writing ? (
+            <WritingSkeleton />
+          ) : (
+            <EmptyState title="No weekly review yet." icon="chat">
+              {data.enabled
+                ? `The coach writes one every ${data.day_name} morning, after your sleep syncs. Or write one now for the last 7 days.`
+                : 'Automatic reviews are off in Settings. You can still write one now for the last 7 days.'}
+            </EmptyState>
+          )
         ))}
 
       {data && (
         <p role="status" className="m-0 mt-2 text-sm font-semibold empty:hidden" data-testid="review-status">
           {writing ? (
-            <span className="inline-flex items-center gap-2 text-main-text">
-              <span aria-hidden="true" className="inline-block h-2 w-2 animate-pulse rounded-full bg-main motion-reduce:animate-none" />
-              Running… the coach is writing a review of the last 7 days. This takes a minute or two.
-            </span>
+            <span className="text-main-text">Writing a review of the last 7 days…</span>
           ) : data.last_status === 'failed' && data.last_run_at ? (
             <span className="text-warn-text">The last try, {formatWrittenAt(data.last_run_at)}, didn't finish. Run now to try again.</span>
           ) : null}
         </p>
+      )}
+
+      {data && writing && elapsed !== null && (
+        <div data-testid="review-time">
+          <p className="m-0 mt-1 text-sm text-fg-muted tabular-nums">
+            {formatElapsed(elapsed)} so far · {usualLabel(usual)} · you can leave this page, it keeps going
+            {takingLonger(elapsed, usual) && ' · taking longer than usual, still working'}
+          </p>
+          <div aria-hidden="true" className="mt-2 h-[3px] overflow-hidden rounded-full bg-track">
+            <div
+              data-testid="review-bar"
+              className="h-full origin-left bg-main transition-transform duration-1000 ease-linear"
+              style={{ transform: `scaleX(${progressFraction(elapsed, usual)})` }}
+            />
+          </div>
+        </div>
       )}
 
       <div className="mt-3 flex flex-wrap items-center gap-2">

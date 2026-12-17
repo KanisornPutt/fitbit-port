@@ -3,6 +3,7 @@
 
 import type { WeeklyState } from '../../lib/api'
 import { formatDay } from '../../lib/dates'
+import { TypingDots, formatElapsed, useElapsedSeconds } from '../coach/CoachWriting'
 import { WhyDisabled } from '../ui'
 import { useWeekly, useWeeklyRun, useWeeklySettings } from '../weekly/useWeekly'
 import { ZoneRow } from './Zones'
@@ -24,6 +25,7 @@ export function WeeklyReviewSettings({ Switch }: { Switch: (p: { labelId: string
   const save = useWeeklySettings()
   const run = useWeeklyRun()
   const d = weekly.data
+  const elapsed = useElapsedSeconds(d?.running ? d.running_since : null)
   if (!d) return null
   const why = d.coach_enabled ? null : 'The coach is turned off on this server.'
   const disabled = save.isPending
@@ -43,7 +45,16 @@ export function WeeklyReviewSettings({ Switch }: { Switch: (p: { labelId: string
               week before. It shows on Insights. One call a week, with the morning digest's model.
             </p>
             <p className="m-0 mt-2 text-sm font-semibold" aria-live="polite">
-              {weeklyLine(d)}
+              {d.running && d.coach_enabled ? (
+                <span className="inline-flex items-center gap-2">
+                  <TypingDots />
+                  {weeklyLine(d)}
+                  {/* aria-hidden: inside the live region, a ticking time would be read out every second */}
+                  {elapsed !== null && <span aria-hidden="true" className="-ml-1 tabular-nums">· {formatElapsed(elapsed)}</span>}
+                </span>
+              ) : (
+                weeklyLine(d)
+              )}
             </p>
           </div>
         }

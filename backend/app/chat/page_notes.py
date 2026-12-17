@@ -119,11 +119,18 @@ def _row(page: str, day: str):
 
 
 def get_note(page: str, now: datetime | None = None) -> dict:
-    """The note for the current coach day, `{status: "none"}`, or `{status: "off"}`."""
+    """The note for the current coach day, `{status: "none"}`, or `{status: "off"}`; each
+    also says whether a note for this page is being written right now (`writing`)."""
+    writing = is_writing(page)
     if not is_active():
-        return {"status": "off"}
+        return {"status": "off", "writing": writing}
     row = _row(page, coach_day(now))
-    return _public(row) if row else {"status": "none"}
+    return {**_public(row), "writing": writing} if row else {"status": "none", "writing": writing}
+
+
+def is_writing(page: str) -> bool:
+    task = _inflight.get(page)
+    return task is not None and not task.done()
 
 
 # --- the prompt ----------------------------------------------------------------------

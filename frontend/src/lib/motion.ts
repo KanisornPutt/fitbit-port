@@ -17,6 +17,8 @@ export const RISE_PX = 8
 export const FILL_MS = 300
 export const BAR_STAGGER_MS = 30
 export const FADE_MS = 150
+/** The loop of a waiting state (skeleton lines, a dimmed old note); opacity only. */
+export const BREATHE_MS = 1600
 /** Settings modals and delete confirmations (RM-07e). */
 export const MODAL_MS = 200
 /** The outline on a card pinned with "Ask about this" (RM-07f). */
@@ -35,6 +37,7 @@ export function applyMotionTokens(root: HTMLElement = document.documentElement) 
     '--fp-exit-ms': `${EXIT_MS}ms`,
     '--fp-fill-ms': `${FILL_MS}ms`,
     '--fp-fade-ms': `${FADE_MS}ms`,
+    '--fp-breathe-ms': `${BREATHE_MS}ms`,
     '--fp-modal-ms': `${MODAL_MS}ms`,
     '--fp-ask-flash-ms': `${ASK_FLASH_MS}ms`,
     '--fp-rise': `${RISE_PX}px`,
