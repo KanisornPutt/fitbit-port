@@ -1,6 +1,6 @@
 # FitBit Port — Requirements: heart rate during an activity, with zones
 
-_Status: **DECIDED 2026-12-17** (all recommendations accepted: your answer, 2026-12-17); mockups next, then approval. Release **0.13.x** (0.13 is still open; your call on whether it joins 0.13.0). · Backlog item 23._
+_Status: **DECIDED 2026-12-17, design picked (B · List, Heat)** (all recommendations accepted: your answer, 2026-12-17); mockups next, then approval. Release **0.13.x** (0.13 is still open; your call on whether it joins 0.13.0). · Backlog item 23._
 
 ## Background
 
@@ -49,7 +49,7 @@ _All answered "as recommended" by you on 2026-12-17._
   - _Recommended: as above._ Should naps get a small panel too (lowest, average heart rate)? _Recommended: no, not now._
 
 - **D-A5. Zones on the chart.** A new **"Zones" layer** in the chips / Layers menu: five faint horizontal bands behind the line, from zone 1 (light) to zone 5 (strong), with a "Z1"…"Z5" label at the edge on wide screens.
-  - _Recommended: **off by default on the day view, on by itself when zoomed to a workout**_, so the resting day isn't covered in bands. Your own on/off choice wins once you've used it.
+  - _Recommended: **off by default on the day view, on by itself when zoomed to a workout**_, so the resting day isn't covered in bands. **Changed 2026-12-17 after the mockup:** tapping the Zones chip turns zones on or off **for the view you're looking at only**. Opening another workout, Back, "Whole day", or another day returns it to automatic. There's no "auto" label: in the mockup, a choice that stuck had no way back to automatic.
   - Optional: colour the line by zone, instead of or as well as the bands. _Recommended: not now._ It's harder to read in both themes; the bands are enough.
 
 - **D-A6. The link carries the zoom.** Vitals gets `from` and `to` in the URL (`/vitals?day=2026-12-10&from=17:40&to=18:35`), so a workout click, Back, a bookmark and a refresh all land on the same view. Zooming inside the chart updates the URL without adding a history entry for every step.
@@ -60,6 +60,18 @@ _All answered "as recommended" by you on 2026-12-17._
 
 - **D-A8. The coach.** `get_day`'s workouts gain average / highest heart rate and time in zones 1–5. `get_heart_rate` gains a `zone` per row. The coach's prompt mentions the zones and how they're set, so it can explain them.
   - _Recommended: yes._ The answer to "how hard was my run?" then uses the same numbers you see.
+
+## Design (mockups, 2026-12-17)
+
+Mockup with your real workouts in the git-ignored `design/mockups/activity-hr/`. Your picks:
+
+- **Workout panel: B · List.** Under the chart: the workout's name, icon, date and start–end; the figures on the left (average, highest, duration, then distance, pace and calories when present); on the right, one row per zone with **Z5 at the top**: the zone name and its bpm range, a bar in the zone's colour (scaled to the longest zone), the minutes and the % of the workout. "Below Z1: N min" under it when there is any. On a phone (and narrow cards) the zone rows go under the figures, full width.
+- **Zone colours: Heat**, from pale yellow (Z1) through orange to deep red (Z5), with a lighter set for dark mode. Blue read as calm, not effort (your call).
+- **The heart line turns ink while zones are on**, line and its min–max band, so it stays readable over the red and orange bands. With zones off it's red as before.
+- **Zone bands** run across the chart behind the line, with "Z1"…"Z5" at the right edge (inside the chart on a phone). The workout's own amber tint is left out while zones are on, so the bands show; its amber strip on top stays.
+- **The Zones chip** shows five small bars in the zone colours; on a phone it's a row in the Layers sheet.
+- **Clicked bars:** the zoom text names what you clicked ("Nap · 5:04 PM–5:36 PM" style, made-up times here), and the overview strip's bars are clickable too.
+- The "Google's summary for comparison" line in the mockup is only for checking our numbers; it is **not** in the build.
 
 ## Requirements
 
@@ -83,5 +95,5 @@ _All answered "as recommended" by you on 2026-12-17._
 ## Next steps
 
 1. Your answers to D-A1–D-A8.
-2. Mockups with real data (2–3 options for the workout panel and the zones layer, in the git-ignored `design/mockups/`).
+2. ~~Mockups~~ done: B · List, Heat.
 3. Approve, then build.
