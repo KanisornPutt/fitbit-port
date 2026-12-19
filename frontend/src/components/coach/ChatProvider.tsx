@@ -20,7 +20,11 @@ import {
   type StoredMessage,
   type ToolLine,
 } from '../../lib/chatApi'
+import { useLocation, useNavigate } from 'react-router'
 import { readPanelPrefs, writePanelPrefs } from '../../lib/panelPrefs'
+
+/** Below this width (px) the coach opens as the Coach tab, not a sheet. */
+const PHONE_MAX = 768
 
 export type ActionState = ChatActionData & { status: ActionStatus; busy?: boolean; problem?: string }
 
@@ -327,11 +331,19 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     setPins((cur) => cur.filter((_, i) => i !== index))
   }, [])
 
+  const navigate = useNavigate()
+  const onCoachPage = useLocation().pathname.startsWith('/coach')
+  // On a phone the coach is the Coach tab, never a sheet over the page (iOS keyboard + overlay
+  // let the page behind show and scroll). Pins and drafts carry over: this state is app-wide.
   const openPanel = useCallback(() => {
+    if (window.innerWidth < PHONE_MAX) {
+      if (!onCoachPage) navigate('/coach')
+      return
+    }
     setSheetOpen(true)
     setCollapsedState(false)
     writePanelPrefs({ collapsed: false })
-  }, [])
+  }, [navigate, onCoachPage])
   const [draft, setDraft] = useState<string | null>(null)
   const prefill = useCallback(
     (text: string) => {

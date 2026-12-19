@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Shell } from '../Shell'
 import { AskAboutThis } from './AskAboutThis'
 import { DockedPanel } from './CoachPanel'
+import { Composer } from './Composer'
 import { jsonResponse, makeClient, mockFetch, renderWithChat } from './testUtils'
 
 function setWidth(w: number) {
@@ -124,7 +125,7 @@ function renderShell(path: string) {
         <Routes>
           <Route element={<Shell />}>
             <Route path="/today" element={<AskAboutThis pin={{ label: 'Recovery · 66', values: { recovery_score: 66 } }} />} />
-            <Route path="/coach" element={<p>the coach page</p>} />
+            <Route path="/coach" element={<><p>the coach page</p><Composer /></>} />
           </Route>
         </Routes>
       </MemoryRouter>
@@ -166,14 +167,23 @@ describe('where the coach appears', () => {
     expect(screen.queryByRole('dialog', { name: 'Coach' })).not.toBeInTheDocument()
   })
 
-  it('"Ask about this" opens the sheet with the pin attached (below 1100 px)', () => {
+  it('"Ask about this" on a phone goes to the Coach page with the pin attached, no sheet', () => {
     setWidth(600)
     renderShell('/today')
     expect(screen.queryByRole('button', { name: 'Ask coach' })).not.toBeInTheDocument() // the Coach tab is the entry on phones
     fireEvent.click(screen.getByRole('button', { name: 'Ask about this: Recovery · 66' }))
+    expect(screen.getByText('the coach page')).toBeInTheDocument()
+    expect(screen.queryByRole('dialog', { name: 'Coach' })).not.toBeInTheDocument()
+    expect(screen.getByRole('group', { name: 'Attached to your next message' })).toHaveTextContent('Recovery · 66')
+  })
+
+  it('"Ask about this" from 768 to 1099 px opens the sheet with the pin attached', () => {
+    setWidth(900)
+    renderShell('/today')
+    fireEvent.click(screen.getByRole('button', { name: 'Ask about this: Recovery · 66' }))
     const sheet = screen.getByRole('dialog', { name: 'Coach' })
     expect(within(sheet).getByRole('group', { name: 'Attached to your next message' })).toHaveTextContent('Recovery · 66')
-    fireEvent.click(within(sheet).getByRole('button', { name: 'Close coach' }))
+    fireEvent.click(within(sheet).getAllByRole('button', { name: 'Close coach' }).pop()!)
     expect(screen.queryByRole('dialog', { name: 'Coach' })).not.toBeInTheDocument()
   })
 

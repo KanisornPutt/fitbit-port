@@ -9,6 +9,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router'
 import { fetchSyncStatus } from '../lib/api'
+import { usePageScroll } from '../lib/scrollMemory'
 import { NAV as PAGES } from '../nav'
 import { type AuthStatus, connectionState, expiryCountdown, notifyExpiryIfDue } from './settings/settingsLogic'
 import { ChatProvider } from './coach/ChatProvider'
@@ -192,8 +193,8 @@ function ShellFrame() {
 
   useEffect(() => {
     document.title = page ? `${page.label} · FitBit Port` : 'FitBit Port'
-    window.scrollTo?.(0, 0)
   }, [page])
+  usePageScroll(page)
 
   return (
     <div

@@ -1,12 +1,12 @@
 /* The coach panel (R4-12). Three shapes, one conversation (ChatProvider):
    - >= 1100 px: docked on the right of every page except /coach, resizable, collapsible to a rail;
    - 768-1099 px: a sheet from the right, opened from a floating "Ask coach" button or "Ask about this";
-   - < 768 px: a full-screen sheet (the Coach tab itself goes to the /coach page). */
+   - < 768 px: no sheet; every way into the coach goes to the /coach page (ChatProvider.openPanel). */
 
 import { type KeyboardEvent as ReactKey, type PointerEvent as ReactPointer, useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { EASE_IN, EXIT_MS, useReducedMotion } from '../../lib/motion'
-import { useScrollLock, useVisualViewport } from '../../lib/scrollLock'
+import { useScrollLock } from '../../lib/scrollLock'
 import { clampPanelWidth, DOCK_FROM, maxPanelWidth, PANEL_MIN } from '../../lib/panelPrefs'
 import { Icon, type IconName } from '../icons'
 import { useChat } from './ChatProvider'
@@ -202,10 +202,6 @@ export function CoachSheet() {
   const scrim = useRef<HTMLButtonElement>(null)
   // The page behind the sheet must not scroll or drag the sheet with it (phones).
   useScrollLock(active)
-  // Phone: fit the sheet to what is visible above the keyboard, so the page never shows below it.
-  const phone = w < 768
-  const vv = useVisualViewport(active && phone)
-  const fit = phone && vv ? { top: vv.top, height: vv.height, bottom: 'auto' } : undefined
 
   // RM-04: closing keeps the sheet mounted for EXIT_MS (ease-in). Focus and Escape act at once.
   const [wasActive, setWasActive] = useState(false)
@@ -279,7 +275,7 @@ export function CoachSheet() {
         role="dialog"
         aria-modal="true"
         aria-label="Coach"
-        style={{ ...fit, ...(leaving ? { pointerEvents: 'none' } : {}) }}
+        style={leaving ? { pointerEvents: 'none' } : undefined}
         className="fp-sheet fixed inset-0 z-[71] flex overscroll-none bg-surface md:inset-y-0 md:right-0 md:left-auto md:w-[min(440px,100%)] md:border-l md:border-border md:shadow-card"
       >
         <ChatBody shape="sheet" onClose={closeSheet} />

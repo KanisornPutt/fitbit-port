@@ -6,7 +6,7 @@
    bring the focused box into view. So the body is also pinned with `position: fixed` at
    the current scroll offset, and the offset is restored on unlock (the page keeps its place). */
 
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
 
 let holders = 0
 let savedY = 0
@@ -47,31 +47,4 @@ export function useScrollLock(on: boolean, fullHeight = false): void {
       unlock()
     }
   }, [on, fullHeight])
-}
-
-/** The part of the screen the user can actually see (above the on-screen keyboard), in px.
-    null where the browser has no visualViewport. */
-export function useVisualViewport(on: boolean): { height: number; top: number } | null {
-  const read = () => {
-    const vv = typeof window === 'undefined' ? undefined : window.visualViewport
-    return vv ? { height: vv.height, top: vv.offsetTop } : null
-  }
-  const [box, setBox] = useState(read)
-  useEffect(() => {
-    const vv = window.visualViewport
-    if (!on || !vv) return
-    const update = () => {
-      setBox({ height: vv.height, top: vv.offsetTop })
-      // iOS may still nudge the window when the keyboard opens; put it back.
-      if (window.scrollY !== 0 && document.body.style.position === 'fixed') window.scrollTo(0, 0)
-    }
-    update()
-    vv.addEventListener('resize', update)
-    vv.addEventListener('scroll', update)
-    return () => {
-      vv.removeEventListener('resize', update)
-      vv.removeEventListener('scroll', update)
-    }
-  }, [on])
-  return box
 }

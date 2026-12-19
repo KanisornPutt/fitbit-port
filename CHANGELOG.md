@@ -34,7 +34,7 @@ Heart rate through the day, and heart rate during an activity with zones 1–5. 
 ### Fixed
 - **Coach on a phone:** the keyboard's return key adds a new line instead of sending (Send is the button; with a real keyboard Enter still sends, Shift+Enter adds a line).
 - **Coach on a phone:** the page can no longer be dragged down to show empty space; it is exactly one screen tall and only the conversation scrolls.
-- **Coach sheet on a phone** (opened with "Ask" on another page): scrolling no longer moves the page behind it or drags the sheet; the page keeps its place when you close the sheet. With the iPhone keyboard up, the sheet fits the space above it, so the page behind no longer shows or scrolls.
+- **Coach on a phone:** "Ask" on a card, "Ask the coach" and the weekly-review prompt now open the Coach tab with the card attached (or the text in the box), instead of a sheet over the page. With the iPhone keyboard up, that sheet let the page behind show and shake. Back returns you to where you were on the page. From 768 to 1099 px the side sheet stays, with the page behind it locked.
 
 ## [0.12.3] — 2026-12-14
 
