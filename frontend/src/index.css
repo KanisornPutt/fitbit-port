@@ -222,6 +222,22 @@ html[data-theme="dark"] {
       font-size: 18px;
     }
   }
+  html {
+    /* Phone tab bar: 1px border + 6px + 52px tab + 6px + the home-indicator inset (Shell.tsx). */
+    --tabbar-h: calc(65px + env(safe-area-inset-bottom));
+  }
+  @media (min-width: 768px) {
+    html {
+      --tabbar-h: 0px;
+    }
+  }
+  /* Full-screen pages (Coach): the document itself never scrolls or rubber-bands. */
+  html.fp-lock-scroll,
+  html.fp-lock-scroll body {
+    height: 100%;
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
   body {
     margin: 0;
     background: var(--bg);

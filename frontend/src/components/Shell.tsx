@@ -197,14 +197,14 @@ function ShellFrame() {
 
   return (
     <div
-      className="min-h-screen md:grid md:grid-cols-[200px_minmax(0,1fr)] lg:grid-cols-[232px_minmax(0,1fr)]"
+      className="min-h-dvh md:grid md:grid-cols-[200px_minmax(0,1fr)] lg:grid-cols-[232px_minmax(0,1fr)]"
       style={dock.docked ? { gridTemplateColumns: `232px minmax(0,1fr) ${dock.width}px` } : undefined}
     >
       <Sidebar />
       <main
         className={
           fullBleed
-            ? 'min-w-0 pb-16 md:pb-0' // the Coach page fills the area itself (only the phone tab bar is reserved)
+            ? 'min-w-0 pb-[var(--tabbar-h)] md:pb-0' // the Coach page fills the area itself (only the phone tab bar is reserved)
             : 'min-w-0 px-4 pt-5 pb-28 md:px-7 md:pt-8 md:pb-[72px] lg:px-12 lg:pt-10'
         }
       >

@@ -51,8 +51,11 @@ export function Composer({ autoFocus = false }: { autoFocus?: boolean }) {
     setText('')
     void send(t)
   }
+  // On a touch screen the keyboard's return key adds a new line; Send is the button.
+  // With a real keyboard, Enter sends and Shift+Enter adds a new line.
+  const touch = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches === true
   const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+    if (e.key === 'Enter' && !touch && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault()
       submit()
     }
@@ -87,6 +90,7 @@ export function Composer({ autoFocus = false }: { autoFocus?: boolean }) {
           onKeyDown={onKey}
           placeholder="Ask about your data…"
           aria-label="Message"
+          enterKeyHint={touch ? 'enter' : 'send'}
           className="max-h-[120px] min-h-11 flex-1 resize-none self-center border-0 bg-transparent py-2.5 text-[1rem] leading-6 outline-none disabled:opacity-60"
         />
         {streaming ? (

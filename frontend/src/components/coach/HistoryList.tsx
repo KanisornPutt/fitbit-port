@@ -83,7 +83,7 @@ export function HistoryList({
           {problem}
         </p>
       )}
-      <div className="min-h-0 flex-1 overflow-y-auto" aria-live="polite">
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain" aria-live="polite">
         {list.isLoading && <p className="m-0 px-3.5 py-2 text-fg-muted">Loading your chats…</p>}
         {list.isError && (
           <p role="alert" className="m-0 px-3.5 py-2 font-semibold text-warn-text">

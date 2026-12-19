@@ -31,6 +31,10 @@ Heart rate through the day, and heart rate during an activity with zones 1–5. 
 ### Changed
 - **The Vitals page waits for the heart-rate card's data** before it appears, so nothing shifts as it loads.
 
+### Fixed
+- **Coach on a phone:** the keyboard's return key adds a new line instead of sending (Send is the button; with a real keyboard Enter still sends, Shift+Enter adds a line).
+- **Coach on a phone:** the page can no longer be dragged down to show empty space; it is exactly one screen tall and only the conversation scrolls.
+
 ## [0.12.3] — 2026-12-14
 
 Habit goals: goals are things you can decide to do. Bedtime and wake time are new goals, a goal can count every day or N days a week, and sleep score, resting heart rate and HRV move to a Results section as context. Released together with 0.12.0, 0.12.1 and 0.12.2, which were built but not tagged on their own. Requirements: [requirements-habit-goals.md](docs/requirements/requirements-habit-goals.md).

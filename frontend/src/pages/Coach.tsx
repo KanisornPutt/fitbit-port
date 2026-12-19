@@ -2,7 +2,7 @@
    chat list on the left (search, new chat, delete). On a phone the list replaces the
    conversation while "Chats" is open. Leaving the page keeps the conversation in the panel. */
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { ChatMessages } from '../components/coach/ChatMessages'
 import { useChat } from '../components/coach/ChatProvider'
@@ -16,6 +16,13 @@ export function Coach() {
   const [showList, setShowList] = useState(false)
   const q = params.get('q') ?? ''
 
+  // The page is exactly one screen tall: lock the document so a phone can't drag it
+  // (rubber-band) and show empty space; only the conversation and chat list scroll.
+  useEffect(() => {
+    document.documentElement.classList.add('fp-lock-scroll')
+    return () => document.documentElement.classList.remove('fp-lock-scroll')
+  }, [])
+
   const setQ = (next: string) => setParams(next ? { q: next } : {}, { replace: true })
   const open = (id: string) => {
     setShowList(false)
@@ -23,7 +30,7 @@ export function Coach() {
   }
 
   return (
-    <div className="grid h-[calc(100dvh-4rem)] min-h-[420px] overflow-hidden bg-surface md:h-dvh md:grid-cols-[280px_minmax(0,1fr)]">
+    <div className="grid h-[calc(100dvh-var(--tabbar-h))] min-h-[420px] overflow-hidden bg-surface md:h-dvh md:grid-cols-[280px_minmax(0,1fr)]">
       <aside
         aria-label="Your chats"
         className={`${showList ? 'flex' : 'hidden'} min-h-0 flex-col border-r border-border bg-surface md:flex`}
