@@ -22,6 +22,9 @@ export default defineConfig({
   // in both `vite` and `vite preview`; the API prefixes below are proxied first.
   appType: 'spa',
   server: {
+    // Accept requests that arrive through `tailscale serve` under this PC's
+    // private *.ts.net name (phone testing). Vite still listens on localhost only.
+    allowedHosts: ['.ts.net'],
     proxy: {
       '/api': apiTarget,
       '/auth': apiTarget,
