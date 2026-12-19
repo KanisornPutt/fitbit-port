@@ -28,6 +28,7 @@ Heart rate through the day, and heart rate during an activity with zones 1–5. 
 - **A clear "coach is writing" state** on page notes, the weekly review on Insights and in Settings. Typing dots (the chat's) sit next to the Coach label, and grey lines breathe where the note will appear; the note fades in when it lands. When a new note replaces an old one, the old note stays readable, dimmed. The weekly review also shows the time so far, its usual length, a progress bar and that you can leave the page ("taking longer than usual" after twice the usual time). Waiting states loop; with reduced motion they stay still.
 - `GET /api/coach/weekly` adds `running_since` and `usual_seconds` (middle of the last 5 successful runs); `GET /api/page-notes/{page}` adds `writing`, so a note being written still shows after you leave the page and come back.
 
+- **Today's journal card: pick a day from the week row.** Tap a face (or an empty circle) in "This week" to show that day in the card: a logged day shows its mood, feelings, factors and note with Edit; a past day that wasn't logged offers the five faces to log it there. "Back to today" returns; the page always opens on today.
 ### Changed
 - **The Vitals page waits for the heart-rate card's data** before it appears, so nothing shifts as it loads.
 
