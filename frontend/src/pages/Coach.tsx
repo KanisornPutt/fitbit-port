@@ -2,13 +2,14 @@
    chat list on the left (search, new chat, delete). On a phone the list replaces the
    conversation while "Chats" is open. Leaving the page keeps the conversation in the panel. */
 
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { ChatMessages } from '../components/coach/ChatMessages'
 import { useChat } from '../components/coach/ChatProvider'
 import { Composer } from '../components/coach/Composer'
 import { HistoryList } from '../components/coach/HistoryList'
 import { Icon } from '../components/icons'
+import { useScrollLock } from '../lib/scrollLock'
 
 export function Coach() {
   const { newChat, openConversation } = useChat()
@@ -18,10 +19,7 @@ export function Coach() {
 
   // The page is exactly one screen tall: lock the document so a phone can't drag it
   // (rubber-band) and show empty space; only the conversation and chat list scroll.
-  useEffect(() => {
-    document.documentElement.classList.add('fp-lock-scroll')
-    return () => document.documentElement.classList.remove('fp-lock-scroll')
-  }, [])
+  useScrollLock(true, true)
 
   const setQ = (next: string) => setParams(next ? { q: next } : {}, { replace: true })
   const open = (id: string) => {

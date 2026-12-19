@@ -6,6 +6,7 @@
 import { type KeyboardEvent as ReactKey, type PointerEvent as ReactPointer, useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { EASE_IN, EXIT_MS, useReducedMotion } from '../../lib/motion'
+import { useScrollLock } from '../../lib/scrollLock'
 import { clampPanelWidth, DOCK_FROM, maxPanelWidth, PANEL_MIN } from '../../lib/panelPrefs'
 import { Icon, type IconName } from '../icons'
 import { useChat } from './ChatProvider'
@@ -199,6 +200,8 @@ export function CoachSheet() {
   const active = sheetOpen && w < DOCK_FROM
   const reduced = useReducedMotion()
   const scrim = useRef<HTMLButtonElement>(null)
+  // The page behind the sheet must not scroll or drag the sheet with it (phones).
+  useScrollLock(active)
 
   // RM-04: closing keeps the sheet mounted for EXIT_MS (ease-in). Focus and Escape act at once.
   const [wasActive, setWasActive] = useState(false)
@@ -273,7 +276,7 @@ export function CoachSheet() {
         aria-modal="true"
         aria-label="Coach"
         style={leaving ? { pointerEvents: 'none' } : undefined}
-        className="fp-sheet fixed inset-0 z-[71] flex bg-surface md:inset-y-0 md:right-0 md:left-auto md:w-[min(440px,100%)] md:border-l md:border-border md:shadow-card"
+        className="fp-sheet fixed inset-0 z-[71] flex overscroll-none bg-surface md:inset-y-0 md:right-0 md:left-auto md:w-[min(440px,100%)] md:border-l md:border-border md:shadow-card"
       >
         <ChatBody shape="sheet" onClose={closeSheet} />
       </div>

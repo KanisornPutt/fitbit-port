@@ -231,12 +231,16 @@ html[data-theme="dark"] {
       --tabbar-h: 0px;
     }
   }
-  /* Full-screen pages (Coach): the document itself never scrolls or rubber-bands. */
+  /* Full-screen surfaces (Coach page, coach sheet): the document itself never scrolls or rubber-bands (lib/scrollLock.ts). */
+  html.fp-scroll-locked,
+  html.fp-scroll-locked body {
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
+  /* ...and the Coach page is exactly one screen tall. */
   html.fp-lock-scroll,
   html.fp-lock-scroll body {
     height: 100%;
-    overflow: hidden;
-    overscroll-behavior: none;
   }
   body {
     margin: 0;

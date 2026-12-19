@@ -34,6 +34,7 @@ Heart rate through the day, and heart rate during an activity with zones 1–5. 
 ### Fixed
 - **Coach on a phone:** the keyboard's return key adds a new line instead of sending (Send is the button; with a real keyboard Enter still sends, Shift+Enter adds a line).
 - **Coach on a phone:** the page can no longer be dragged down to show empty space; it is exactly one screen tall and only the conversation scrolls.
+- **Coach sheet on a phone** (opened with "Ask" on another page): scrolling no longer moves the page behind it or drags the sheet; the page keeps its place when you close the sheet.
 
 ## [0.12.3] — 2026-12-14
 
