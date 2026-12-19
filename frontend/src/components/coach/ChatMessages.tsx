@@ -138,16 +138,17 @@ function ErrorNote({ message, last }: { message: ChatMessage; last: boolean }) {
 
 function ToolLine({ message }: { message: ChatMessage }) {
   const lines = [...new Set(message.tools.map((t) => t.summary.trim() || t.tool).filter(Boolean))]
-  const thinking = message.streaming && !message.text && lines.length === 0
-  if (!lines.length && !thinking) return null
+  // Still working until the answer starts: the dots keep moving after the lookups too.
+  const working = message.streaming && !message.text
+  if (!lines.length && !working) return null
   return (
     <div className="mb-1.5 flex items-center gap-1.5 text-sm text-fg-muted">
-      {thinking ? (
+      {working ? (
         <TypingDots />
       ) : (
         <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-main" />
       )}
-      <span className="min-w-0">{thinking ? 'Thinking…' : `Looked up: ${lines.join(' · ')}`}</span>
+      <span className="min-w-0">{lines.length ? `Looked up: ${lines.join(' · ')}` : 'Thinking…'}</span>
     </div>
   )
 }

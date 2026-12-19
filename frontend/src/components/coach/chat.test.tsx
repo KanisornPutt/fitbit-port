@@ -89,8 +89,13 @@ describe('streaming', () => {
     await waitFor(() => expect(live.current).toBeDefined())
     expect(screen.getByRole('log', { name: 'Conversation' })).toHaveAttribute('aria-live', 'polite')
     expect(screen.getByText('Thinking…')).toBeInTheDocument()
+    // After a lookup the dots keep moving until the answer starts.
+    act(() => live.current!.push('tool', { tool: 'get_day', summary: 'sleep, 7 days' }))
+    await screen.findByText('Looked up: sleep, 7 days')
+    expect(document.querySelector('.fp-dots')).not.toBeNull()
     act(() => live.current!.push('token', { text: 'Partial answer' }))
     const text = await screen.findByText('Partial answer')
+    expect(document.querySelector('.fp-dots')).toBeNull()
     expect(text.closest('[aria-busy="true"]')).not.toBeNull()
     act(() => {
       live.current!.push('done', { conversation_id: 'c9' })
