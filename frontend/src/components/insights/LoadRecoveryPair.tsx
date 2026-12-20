@@ -1,11 +1,14 @@
-/* Insights → Training load, bottom: the last 14 days side by side, daily heart load (plum bars) and HRV (line),
+/* Insights → Training load, top: 14 days side by side, daily heart load (plum bars) and HRV (line),
    each with its dashed least-squares trend and a word for it, so load can be read against recovery day by day.
    Brought back from the pre-0.13 card (which used active zone minutes as the load). A trend counts as rising or
-   falling only when its line moves at least 5% of the average across the window; smaller tilts read "steady". */
+   falling only when its line moves at least 5% of the average across the window; smaller tilts read "steady".
+   The 14 days follow the week selected in the weekly chart below: this week shows the last 14 days (to today);
+   an earlier week shows that week and the one before it. */
 
 import { useQuery } from '@tanstack/react-query'
 import { type HeartLoadWeek, fetchTrend } from '../../lib/api'
 import { localDateKey } from '../../lib/dates'
+import { shortDay } from '../heartload/heartLoadModel'
 import { Skeleton } from '../Motion'
 import { Icon } from '../icons'
 import { LegendItem } from '../ui'
@@ -85,7 +88,7 @@ function Panel({
           kind={kind}
           color={color}
           unit={unit}
-          ariaLabel={`${title}, last ${PAIR_DAYS} days${word ? `, trend ${word}` : ''}`}
+          ariaLabel={`${title}, ${start} to ${end}${word ? `, trend ${word}` : ''}`}
         />
       ) : loading ? (
         <>
@@ -101,10 +104,18 @@ function Panel({
   )
 }
 
-export function LoadRecoveryPair({ weeks }: { weeks: HeartLoadWeek[] }) {
-  const end = localDateKey()
-  const start = addDays(end, -(PAIR_DAYS - 1))
-  const hrv = useQuery({ queryKey: ['insights-trend', 'heart_rate_variability_ms'], queryFn: () => fetchTrend('heart_rate_variability_ms', PAIR_DAYS) })
+/** The 14-day window for the selected week: to today for this week, else that week and the one before. */
+export function pairWindow(weeks: HeartLoadWeek[], idx: number, today: string = localDateKey()): { start: string; end: string; current: boolean } {
+  const current = idx >= weeks.length - 1
+  const end = current ? today : weeks[idx].end
+  return { start: addDays(end, -(PAIR_DAYS - 1)), end, current }
+}
+
+export function LoadRecoveryPair({ weeks, idx }: { weeks: HeartLoadWeek[]; idx: number }) {
+  const { start, end, current } = pairWindow(weeks, idx)
+  // One HRV fetch covers every week the chart can select (plus the week before the first).
+  const hrvDays = Math.min(365, (weeks.length + 2) * 7)
+  const hrv = useQuery({ queryKey: ['insights-trend', 'heart_rate_variability_ms', hrvDays], queryFn: () => fetchTrend('heart_rate_variability_ms', hrvDays) })
   const load = loadPoints(weeks, start, end)
   const hrvPoints = (hrv.data?.points ?? []).filter((p) => p.date >= start && p.date <= end)
   const lw = trendWord(load)
@@ -112,8 +123,10 @@ export function LoadRecoveryPair({ weeks }: { weeks: HeartLoadWeek[] }) {
   const pattern = lw === 'rising' && hw === 'falling'
 
   return (
-    <div className="mt-6 border-t border-rule pt-5" data-testid="tl-pair">
-      <h3 className="m-0 mb-1 font-heading text-base font-bold">Day by day · last {PAIR_DAYS} days</h3>
+    <div className="mb-5 border-b border-rule pb-5" data-testid="tl-pair" data-start={start} data-end={end}>
+      <h3 className="m-0 mb-1 font-heading text-base font-bold" data-testid="tl-pair-h">
+        Day by day · {current ? `last ${PAIR_DAYS} days` : `weeks of ${shortDay(start)} and ${shortDay(addDays(start, 7))}`}
+      </h3>
       <p className="m-0 mb-4 max-w-[68ch] text-[0.9375rem] text-fg-muted" data-testid="tl-pair-line">
         {lw && hw ? (
           <>

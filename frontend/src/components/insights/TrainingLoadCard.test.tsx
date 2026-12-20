@@ -91,4 +91,17 @@ describe('TrainingLoadCard (Insights weeks chart)', () => {
     show([])
     expect(screen.getByText('Not enough data yet')).toBeInTheDocument()
   })
+
+  it('puts day by day on top, following the selected week', () => {
+    show()
+    const pair = screen.getByTestId('tl-pair')
+    // Day by day comes before the weekly columns.
+    expect(pair.compareDocumentPosition(screen.getAllByTestId('tl-week')[0]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(screen.getByTestId('tl-pair-h')).toHaveTextContent('last 14 days')
+    // Selecting the week of Dec 7 shows it and the week before.
+    fireEvent.click(screen.getAllByTestId('tl-week')[5])
+    expect(pair).toHaveAttribute('data-start', '2026-11-30')
+    expect(pair).toHaveAttribute('data-end', '2026-12-13')
+    expect(screen.getByTestId('tl-pair-h')).toHaveTextContent('weeks of')
+  })
 })

@@ -3,7 +3,7 @@
    usual band (80–110%) and target line behind it, the selected week shaded (a running week is outlined); a recovery
    row (the week's average score in a circle, orange when below your normal); the selected week's finding with its
    numbers; and the findings past weeks would have shown, each a button that selects that week.
-   Below them, the last 14 days day by day: daily heart load beside HRV (LoadRecoveryPair).
+   Above them, 14 days day by day, daily heart load beside HRV (LoadRecoveryPair), following the selected week.
    Wording says "risk", never certainty. Each column is one button: it selects the week and its tooltip has the recovery too. */
 
 import { useState } from 'react'
@@ -107,6 +107,8 @@ export function TrainingLoadCard({ load, normal }: { load: TrainingLoad; normal:
   return (
     <Card as="section" id="training-load" aria-labelledby="training-load-h" className="@[704px]:col-span-2">
       <CardHead id="training-load-h" title="Training load" aside={`last ${weeks.length} weeks`} ask={ask} />
+      {/* Day by day on top; it follows the week selected in the columns below. */}
+      <LoadRecoveryPair weeks={weeks} idx={idx} />
       <div className="font-heading text-[1.75rem] leading-tight font-bold tabular-nums" data-testid="tl-pct">
         {pctText(sel.pct)}{' '}
         <small className="font-body text-sm font-normal text-fg-muted">
@@ -248,8 +250,6 @@ export function TrainingLoadCard({ load, normal }: { load: TrainingLoad; normal:
           </ul>
         </div>
       )}
-
-      <LoadRecoveryPair weeks={weeks} />
     </Card>
   )
 }

@@ -4,7 +4,7 @@ import type { HeartLoadWeek } from '../../lib/api'
 import { localDateKey } from '../../lib/dates'
 import { renderWithProviders } from '../checkin/testUtils'
 import { makeWeek } from '../heartload/testFixtures'
-import { LoadRecoveryPair, loadPoints, trendWord } from './LoadRecoveryPair'
+import { LoadRecoveryPair, loadPoints, pairWindow, trendWord } from './LoadRecoveryPair'
 
 const pts = (vals: number[]) => vals.map((value, i) => ({ date: `2026-12-${String(i + 1).padStart(2, '0')}`, value }))
 
@@ -29,6 +29,17 @@ describe('loadPoints', () => {
   })
 })
 
+describe('pairWindow', () => {
+  const w = ['2026-11-23', '2026-11-30', '2026-12-07', '2026-12-14'].map((m) => makeWeek(m))
+  it('this week: the last 14 days, to today', () => {
+    expect(pairWindow(w, 3, '2026-12-17')).toEqual({ start: '2026-12-04', end: '2026-12-17', current: true })
+  })
+  it('an earlier week: that week and the one before', () => {
+    expect(pairWindow(w, 2, '2026-12-17')).toEqual({ start: '2026-11-30', end: '2026-12-13', current: false })
+    expect(pairWindow(w, 0, '2026-12-17')).toEqual({ start: '2026-11-16', end: '2026-11-29', current: false })
+  })
+})
+
 describe('LoadRecoveryPair', () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date'] })
@@ -45,11 +56,12 @@ describe('LoadRecoveryPair', () => {
   it('draws heart load beside HRV with a word for each, and names the pattern', async () => {
     const w = [makeWeek('2026-11-30'), makeWeek('2026-12-07')]
     w.flatMap((x) => x.days).forEach((d, i) => (d.load = 40 + i * 5))
-    renderWithProviders(<LoadRecoveryPair weeks={w} />)
+    renderWithProviders(<LoadRecoveryPair weeks={w} idx={1} />)
     expect(within(screen.getByTestId('pair-load')).getByText('Load · heart load')).toBeInTheDocument()
     expect(within(screen.getByTestId('pair-load')).getByTestId('pair-trend')).toHaveTextContent('rising')
     await waitFor(() => expect(within(screen.getByTestId('pair-hrv')).getByTestId('pair-trend')).toHaveTextContent('falling'))
     expect(screen.getByTestId('tl-pair-line')).toHaveTextContent('Heart load is rising and HRV is falling')
     expect(screen.getByTestId('tl-pair-line')).toHaveTextContent('the pattern to watch')
+    expect(screen.getByTestId('tl-pair-h')).toHaveTextContent('Day by day · last 14 days')
   })
 })
