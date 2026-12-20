@@ -37,6 +37,7 @@ export type GoalMetric = {
 export const GOAL_METRICS: GoalMetric[] = [
   { metric: 'steps', label: 'Steps', noun: 'steps', unit: 'steps', family: 'steps', icon: 'steps', digits: 0, suggestions: [7000, 8000, 10000], accumulates: true },
   { metric: 'active_zone_minutes', label: 'Active zone minutes', noun: 'active-minutes', unit: 'min / week', family: 'steps', icon: 'zone', digits: 0, suggestions: [75, 150, 300], accumulates: true, period: 'week', duration: true },
+  { metric: 'heart_load', label: 'Heart load · weekly', note: 'Your own Cardio Load-style total', noun: 'heart-load', unit: 'load / week', family: 'heart', icon: 'heart', digits: 0, suggestions: [300, 500, 700], accumulates: true, period: 'week' },
   { metric: 'active_energy_kcal', label: 'Active energy', noun: 'active-energy', unit: 'kcal', family: 'steps', icon: 'flame', digits: 0, suggestions: [300, 400, 500], accumulates: true },
   { metric: 'total_calories_kcal', label: 'Total calories', noun: 'calories', unit: 'kcal', family: 'main', icon: 'flame', digits: 0, suggestions: [2000, 2300, 2600], accumulates: true },
   { metric: 'sleep_minutes_per_night', label: 'Sleep', note: 'Measured on time asleep', noun: 'sleep', unit: 'min', family: 'sleep', icon: 'moon', digits: 0, suggestions: [420, 450, 480], accumulates: false, duration: true },
@@ -203,12 +204,16 @@ export function goalKind(g: KindLike): GoalKind {
   if (g.kind) return g.kind
   if (g.metric === 'bedtime' || g.metric === 'wake_time') return g.days_per_week != null ? 'nights_a_week' : 'every_day'
   if (g.days_per_week != null) return 'days_a_week'
-  return g.metric === 'active_zone_minutes' ? 'weekly_total' : 'every_day'
+  return WEEKLY_TOTAL_METRICS.has(g.metric) ? 'weekly_total' : 'every_day'
 }
+
+/** Metrics whose only kind is a weekly total (zone minutes also offers days a week). */
+const WEEKLY_TOTAL_METRICS = new Set(['active_zone_minutes', 'heart_load'])
 
 /** The two kinds the add form offers for a metric (first = the "plain" one), or null when there
     is no choice (bedtime and wake time count nights a week; the legacy daily zone-minutes goal). */
 export function kindChoices(metric: string): [GoalKind, GoalKind] | null {
+  if (metric === 'heart_load') return null // a weekly total only (D-C7)
   if (metric === 'active_zone_minutes') return ['weekly_total', 'days_a_week']
   if (metric === 'bedtime' || metric === 'wake_time') return ['every_day', 'nights_a_week'] // RD-03
   if (GOAL_METRICS.some((m) => m.metric === metric && m.kind !== 'time')) return ['every_day', 'days_a_week']
@@ -254,6 +259,6 @@ export function referenceGoal<T extends KindLike & { id?: number; created_at?: s
       return a > b || (a === b && (g.id ?? 0) > (best.id ?? 0)) ? g : best
     }, undefined)
   const mine = goals.filter((g) => g.metric === metric)
-  const plain = metric === 'active_zone_minutes' ? 'weekly_total' : 'every_day'
+  const plain = WEEKLY_TOTAL_METRICS.has(metric) ? 'weekly_total' : 'every_day'
   return newest(mine.filter((g) => goalKind(g) === plain)) ?? newest(mine.filter((g) => goalKind(g) === 'days_a_week' || goalKind(g) === 'nights_a_week'))
 }

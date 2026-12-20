@@ -181,13 +181,59 @@ def _nap_lines(naps: dict) -> list[str]:
     return lines
 
 
-def _training_line(load: dict) -> str:
-    if not load["valid"]:
-        return "Training load vs recovery: not enough data yet."
-    text = f"Training load is {load['load_trend']} and recovery is {load['recovery_trend']}."
-    if load["overreaching"]:
-        text += " Load up with recovery down: worth paying attention to (more rest or easier days)."
-    return "Training load vs recovery: " + text
+_STATUS_WORDS = {
+    "under": "under their usual",
+    "maintaining": "maintaining (about their usual)",
+    "building": "building fitness (above their usual)",
+    "too_much": "too much too fast (well above their usual)",
+}
+
+
+def _finding_text(finding: dict, normal: float) -> str:
+    pct, scores = finding["pct"], finding["recovery"]
+    shown = ", ".join(str(s) for s in scores)
+    if finding["kind"] == "spike_recovery_dropping":
+        return (
+            f"Load spike with recovery dropping: {pct}% of their usual week, and recovery below their normal "
+            f"(about {normal:.0f}) on most of the last {len(scores)} scored days ({shown}). Worth paying attention "
+            "to: the risk of overdoing it goes up, so easier days are worth suggesting."
+        )
+    if finding["kind"] == "high_recovering_well":
+        return (
+            f"Load high but recovering well: {pct}% of their usual week, with recovery at or above normal "
+            f"(last scores {shown}). Good news: they are coping with the extra work."
+        )
+    weeks = ", ".join(f"{p}%" for p in finding["weeks_pct"])
+    return f"Below their usual for 3 weeks in a row ({weeks}): their fitness may be slipping if that is not on purpose."
+
+
+def _training_lines(load: dict, normal: float = 70) -> list[str]:
+    """Heart load (our own, from the heart rate; not calories, not Google's Cardio Load): this week
+    against the usual week, the last weeks, and any finding."""
+    weeks = load["weeks"]
+    if not weeks:
+        return ["Heart load: not available."]
+    cur = weeks[-1]
+    lines = []
+    if cur["target"] is None:
+        lines.append(
+            "Heart load: no usual week yet (it needs 3 earlier weeks with heart rate on 4 or more days each); "
+            f"this week so far {cur['total']:.0f}."
+        )
+    else:
+        lines.append(
+            f"Heart load this week so far: {cur['total']:.0f} of a usual {cur['target']:.0f} ({cur['pct']}%), "
+            f"heading for {_STATUS_WORDS[cur['status']]}; {cur['days_left']} days left after today."
+        )
+    done = [w for w in weeks[:-1] if w["pct"] is not None][-4:]
+    if done:
+        lines.append("- Last weeks, as % of their usual (oldest first): " + ", ".join(f"{w['pct']}%" for w in done) + ".")
+    shown = [(w, w["finding"]) for w in weeks if w["finding"]]
+    for w, finding in shown[-2:]:
+        lines.append(f"- Week of {w['start']}: " + _finding_text(finding, load.get("recovery_normal", normal)))
+    if not shown:
+        lines.append("- No load-versus-recovery finding in the last 8 weeks.")
+    return lines
 
 
 def _sedentary_line(sed: dict) -> str:
@@ -210,7 +256,7 @@ def get_insights() -> dict:
     lines += _correlation_lines(data["journal_correlations"], jc["min_sample_size"], jc["min_per_group"])
     lines += _nap_lines(data["naps"])
     lines.append(_sedentary_line(data["sedentary"]))
-    lines.append(_training_line(data["training_load"]))
+    lines += _training_lines(data["training_load"], cfg["recovery_score"]["centre"])
     lines.append("This week vs last week (daily averages):")
     lines += ["- " + _week_line(item) for item in week_vs_week()]
     lines.append("Daily summaries only; flags and patterns are not a diagnosis.")

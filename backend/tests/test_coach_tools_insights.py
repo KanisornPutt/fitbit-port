@@ -17,7 +17,7 @@ def test_empty_db_says_not_enough_data(tmp_db):
     text = get_insights()["summary"]
     assert "Not enough days yet to compare habits" in text
     assert "not enough days with data to compare" in text
-    assert "Training load vs recovery: not enough data yet." in text
+    assert "Heart load: no usual week yet" in text
     assert "diagnosis" in text
 
 

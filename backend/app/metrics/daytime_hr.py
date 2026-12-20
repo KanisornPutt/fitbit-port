@@ -19,7 +19,7 @@ from statistics import median
 from zoneinfo import ZoneInfo
 
 from app.config import settings
-from app.metrics import hr_zones
+from app.metrics import heart_load, hr_zones
 from app.metrics.sleep import duration_minutes, main_sleep_by_night, night_date
 
 TZ = ZoneInfo(settings.timezone)
@@ -311,8 +311,13 @@ def load_day(conn: sqlite3.Connection, day: date) -> dict:
     series = [(t, a) for t, a, _, _ in rows]
     zones = hr_zones.zones_for_day(conn, day)
     bounds = zones["bounds"] if zones else None
+    sex = heart_load.profile_sex(conn)
     for w in workouts:
         w["hr"] = hr_zones.workout_hr(rows, w["start"], w["end"], bounds)
+        if w["hr"] is not None:  # heart load of the workout's minutes (null without resting / max)
+            inside = [r for r in rows if w["start"] <= r[0] < w["end"]]
+            load = heart_load.minutes_load(inside, zones["resting"], zones["max"], sex) if zones else None
+            w["hr"]["load"] = None if load is None else round(load, 1)
     resting = conn.execute(
         "SELECT value FROM vitals_daily WHERE date = ? AND metric = 'resting_heart_rate_bpm'", (d,)
     ).fetchone()

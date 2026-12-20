@@ -50,6 +50,10 @@ export function AddGoal({ existing, emphasised = false }: { existing: Goal[]; em
   const [error, setError] = useState<string | null>(null)
   const invalid = error !== null
   const isTime = meta.kind === 'time'
+  // D-C7: a heart-load goal follows your weekly target (default), or is a number you set.
+  const isHeart = metric === 'heart_load'
+  const [follow, setFollow] = useState(true)
+  const following = isHeart && follow
   // Days (nights) a week: used by time goals and by the days-a-week kind.
   const [days, setDays] = useState(5)
   const seriesKey = seriesMetric({ metric, days_per_week: daysAWeek ? days : null })
@@ -58,7 +62,7 @@ export function AddGoal({ existing, emphasised = false }: { existing: Goal[]; em
     queryKey: ['goalSeries', seriesKey, 28],
     queryFn: () => fetchGoalSeries(seriesKey, 28),
     staleTime: 300_000,
-    enabled: !isTime,
+    enabled: !isTime && !isHeart,
   })
   // A weekly total compares against a weekly figure: the daily average x 7.
   const avgDaily = avg.data?.avg_28d ?? null
@@ -91,6 +95,11 @@ export function AddGoal({ existing, emphasised = false }: { existing: Goal[]; em
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
+    if (following) {
+      setError(null)
+      mutation.mutate({ metric, follow_target: true })
+      return
+    }
     const parsed = target === '' && isTime ? NaN : Number(target)
     const problem = target || isTime ? targetProblem(meta, parsed) : targetProblem(meta, 0)
     if (problem) {
@@ -101,7 +110,7 @@ export function AddGoal({ existing, emphasised = false }: { existing: Goal[]; em
     mutation.mutate(nightsAWeek || daysAWeek ? { metric, target: parsed, days_per_week: days } : { metric, target: parsed })
   }
 
-  const kindTaken = kind !== null && takenKinds.includes(kind)
+  const kindTaken = (kind !== null && takenKinds.includes(kind)) || (isHeart && takenKinds.length > 0)
   const step = choices ? 3 : 2
   const lower = LOWER_IS_BETTER.has(metric)
   const avgSuggestion = avg28 === null ? null : avg28 >= 1000 ? Math.round(avg28 / 100) * 100 : Math.round(avg28)
@@ -162,7 +171,32 @@ export function AddGoal({ existing, emphasised = false }: { existing: Goal[]; em
             />
           )}
           <div className="grid min-w-0 grid-cols-1 gap-2.5">
-          {isTime ? (
+          {isHeart && (
+            <fieldset className="m-0 grid min-w-0 gap-2 border-0 p-0">
+              <legend className="mb-1 text-sm font-semibold tracking-[0.08em] text-fg-muted uppercase">{step} · Weekly target</legend>
+              <div role="group" aria-label="Weekly heart-load target" className="flex flex-wrap gap-2">
+                {[
+                  { on: true, label: 'Follow my target' },
+                  { on: false, label: 'A number' },
+                ].map((o) => (
+                  <button
+                    key={o.label}
+                    type="button"
+                    aria-pressed={follow === o.on}
+                    onClick={() => {
+                      setFollow(o.on)
+                      setError(null)
+                      mutation.reset()
+                    }}
+                    className={`min-h-11 rounded-full border px-4 text-sm font-semibold ${follow === o.on ? 'border-main-text bg-main-tint text-fg' : 'border-border bg-surface text-fg'}`}
+                  >
+                    {o.label}
+                  </button>
+                ))}
+              </div>
+            </fieldset>
+          )}
+          {following ? null : isTime ? (
             <TimeTarget
               legend={`${step} · ${metric === 'bedtime' ? 'Bed by' : 'Up by'}`}
               minutes={target === '' ? NaN : Number(target)}
@@ -213,7 +247,7 @@ export function AddGoal({ existing, emphasised = false }: { existing: Goal[]; em
               </div>
             </>
           )}
-          {!isTime && (
+          {!isTime && !following && (
           <div className="flex flex-wrap gap-2" aria-label="Suggested targets" role="group">
             {suggestions.map((s) => (
               <button
@@ -239,6 +273,10 @@ export function AddGoal({ existing, emphasised = false }: { existing: Goal[]; em
           <p id={`${id}-hint`} className="m-0 text-sm text-fg-muted">
             {invalid ? (
               <span className="font-semibold text-attention-text">{error}</span>
+            ) : following ? (
+              'The goal is your heart-load target: your average week over the previous 4 weeks. It changes each week, and shows after 3 full weeks.'
+            ) : isHeart ? (
+              'Heart-load weeks usually run from about 150 to 900. Your own target is on the Activity page.'
             ) : isTime ? (
               metric === 'bedtime'
                 ? 'A night is met when you settle down at or before this time. The day starts at noon, so 00:30 is later than 23:00.'

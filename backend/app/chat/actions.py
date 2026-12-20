@@ -179,7 +179,8 @@ def _prepare_set_goal(args: dict) -> Prepared:
             change = f"{_clock_text(current['target'])} to {_clock_text(target)}"
             label = "every-day"
     else:
-        change = f"{_number(current['target'])} to {_number(target)}"
+        was = "following your weekly target" if current.get("follow_target") or current["target"] is None else _number(current["target"])
+        change = f"{was} to {_number(target)}"
         if new_days != current["days_per_week"]:
             change += f", {new_days} days a week"
         label = _kind_name(current["kind"])

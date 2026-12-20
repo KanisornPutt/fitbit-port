@@ -126,7 +126,7 @@ def test_retention_derive_saves_sleep_nightly_before_minutes_are_freed(tmp_db):
 def test_profile_get_put_and_validation(tmp_db):
     c = TestClient(app)
     p = c.get("/api/profile").json()
-    assert p == {"birth_date": None, "age": None, "age_group": "adult", "age_group_source": "default", "height": None, "weight": None, "max_hr": None, "max_hr_estimate": None}
+    assert p == {"birth_date": None, "age": None, "age_group": "adult", "age_group_source": "default", "height": None, "weight": None, "max_hr": None, "max_hr_estimate": None, "sex": None}
     app_settings.set_settings({"profile_height": json.dumps({"value": 178.0, "date": "2026-10-01"})})
     born = date(TODAY.year - 30, 1, 1)
     p = c.put("/api/profile", json={"birth_date": born.isoformat()}).json()

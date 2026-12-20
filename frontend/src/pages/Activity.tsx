@@ -11,10 +11,11 @@ import { activityHeadline, lastDays, weeklyGoalStatus, workoutDate } from '../co
 import { goalKind, referenceGoal } from '../components/goals/goalMeta'
 import { MonthCalendar, startOfMonth } from '../components/Calendar'
 import { TrendChart } from '../components/Chart'
+import { HeartLoadCard } from '../components/heartload/HeartLoadCard'
 import { Icon } from '../components/icons'
 import { CountUp, Skeleton } from '../components/Motion'
 import { Card, CardHead, EmptyState, Masthead, Metric, ProgressBar, StatusPill, StoryHeadline, StorySkeleton } from '../components/ui'
-import { type Workout, fetchGoals, fetchTrend, fetchWorkoutTrend } from '../lib/api'
+import { type Workout, fetchGoals, fetchHeartLoad, fetchTrend, fetchWorkoutTrend } from '../lib/api'
 import { activityCell } from '../lib/calendarColors'
 import { localDateKey } from '../lib/dates'
 import { formatDuration } from '../lib/duration'
@@ -58,10 +59,11 @@ export function Activity() {
   const sedentary = useQuery({ queryKey: ['trend', 'sedentary_minutes', 365], queryFn: () => fetchTrend('sedentary_minutes', 365) })
   const workouts = useQuery({ queryKey: ['workouts', 365], queryFn: () => fetchWorkoutTrend(365) })
   const goals = useQuery({ queryKey: ['goals'], queryFn: fetchGoals })
+  const heartLoad = useQuery({ queryKey: ['heart-load', 8], queryFn: () => fetchHeartLoad(8) })
 
-  // The story and the top cards read steps, AZM and the goals: land once all three are in
+  // The story and the top cards read steps, AZM, the goals and heart load: land once all four are in
   // (or failed), so the headline doesn't rewrite itself and push the cards (Release 0.10).
-  const ready = [steps, azm, goals].every((q) => q.isFetched)
+  const ready = [steps, azm, goals, heartLoad].every((q) => q.isFetched)
   const isLoading = !ready
   const isError = steps.isError
 
@@ -195,6 +197,8 @@ export function Activity() {
             </div>
             <StepsChart points={chartPoints} goal={goal} todayKey={todayKey} />
           </Card>
+
+          {heartLoad.data?.weeks && <HeartLoadCard weeks={heartLoad.data.weeks} todayKey={heartLoad.data.today || todayKey} className="mt-6" />}
 
           <div className="mt-6 grid gap-6 @[512px]:grid-cols-2">
             <Card as="article" aria-labelledby="azm-h">

@@ -319,6 +319,118 @@ def daytime_hr(rng: random.Random, day: date, steps: dict[datetime, int], workou
     return out
 
 
+# -- Heart load story ----------------------------------------------------------
+
+LOAD_LEVEL = 420.0  # a usual week of heart load in the demo
+# Finished weeks, newest first: % of the usual week each is topped up to. Together they show all
+# four statuses; week 2 back is the spike (recovery dropping through its last three days).
+LOAD_PLAN = [72, 175, 118, 97, 62, 100]
+OLDER_JITTER = [0.97, 1.05, 0.95, 1.03, 1.0, 0.96]
+SESSION_BPM = 148
+SESSION_START = 19 * 60 + 30
+SESSION_MAX_MINUTES = 150
+SESSION_WEEKDAYS = [1, 3, 5, 0, 6, 2, 4]  # which days of a week get an evening session first
+
+
+def add_session(conn, day: date, share: float, bed_minute: int, rng: random.Random) -> None:
+    """An evening of brisk effort on `day`, minute by minute until it adds about `share` heart load.
+    Writes minute rows (replacing that evening's calm ones) and a few steps, so the minutes count."""
+    from app.metrics import heart_load as hl
+    from app.metrics import hr_zones
+
+    resting, top = hr_zones.resting_heart_rate(conn, day), hr_zones.max_heart_rate(conn, day)
+    if resting is None or top is None:
+        return
+    total, n = 0.0, 0
+    while total < share and n < SESSION_MAX_MINUTES and SESSION_START + n < bed_minute - 10:
+        bpm = round(rng.gauss(SESSION_BPM, 4))
+        total += hl.minute_load(hl.reserve_fraction(bpm, resting[0], top[0]), None)
+        t = at(day, SESSION_START + n)
+        conn.execute(
+            "INSERT OR REPLACE INTO heart_rate_minutes VALUES (?, ?, ?, ?, 3, ?, 1, 50, NULL)",
+            (t.isoformat()[:16], bpm - 3, bpm, bpm + 3, bpm * 3),
+        )
+        conn.execute(
+            "INSERT INTO steps_intervals VALUES (?, ?, 'FITBIT', 3) ON CONFLICT(start_time, source) DO UPDATE "
+            "SET count = MAX(count, 3)",
+            (t.isoformat(), (t + timedelta(minutes=1)).isoformat()),
+        )
+        n += 1
+
+
+def heart_load_story(conn, days: list[date], today: date, nights: dict, rng: random.Random) -> None:
+    """Top the weeks up with evening sessions so the 8-week heart load view shows every status:
+    older weeks sit at a usual level, then (newest first) the LOAD_PLAN percentages of the usual
+    week, one spike week with its recovery dropping, and the current week on course. Only adds load."""
+    from app.metrics import heart_load as hl
+
+    def week_total(start: date) -> tuple[float, int]:
+        got = hl.day_loads(conn, max(start, days[0]), min(start + timedelta(days=6), today))
+        loads = [v["load"] for v in got.values() if v["load"] is not None]
+        return sum(loads), len(loads)
+
+    def bed_minute(d: date) -> int:
+        nxt = nights.get(d + timedelta(days=1))
+        return round((nxt["start"] - at(d, 0)).total_seconds() / 60) if nxt else 23 * 60 + 5
+
+    def top_up(start: date, goal: float, last_day: date) -> None:
+        total, _ = week_total(start)
+        deficit = goal - total
+        week_days = [start + timedelta(days=i) for i in range((last_day - start).days + 1) if start + timedelta(days=i) >= days[0]]
+        if deficit <= 0 or not week_days:
+            return
+        chosen = [d for w in SESSION_WEEKDAYS for d in week_days if d.weekday() == w]
+        chosen = chosen[: max(2, min(len(chosen), math.ceil(deficit / 140)))]
+        for d in chosen:
+            add_session(conn, d, deficit / len(chosen), bed_minute(d), rng)
+
+    this_start = hl.week_start(today)
+    finished = []
+    s = hl.week_start(days[0])
+    while s < this_start:
+        finished.append(s)
+        s += timedelta(days=7)
+    history: list[tuple[float, int]] = []
+    for i, start in enumerate(finished):
+        newest_first = len(finished) - i  # 1 = the last finished week
+        in_window = len([d for d in (start + timedelta(days=k) for k in range(7)) if d >= days[0]])
+        if newest_first <= len(LOAD_PLAN) and (target := hl.weekly_target(history)) is not None:
+            goal = LOAD_PLAN[newest_first - 1] / 100 * target
+        elif in_window >= hl.MIN_DAYS_IN_WEEK:
+            goal = LOAD_LEVEL * OLDER_JITTER[i % len(OLDER_JITTER)]
+        else:
+            history.append(week_total(start))
+            continue
+        top_up(start, goal, start + timedelta(days=6))
+        history.append(week_total(start))
+    # The current week, on course for the usual week: the days so far at about the usual pace.
+    target = hl.weekly_target(history)
+    elapsed = (today - this_start).days
+    if target is not None and elapsed:
+        top_up(this_start, target * elapsed / 7 * 0.95, today - timedelta(days=1))
+    # The spike week (2 back): recovery falls over its last three days. HRV well under its usual
+    # and resting heart rate a little over (one measure only, so no early-warning signal).
+    if len(finished) >= 2 and len(LOAD_PLAN) >= 2:
+        spike = finished[-2]
+        for back in (2, 1, 0):
+            d = spike + timedelta(days=6 - back)
+            for metric, sign, sds in (("heart_rate_variability_ms", -1, 3.0), ("resting_heart_rate_bpm", 1, 1.0)):
+                prior = [v for (v,) in conn.execute(
+                    "SELECT value FROM vitals_daily WHERE metric = ? AND date < ? AND value IS NOT NULL ORDER BY date DESC LIMIT 28",
+                    (metric, (d - timedelta(days=3)).isoformat()),
+                )]
+                if len(prior) < 7:
+                    continue
+                series = [math.log(v) for v in prior] if metric == "heart_rate_variability_ms" else prior
+                mean = sum(series) / len(series)
+                sd = max((sum((v - mean) ** 2 for v in series) / len(series)) ** 0.5, 0.08 if metric == "heart_rate_variability_ms" else 1.0)
+                value = mean + sign * sds * sd
+                conn.execute(
+                    "UPDATE vitals_daily SET value = ? WHERE metric = ? AND date = ?",
+                    (round(math.exp(value), 1) if metric == "heart_rate_variability_ms" else round(value), metric, d.isoformat()),
+                )
+
+
 def main(argv: list[str] | None = None) -> None:
     args = _parse_args(argv)
     out = args.out.expanduser().resolve()
@@ -560,6 +672,8 @@ def main(argv: list[str] | None = None) -> None:
                     {"start": stamp, "end": stamp + timedelta(minutes=max(6, walk_active)), "zone": "MODERATE"},
                 ],
             )
+        # Heart load (own generator, so the rest of the seed is unchanged): weeks that show every status.
+        heart_load_story(conn, days, today, nights, random.Random(SEED + 7))
         conn.commit()
 
     # Journal, through the same function the API and MCP use.

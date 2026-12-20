@@ -1,9 +1,15 @@
+from datetime import datetime, timedelta
+
 from fastapi.testclient import TestClient
 
+from app.api._queries import TZ
 from app.main import app
 
+# Recent, so the default 30-day journal listing always includes it.
+RECENT = (datetime.now(TZ).date() - timedelta(days=2)).isoformat()
+
 VALID_ENTRY = {
-    "date": "2026-11-20",
+    "date": RECENT,
     "caffeine": True,
     "alcohol": False,
     "late_meal": True,

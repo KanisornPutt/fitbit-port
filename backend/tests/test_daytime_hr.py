@@ -391,7 +391,7 @@ def test_workout_hr_extras_and_zones_come_through_the_endpoint(tmp_db):
     }
     (w,) = body["workouts"]
     assert (w["id"], w["type"], w["start"], w["end"]) == ("r1", "RUNNING", "08:00", "08:10")
-    assert w["hr"] == {"avg": 121, "max": 191, "zone_minutes": [2, 0, 0, 0, 1], "below_minutes": 4, "coverage": 0.7}
+    assert w["hr"] == {"avg": 121, "max": 191, "zone_minutes": [2, 0, 0, 0, 1], "below_minutes": 4, "coverage": 0.7, "load": 6.3}
     assert w["extras"] == {
         "distance_km": 5.43, "pace_sec_per_km": 330, "calories": 311, "google_avg_hr": 152,
         "google_zone_minutes": {"light": 2, "moderate": 10, "vigorous": 20, "peak": None},
@@ -407,7 +407,7 @@ def test_workout_hr_without_zones_has_null_zone_minutes(tmp_db):
     body = _client().get("/api/heart-rate/day", params={"date": day}).json()
     assert body["zones"] is None
     assert body["workouts"][0]["hr"] == {
-        "avg": 120, "max": 130, "zone_minutes": None, "below_minutes": None, "coverage": 1.0}
+        "avg": 120, "max": 130, "zone_minutes": None, "below_minutes": None, "coverage": 1.0, "load": None}
 
 
 def test_get_heart_rate_rows_carry_their_zone(tmp_db):

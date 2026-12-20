@@ -8,6 +8,7 @@ import { CorrelationsCard } from '../components/insights/Correlations'
 import { SedentaryCard } from '../components/insights/SedentaryStrip'
 import { NapsCard } from '../components/insights/NapsCard'
 import { TrainingLoadCard } from '../components/insights/TrainingLoadCard'
+import { STATUS_INFO } from '../components/heartload/heartLoadModel'
 import { Skeleton } from '../components/Motion'
 import { EmptyState, Masthead, Note, StoryHeadline, StorySkeleton } from '../components/ui'
 import { type InsightsResponse, fetchCoachNotes, fetchInsights } from '../lib/api'
@@ -24,22 +25,25 @@ const VITAL_NOUNS: Record<string, string> = {
 
 /** Data-generated headline + lede, most important finding first. */
 function insightsStory(data: InsightsResponse): { headline: ReactNode; lede: ReactNode } {
-  const { training_load: load, sedentary } = data
+  const { sedentary } = data
+  const weeks = data.training_load.weeks
+  const current = weeks[weeks.length - 1]
   const journalRows = data.journal_correlations.filter((c) => (c.source ?? 'journal') === 'journal')
   const entries = journalRows.reduce((m, c) => Math.max(m, c.n), 0)
   const anyReady = journalRows.some((c) => c.sufficient && c.r !== null)
+  const kind = current?.finding?.kind
 
   let headline: ReactNode
-  if (load.status === 'insufficient_data') {
+  if (!current || current.pct === null) {
     headline = (
       <>
         Insights need <em>a little more history</em> before they can say much.
       </>
     )
-  } else if (load.overreaching) {
+  } else if (kind === 'spike_recovery_dropping') {
     headline = (
       <>
-        Load is rising while recovery falls: <em>a sign of overreaching</em>.
+        Load is well above your usual while recovery drops: <em>a risk of overdoing it</em>.
       </>
     )
   } else if (sedentary.flagged) {
@@ -48,16 +52,22 @@ function insightsStory(data: InsightsResponse): { headline: ReactNode; lede: Rea
         <em>{plural(sedentary.current_streak_days, 'day')} in a row</em> of mostly sitting. Time for a few walks.
       </>
     )
-  } else if (load.load_trend === 'rising') {
+  } else if (kind === 'high_recovering_well') {
     headline = (
       <>
-        You're training more, and <em>recovery is keeping up</em>.
+        You're training more than usual, and <em>recovery is keeping up</em>.
+      </>
+    )
+  } else if (kind === 'below_usual_3_weeks') {
+    headline = (
+      <>
+        Heart load has been <em>below your usual for 3 weeks</em>.
       </>
     )
   } else {
     headline = (
       <>
-        Training load is {load.load_trend} and recovery is {load.recovery_trend}: <em>no sign of overreaching</em>.
+        Heart load is {Math.round(current.pct)}% of your usual week: <em>{current.status ? STATUS_INFO[current.status].label.toLowerCase() : 'on track'}</em>.
       </>
     )
   }
@@ -123,7 +133,7 @@ export function Insights() {
               </Note>
             </div>
           )}
-          <TrainingLoadCard load={data.training_load} windowDays={data.thresholds.training_lookback_days} />
+          <TrainingLoadCard load={data.training_load} normal={data.recovery?.scale?.centre ?? 70} />
           {/* Like Today: two columns that stack their own cards (no shared rows, so no gaps).
               Cards keep their natural height (no stretching). */}
           <div className="grid gap-5 @[704px]:col-span-2 @[704px]:grid-cols-2 @[704px]:items-start @[704px]:gap-6">

@@ -187,6 +187,12 @@ def derive(conn: sqlite3.Connection, cutoff: str, now: datetime | None = None) -
 
     sleep_nightly.ensure_sleep_nightly(conn, sleep_nightly.load_sessions(conn, until_end=cutoff), commit=False)
 
+    # Heart load: save each day's load before its minutes (and steps) are freed.
+    if first_hr:
+        from app.metrics import heart_load
+
+        heart_load.save_days(conn, date.fromisoformat(first_hr), date.fromisoformat(cutoff))
+
     # Totals the summary lacks (the interval tables are their only source).
     for table, (key, fn) in _SUMMARY_FIELDS.items():
         days = {
@@ -232,6 +238,10 @@ def derive_and_drop_days(conn: sqlite3.Connection, tables: Iterable[str], days: 
         wake = {d for day in days for d in (day, (date.fromisoformat(day) + timedelta(days=1)).isoformat())}
         sessions = [s for s in sleep_nightly.load_sessions(conn) if s["end_time"][:10] in wake]
         sleep_nightly.ensure_sleep_nightly(conn, sessions, commit=False)
+    if "heart_rate_minutes" in tables:  # heart load too: kept even though the minutes go
+        from app.metrics import heart_load
+
+        heart_load.save_for_days(conn, set(days))
     for day in days:
         value = _queries.compute_sedentary_by_date(conn, day, now, day).get(day)
         if value is not None:

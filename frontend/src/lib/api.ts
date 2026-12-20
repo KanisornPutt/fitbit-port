@@ -112,7 +112,11 @@ export type HealthProfile = {
   max_hr?: number | null
   /** The estimate from your age (208 − 0.7 × age), or null without a birth date. Read-only. */
   max_hr_estimate?: number | null
+  /** For heart load (D-C3): the sex that picks the curve's shape, or null = not set (the middle curve). */
+  sex?: ProfileSex | null
 }
+
+export type ProfileSex = 'female' | 'male'
 
 export async function fetchProfile(): Promise<HealthProfile> {
   const res = await fetch('/api/profile')
@@ -120,12 +124,13 @@ export async function fetchProfile(): Promise<HealthProfile> {
   return res.json()
 }
 
-/** PUT the profile. `maxHr` is sent only when given (undefined leaves it alone; null clears it). */
-export async function saveProfile(birthDate: string | null, maxHr?: number | null): Promise<HealthProfile> {
+/** PUT the profile. The birth date is always sent. `maxHr` and `sex` are sent only when given
+    (undefined leaves them alone; null clears them). */
+export async function saveProfile(birthDate: string | null, maxHr?: number | null, sex?: ProfileSex | null): Promise<HealthProfile> {
   const res = await fetch('/api/profile', {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(maxHr === undefined ? { birth_date: birthDate } : { birth_date: birthDate, max_hr: maxHr }),
+    body: JSON.stringify({ birth_date: birthDate, ...(maxHr !== undefined && { max_hr: maxHr }), ...(sex !== undefined && { sex }) }),
   })
   if (!res.ok) {
     let detail = ''
@@ -321,6 +326,8 @@ export type HeartRateWorkout = {
     below_minutes: number | null
     /** Share of the workout's minutes that have a reading (0–1). */
     coverage: number
+    /** Heart load of the workout (its minutes that count); null when there is none. */
+    load?: number | null
   } | null
   extras?: {
     distance_km: number | null
@@ -439,12 +446,51 @@ export async function postJournal(entry: JournalPayload): Promise<JournalEntry> 
   return res.json()
 }
 
-export type TrainingLoad = {
-  load_trend: 'rising' | 'falling' | 'flat' | 'unknown'
-  recovery_trend: 'rising' | 'falling' | 'flat' | 'unknown'
-  overreaching: boolean
-  valid: boolean
-  status: 'ok' | 'insufficient_data'
+/* Heart load (0.13): GET /api/heart-load?weeks=N, and Insights' training_load. */
+export type HeartLoadStatus = 'under' | 'maintaining' | 'building' | 'too_much'
+export type HeartLoadFindingKind = 'spike_recovery_dropping' | 'high_recovering_well' | 'below_usual_3_weeks'
+
+export type HeartLoadFinding = {
+  kind: HeartLoadFindingKind
+  pct: number
+  /** Recovery scores of the week's last 3 days that have one. */
+  recovery: number[]
+  /** This week's % and the 2 before it, oldest first. */
+  weeks_pct: number[]
+}
+
+export type HeartLoadWeek = {
+  start: string
+  end: string
+  partial: boolean
+  days: { date: string; load: number | null }[]
+  total: number
+  days_with_data: number
+  target: number | null
+  pct: number | null
+  status: HeartLoadStatus | null
+  to_go: number | null
+  days_left: number
+  recovery_avg: number | null
+  recovery_low_days: number
+  recovery_days: number
+  finding: HeartLoadFinding | null
+}
+
+/** Oldest week first, the current week last. */
+export type TrainingLoad = { weeks: HeartLoadWeek[] }
+
+export type HeartLoadResponse = {
+  today: string
+  /** The recovery score's centre: below it counts as below your normal. */
+  recovery_normal: number
+  weeks: HeartLoadWeek[]
+}
+
+export async function fetchHeartLoad(weeks = 8): Promise<HeartLoadResponse> {
+  const res = await fetch(`/api/heart-load?weeks=${weeks}`)
+  if (!res.ok) throw new Error('failed to load heart load')
+  return res.json()
 }
 
 export type SedentaryResult = {
@@ -476,7 +522,7 @@ export type InsightsThresholds = {
   /** RH-06: z of the chance test a finding must pass to show (1.96 ≈ p < 0.05). */
   correlation_significance_z?: number
   sedentary_min_streak_days: number
-  training_lookback_days: number
+  training_lookback_days?: number
 }
 
 export type InsightsResponse = {
@@ -536,6 +582,8 @@ export type Goal = {
   days_per_week?: number | null
   /** What kind of goal this is (Part B). Older responses lack it: see goalKind(). */
   kind?: GoalKind
+  /** Heart load goals: true = the target follows your weekly heart-load target; `target` is then this week's. */
+  follow_target?: boolean
 }
 
 export async function fetchGoals(): Promise<{ goals: Goal[] }> {
@@ -544,7 +592,9 @@ export async function fetchGoals(): Promise<{ goals: Goal[] }> {
   return res.json()
 }
 
-export async function createGoal(goal: { metric: string; target: number; days_per_week?: number }): Promise<Goal> {
+export async function createGoal(
+  goal: { metric: string; target: number; days_per_week?: number } | { metric: string; follow_target: true },
+): Promise<Goal> {
   const res = await fetch('/api/goals', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

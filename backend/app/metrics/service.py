@@ -11,7 +11,7 @@ import statistics
 from datetime import date, datetime, timedelta
 
 from app.api._queries import TZ, cutoff_str, get_metric_series, today_str
-from app.metrics import anomaly, baselines, hrv, recovery, sedentary, training_load
+from app.metrics import anomaly, baselines, heart_load, hrv, recovery, sedentary
 from app.metrics.config import load_config
 from app.metrics.journal_correlation import correlate_journal_factor
 from app.metrics.sleep import asleep_minutes, main_sleep_by_night, night_date, night_sleep_minutes
@@ -236,25 +236,9 @@ def compute_anomaly_flags(conn: sqlite3.Connection, cfg: dict | None = None) -> 
 
 
 def compute_training_load(conn: sqlite3.Connection, cfg: dict | None = None) -> dict:
-    cfg = cfg or load_config()
-    min_days = cfg["training_load"]["min_days"]
-    load_metric = cfg["training_load"]["load_metric"]
-    lookback = max(min_days, 14)
-
-    load_series = _series_values(conn, load_metric, lookback)
-    # Recovery-trend proxy: raw HRV series (higher = better recovered). A
-    # true per-day recovery-score history would need a rolling baseline
-    # computed as-of each day, which is more than this phase needs.
-    recovery_series = _series_values(conn, "heart_rate_variability_ms", lookback)
-
-    result = training_load.detect_overreaching(load_series, recovery_series, min_days=min_days)
-    return {
-        "load_trend": result.load_trend,
-        "recovery_trend": result.recovery_trend,
-        "overreaching": result.overreaching,
-        "valid": result.valid,
-        "status": result.status,
-    }
+    """The Insights training-load card: heart load for the last 8 weeks against each week's usual,
+    with recovery and the findings (the same weeks as /api/heart-load)."""
+    return {"weeks": heart_load.weeks_payload(conn, heart_load.DEFAULT_WEEKS, cfg)["weeks"]}
 
 
 def compute_sedentary(conn: sqlite3.Connection, cfg: dict | None = None) -> dict:

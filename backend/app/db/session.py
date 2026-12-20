@@ -264,6 +264,15 @@ CREATE TABLE IF NOT EXISTS sleep_nightly (
     time_to_sound_minutes REAL,
     computed_at TEXT
 );
+
+-- Heart load (0.13.x): each day's load, saved before "free up minute detail" removes the minutes
+-- it comes from (app.retention.derive). Days that still have minutes are worked out live.
+CREATE TABLE IF NOT EXISTS heart_load_daily (
+    date TEXT PRIMARY KEY,
+    load REAL,
+    minutes INTEGER,
+    computed_at TEXT
+);
 """
 
 

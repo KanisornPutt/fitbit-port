@@ -102,4 +102,14 @@ describe('WorkoutPanel (RA-05, design option B)', () => {
     expect(screen.queryByTestId('wo-google')).not.toBeInTheDocument()
     expect(screen.getByText('Duration')).toBeInTheDocument()
   })
+  it('adds the workout\'s heart load as one more figure when it has one', () => {
+    show({ ...run, hr: { ...run.hr!, load: 63.4 } })
+    const f = within(screen.getByTestId('wo-figures'))
+    expect(f.getByText('Heart load').nextSibling).toHaveTextContent('63')
+  })
+
+  it('leaves heart load out when it is null or missing', () => {
+    show({ ...run, hr: { ...run.hr!, load: null } })
+    expect(screen.queryByText('Heart load')).not.toBeInTheDocument()
+  })
 })

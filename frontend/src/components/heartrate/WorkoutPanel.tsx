@@ -70,6 +70,7 @@ export function WorkoutPanel({ bar, day, zones, narrow }: { bar: WorkoutBar; day
         </>
       )}
       <Fig tile={!narrow} label="Duration" value={formatDuration(minutes)} />
+      {hr?.load != null && <Fig tile={!narrow} label="Heart load" value={formatNumber(Math.round(hr.load))} />}
       {extras?.distance_km != null && <Fig tile={!narrow} label="Distance" value={formatNumber(extras.distance_km, 1)} small="km" />}
       {extras?.pace_sec_per_km != null && <Fig tile={!narrow} label="Pace" value={paceText(extras.pace_sec_per_km)} small="/km" />}
       {extras?.calories != null && <Fig tile={!narrow} label="Calories" value={formatNumber(extras.calories)} small="kcal" />}

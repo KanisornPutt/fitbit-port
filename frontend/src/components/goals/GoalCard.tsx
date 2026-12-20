@@ -186,6 +186,7 @@ export function GoalCard({
           {pill}
           {mode === 'view' && (
             <>
+              {!goal.follow_target && (
               <button
                 type="button"
                 onClick={() => {
@@ -200,6 +201,7 @@ export function GoalCard({
               >
                 Edit
               </button>
+              )}
               <button
                 type="button"
                 onClick={() => {
@@ -314,6 +316,7 @@ export function GoalCard({
             </div>
             <div className="mt-1 text-sm text-fg-muted">
               target <b className="font-semibold text-fg">{fmt(goal.target)}</b>{weekly && ' a week'}
+              {goal.follow_target && ' · follows your weekly target'}
               {weekly && meta.duration && ` · about ${formatDurationWords(weeklyToDaily(goal.target))} a day`}
               {lower && ' · lower is better'}
             </div>

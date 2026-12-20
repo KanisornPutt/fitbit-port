@@ -50,6 +50,16 @@ html {
   --zone-4: #dd5427;
   --zone-5: #a8231f;
   --zone-band-opacity: 0.3;
+  /* Heart load status (0.13): under = grey, maintaining = the app's green, building = teal, too much = orange-red.
+     `*` = fill (>=3:1 on the surfaces); `*-text` = text-safe (>=4.5:1 on --bg, --surface, --surface-2). */
+  --st-under: #80858e;
+  --st-under-text: #5b6068;
+  --st-maintaining: var(--main);
+  --st-maintaining-text: var(--main-text);
+  --st-building: #1f6f80;
+  --st-building-text: #1f6f80;
+  --st-too-much: #c2410c;
+  --st-too-much-text: #c2410c;
   --good: #174c3a;
   --good-text: #174c3a;
   --warn: #d98e04;
@@ -98,6 +108,14 @@ html[data-theme="dark"] {
   --zone-4: #e0703d;
   --zone-5: #ff9a85;
   --zone-band-opacity: 0.36;
+  --st-under: #8b919b;
+  --st-under-text: #a1a6af;
+  --st-maintaining: var(--main);
+  --st-maintaining-text: var(--main-text);
+  --st-building: #5fb3c4;
+  --st-building-text: #5fb3c4;
+  --st-too-much: #f0864f;
+  --st-too-much-text: #f0864f;
   --good: #2e8a68;
   --good-text: #39a07a;
   --warn: #f0a830;

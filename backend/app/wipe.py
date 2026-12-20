@@ -26,7 +26,7 @@ PERSON_TABLES = (
     "tokens", "sync_state", "history_import_state",
     "daily_summary", "sleep_sessions", "heart_rate_minutes", "steps_intervals", "azm_intervals",
     "distance_intervals", "active_energy_intervals", "vitals_daily", "workouts", "baselines",
-    "hrv_samples", "daily_derived", "sleep_nightly",
+    "hrv_samples", "daily_derived", "sleep_nightly", "heart_load_daily",
     "goals", "journal", "journal_mood_tags", "journal_factors", "coach_notes", "page_notes",
     "chat_conversations", "chat_usage", "chat_messages", "chat_actions",
 )
@@ -39,7 +39,7 @@ APP_TABLES = ("app_settings",)
 PERSON_SETTING_KEYS = (
     ACCOUNT_HEALTH_KEY, ACCOUNT_LEGACY_KEY,
     "minute_detail_cutoff", "earliest_data_date", "history_last_fetch",
-    "profile_birth_date", "profile_max_hr", "profile_height", "profile_weight", "profile_body_checked",
+    "profile_birth_date", "profile_max_hr", "profile_sex", "profile_height", "profile_weight", "profile_body_checked",
     "hr_migration_last_day", "hr_minutes_migrated",
     "interval_repair_done", "sleep_refetch_done", "steps_distance_repair_v1",
     "digest_attempt_date", "digest_attempts", "digest_last_run_at", "digest_last_status",

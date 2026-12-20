@@ -45,7 +45,9 @@ def test_insights_reports_not_enough_data_with_no_history(tmp_db):
         assert metric_result["status"] == "insufficient_baseline"
         assert metric_result["flagged"] is False
 
-    assert body["training_load"]["status"] == "insufficient_data"
+    weeks = body["training_load"]["weeks"]
+    assert len(weeks) == 8 and weeks[-1]["partial"] is True
+    assert all(w["target"] is None and w["status"] is None and w["finding"] is None for w in weeks)
 
     for correlation in body["journal_correlations"]:
         assert correlation["sufficient"] is False
@@ -120,13 +122,11 @@ def test_insights_returns_thresholds_from_config(tmp_db, monkeypatch):
         "correlation_min_per_group": 5,
         "correlation_significance_z": 1.96,
         "sedentary_min_streak_days": 3,
-        "training_lookback_days": 14,
     }
 
     cfg = load_config()
     cfg["journal_correlation"]["min_sample_size"] = 21
     cfg["sedentary"]["min_consecutive_days"] = 5
-    cfg["training_load"]["min_days"] = 20
     monkeypatch.setattr(insights_api, "load_config", lambda: cfg)
     body = TestClient(app).get("/api/insights").json()
     assert body["thresholds"] == {
@@ -134,5 +134,4 @@ def test_insights_returns_thresholds_from_config(tmp_db, monkeypatch):
         "correlation_min_per_group": 5,
         "correlation_significance_z": 1.96,
         "sedentary_min_streak_days": 5,
-        "training_lookback_days": 20,
     }

@@ -3,10 +3,14 @@ import { fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { addDays } from '../components/vitals/chartMath'
+import { MONDAYS, makeWeek, spike } from '../components/heartload/testFixtures'
 import { localDateKey } from '../lib/dates'
 import { Insights } from './Insights'
 
 const today = localDateKey()
+// Made-up weeks: a spike on the running week, and a quiet maintaining one.
+const SPIKE_WEEKS = MONDAYS.map((m, i) => (i === 7 ? makeWeek(m, { total: 672, target: 400, partial: true, recovery_low_days: 2, finding: spike(168) }) : makeWeek(m)))
+const QUIET_WEEKS = MONDAYS.map((m, i) => (i === 7 ? makeWeek(m, { total: 392, target: 400, partial: true }) : makeWeek(m)))
 const series = (metric: string, values: number[], endOffset: number) => ({
   metric,
   // values oldest -> newest, ending `endOffset` days before today
@@ -58,7 +62,7 @@ describe('Insights', () => {
     stubApi({
       recovery: { scale: { centre: 70, rest_below: 58, easy_below: 64, ready_from: 82, component_worse_below: 63, component_better_from: 77 }, score: null, subscores: { hrv: null, resting_heart_rate: null, sleep: null }, valid: false, status: 'insufficient_data' },
       anomaly_flags: {},
-      training_load: { load_trend: 'unknown', recovery_trend: 'unknown', overreaching: false, valid: false, status: 'insufficient_data' },
+      training_load: { weeks: [] },
       sedentary: { current_streak_days: 0, flagged: false, threshold_minutes: 800 },
       thresholds: { correlation_min_entries: 14, correlation_min_per_group: 5, sedentary_min_streak_days: 3, training_lookback_days: 14 },
       journal_correlations: pendingAll(3),
@@ -82,7 +86,7 @@ describe('Insights', () => {
     stubApi({
       recovery: { scale: { centre: 70, rest_below: 58, easy_below: 64, ready_from: 82, component_worse_below: 63, component_better_from: 77 }, score: null, subscores: { hrv: null, resting_heart_rate: null, sleep: null }, valid: false, status: 'insufficient_data' },
       anomaly_flags: {},
-      training_load: { load_trend: 'unknown', recovery_trend: 'unknown', overreaching: false, valid: false, status: 'insufficient_data' },
+      training_load: { weeks: [] },
       sedentary: { current_streak_days: 0, flagged: false, threshold_minutes: 800 },
       thresholds: { correlation_min_entries: 21, correlation_min_per_group: 5, sedentary_min_streak_days: 5, training_lookback_days: 10 },
       journal_correlations: pendingAll(3),
@@ -93,14 +97,13 @@ describe('Insights', () => {
     const progress = await screen.findByTestId('correlation-progress')
     expect(within(progress).getByText(/3 of 21 journal entries/)).toBeInTheDocument()
     expect(screen.getByText(/5 days gets flagged/)).toBeInTheDocument()
-    expect(screen.getByText('last 10 days')).toBeInTheDocument()
   })
 
-  it('backs the overreaching verdict and shows computed correlations as strength bars', async () => {
+  it('warns about a load spike with dropping recovery (as a risk) and shows computed correlations as strength bars', async () => {
     stubApi({
       recovery: { scale: { centre: 70, rest_below: 58, easy_below: 64, ready_from: 82, component_worse_below: 63, component_better_from: 77 }, score: 62, subscores: { hrv: 55, resting_heart_rate: 60, sleep: 70 }, valid: true, status: 'ok' },
       anomaly_flags: {},
-      training_load: { load_trend: 'rising', recovery_trend: 'falling', overreaching: true, valid: true, status: 'ok' },
+      training_load: { weeks: SPIKE_WEEKS },
       sedentary: { current_streak_days: 3, flagged: true, threshold_minutes: 800 },
       thresholds: { correlation_min_entries: 14, correlation_min_per_group: 5, sedentary_min_streak_days: 3, training_lookback_days: 14 },
       journal_correlations: [{ factor: 'alcohol', metric: 'heart_rate_variability_ms', r: -0.42, n: 20, sufficient: true, source: 'journal', n_yes: 6, n_no: 14, mean_yes: 50, mean_no: 58, diff: -8 }],
@@ -108,10 +111,8 @@ describe('Insights', () => {
 
     renderInsights()
 
-    expect(await screen.findByText(/a sign of overreaching/i)).toBeInTheDocument()
-    expect(screen.getByText('Overreaching')).toBeInTheDocument()
-    expect(screen.getByText(/Load · active zone minutes/)).toBeInTheDocument()
-    expect(screen.getByText(/Recovery · HRV/)).toBeInTheDocument()
+    expect(await screen.findByText(/a risk of overdoing it/i)).toBeInTheDocument()
+    expect(screen.getByTestId('tl-finding')).toHaveTextContent('Load spike, recovery dropping')
     expect(screen.getByText('After days with alcohol, your HRV averaged 8 ms lower (6 nights vs 14).')).toBeInTheDocument()
     expect(screen.getByText('from your journal')).toBeInTheDocument()
     expect(screen.getByText('moderate')).toBeInTheDocument()
@@ -131,7 +132,7 @@ describe('Insights', () => {
       anomaly_flags: {
         resting_heart_rate_bpm: { flagged: true, consecutive_count: 4, latest_z: 2.4, status: 'ok', baseline: { mean: 56, stddev: 1.5, n: 28, valid: true } },
       },
-      training_load: { load_trend: 'falling', recovery_trend: 'falling', overreaching: false, valid: true, status: 'ok' },
+      training_load: { weeks: QUIET_WEEKS },
       sedentary: { current_streak_days: 0, flagged: false, threshold_minutes: 800 },
       thresholds: { correlation_min_entries: 14, correlation_min_per_group: 5, sedentary_min_streak_days: 3, training_lookback_days: 14 },
       journal_correlations: pendingAll(3),
@@ -139,7 +140,7 @@ describe('Insights', () => {
 
     renderInsights()
 
-    expect(await screen.findByText(/no sign of overreaching/i)).toBeInTheDocument()
+    expect(await screen.findByText('maintaining')).toBeInTheDocument()
     const steps = await screen.findByText('9,000')
     const row = steps.closest('li')!
     expect(within(row).getByText('Steps')).toBeInTheDocument()
@@ -154,7 +155,7 @@ describe('Insights', () => {
     stubApi(
       {
         anomaly_flags: {},
-        training_load: { load_trend: 'falling', recovery_trend: 'falling', overreaching: false, valid: true, status: 'ok' },
+        training_load: { weeks: QUIET_WEEKS },
         sedentary: { current_streak_days: 0, flagged: false, threshold_minutes: 800 },
         thresholds: { correlation_min_entries: 14, correlation_min_per_group: 5, sedentary_min_streak_days: 3, training_lookback_days: 14 },
         journal_correlations: pendingAll(3),
@@ -167,7 +168,7 @@ describe('Insights', () => {
     renderInsights()
     const note = await screen.findByText('A calm stretch.')
     const card = await screen.findByRole('region', { name: "Coach's view" })
-    const headline = await screen.findByText(/no sign of overreaching/i)
+    const headline = await screen.findByText('maintaining')
     expect(headline.compareDocumentPosition(note) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(note.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     // No weekly review on this stub server: the one coach card offers the chat review instead.
@@ -179,7 +180,7 @@ describe('Insights', () => {
     const auto = { source: 'auto', sufficient: true }
     stubApi({
       anomaly_flags: {},
-      training_load: { load_trend: 'falling', recovery_trend: 'falling', overreaching: false, valid: true, status: 'ok' },
+      training_load: { weeks: QUIET_WEEKS },
       sedentary: { current_streak_days: 0, flagged: false, threshold_minutes: 800 },
       thresholds: { correlation_min_entries: 14, correlation_min_per_group: 5, sedentary_min_streak_days: 3, training_lookback_days: 14 },
       journal_correlations: [
@@ -207,7 +208,7 @@ describe('Insights', () => {
   it('locks a journal factor that has enough entries overall but too few yes days', async () => {
     stubApi({
       anomaly_flags: {},
-      training_load: { load_trend: 'falling', recovery_trend: 'falling', overreaching: false, valid: true, status: 'ok' },
+      training_load: { weeks: QUIET_WEEKS },
       sedentary: { current_streak_days: 0, flagged: false, threshold_minutes: 800 },
       thresholds: { correlation_min_entries: 14, correlation_min_per_group: 5, sedentary_min_streak_days: 3, training_lookback_days: 14 },
       journal_correlations: [{ ...blank, factor: 'caffeine', metric: 'heart_rate_variability_ms', n: 20, n_yes: 1, n_no: 19 }],
@@ -221,7 +222,7 @@ describe('Insights', () => {
     const auto = { source: 'auto', sufficient: true }
     stubApi({
       anomaly_flags: {},
-      training_load: { load_trend: 'falling', recovery_trend: 'falling', overreaching: false, valid: true, status: 'ok' },
+      training_load: { weeks: QUIET_WEEKS },
       sedentary: { current_streak_days: 0, flagged: false, threshold_minutes: 800 },
       thresholds: { correlation_min_entries: 14, correlation_min_per_group: 5, correlation_significance_z: 1.96, sedentary_min_streak_days: 3, training_lookback_days: 14 },
       journal_correlations: [
@@ -247,7 +248,7 @@ describe('Insights', () => {
   it('says there is no clear link yet when nothing passes', async () => {
     stubApi({
       anomaly_flags: {},
-      training_load: { load_trend: 'falling', recovery_trend: 'falling', overreaching: false, valid: true, status: 'ok' },
+      training_load: { weeks: QUIET_WEEKS },
       sedentary: { current_streak_days: 0, flagged: false, threshold_minutes: 800 },
       thresholds: { correlation_min_entries: 14, correlation_min_per_group: 5, sedentary_min_streak_days: 3, training_lookback_days: 14 },
       journal_correlations: [

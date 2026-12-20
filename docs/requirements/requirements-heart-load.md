@@ -1,6 +1,6 @@
 # FitBit Port — Requirements: Heart load (our own Cardio Load)
 
-_Status: **DRAFT 2026-12-20**, written with all the recommendations from our discussion (your answer: "draft as recommended"); **design picked 2026-12-20** (see Design); **APPROVED 2026-12-20** (your go: "approve, build it"); building on `release-0.13`. Release **0.13.x** (0.13 is still open). · Backlog item 24._
+_Status: **DRAFT 2026-12-20**, written with all the recommendations from our discussion (your answer: "draft as recommended"); **design picked 2026-12-20** (see Design); **APPROVED 2026-12-20**; **BUILT 2026-12-20** on `release-0.13` (see Build log). Release **0.13.x** (0.13 is still open). · Backlog item 24._
 
 ## Background
 
@@ -157,3 +157,14 @@ What the backend returns and the frontend reads, so both halves can be built at 
 **Goals**: new goal metric `heart_load`, kind weekly total. `POST /api/goals` with `{"metric": "heart_load", "follow_target": true}` = follow the weekly target (no fixed number); otherwise a `target` number. Goal payloads say `follow_target` and the week's effective target.
 
 **Coach**: `get_day` gains `heart_load` `{"day": n|null, "week_total", "week_target", "week_pct", "week_status"}`; the insights coach tool returns the new training-load block; playbook: what heart load is and isn't.
+
+## Build log (2026-12-20)
+
+Built by a backend and a frontend worker against the contract above, then reviewed.
+
+- **Backend:** `app/metrics/heart_load.py` (one query per table for a range; resting and max per day give the same answers as `hr_zones`), `app/api/heart_load.py`, `heart_load_daily` (saved before minutes are freed, also on the history-import path), profile `sex`, goal metric `heart_load` (a NULL target means "follow my target", so no table change), the new Insights block, coach, demo seed (all four statuses and one spike week with dropping recovery, on every weekday). `app/metrics/training_load.py` and the `training_load` config section are gone.
+- **Choices the contract left open:** `pct` is a whole number and the status comes from it; `to_go` only for the running week; `days_left` counts the days after today (0 on Sunday, shown as "last day of the week"); findings use the last 3 days that have a recovery score, priority spike → high → low, the low finding only on finished weeks; x is capped at 1 above max.
+- **Frontend:** `components/heartload/` (band bar, day bars, card, ring tile, status chip, model), Insights `TrainingLoadCard` rewritten as the weeks chart, Settings sex field, workout panel figure, goal form with "Follow my target".
+- **Review fixes:** the ring always looked full (the draw animation replaced its dash length; now uses the app's ring animation); week labels on Insights show the day with the month only when it changes (they read "Nov Nov Nov"); weeks without a target are outlined, not grey like "under".
+- **Checks:** `make check` 1075 backend and 834 frontend tests, tsc, build. ui-check on demo data: Today, Activity, Insights at 375 light and dark, 1512 light, 1920 dark (and Settings at 375): 0 overflow, 0 contrast failures, 0 small text, layout shift ≤ 0.001. Accepted: Insights week columns are 30px wide on a phone (full height, 216px); Settings field labels flagged as targets (existing pattern). Past-finding button selects its week (checked by hand).
+- **Known limits:** a follow-target goal can't be switched to a number by editing (delete and re-add); a past finding selects its week on Insights only; an import that drops heart-rate minutes saves load with whatever steps exist at that moment.

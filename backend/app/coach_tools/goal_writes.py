@@ -94,7 +94,7 @@ def set_goal(metric: str, target, kind: str | None = None, days_per_week: int | 
         goal_metrics.validate_goal(metric, target, days)
         if before is None:
             return {"action": "created", "before": None, "after": goal_metrics.insert_goal(conn, metric, target, days)}
-        if before["target"] == target and before["days_per_week"] == days:
+        if before["target"] == target and before["days_per_week"] == days and not before.get("follow_target"):
             return {"action": "unchanged", "before": before, "after": before}
         after = goal_metrics.update_goal(conn, before["id"], target=target, days_per_week=days)
         return {"action": "updated", "before": before, "after": after}

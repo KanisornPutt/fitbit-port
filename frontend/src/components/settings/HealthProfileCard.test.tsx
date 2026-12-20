@@ -19,7 +19,7 @@ function setup(profile: HealthProfile, put: { ok: boolean; body?: unknown } = { 
       const sent = JSON.parse(init.body!)
       const bd = sent.birth_date
       return put.ok
-        ? { ok: true, json: async () => ({ ...profile, birth_date: bd, ...('max_hr' in sent ? { max_hr: sent.max_hr } : {}), age_group_source: bd ? 'birth_date' : 'default' }) }
+        ? { ok: true, json: async () => ({ ...profile, birth_date: bd, ...('max_hr' in sent ? { max_hr: sent.max_hr } : {}), ...('sex' in sent ? { sex: sent.sex } : {}), age_group_source: bd ? 'birth_date' : 'default' }) }
         : { ok: false, status: 422, json: async () => put.body ?? {} }
     }
     if (url === '/api/profile') return { ok: true, json: async () => profile }
@@ -56,11 +56,12 @@ describe('age helpers', () => {
 })
 
 describe('HealthProfileCard', () => {
-  it('shows height and weight read-only from Fitbit, with a dash when absent, and says sex is not asked', async () => {
+  it('shows height and weight read-only from Fitbit, with a dash when absent, and offers the optional sex field', async () => {
     setup(base)
     expect(await screen.findByText('172 cm')).toBeInTheDocument()
     expect(screen.getByText('not in Fitbit')).toBeInTheDocument()
-    expect(screen.getByText(/sex isn't asked/i)).toBeInTheDocument()
+    expect(screen.getByLabelText('Sex, for heart load')).toHaveValue('')
+    expect(screen.getByTestId('sex-hint')).toHaveTextContent(/stays on this computer/)
     expect(screen.getByTestId('age-line')).toHaveTextContent('Not set · using adult (26–64) standards')
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
   })
@@ -149,5 +150,25 @@ describe('max heart rate (RA-07)', () => {
     fireEvent.change(input, { target: { value: '' } })
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
     await waitFor(() => expect(m).toHaveBeenCalledWith('/api/profile', expect.objectContaining({ body: JSON.stringify({ birth_date: null, max_hr: null }) })))
+  })
+  it('saves the sex with the current birth date, and only then', async () => {
+    const m = setup({ ...base, birth_date: '1990-01-01', age: 36, age_group_source: 'birth_date' })
+    const select = (await screen.findByLabelText('Sex, for heart load')) as HTMLSelectElement
+    await waitFor(() => expect((screen.getByLabelText('Birth date') as HTMLInputElement).value).toBe('1990-01-01'))
+    expect(Array.from(select.options).map((o) => o.textContent)).toEqual(['Not set', 'Female', 'Male'])
+    fireEvent.change(select, { target: { value: 'female' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await screen.findByText('Saved')
+    expect(m).toHaveBeenCalledWith('/api/profile', expect.objectContaining({ method: 'PUT', body: JSON.stringify({ birth_date: '1990-01-01', sex: 'female' }) }))
+    expect(select.value).toBe('female')
+  })
+
+  it('clears the sex with null, still sending the birth date', async () => {
+    const m = setup({ ...base, birth_date: '1990-01-01', age: 36, age_group_source: 'birth_date', sex: 'male' })
+    const select = (await screen.findByLabelText('Sex, for heart load')) as HTMLSelectElement
+    await waitFor(() => expect(select.value).toBe('male'))
+    fireEvent.change(select, { target: { value: '' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(m).toHaveBeenCalledWith('/api/profile', expect.objectContaining({ body: JSON.stringify({ birth_date: '1990-01-01', sex: null }) })))
   })
 })

@@ -4,7 +4,7 @@ existing metric-summary helper — no new computation layer, just the
 previously-unused `goals` table (FR-021's sibling)."""
 
 from fastapi import APIRouter, HTTPException, Query
-from pydantic import BaseModel
+from pydantic import BaseModel, model_validator
 
 from app.api._queries import cutoff_str, rolling_average
 from app.db.session import get_connection
@@ -30,8 +30,15 @@ router = APIRouter(prefix="/api/goals", tags=["goals"])
 
 class GoalCreate(BaseModel):
     metric: str
-    target: float
+    target: float | None = None  # a number; left out only with follow_target
     days_per_week: int | None = None  # RG-02: required for bedtime / wake_time, optional for daily goals
+    follow_target: bool = False  # heart_load only: follow the weekly target instead of a number
+
+    @model_validator(mode="after")
+    def _needs_a_target(self):
+        if self.target is None and not self.follow_target:
+            raise ValueError("target is required (or follow_target for a heart load goal)")
+        return self
 
 
 class GoalOrder(BaseModel):
@@ -41,6 +48,7 @@ class GoalOrder(BaseModel):
 class GoalUpdate(BaseModel):
     target: float | None = None
     days_per_week: int | None = None  # N only: null <-> number would change the kind (refused)
+    follow_target: bool | None = None  # heart_load only: true = follow the weekly target (a number turns it off)
 
 
 @router.get("/series")
@@ -90,12 +98,12 @@ def set_goal_order(order: GoalOrder) -> dict:
 @router.post("")
 def create_goal(goal: GoalCreate) -> dict:
     try:
-        validate_goal(goal.metric, goal.target, goal.days_per_week)
+        validate_goal(goal.metric, goal.target, goal.days_per_week, goal.follow_target)
     except InvalidGoalError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     with get_connection() as conn:
         try:
-            return insert_goal(conn, goal.metric, goal.target, goal.days_per_week)
+            return insert_goal(conn, goal.metric, None if goal.follow_target else goal.target, goal.days_per_week)
         except InvalidGoalError as exc:  # RG-13: a second goal of the same kind
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
@@ -115,7 +123,7 @@ def update_goal_route(goal_id: int, update: GoalUpdate) -> dict:
         _get_goal(conn, goal_id)
         days = update.days_per_week if "days_per_week" in update.model_fields_set else UNSET
         try:
-            return update_goal(conn, goal_id, target=update.target, days_per_week=days)
+            return update_goal(conn, goal_id, target=update.target, days_per_week=days, follow_target=update.follow_target)
         except InvalidGoalError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 

@@ -24,7 +24,5 @@ def get_insights() -> dict:
         "correlation_min_per_group": cfg["journal_correlation"]["min_per_group"],
         "correlation_significance_z": cfg["journal_correlation"]["significance_z"],
         "sedentary_min_streak_days": cfg["sedentary"]["min_consecutive_days"],
-        # Same lookback compute_training_load uses.
-        "training_lookback_days": max(cfg["training_load"]["min_days"], 14),
     }
     return result

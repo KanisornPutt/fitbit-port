@@ -31,7 +31,7 @@ from app.db.session import get_connection
 from app.metrics import anomaly, baselines
 from app.metrics import goals as goal_metrics
 from app.metrics.config import load_config
-from app.metrics import hr_zones
+from app.metrics import heart_load, hr_zones
 from app.metrics.daytime_hr import clock, hourly_summary, load_day, minute_detail_state, minute_rows
 from app.metrics.early_warning import early_warning_by_day
 from app.metrics.service import compute_anomaly_flags, compute_hrv_trend, recovery_by_day
@@ -271,6 +271,20 @@ def _attach_workout_hr(workouts: list[dict], hr_day: dict) -> None:
             w["zone_minutes"] = {**{f"Z{i}": m for i, m in enumerate(hr["zone_minutes"], 1)}, "below": hr["below_minutes"]}
 
 
+def _heart_load_block(conn: sqlite3.Connection, day: date, cfg: dict) -> dict:
+    """`{"day", "week_total", "week_target", "week_pct", "week_status"}` for the week holding `day`
+    (all null when there is no heart load for it)."""
+    week = heart_load.weeks_payload(conn, 1, cfg, with_recovery=False, in_week_of=day)["weeks"][-1]
+    entry = next(d for d in week["days"] if d["date"] == day.isoformat())
+    return {
+        "day": entry["load"],
+        "week_total": week["total"] if week["days_with_data"] else None,
+        "week_target": week["target"],
+        "week_pct": week["pct"],
+        "week_status": week["status"],
+    }
+
+
 def _zones_block(zones: dict | None) -> dict | None:
     """The day's zones as the coach sees them (bounds and how they were set)."""
     if zones is None:
@@ -375,6 +389,7 @@ def get_day(date: str = "today") -> dict:  # noqa: A002 - public parameter name 
         score_entry = night_qualities(conn, day, today).get(day) if session is not None else None
         hr_day = load_day(conn, parsed)
         _attach_workout_hr(workouts, hr_day)
+        load_block = _heart_load_block(conn, parsed, cfg)
 
     sleep = None
     if session is None:
@@ -444,6 +459,9 @@ def get_day(date: str = "today") -> dict:  # noqa: A002 - public parameter name 
         "quietest_awake": hr_day["quietest_awake"],
         # Zones 1-5 from heart-rate reserve (resting to max); max_source says how the max was set.
         "heart_rate_zones": _zones_block(hr_day["zones"]),
+        # Heart load (our own, not Google's Cardio Load): the day's, and the week it falls in
+        # against its target (the average of the previous 4 full weeks) with the status.
+        "heart_load": load_block,
         # 0.12.2 REW-03: several vitals drifting the worse way together; None when off.
         "early_warning": _early_warning_block(warning),
         "missing": missing,
@@ -692,6 +710,7 @@ _GOAL_UNITS = {
     "respiratory_rate_breaths_per_min": "breaths/min",
     "skin_temp_nightly_celsius": "celsius",
     "skin_temp_baseline_celsius": "celsius",
+    "heart_load": "heart load per week",
 }
 
 
@@ -784,6 +803,8 @@ def get_goals() -> dict:
         rows = conn.execute(f"SELECT {goal_metrics.GOAL_COLUMNS} FROM goals {goal_metrics.GOAL_ORDER}").fetchall()
         for goal_id, metric, target, created_at, days_per_week in rows:
             info = goal_metrics.with_progress(conn, goal_id, metric, target, created_at, days_per_week)
+            if metric == goal_metrics.HEART_LOAD:
+                target = info["effective_target"]  # a goal that follows the weekly target has no number of its own
             if metric in goal_metrics.TIME_METRICS:
                 out.append(_time_goal(goal_id, metric, target, days_per_week, info))
                 continue
@@ -801,6 +822,7 @@ def get_goals() -> dict:
                 "unit": _GOAL_UNITS.get(metric),
                 "target": target,
                 "kind": info["kind"],
+                **({"follow_target": info["follow_target"]} if metric == goal_metrics.HEART_LOAD else {}),
                 "period": "week" if weekly else "day",
                 "direction": direction,
                 "today": {

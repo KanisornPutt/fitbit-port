@@ -8,6 +8,7 @@ import type { ReactNode } from 'react'
 import { CoachNotesCard } from '../components/today/CoachNotesCard'
 import { WeeklyReadyLine } from '../components/insights/CoachViewCard'
 import { referenceGoal } from '../components/goals/goalMeta'
+import { HeartLoadTile } from '../components/heartload/HeartLoadTile'
 import { GoalsStrip } from '../components/today/GoalsStrip'
 import { JournalCard } from '../components/today/JournalCard'
 import { HealthMonitor } from '../components/today/HealthMonitor'
@@ -19,7 +20,7 @@ import { isoWeek } from '../components/today/isoWeek'
 import { type Segment, type StoryInput, type VitalFlagInput, buildHeadline, buildLede } from '../components/today/story'
 import { Masthead, StatusPill, StoryHeadline, StorySkeleton } from '../components/ui'
 import { Skeleton } from '../components/Motion'
-import { type AnomalyFlag, fetchGoals, fetchSleep, fetchSummary, fetchTrend } from '../lib/api'
+import { type AnomalyFlag, fetchGoals, fetchHeartLoad, fetchSleep, fetchSummary, fetchTrend } from '../lib/api'
 import { formatDay, localDateKey, parseDateKey } from '../lib/dates'
 import { nightMinutes } from '../components/sleep/sleepModel'
 
@@ -49,8 +50,11 @@ export function Today() {
   const sleep = useQuery({ queryKey: ['sleep', 7], queryFn: () => fetchSleep(7) })
   const goals = useQuery({ queryKey: ['goals'], queryFn: fetchGoals })
   const steps = useQuery({ queryKey: ['trend', 'steps', 7], queryFn: () => fetchTrend('steps', 7) })
+  const heartLoad = useQuery({ queryKey: ['heart-load', 8], queryFn: () => fetchHeartLoad(8) })
 
   const data = summary.data
+  const hlWeeks = heartLoad.data?.weeks
+  const thisWeek = hlWeeks && hlWeeks.length > 0 ? hlWeeks[hlWeeks.length - 1] : undefined
   const today = data?.date ?? localDateKey()
   const night = data?.last_night_sleep ?? data?.latest_sleep ?? null
   const sleepGoal = sleep.data?.goal_minutes_per_night ?? null
@@ -73,9 +77,9 @@ export function Today() {
     stepsToday,
   }
   const place = placeName()
-  // The story reads the summary, the sleep goal and the steps goal: show the page once all
-  // three are in (or failed), so it lands at once instead of pushing the cards down.
-  const ready = [summary, sleep, goals].every((q) => q.isFetched)
+  // The story reads the summary, the sleep goal and the steps goal, and the heart-load tile its week: show the page
+  // once all four are in (or failed), so it lands at once instead of pushing the cards down.
+  const ready = [summary, sleep, goals, heartLoad].every((q) => q.isFetched)
 
   return (
     <div>
@@ -131,6 +135,7 @@ export function Today() {
                 hrvFlagged: !!flags?.heart_rate_variability_ms?.flagged,
               }}
             />
+            {thisWeek && <HeartLoadTile week={thisWeek} />}
             <StepsCard stepsToday={stepsToday} goal={stepsGoal} trend={steps.data} today={today} />
           </div>
           <div className="flex min-w-0 flex-col gap-6 @[770px]:col-span-7 [&>:last-child]:flex-1">

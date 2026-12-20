@@ -13,6 +13,7 @@ from app.api._queries import (
     metric_summary,
     today_str,
 )
+from app.metrics import heart_load
 from app.metrics.service import sleep_minutes_by_night
 from app.metrics.sleep import duration_minutes, main_sleep_by_night, night_date, time_in_bed_minutes
 
@@ -21,7 +22,10 @@ from app.metrics.sleep import duration_minutes, main_sleep_by_night, night_date,
 # `active_zone_minutes` (R2-17) is a WEEKLY goal: the target is a per-week
 # total (WHO guideline: 150), progress is the Monday-start week to date.
 SLEEP_GOAL_METRIC = "sleep_minutes_per_night"
-WEEKLY_METRICS = {"active_zone_minutes": "active_zone_minutes_total"}
+# 0.13.x: `heart_load` is a weekly total too. Its target is a number, or NULL in the goals table =
+# "follow my target" (this week's target from the heart load weeks), so it needs no extra column.
+HEART_LOAD = "heart_load"
+WEEKLY_METRICS = {"active_zone_minutes": "active_zone_minutes_total", HEART_LOAD: HEART_LOAD}
 # RG-02: habit goals judged on a clock time, N nights a week. `target` is minutes after midnight.
 BEDTIME = "bedtime"
 WAKE_TIME = "wake_time"
@@ -65,8 +69,11 @@ def goal_series(conn, metric: str, days: int) -> list[tuple[str, float]]:
     if metric == SLEEP_GOAL_METRIC:
         cutoff = cutoff_str(days)
         return [(d, v) for d, v in sleep_minutes_by_night(conn, days) if d >= cutoff]
-    metric = WEEKLY_METRICS.get(metric, metric)
     cutoff = cutoff_str(days)
+    if metric == HEART_LOAD:
+        loads = heart_load.day_loads(conn, date.fromisoformat(cutoff), date.fromisoformat(today_str()))
+        return [(d, round(v["load"], 1)) for d, v in sorted(loads.items()) if v["load"] is not None]
+    metric = WEEKLY_METRICS.get(metric, metric)
     return [(d, v) for d, v in get_metric_series(conn, metric, days) if d >= cutoff]
 
 
@@ -152,6 +159,51 @@ def weekly_progress(conn, metric: str, target: float) -> dict:
         "past_weeks": past_weeks(conn, metric, target),
     }
 
+
+
+def heart_load_progress(conn, target: float | None) -> dict:
+    """The weekly-total progress of a heart load goal. `target` None = follows this week's target
+    (each past week against its own); a number is judged the same for every week. Returns the
+    weekly_progress shape plus `follow_target` and `effective_target` (this week's)."""
+    weeks = heart_load.weeks_payload(conn, PAST_WEEKS + 1, with_recovery=False)["weeks"]
+    this, past = weeks[-1], weeks[:-1]
+    follow = target is None
+    effective = this["target"] if follow else target
+
+    def met_for(week: dict) -> bool | None:
+        goal = week["target"] if follow else target
+        if week["days_with_data"] == 0 or not goal:
+            return None
+        return goal_progress(week["total"], goal, "higher")[1]
+
+    current = this["total"] if this["days_with_data"] else None
+    progress = met = None
+    if current is not None and effective:
+        progress, met = goal_progress(current, effective, "higher")
+    return {
+        "period": "week",
+        "period_start": this["start"],
+        "daily": [{"date": d["date"], "value": d["load"]} for d in this["days"]],
+        "current": current,
+        "current_date": max((d["date"] for d in this["days"] if d["load"] is not None), default=None),
+        "progress": progress,
+        "met": met,
+        "in_progress": not met,
+        "past_weeks": [
+            {
+                "start": w["start"],
+                "end": w["end"],
+                "daily": [{"date": d["date"], "value": d["load"]} for d in w["days"]],
+                "total": w["total"] if w["days_with_data"] else None,
+                "days_with_data": w["days_with_data"],
+                "met": met_for(w),
+            }
+            for w in past
+        ],
+        "follow_target": follow,
+        "effective_target": effective,
+        "target": effective,  # what the card shows: the number it is judged against this week
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -376,6 +428,8 @@ def with_progress(
         return {**base, **time_progress(conn, metric, int(target), days_per_week)}
     if days_per_week is not None and metric in DAYS_PER_WEEK_METRICS:
         return {**base, **days_per_week_progress(conn, metric, target, days_per_week)}
+    if metric == HEART_LOAD:
+        return {**base, **heart_load_progress(conn, target)}
     if metric in WEEKLY_METRICS:
         return {**base, **weekly_progress(conn, metric, target)}
     if metric in ALL_METRICS:
@@ -516,11 +570,19 @@ def _is_whole(value) -> bool:
     return not isinstance(value, bool) and isinstance(value, int | float) and float(value).is_integer()
 
 
-def validate_goal(metric: str, target: float, days_per_week: int | None = None) -> None:
+def validate_goal(metric: str, target: float | None, days_per_week: int | None = None, follow_target: bool = False) -> None:
     if metric in RESULT_METRICS:
         raise InvalidGoalError(f"{RESULT_METRICS[metric]} is a result, not a habit, so it can't be a goal")
     if metric not in GOAL_METRICS:
         raise InvalidGoalError(f"unknown metric: {metric}")
+    if follow_target:
+        if metric != HEART_LOAD:
+            raise InvalidGoalError("follow_target is only for the heart_load goal")
+        if target is not None:
+            raise InvalidGoalError("a goal that follows your target has no number of its own")
+        if days_per_week is not None:
+            raise InvalidGoalError(f"days_per_week isn't available for {metric}")
+        return
     if isinstance(target, bool) or not isinstance(target, int | float):
         raise InvalidGoalError("target must be a number")
     if metric in TIME_METRICS:
@@ -554,14 +616,16 @@ def reorder_goals(conn, ids: list[int]) -> None:
     conn.commit()
 
 
-def insert_goal(conn, metric: str, target: float, days_per_week: int | None = None) -> dict:
+def insert_goal(conn, metric: str, target: float | None, days_per_week: int | None = None) -> dict:
     """Create a goal (at the end of the order) and return it with its progress.
-    The goal must already be validated."""
+    The goal must already be validated. A heart load goal with target None follows the weekly target."""
     created_at = datetime.now(UTC).isoformat()
     if days_per_week is not None:
         days_per_week = int(days_per_week)
     if metric in TIME_METRICS:
         target = int(target)
+    if target is None:  # only a heart load goal may have no number: NULL in the table = follow
+        validate_goal(metric, None, days_per_week, follow_target=True)
     check_kind_free(conn, metric, days_per_week)
     cursor = conn.execute(
         "INSERT INTO goals (metric, target, created_at, days_per_week, position) "
@@ -619,16 +683,30 @@ def resolve_goal(conn, metric: str, kind: str | None) -> tuple[dict | None, str 
     )
 
 
-def update_goal(conn, goal_id: int, *, target: float | None = None, days_per_week=UNSET) -> dict:
+def update_goal(
+    conn, goal_id: int, *, target: float | None = None, days_per_week=UNSET, follow_target: bool | None = None
+) -> dict:
     """Change a goal's target and/or N (days a week); never its kind (RG-13). The merged
-    result is validated like a new goal. Raises LookupError if the goal doesn't exist."""
+    result is validated like a new goal. Raises LookupError if the goal doesn't exist.
+    A heart load goal: `follow_target=True` makes it follow the weekly target (stored as NULL);
+    a `target` number (without follow_target) makes it a fixed number again."""
     row = conn.execute("SELECT metric, target, days_per_week, created_at FROM goals WHERE id = ?", (goal_id,)).fetchone()
     if row is None:
         raise LookupError("goal not found")
     metric, current_target, current_days, created_at = row
-    new_target = current_target if target is None else target
+    if follow_target and metric != HEART_LOAD:
+        raise InvalidGoalError("follow_target is only for the heart_load goal")
     new_days = current_days if days_per_week is UNSET else days_per_week
-    validate_goal(metric, new_target, new_days)
+    if metric == HEART_LOAD and follow_target:
+        if target is not None:
+            raise InvalidGoalError("a goal that follows your target has no number of its own")
+        new_target, follow = None, True
+    else:
+        new_target = current_target if target is None else target
+        follow = metric == HEART_LOAD and new_target is None  # still following: nothing was changed
+        if follow and follow_target is False:
+            raise InvalidGoalError("give a target number to stop following your weekly target")
+    validate_goal(metric, new_target, new_days, follow_target=follow)
     if goal_kind(metric, new_days) != goal_kind(metric, current_days):  # RG-13 / D-G13
         raise InvalidGoalError(
             "A goal can't change kind; add the other kind and delete this one"
