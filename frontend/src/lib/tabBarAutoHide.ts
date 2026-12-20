@@ -1,28 +1,28 @@
 /* Phone tab bar: hides while you scroll down, comes back when you scroll up (any page,
    including the Coach conversation, which scrolls inside its own box).
 
-   The direction comes from your finger (touch) or the wheel, not from scroll events: the
-   Coach page grows when the bar hides, and the size change itself moves the scroll offset,
-   which would flip the bar back and forth. A drag only counts where something can actually
-   scroll that way. While hidden, html[data-tabbar-hidden] sets --tabbar-h to 0 (index.css). */
+   It follows what actually scrolls (the page or any box in it), including the glide after
+   a flick. Rules:
+   - About 30 px of scrolling one way hides (down) or shows (up) the bar.
+   - Near the top of what you're scrolling, the bar always shows.
+   - Only scrolling you do counts: while a finger is down, during the glide after it lifts,
+     or right after a wheel turn. Scrolling the app does on its own (the chat following a
+     reply, Back restoring your place) doesn't move the bar.
+   - For a moment after the bar moves, scroll changes are ignored: on Coach the
+     conversation grows or shrinks into the bar's space, which shifts its scroll offset.
+   - Sideways scrolling, text boxes, the bar itself and pop-ups don't count.
+   While hidden, html[data-tabbar-hidden] sets --tabbar-h to 0 (index.css). */
 
 import { useEffect, useRef, useState } from 'react'
 
-const STEP = 16 // px of finger travel before the bar reacts
+const STEP = 30 // px of scrolling one way before the bar reacts
+const NEAR_TOP = 40 // px from the top where the bar always shows
+const SETTLE_MS = 300 // ignore scroll changes this long after the bar moves (its slide is 200 ms)
+const GLIDE_MS = 1200 // how long after a finger lifts the glide still counts
+const WHEEL_MS = 300
 
-/** The nearest box (or the page) that can scroll vertically, from the touched element up. */
-function scroller(el: EventTarget | null): Element | null {
-  for (let n = el instanceof Element ? el : null; n && n !== document.body; n = n.parentElement) {
-    const oy = getComputedStyle(n).overflowY
-    if ((oy === 'auto' || oy === 'scroll') && n.scrollHeight > n.clientHeight + 1) return n
-  }
-  const root = document.scrollingElement ?? document.documentElement
-  return root.scrollHeight > window.innerHeight + 1 ? root : null
-}
-
-/** Ignored: drags that start on the bar itself or in a dialog / menu. */
-function ignored(target: EventTarget | null): boolean {
-  return target instanceof Element && !!target.closest('nav[aria-label="Main"], [role="dialog"]')
+function ignored(el: Element): boolean {
+  return el instanceof HTMLTextAreaElement || el instanceof HTMLInputElement || !!el.closest('nav[aria-label="Main"], [role="dialog"]')
 }
 
 export function useTabBarAutoHide(enabled: boolean, resetKey: unknown): boolean {
@@ -32,9 +32,11 @@ export function useTabBarAutoHide(enabled: boolean, resetKey: unknown): boolean 
   const hidden = enabled && state.key === resetKey && state.hidden
 
   const keyRef = useRef(resetKey)
+  const hiddenRef = useRef(hidden)
   useEffect(() => {
     keyRef.current = resetKey
-  }, [resetKey])
+    hiddenRef.current = hidden
+  }, [resetKey, hidden])
 
   useEffect(() => {
     document.documentElement.toggleAttribute('data-tabbar-hidden', hidden)
@@ -43,40 +45,60 @@ export function useTabBarAutoHide(enabled: boolean, resetKey: unknown): boolean 
 
   useEffect(() => {
     if (!enabled) return
-    let y0: number | null = null
-    let box: Element | null = null
-    const decide = (down: boolean) => {
-      if (!box) return
-      // Scrolling up at the very top still shows it; scrolling down needs room to scroll.
-      if (down && box.scrollTop + box.clientHeight >= box.scrollHeight - 1) return
-      setState({ hidden: down, key: keyRef.current })
+    const last = new WeakMap<Element, number>()
+    let travel = 0 // scrolled one way so far (+ down, - up)
+    let fingerDown = false
+    let activeUntil = 0 // user scrolling counts until this time
+    let settleUntil = 0
+
+    const set = (hide: boolean) => {
+      travel = 0
+      if (hide === hiddenRef.current) return
+      hiddenRef.current = hide
+      settleUntil = performance.now() + SETTLE_MS
+      setState({ hidden: hide, key: keyRef.current })
     }
-    const onStart = (e: TouchEvent) => {
-      if (ignored(e.target) || e.touches.length !== 1) {
-        y0 = null
+
+    const onScroll = (e: Event) => {
+      const el = e.target === document ? (document.scrollingElement ?? document.documentElement) : e.target
+      if (!(el instanceof Element) || ignored(el)) return
+      const top = el.scrollTop
+      const prev = last.get(el)
+      last.set(el, top)
+      if (prev === undefined || top === prev) return // first sight, or sideways scrolling
+      const now = performance.now()
+      if (now < settleUntil || !(fingerDown || now < activeUntil)) {
+        travel = 0
         return
       }
-      y0 = e.touches[0].clientY
-      box = scroller(e.target)
+      if (top < NEAR_TOP) return set(false)
+      const d = top - prev
+      travel = Math.sign(d) === Math.sign(travel) ? travel + d : d
+      if (travel >= STEP) set(true)
+      else if (travel <= -STEP) set(false)
     }
-    const onMove = (e: TouchEvent) => {
-      if (y0 === null || !box) return
-      const dy = y0 - e.touches[0].clientY // > 0: finger up, content scrolls down
-      if (Math.abs(dy) < STEP) return
-      decide(dy > 0)
-      y0 = e.touches[0].clientY
+    const onTouchStart = () => {
+      fingerDown = true
     }
-    const onWheel = (e: WheelEvent) => {
-      if (ignored(e.target) || Math.abs(e.deltaY) < Math.abs(e.deltaX)) return
-      box = scroller(e.target)
-      decide(e.deltaY > 0)
+    const onTouchEnd = () => {
+      fingerDown = false
+      activeUntil = performance.now() + GLIDE_MS
     }
-    window.addEventListener('touchstart', onStart, { passive: true })
-    window.addEventListener('touchmove', onMove, { passive: true })
+    const onWheel = () => {
+      activeUntil = performance.now() + WHEEL_MS
+    }
+
+    // Capture: scroll events don't bubble, so this sees every scrolling box as well as the page.
+    document.addEventListener('scroll', onScroll, { capture: true, passive: true })
+    window.addEventListener('touchstart', onTouchStart, { passive: true })
+    window.addEventListener('touchend', onTouchEnd, { passive: true })
+    window.addEventListener('touchcancel', onTouchEnd, { passive: true })
     window.addEventListener('wheel', onWheel, { passive: true })
     return () => {
-      window.removeEventListener('touchstart', onStart)
-      window.removeEventListener('touchmove', onMove)
+      document.removeEventListener('scroll', onScroll, { capture: true })
+      window.removeEventListener('touchstart', onTouchStart)
+      window.removeEventListener('touchend', onTouchEnd)
+      window.removeEventListener('touchcancel', onTouchEnd)
       window.removeEventListener('wheel', onWheel)
     }
   }, [enabled])
