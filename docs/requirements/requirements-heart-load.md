@@ -1,6 +1,6 @@
 # FitBit Port — Requirements: Heart load (our own Cardio Load)
 
-_Status: **DRAFT 2026-12-20**, written with all the recommendations from our discussion (your answer: "draft as recommended"). For review. Release **0.13.x** (0.13 is still open). · Backlog item 24._
+_Status: **DRAFT 2026-12-20**, written with all the recommendations from our discussion (your answer: "draft as recommended"); **design picked 2026-12-20** (see Design). Waiting for approval. Release **0.13.x** (0.13 is still open). · Backlog item 24._
 
 ## Background
 
@@ -53,7 +53,7 @@ _All as recommended (your answer, 2026-12-20). Change any before approval._
 - **D-C4. Name and scale.** **"Heart load"**, never "Cardio Load", so it isn't mistaken for Google's number. One line wherever it's explained: "Worked out here from your heart rate; similar to Google's Cardio Load, but not the same number."
 - **D-C5. Weekly target and status.**
   - Week = Monday–Sunday, like the weekly goals.
-  - **Target** = your average weekly load over the previous 4 full weeks. A week with almost no heart-rate data (under 4 days with minutes) is left out of the average. First target once there are 2 full weeks.
+  - **Target** = your average weekly load over the previous 4 full weeks. A week with almost no heart-rate data (under 4 days with minutes) is left out of the average. First target once there are **3** full weeks (changed 2026-12-20 after the mockup: on your data, a target from only 2 weeks of history judged the very first weeks too harshly).
   - **Status for the week, as % of the target:**
     - under 80%: **Under your usual**
     - 80–110%: **Maintaining**
@@ -76,6 +76,21 @@ _All as recommended (your answer, 2026-12-20). Change any before approval._
     - Otherwise nothing to report.
   - Each finding says why, with the numbers, like the other Insights cards.
   - **The coach** gets daily and weekly heart load, the target and the status in `get_day` / a weekly read, and the same findings; the playbook explains what heart load is and isn't.
+
+## Design (mockups, 2026-12-20)
+
+Mockup with your real data in the git-ignored `design/mockups/heart-load/`. Your picks:
+
+- **Activity: B · Band bar.** The week's total and "of N · %" as the headline, the status chip ("Heading for: …" during the week), and "N to go to your usual week · N days left". Under it one bar split into the four status bands (under · maintaining · building · too much; names under the bands when wide, only the 80% / 110% / 150% edges on a phone), with a thin fill and a marker at this week's %. Then the week's days as bars (Mon–Sun). ‹ › steps through past weeks.
+- **Today: the ring tile.** A small ring that fills to your usual week (100%); above 100% a second, darker lap. "Heart load · this week", the %, "of your usual", and the status chip.
+- **Insights: C · Weeks chart, with more detail** (your call: Insights is where you go for detail). The training-load card shows:
+  - this week's % of your usual;
+  - the last 8 weeks as columns coloured by status, each with its own usual band (80–110%) and target line behind it, this week highlighted (outlined while it's still running);
+  - **recovery under each week**: the week's average recovery score in a small circle, orange when below your normal;
+  - the finding for the selected week (D-C8), with its numbers;
+  - the findings past weeks would have triggered, each a link to that week.
+- **Status colours:** under = grey, maintaining = the app's green, building = teal, too much = orange-red; each with a dark-mode version.
+- The explainer line ("Worked out here from your heart rate … not the same number") sits under the Activity card.
 
 ## Requirements
 
@@ -108,5 +123,5 @@ _All as recommended (your answer, 2026-12-20). Change any before approval._
 ## Next steps
 
 1. Your review of this doc (D-C1–D-C8).
-2. Mockups with real data for the Activity card, the Today tile and the Insights findings.
+2. ~~Mockups~~ done: Activity B · Band bar, Today ring tile, Insights weeks chart with recovery.
 3. Approve, then build.
