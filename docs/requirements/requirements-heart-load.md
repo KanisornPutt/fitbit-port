@@ -1,6 +1,6 @@
 # FitBit Port — Requirements: Heart load (our own Cardio Load)
 
-_Status: **DRAFT 2026-12-20**, written with all the recommendations from our discussion (your answer: "draft as recommended"); **design picked 2026-12-20** (see Design). Waiting for approval. Release **0.13.x** (0.13 is still open). · Backlog item 24._
+_Status: **DRAFT 2026-12-20**, written with all the recommendations from our discussion (your answer: "draft as recommended"); **design picked 2026-12-20** (see Design); **APPROVED 2026-12-20** (your go: "approve, build it"); building on `release-0.13`. Release **0.13.x** (0.13 is still open). · Backlog item 24._
 
 ## Background
 
@@ -124,4 +124,36 @@ Mockup with your real data in the git-ignored `design/mockups/heart-load/`. Your
 
 1. Your review of this doc (D-C1–D-C8).
 2. ~~Mockups~~ done: Activity B · Band bar, Today ring tile, Insights weeks chart with recovery.
-3. Approve, then build.
+3. ~~Approve~~ approved 2026-12-20; building (see Build contract).
+
+## Build contract (2026-12-20)
+
+What the backend returns and the frontend reads, so both halves can be built at once.
+
+**Storage (replaces RC-02's recompute idea).** Heart load is computed **live** from the minutes, like sitting time, so there is nothing to keep in step after a sync or a Settings change. When "Free up minute detail" removes minutes, `retention.derive` first saves each day's load in a new table `heart_load_daily (date PRIMARY KEY, load REAL, minutes INTEGER, computed_at TEXT)`, created with `CREATE TABLE IF NOT EXISTS` (no change to existing tables). Days with saved values and no minutes read from that table. Wipe clears it.
+
+**Maths** (`app/metrics/heart_load.py`): D-C1 and D-C2 exactly. Resting and max per day from `hr_zones.resting_heart_rate` / `max_heart_rate`. Sex from `app_settings.profile_sex` ("female" / "male", else the middle curve). A day without resting or max: `load` null. Steps check: `steps_intervals` with count > 0 in the minute or the 2 either side; workouts from `workouts` (local times).
+
+**`GET /api/heart-load?weeks=N`** (N 1–26, default 8; the weeks before them are read too, for targets):
+```
+{"today": "YYYY-MM-DD", "recovery_normal": 70,
+ "weeks": [ {"start": "YYYY-MM-DD", "end": "YYYY-MM-DD", "partial": bool,
+   "days": [{"date", "load": n|null}] x7, "total": n, "days_with_data": n,
+   "target": n|null, "pct": n|null, "status": "under"|"maintaining"|"building"|"too_much"|null,
+   "to_go": n|null, "days_left": n,
+   "recovery_avg": n|null, "recovery_low_days": n, "recovery_days": n,
+   "finding": null | {"kind": "spike_recovery_dropping"|"high_recovering_well"|"below_usual_3_weeks",
+                      "pct": n, "recovery": [n...], "weeks_pct": [n, n, n]} } ],  oldest first, the current week last }
+```
+- Target: mean total of the previous 4 full weeks that have ≥ 4 days with data; needs ≥ 3 such weeks, else null. Status bands: < 80 under, 80–110 maintaining, > 110–150 building, > 150 too much.
+- Finding rules (D-C8), for the week in question: spike = pct > 150 and recovery below `recovery_normal` on ≥ 2 of that week's last 3 days with a recovery score; high = pct > 110 and the average of those days ≥ normal; low = this week and the 2 before all < 80 (a running week counts only once finished). Recovery per day from `metrics.service.recovery_by_day`; normal = `recovery_score.centre` in config.
+
+**`GET /api/heart-rate/day`**: each workout's `hr` gains `load` (sum over its minutes that count; null if no load).
+
+**`GET/PUT /api/profile`** gains `sex`: "female" | "male" | null. PUT changes it only when the body includes it (like `max_hr`).
+
+**Insights**: `/api/insights` `training_load` becomes `{"weeks": <the 8-week list above>}` (same shape); the old active-minutes fields and `training_load.load_metric` config go.
+
+**Goals**: new goal metric `heart_load`, kind weekly total. `POST /api/goals` with `{"metric": "heart_load", "follow_target": true}` = follow the weekly target (no fixed number); otherwise a `target` number. Goal payloads say `follow_target` and the week's effective target.
+
+**Coach**: `get_day` gains `heart_load` `{"day": n|null, "week_total", "week_target", "week_pct", "week_status"}`; the insights coach tool returns the new training-load block; playbook: what heart load is and isn't.
