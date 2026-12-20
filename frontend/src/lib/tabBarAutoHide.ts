@@ -11,6 +11,8 @@
    - For a moment after the bar moves, scroll changes are ignored: on Coach the
      conversation grows or shrinks into the bar's space, which shifts its scroll offset.
    - Sideways scrolling, text boxes, the bar itself and pop-ups don't count.
+   - A touch where nothing can scroll (an empty chat, a short page) brings a hidden bar
+     back, so it can never get stuck out of reach.
    While hidden, html[data-tabbar-hidden] sets --tabbar-h to 0 (index.css). */
 
 import { useEffect, useRef, useState } from 'react'
@@ -20,6 +22,16 @@ const NEAR_TOP = 40 // px from the top where the bar always shows
 const SETTLE_MS = 300 // ignore scroll changes this long after the bar moves (its slide is 200 ms)
 const GLIDE_MS = 1200 // how long after a finger lifts the glide still counts
 const WHEEL_MS = 300
+
+/** Whether anything under this point (a box or the page) can scroll vertically. */
+function canScroll(el: EventTarget | null): boolean {
+  for (let n = el instanceof Element ? el : null; n && n !== document.body; n = n.parentElement) {
+    const oy = getComputedStyle(n).overflowY
+    if ((oy === 'auto' || oy === 'scroll') && n.scrollHeight > n.clientHeight + 1) return true
+  }
+  const root = document.scrollingElement ?? document.documentElement
+  return root.scrollHeight > root.clientHeight + 1
+}
 
 function ignored(el: Element): boolean {
   return el instanceof HTMLTextAreaElement || el instanceof HTMLInputElement || !!el.closest('nav[aria-label="Main"], [role="dialog"]')
@@ -77,8 +89,9 @@ export function useTabBarAutoHide(enabled: boolean, resetKey: unknown): boolean 
       if (travel >= STEP) set(true)
       else if (travel <= -STEP) set(false)
     }
-    const onTouchStart = () => {
+    const onTouchStart = (e: TouchEvent) => {
       fingerDown = true
+      if (hiddenRef.current && !canScroll(e.target)) set(false)
     }
     const onTouchEnd = () => {
       fingerDown = false

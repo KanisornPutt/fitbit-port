@@ -13,7 +13,7 @@ import { usePageScroll } from '../lib/scrollMemory'
 import { useTabBarAutoHide } from '../lib/tabBarAutoHide'
 import { NAV as PAGES } from '../nav'
 import { type AuthStatus, connectionState, expiryCountdown, notifyExpiryIfDue } from './settings/settingsLogic'
-import { ChatProvider } from './coach/ChatProvider'
+import { ChatProvider, useChat } from './coach/ChatProvider'
 import { CoachFab, CoachSheet, DockedPanel, useDock } from './coach/CoachPanel'
 import { Icon } from './icons'
 
@@ -105,7 +105,10 @@ function TabBar() {
   const rest = PAGES.filter((p) => !p.tab)
   const moreActive = rest.some((p) => location.pathname.startsWith(p.path))
   const sheetRef = useRef<HTMLDivElement>(null)
-  const hidden = useTabBarAutoHide(!moreOpen, location.pathname)
+  // A new page, and on Coach a new or different chat, always brings the bar back.
+  const { conversationId } = useChat()
+  const onCoach = location.pathname.startsWith('/coach')
+  const hidden = useTabBarAutoHide(!moreOpen, onCoach ? `${location.pathname}#${conversationId ?? 'new'}` : location.pathname)
 
   // The sheet closes on Escape, on the backdrop, and when any link is followed.
   useEffect(() => {
