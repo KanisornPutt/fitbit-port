@@ -238,7 +238,6 @@ describe('StepsCard', () => {
     expect(screen.getByText('In progress')).toBeInTheDocument()
     expect(screen.getByText('16%')).toBeInTheDocument()
     expect(screen.getByText('6,693')).toBeInTheDocument()
-    expect(screen.getByText('No verdict until the day ends.')).toBeInTheDocument()
     expect(screen.queryByText(/missed|met/i)).not.toBeInTheDocument()
   })
 

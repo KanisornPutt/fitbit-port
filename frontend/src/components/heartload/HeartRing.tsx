@@ -12,11 +12,11 @@ export function ringLaps(pct: number | null): { lap1: number; lap2: number } {
   return { lap1: Math.min(p, 100) / 100, lap2: Math.min(Math.max(p - 100, 0), 100) / 100 }
 }
 
-export function HeartRing({ pct, status, size = 56, stroke = 8 }: { pct: number | null; status: HeartLoadStatus | null; size?: number; stroke?: number }) {
+export function HeartRing({ pct, status, size = 56, stroke = 8, color: fixed, children }: { pct: number | null; status: HeartLoadStatus | null; size?: number; stroke?: number; color?: string; children?: React.ReactNode }) {
   const r = size / 2 - stroke / 2
   const c = 2 * Math.PI * r
   const { lap1, lap2 } = ringLaps(pct)
-  const color = status ? STATUS_INFO[status].fill : 'var(--st-under)'
+  const color = fixed ?? (status ? STATUS_INFO[status].fill : 'var(--st-under)')
   const inner = useInnerMotion()
   const lap = (f: number, stroke_: string, testId: string) => (
     <circle
@@ -37,11 +37,18 @@ export function HeartRing({ pct, status, size = 56, stroke = 8 }: { pct: number 
         : {})}
     />
   )
-  return (
+  const svg = (
     <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden="true" className="shrink-0">
       <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="var(--track)" strokeWidth={stroke} />
       {lap1 > 0 && lap(lap1, color, 'hl-lap1')}
       {lap2 > 0 && lap(lap2, `color-mix(in srgb, ${color} 60%, var(--fg))`, 'hl-lap2')}
     </svg>
+  )
+  if (!children) return svg
+  return (
+    <div className="relative inline-flex shrink-0 items-center justify-center" style={{ width: size, height: size }}>
+      {svg}
+      <span className="absolute inset-0 grid place-items-center">{children}</span>
+    </div>
   )
 }

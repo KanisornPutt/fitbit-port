@@ -136,7 +136,7 @@ export function Today() {
                 hrvFlagged: !!flags?.heart_rate_variability_ms?.flagged,
               }}
             />
-            {thisWeek && <HeartLoadTile week={thisWeek} />}
+            {thisWeek && <HeartLoadTile week={thisWeek} today={today} />}
             <StepsCard stepsToday={stepsToday} goal={stepsGoal} trend={steps.data} today={today} />
           </div>
           <div className="flex min-w-0 flex-col gap-6 @[770px]:col-span-7">

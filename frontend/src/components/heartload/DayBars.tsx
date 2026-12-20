@@ -53,8 +53,8 @@ export function DayBars({ week, todayKey }: { week: HeartLoadWeek; todayKey: str
                     ...(d.load === null
                       ? { height: 3, background: 'var(--track)', opacity: future ? 0.5 : 1 }
                       : d.date === todayKey
-                        ? { height: `${heights[i]}%`, border: '2px dashed var(--main)', background: 'transparent' }
-                        : { height: `${heights[i]}%`, background: 'var(--main)' }),
+                        ? { height: `${heights[i]}%`, border: '2px dashed var(--c-load)', background: 'transparent' }
+                        : { height: `${heights[i]}%`, background: 'var(--c-load)' }),
                     ...grow.style,
                   }}
                 />

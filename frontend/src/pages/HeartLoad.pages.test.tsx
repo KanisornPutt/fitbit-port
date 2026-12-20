@@ -56,10 +56,12 @@ describe('Heart load on Activity', () => {
 })
 
 describe('Heart load on Today', () => {
-  it('shows the ring tile with this week', async () => {
+  it('shows the Heart load card with this week', async () => {
     mockApi({ today: '2026-12-22', recovery_normal: 70, weeks })
     renderWithProviders(<Today />)
-    const tile = await screen.findByTestId('hl-tile')
+    const link = await screen.findByTestId('hl-tile')
+    expect(link).toHaveAttribute('href', '/activity#heart-load')
+    const tile = link.closest('article')!
     expect(tile).toHaveTextContent('Heart load · this week')
     expect(tile).toHaveTextContent('130%')
     expect(tile).toHaveTextContent('Heading for: Building fitness')

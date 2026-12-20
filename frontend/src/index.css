@@ -43,6 +43,7 @@ html {
   --c-mood: #43291f;
   --c-mood-text: #43291f;
   --c-nap: #7c5cbf;
+  --c-load: #9c3d8f; /* heart load (0.13): plum, its own hue; the status keeps its colour in the chip */
   /* Heart-rate zones 1-5 ("Heat": pale yellow to deep red). Bands use --zone-band-opacity. */
   --zone-1: #fde3a7;
   --zone-2: #fbbf62;
@@ -102,6 +103,7 @@ html[data-theme="dark"] {
   --c-mood: #c9a08c;
   --c-mood-text: #c9a08c;
   --c-nap: #a58be0;
+  --c-load: #d98bd0;
   --zone-1: #5b4a24;
   --zone-2: #8a6526;
   --zone-3: #b9702c;

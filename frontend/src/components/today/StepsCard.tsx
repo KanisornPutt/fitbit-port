@@ -1,17 +1,16 @@
 /* Steps today vs. the Steps goal. Today is always "in progress": a ring and
-   "to go", never a met/missed verdict. The past week is a bar chart with the
-   goal drawn as a dashed line and today's bar hatched. */
+   "to go", never a met/missed verdict. The past week is a short bar chart with the
+   goal drawn as a dashed line and today's bar hatched (0.13 Compact size). */
 
 import { drawProps, useInnerMotion } from '../../lib/motion'
 import { CountUp } from '../Motion'
 import { Link } from 'react-router'
-import { Bar, BarChart, CartesianGrid, Cell, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import type { MetricSummary } from '../../lib/api'
-import { AXIS_TICK, GRID, niceTicks, tooltipProps, useChartAnimation } from '../../lib/chart'
-import { formatDay, formatWeekday, localDateKey, parseDateKey } from '../../lib/dates'
+import { formatDay, localDateKey, parseDateKey } from '../../lib/dates'
 import { formatNumber } from '../../lib/format'
 import { makePin } from '../../lib/pins'
-import { Card, CardHead, EmptyState, LegendItem, Note, ProgressRing, SectionLabel, StatusPill } from '../ui'
+import { Card, CardHead, EmptyState, Note, ProgressRing, StatusPill } from '../ui'
+import { CompactWeekBars } from './CompactWeekBars'
 
 /** The 7 days ending `today`, missing days as null (gaps, never zeros). */
 function lastSevenDays(points: { date: string; value: number }[], today: string) {
@@ -35,67 +34,19 @@ function GoalCheck() {
 }
 
 function WeekChart({ trend, goal, today }: { trend: MetricSummary; goal: number | null; today: string }) {
-  const animation = useChartAnimation()
-  const data = lastSevenDays(trend.points, today)
-  const values = data.map((d) => d.steps).filter((v): v is number => v !== null)
-  if (values.length === 0) return <Note>No steps synced in the past week.</Note>
-  const ticks = niceTicks(0, Math.max(...values, goal ?? 0))
-  const fmtTick = (v: number) => formatNumber(v)
+  const days = lastSevenDays(trend.points, today).map((d) => ({ date: d.date, value: d.steps }))
+  if (days.every((d) => d.value === null)) return <Note>No steps synced in the past week.</Note>
   return (
-    <figure className="m-0 min-w-0" role="group" aria-label={`Daily steps for the past week${goal ? ` against the ${formatNumber(goal)} goal` : ''}; today in progress`}>
-      <div className="mb-1 text-xs text-fg-muted">steps</div>
-      <ResponsiveContainer width="100%" aspect={2.6} minHeight={140} maxHeight={200}>
-        <BarChart data={data} margin={{ top: 18, right: 8, bottom: 0, left: 0 }} accessibilityLayer>
-          <defs>
-            <pattern id="today-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-              <rect width="6" height="6" fill="var(--main-tint)" />
-              <line x1="0" y1="0" x2="0" y2="6" stroke="var(--main)" strokeWidth="2" />
-            </pattern>
-          </defs>
-          <CartesianGrid {...GRID} />
-          <XAxis
-            dataKey="date"
-            tickFormatter={(d: string) => (d === today ? 'Today' : formatWeekday(d))}
-            tick={AXIS_TICK}
-            tickLine={false}
-            axisLine={{ stroke: 'var(--rule)' }}
-            interval={0}
-          />
-          <YAxis width={48} ticks={ticks} domain={[ticks[0], ticks[ticks.length - 1]]} interval={0} tickFormatter={fmtTick} tick={AXIS_TICK} tickLine={false} axisLine={false} />
-          <Tooltip {...tooltipProps(fmtTick)} />
-          {goal && (
-            <ReferenceLine
-              y={goal}
-              stroke="var(--ink-text)"
-              strokeWidth={1.5}
-              strokeDasharray="5 4"
-              label={{ value: `goal ${formatNumber(goal)}`, position: 'insideTopRight', fontSize: 12, fill: 'var(--ink-text)', fontWeight: 700 }}
-            />
-          )}
-          <Bar dataKey="steps" name="Steps" radius={[4, 4, 0, 0]} maxBarSize={28} {...animation}>
-            {data.map((d) => (
-              <Cell
-                key={d.date}
-                fill={d.date === today ? 'url(#today-hatch)' : 'var(--c-steps)'}
-                stroke={d.date === today ? 'var(--main)' : undefined}
-                strokeWidth={d.date === today ? 1.5 : 0}
-              />
-            ))}
-          </Bar>
-        </BarChart>
-      </ResponsiveContainer>
-      <figcaption className="mt-2.5 flex flex-wrap gap-x-[18px] gap-y-1.5 text-sm">
-        <LegendItem color="var(--c-steps)">Steps</LegendItem>
-        {goal && (
-          <LegendItem color="var(--ink-text)" kind="dashed">
-            {formatNumber(goal)} goal
-          </LegendItem>
-        )}
-        {data.some((d) => d.date === today && d.steps !== null) && (
-          <LegendItem color="repeating-linear-gradient(45deg, var(--main-tint) 0 2px, var(--main) 2px 4px)">Today, so far</LegendItem>
-        )}
-      </figcaption>
-    </figure>
+    <CompactWeekBars
+      days={days}
+      today={today}
+      color="var(--c-steps)"
+      line={goal}
+      lineLabel={goal ? `goal ${formatNumber(goal)}` : ''}
+      name="Steps"
+      label={`Daily steps for the past week${goal ? ` against the ${formatNumber(goal)} goal` : ''}; today in progress`}
+      format={(v) => formatNumber(Math.round(v))}
+    />
   )
 }
 
@@ -139,23 +90,18 @@ export function StepsCard({
             : 'They will appear here after your tracker syncs.'}
         </EmptyState>
       ) : (
-        <div className="flex flex-wrap items-center gap-5">
+        <div className="flex items-center gap-4">
           {goal ? (
             <ProgressRing
               progress={stepsToday / goal}
-              size={128}
-              stroke={12}
+              size={88}
+              stroke={10}
               color="var(--c-steps)"
-              label={
-                <span className="grid text-center leading-tight">
-                  <span className="text-2xl font-extrabold tabular-nums">{Math.round((stepsToday / goal) * 100)}%</span>
-                  <span className="font-sans text-[0.8125rem] font-normal text-fg-muted">of goal</span>
-                </span>
-              }
+              label={<span className="text-lg font-extrabold tabular-nums">{Math.round((stepsToday / goal) * 100)}%</span>}
             />
           ) : null}
-          <div className="min-w-0">
-            <div className="font-heading text-[2rem] leading-none font-extrabold tracking-[-0.03em] tabular-nums"><CountUp value={stepsToday} format={(n) => formatNumber(Math.round(n))} /></div>
+          <div className="min-w-0 flex-1">
+            <div className="font-heading text-[1.75rem] leading-none font-extrabold tracking-[-0.03em] tabular-nums"><CountUp value={stepsToday} format={(n) => formatNumber(Math.round(n))} /></div>
             <div className="mt-1 text-sm text-fg-muted">
               {goal ? (
                 <>
@@ -171,15 +117,13 @@ export function StepsCard({
                 </>
               )}
             </div>
-            <p className="mt-2 mb-0 text-sm text-fg-muted">No verdict until the day ends.</p>
           </div>
         </div>
       )}
       {trend && (
-        <>
-          <SectionLabel className="mt-5 mb-1.5">The past week</SectionLabel>
+        <div className="mt-3">
           <WeekChart trend={trend} goal={goal} today={today} />
-        </>
+        </div>
       )}
     </Card>
   )

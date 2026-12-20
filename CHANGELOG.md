@@ -31,7 +31,8 @@ Heart rate through the day, and heart rate during an activity with zones 1–5. 
 - **Today's journal card: pick a day from the week row.** Tap a face (or an empty circle) in "This week" to show that day in the card: a logged day shows its mood, feelings, factors and note with Edit; a past day that wasn't logged offers the five faces to log it there. "Back to today" returns; the page always opens on today.
 - **Heart load** (our own take on Google's Cardio Load, worked out here from your heart rate). Each minute above 40% of your heart-rate reserve while you're moving or in a workout counts, harder minutes much more (Banister TRIMP). Each Mon–Sun week is compared with your usual week (the average of the 4 weeks before; the first target comes after 3 full weeks): under, maintaining (80–110%), building (110–150%) or too much too fast (over 150%).
   - **Activity:** a Heart load card with the week's total, a band bar showing where the week sits, "N to go · N days left", Mon–Sun day bars and ‹ › to step back through weeks; a "How heart load works" note with the limits.
-  - **Today:** a ring tile for this week (a second, darker lap above 100%) that opens the Activity card.
+  - **Today:** a Heart load card built like Steps: ring with the % of your usual week (a second, darker lap above 100%), the total, "to go", the status chip and this week's day bars with your usual day as a line. Its title opens the Activity card.
+  - **Its own colour, plum,** for the ring and day bars (Today and Activity); the status keeps its colour in the chip.
   - **Insights:** Training load is now an 8-week chart of heart load against your usual band and target, with each week's average recovery under it. Findings: "Load spike, recovery dropping", "Load high, recovering well" and "Below your usual for 3 weeks"; past findings select their week. Replaces the old active-minutes check.
   - **Workout panel** on Vitals shows the workout's heart load.
   - **Goals:** "Heart load · weekly", following your weekly target (default) or a number.
@@ -39,6 +40,7 @@ Heart rate through the day, and heart rate during an activity with zones 1–5. 
   - **The coach** gets the day's and week's heart load in `get_day` and the new Training load block in insights. `GET /api/heart-load?weeks=N`. When minute detail is freed, each day's heart load is saved first.
 
 ### Changed
+- **Steps today on Today is more compact:** a smaller ring and a shorter week chart (no y-axis or legend; hover or tap a bar for its value), matching the new Heart load card.
 - **The Vitals page waits for the heart-rate card's data** before it appears, so nothing shifts as it loads.
 
 ### Fixed
