@@ -3,6 +3,7 @@
    usual band (80–110%) and target line behind it, the selected week shaded (a running week is outlined); a recovery
    row (the week's average score in a circle, orange when below your normal); the selected week's finding with its
    numbers; and the findings past weeks would have shown, each a button that selects that week.
+   Below them, the last 14 days day by day: daily heart load beside HRV (LoadRecoveryPair).
    Wording says "risk", never certainty. Each column is one button: it selects the week and its tooltip has the recovery too. */
 
 import { useState } from 'react'
@@ -15,6 +16,7 @@ import { StatusChip } from '../heartload/StatusChip'
 import { STATUS_INFO, STATUS_ORDER, findingView, pctText, shortDay, statusFill } from '../heartload/heartLoadModel'
 import { columnAnchorX } from '../goals/barColumns'
 import { Card, CardHead, EmptyState, LegendItem } from '../ui'
+import { LoadRecoveryPair } from './LoadRecoveryPair'
 import { useMeasuredWidth } from '../vitals/chartMath'
 
 const PLOT_H = 150
@@ -246,6 +248,8 @@ export function TrainingLoadCard({ load, normal }: { load: TrainingLoad; normal:
           </ul>
         </div>
       )}
+
+      <LoadRecoveryPair weeks={weeks} />
     </Card>
   )
 }
