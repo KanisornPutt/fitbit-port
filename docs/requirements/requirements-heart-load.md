@@ -1,0 +1,112 @@
+# FitBit Port — Requirements: Heart load (our own Cardio Load)
+
+_Status: **DRAFT 2026-12-20**, written with all the recommendations from our discussion (your answer: "draft as recommended"). For review. Release **0.13.x** (0.13 is still open). · Backlog item 24._
+
+## Background
+
+Google Health shows a **Cardio Load**: how hard your heart worked, with a weekly target. The Health API doesn't expose it (noted in `app/metrics/training_load.py`), so we'd compute our own from the minute heart rate we already store.
+
+**What it's for** (from our discussion, 2026-12-20):
+
+1. **One number for all effort.** Steps, zone minutes and workouts are separate today and miss intensity: an easy hour and a hard hour look alike. Heart load counts how hard as well as how long, including everyday movement.
+2. **"Am I keeping my fitness?"** A weekly target set from *your* usual week.
+3. **"Am I doing too much too fast?"** A week far above your usual is when injury and overtraining risk rises; steps and minutes don't show that.
+4. **Flexible weeks.** A missed day can be made up later in the week.
+5. **Better Insights and coach advice.** Load read together with recovery (HRV, resting heart rate, sleep), replacing today's active-minutes check.
+
+What it is **not**: energy burned (calories are separate), a strength measure (wrist heart rate under-counts strength work), or Google's number.
+
+### How Google's works (their own write-up, checked 2026-12-20)
+
+- Every minute of the day counts, not only workouts. Each minute's average heart rate adds a little load, and higher heart rates add more than their share (their example: 140→145 bpm adds about 0.1 a minute, 170→175 about 0.3).
+- It starts at the light zone, and uses the watch's movement sensors so a stress-raised heart rate doesn't count.
+- Based on TRIMP (training impulse); uses age, resting heart rate and sex. The exact formula isn't public.
+- The target is weekly: your typical week over the previous 4 weeks. At the target you maintain fitness; above it you build it; a colour change warns when you're adding load too fast. After a break the target comes down slowly.
+- Typical values in their charts: about 0–300 a day, 150–900 a week.
+
+Sources: [Google, "Evolving Cardio Load" (2025)](https://services.google.com/fh/files/blogs/evolving_cardio_load_2025.pdf); [Google Health Help: Cardio Load](https://support.google.com/googlehealth/answer/15402655?hl=en).
+
+### What the app already has (checked read-only 2026-12-20; no figures here)
+
+- **Every-minute heart rate** (`heart_rate_minutes`): about 3 months of it, enough for a 4-week baseline from day one.
+- **Resting and max heart rate** from the zones built in 0.13 (`app/metrics/hr_zones.py`), including your own max from Settings.
+- **Steps per minute** (`steps_intervals`), to stand in for Google's movement check.
+- **Workouts** with start and end, and the workout panel on Vitals.
+- **Goals** with a weekly-total kind (used by zone minutes) and Monday–Sunday weeks.
+- **Insights → training load card** (FR-016): active zone minutes trending up while HRV trends down = "overreaching". Direction only, no sense of your usual load.
+- **Recovery score** (FR-014): HRV, resting heart rate and sleep against your baseline.
+
+**A trial on your data** (read-only, 2026-12-20; ranges only): with the D-C1 formula and no extra scaling, a typical week lands in the hundreds and a hard day in the low hundreds, the same range as Google's. The step/workout check (D-C2) removes only a few per cent, because minutes at 40% of your reserve and up are nearly all movement anyway.
+
+## Decisions
+
+_All as recommended (your answer, 2026-12-20). Change any before approval._
+
+- **D-C1. Formula: Banister TRIMP per minute.** For each minute that counts (D-C2):
+  - `x` = (minute's average − resting) ÷ (max − resting), your heart-rate reserve fraction, with resting and max from the zones (same day, same fallbacks).
+  - load = `x × b × e^(k·x)`, one minute's worth.
+  - Constants by sex (D-C3): men `b = 0.64, k = 1.92`; women `b = 0.86, k = 1.67`; not set: the middle, `b = 0.75, k = 1.8`.
+  - Higher heart rate counts much more than its share, like Google's. No extra scaling (the trial shows the raw units already sit in Google's range).
+  - Rejected: zone points (minutes in zone × 1–5). Simpler but coarse.
+- **D-C2. Which minutes count.** At or above 40% of your reserve (Fitbit's light zone, where Google starts), **and** inside a workout or with steps in that minute or the 2 either side. Our stand-in for Google's movement check; sitting with a stress-raised heart rate doesn't count.
+- **D-C3. Sex.** A new optional field in Settings → Health profile ("Sex, for heart load: not set / female / male"), stored only on this computer. Not set uses the middle curve. It only changes the curve's shape slightly.
+- **D-C4. Name and scale.** **"Heart load"**, never "Cardio Load", so it isn't mistaken for Google's number. One line wherever it's explained: "Worked out here from your heart rate; similar to Google's Cardio Load, but not the same number."
+- **D-C5. Weekly target and status.**
+  - Week = Monday–Sunday, like the weekly goals.
+  - **Target** = your average weekly load over the previous 4 full weeks. A week with almost no heart-rate data (under 4 days with minutes) is left out of the average. First target once there are 2 full weeks.
+  - **Status for the week, as % of the target:**
+    - under 80%: **Under your usual**
+    - 80–110%: **Maintaining**
+    - 110–150%: **Building fitness**
+    - over 150%: **Too much too fast** (the common warning level when a week jumps well above your usual)
+  - During the week: "N to go" toward 100%, and the status the week is heading for. The status is final on Sunday night.
+  - After a break the target falls only as the 4-week average does, so it comes down slowly, like Google's.
+- **D-C6. Where it shows.**
+  - **Activity:** a **"Heart load" card**: this week's total against the target band (the four status bands), the status, and daily bars for the week; a range switch for past weeks (8 weeks of weekly totals with the target line).
+  - **Vitals workout panel:** each workout's heart load, next to its time in zones.
+  - **Today:** a small tile ("Heart load · 62% of your week · Maintaining").
+  - Look and layout from mockups (2–3 options, real data, git-ignored), as usual.
+- **D-C7. Goals.** A new goal metric **"Heart load · weekly"**. Target: **"follow my target"** (the D-C5 target, changing each week; default) or **a number you set**. Counts like the zone-minutes weekly total.
+- **D-C8. Insights and the coach.**
+  - The Insights training-load check uses heart load instead of active minutes, and compares this week with your usual (as the % in D-C5) instead of a trend direction.
+  - It reads load together with the recovery score (HRV, resting heart rate, sleep) and shows one of:
+    - **Load spike, recovery dropping:** over 150% **and** recovery below your baseline on 2 or more of the last 3 days. The main warning.
+    - **Load high, recovering well:** over 110% and recovery at or above baseline. Good news.
+    - **Below your usual for 3 weeks:** under 80% for 3 weeks in a row. Fitness may be slipping.
+    - Otherwise nothing to report.
+  - Each finding says why, with the numbers, like the other Insights cards.
+  - **The coach** gets daily and weekly heart load, the target and the status in `get_day` / a weekly read, and the same findings; the playbook explains what heart load is and isn't.
+
+## Requirements
+
+- **RC-01. Load maths.** A backend module (e.g. `app/metrics/heart_load.py`) that turns a day's minutes, resting, max, steps and workouts into per-minute load (D-C1, D-C2) and returns the day's total and per-workout totals. Days with no resting rate or max have no load ("unknown", not 0).
+- **RC-02. Storage.** Daily totals stored (e.g. a `heart_load_daily` table: date, load, minutes counted, computed_at) and recomputed for a day whenever its minutes, steps or workouts change in a sync, or when max heart rate or sex changes in Settings (then all days). A one-off backfill for every day with minute data.
+- **RC-03. Week and target.** Weekly totals, the target (D-C5), % of target, status and "to go", for the current week and any past week.
+- **RC-04. API.** Heart load in the Activity and Today payloads (or its own endpoint), and per workout in `GET /api/heart-rate/day`.
+- **RC-05. Activity card, Today tile, workout panel** per D-C6, after the mockup step.
+- **RC-06. Settings.** The optional sex field (D-C3), with the one-line reason.
+- **RC-07. Goal.** "Heart load · weekly" (D-C7), in the Goals add form and on goal cards.
+- **RC-08. Insights.** The new rules (D-C8) replace the active-minutes check; the old config `training_load.load_metric` goes. Wording never says "injury" as a certainty; it says "risk".
+- **RC-09. Coach.** Per D-C8, with tests.
+- **RC-10. Explain.** A short "How heart load works" note (on the Activity card's info or Settings): what it counts, the target, the statuses, the limits below.
+- **RC-11. Demo data.** Demo weeks that show all four statuses across the 8-week view, including one spike week with dropping recovery.
+- **RC-12. Checks.** Tests for the formula (each constant set, the 40% floor, the step/workout check), recompute triggers, the target with left-out weeks and the 2-week start, every status band edge, the goal, and the Insights rules. Browser check with `ui-check.js` at 375, 1512 and 1920, light and dark. No layout shift.
+
+## Accuracy and limits (to say in RC-10)
+
+- Follows your real effort well; the trend over weeks matters more than any one number.
+- A model, not a measurement. Read it against your own usual week, not against other people or Google.
+- Less reliable for strength training and very hard intervals (wrist heart rate), with heart-rate medication, or with a wrong max heart rate (set your own in Settings if you know it).
+- Days without minute data count as unknown, which lowers a week's total.
+
+## Out of scope
+
+- Matching Google's number.
+- A readiness-adjusted target (Google Premium's "Recovery / Maintain / Build" focus). Possible later, using the recovery score.
+- Swimming and other times the tracker has no heart rate.
+
+## Next steps
+
+1. Your review of this doc (D-C1–D-C8).
+2. Mockups with real data for the Activity card, the Today tile and the Insights findings.
+3. Approve, then build.
