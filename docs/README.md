@@ -16,6 +16,9 @@
 | | [requirements/requirements-release-0.12.1.md](requirements/requirements-release-0.12.1.md) · [naps](requirements/requirements-naps.md) | 0.12.1: allowed origins, motion preview, nap detail |
 | | [requirements/requirements-release-0.12.2.md](requirements/requirements-release-0.12.2.md) | 0.12.2: early warning, weekly review, chart labels |
 | | [requirements/requirements-habit-goals.md](requirements/requirements-habit-goals.md) | 0.12.3: habit goals (bedtime, wake time, every day or N days a week), results as context |
+| | [requirements/requirements-daytime-heart-rate.md](requirements/requirements-daytime-heart-rate.md) · [activity heart rate](requirements/requirements-activity-heart-rate.md) | 0.13.0: heart rate through the day, heart rate during an activity, zones 1–5 |
+| | [requirements/requirements-coach-writing.md](requirements/requirements-coach-writing.md) | 0.13.0: a clear "coach is writing" state |
+| | [requirements/requirements-heart-load.md](requirements/requirements-heart-load.md) | 0.13.0: heart load (our own Cardio Load) and Training load on Insights |
 | Design | [design/design-system.md](design/design-system.md) | "Field Notes" + Garden palette: tokens, type, theme, responsive rules, patterns |
 | | [design/inspiration-and-credits.md](design/inspiration-and-credits.md) | Projects and references the design builds on |
 | Guides | [guides/google-oauth-setup.md](guides/google-oauth-setup.md) | Set up your own Google OAuth client and `.env`: steps, trade-offs, troubleshooting |
@@ -26,7 +29,8 @@
 | | [guides/takeout-import.md](guides/takeout-import.md) | Import a Google Health Takeout export: what's read, what's skipped, privacy |
 | | [guides/background-service.md](guides/background-service.md) | Run the backend as a background user service so sync continues |
 | | [guides/demo-mode.md](guides/demo-mode.md) | `make demo`: the app on synthetic data with sync off, for screenshots and demos |
-| Releases | [releases/v0.12.0-v0.12.3.md](releases/v0.12.0-v0.12.3.md) | Release notes for the 0.12 line: account switch, restore, naps, weekly review, habit goals |
+| Releases | [releases/v0.13.0.md](releases/v0.13.0.md) | Release notes for 0.13.0: heart rate through the day, zones, heart load |
+| | [releases/v0.12.0-v0.12.3.md](releases/v0.12.0-v0.12.3.md) | Release notes for the 0.12 line: account switch, restore, naps, weekly review, habit goals |
 | | [releases/v0.11.0-v0.11.1.md](releases/v0.11.0-v0.11.1.md) | Release notes for the 0.11 line: sleep score, overnight HRV |
 | | [releases/v0.10.1.md](releases/v0.10.1.md) · [v0.10.0](releases/v0.10.0.md) | Release notes for the 0.10 line: motion |
 | | [releases/v0.9.1.md](releases/v0.9.1.md) · [v0.9.0](releases/v0.9.0.md) | Release notes for 0.9.x: the UI/UX pass, the HRV method, one sleep figure |

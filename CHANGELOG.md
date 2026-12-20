@@ -2,9 +2,9 @@
 
 All notable changes to FitBit Port. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased] — 0.13.0 (in progress on `release-0.13`)
+## [0.13.0] — 2026-12-20
 
-Heart rate through the day, and heart rate during an activity with zones 1–5. Requirements: [requirements-daytime-heart-rate.md](docs/requirements/requirements-daytime-heart-rate.md), [requirements-activity-heart-rate.md](docs/requirements/requirements-activity-heart-rate.md), [requirements-coach-writing.md](docs/requirements/requirements-coach-writing.md).
+Your heart rate, read closely. Heart rate through the day on Vitals; heart rate, zones 1–5 and heart load for every workout; heart load as a weekly measure on Today, Activity and Insights, read against recovery; a clear "coach is writing" state; and phone fixes. Requirements: [requirements-daytime-heart-rate.md](docs/requirements/requirements-daytime-heart-rate.md), [requirements-activity-heart-rate.md](docs/requirements/requirements-activity-heart-rate.md), [requirements-coach-writing.md](docs/requirements/requirements-coach-writing.md), [requirements-heart-load.md](docs/requirements/requirements-heart-load.md).
 
 ### Added
 - **"Heart rate through the day" on Vitals.** A full-width card at the top of the page shows one day's heart rate.
