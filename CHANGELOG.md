@@ -37,6 +37,7 @@ Heart rate through the day, and heart rate during an activity with zones 1–5. 
 - **Coach on a phone:** the page can no longer be dragged down to show empty space; it is exactly one screen tall and only the conversation scrolls.
 - **Coach on a phone:** "Ask" on a card, "Ask the coach" and the weekly-review prompt now open the Coach tab with the card attached (or the text in the box), instead of a sheet over the page. With the iPhone keyboard up, that sheet let the page behind show and shake. Back returns you to where you were on the page. From 768 to 1099 px the side sheet stays, with the page behind it locked.
 - **Coach chat:** the typing dots keep moving after the "Looked up" line appears, until the answer starts, so a long think no longer looks stuck.
+- **Phones: more room on screen.** The tab bar slides away while you scroll down (on every page, and in the Coach conversation) and comes back as soon as you scroll up or change page; the Coach page grows into the space. The Coach page on a phone also drops the Opus/Sonnet switch and its hint line (the last pick still applies).
 
 ## [0.12.3] — 2026-12-14
 

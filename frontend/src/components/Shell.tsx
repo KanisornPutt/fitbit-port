@@ -10,6 +10,7 @@ import { useEffect, useRef, useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router'
 import { fetchSyncStatus } from '../lib/api'
 import { usePageScroll } from '../lib/scrollMemory'
+import { useTabBarAutoHide } from '../lib/tabBarAutoHide'
 import { NAV as PAGES } from '../nav'
 import { type AuthStatus, connectionState, expiryCountdown, notifyExpiryIfDue } from './settings/settingsLogic'
 import { ChatProvider } from './coach/ChatProvider'
@@ -104,6 +105,7 @@ function TabBar() {
   const rest = PAGES.filter((p) => !p.tab)
   const moreActive = rest.some((p) => location.pathname.startsWith(p.path))
   const sheetRef = useRef<HTMLDivElement>(null)
+  const hidden = useTabBarAutoHide(!moreOpen, location.pathname)
 
   // The sheet closes on Escape, on the backdrop, and when any link is followed.
   useEffect(() => {
@@ -154,7 +156,8 @@ function TabBar() {
       )}
       <nav
         aria-label="Main"
-        className="fp-transition fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-rule bg-sidebar px-1 pt-1.5 pb-[calc(6px+env(safe-area-inset-bottom))] shadow-[0_-6px_20px_-12px_color-mix(in_srgb,var(--shadow-c)_30%,transparent)]"
+        data-hidden={hidden || undefined}
+        className="fp-transition fp-tabbar fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-rule bg-sidebar px-1 pt-1.5 pb-[calc(6px+env(safe-area-inset-bottom))] shadow-[0_-6px_20px_-12px_color-mix(in_srgb,var(--shadow-c)_30%,transparent)]"
       >
         {tabs.map((p) => (
           <NavLink

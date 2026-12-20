@@ -62,7 +62,7 @@ export function Composer({ autoFocus = false }: { autoFocus?: boolean }) {
   }
 
   return (
-    <div className="mx-auto grid w-full max-w-[760px] gap-2 border-t border-border px-3 pt-2.5 pb-3">
+    <div className="fp-composer mx-auto grid w-full max-w-[760px] gap-2 border-t border-border px-3 pt-2.5 pb-3">
       {pins.length > 0 && (
         <div className="flex flex-wrap gap-1.5" role="group" aria-label="Attached to your next message">
           {pins.map((p, i) => (
@@ -115,7 +115,8 @@ export function Composer({ autoFocus = false }: { autoFocus?: boolean }) {
           </WhyDisabled>
         )}
       </div>
-      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-sm text-fg-muted">
+      {/* Phones: no model switch or hint, to keep the conversation as tall as possible (the last pick stays). */}
+      <div className="hidden flex-wrap items-center justify-between gap-x-3 gap-y-1 text-sm text-fg-muted md:flex">
         <span>Attached cards are shown before sending</span>
         <div role="group" aria-label="Model" className="flex overflow-hidden rounded-full border border-border">
           {MODELS.map((m) => (

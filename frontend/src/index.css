@@ -226,6 +226,10 @@ html[data-theme="dark"] {
     /* Phone tab bar: 1px border + 6px + 52px tab + 6px + the home-indicator inset (Shell.tsx). */
     --tabbar-h: calc(65px + env(safe-area-inset-bottom));
   }
+  /* Hidden while you scroll down (lib/tabBarAutoHide.ts); the Coach page grows into the space. */
+  html[data-tabbar-hidden] {
+    --tabbar-h: 0px;
+  }
   @media (min-width: 768px) {
     html {
       --tabbar-h: 0px;
@@ -433,4 +437,23 @@ html[data-reduced-motion] *::after {
 }
 .recharts-text {
   fill: var(--fg-muted);
+}
+
+/* Phone tab bar slides away while you scroll down (lib/tabBarAutoHide.ts). After the theme
+   rule above so the slide keeps its transition; reduced motion turns it off (rule above). */
+.fp-tabbar,
+html.theme-ready .fp-tabbar {
+  transition:
+    transform 0.2s ease,
+    background-color 0.18s ease,
+    border-color 0.18s ease;
+}
+.fp-tabbar[data-hidden] {
+  transform: translateY(100%);
+}
+/* With the bar away the Coach message box is at the screen's bottom edge: clear the home indicator. */
+@media (max-width: 767px) {
+  html[data-tabbar-hidden] .fp-composer {
+    padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+  }
 }

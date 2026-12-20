@@ -28,7 +28,7 @@ export function Coach() {
   }
 
   return (
-    <div className="grid h-[calc(100dvh-var(--tabbar-h))] min-h-[420px] overflow-hidden bg-surface md:h-dvh md:grid-cols-[280px_minmax(0,1fr)]">
+    <div className="grid h-[calc(100dvh-var(--tabbar-h))] min-h-[420px] overflow-hidden transition-[height] duration-200 motion-reduce:transition-none bg-surface md:h-dvh md:grid-cols-[280px_minmax(0,1fr)]">
       <aside
         aria-label="Your chats"
         className={`${showList ? 'flex' : 'hidden'} min-h-0 flex-col border-r border-border bg-surface md:flex`}
