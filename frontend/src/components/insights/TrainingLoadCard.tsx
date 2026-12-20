@@ -106,9 +106,12 @@ export function TrainingLoadCard({ load, normal }: { load: TrainingLoad; normal:
 
   return (
     <Card as="section" id="training-load" aria-labelledby="training-load-h" className="@[704px]:col-span-2">
-      <CardHead id="training-load-h" title="Training load" aside={`last ${weeks.length} weeks`} ask={ask} />
+      <CardHead id="training-load-h" title="Training load" ask={ask} />
       {/* Day by day on top; it follows the week selected in the columns below. */}
       <LoadRecoveryPair weeks={weeks} idx={idx} />
+      <h3 className="m-0 mb-1 font-heading text-base font-bold" data-testid="tl-weeks-h">
+        Week by week · last {weeks.length} weeks
+      </h3>
       <div className="font-heading text-[1.75rem] leading-tight font-bold tabular-nums" data-testid="tl-pct">
         {pctText(sel.pct)}{' '}
         <small className="font-body text-sm font-normal text-fg-muted">
