@@ -82,7 +82,7 @@ export function TrainingLoadCard({ load, normal }: { load: TrainingLoad; normal:
 
   if (weeks.length === 0) {
     return (
-      <Card as="section" aria-labelledby="training-load-h" className="@[704px]:col-span-2">
+      <Card as="section" id="training-load" aria-labelledby="training-load-h" className="@[704px]:col-span-2">
         <CardHead id="training-load-h" title="Training load" />
         <EmptyState title="Not enough data yet" icon="clock">
           Heart load is worked out from your heart rate once some minutes have synced.
@@ -103,7 +103,7 @@ export function TrainingLoadCard({ load, normal }: { load: TrainingLoad; normal:
   const summary = `Heart load, last ${weeks.length} weeks, as a percent of your usual: ${weeks.map((w) => `week of ${shortDay(w.start)} ${w.pct === null ? 'no target yet' : pctText(w.pct)}`).join(', ')}.`
 
   return (
-    <Card as="section" aria-labelledby="training-load-h" className="@[704px]:col-span-2">
+    <Card as="section" id="training-load" aria-labelledby="training-load-h" className="@[704px]:col-span-2">
       <CardHead id="training-load-h" title="Training load" aside={`last ${weeks.length} weeks`} ask={ask} />
       <div className="font-heading text-[1.75rem] leading-tight font-bold tabular-nums" data-testid="tl-pct">
         {pctText(sel.pct)}{' '}

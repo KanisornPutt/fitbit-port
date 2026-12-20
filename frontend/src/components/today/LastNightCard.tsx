@@ -9,7 +9,7 @@ import { formatClock, formatDay, formatWeekday, parseDateKey } from '../../lib/d
 import { nightMinutes } from '../sleep/sleepModel'
 import { STAGES, minutesFrom } from './sleepAxis'
 import { formatDuration } from '../../lib/duration'
-import { Card, CardHead, EmptyState, LegendItem, Note, StatusPill } from '../ui'
+import { Card, CardHead, CardTitleLink, EmptyState, LegendItem, Note, StatusPill } from '../ui'
 import { Icon } from '../icons'
 import { makePin } from '../../lib/pins'
 import { SleepTimeline } from '../sleep/SleepTimeline'
@@ -159,7 +159,7 @@ export function LastNightCard({
     <Card as="article" aria-labelledby="night-h">
       <CardHead
         id="night-h"
-        title="Last night, at a glance"
+        title={<CardTitleLink to="/sleep" page="Sleep" testId="night-title">Last night, at a glance</CardTitleLink>}
         ask={
           night
             ? makePin(

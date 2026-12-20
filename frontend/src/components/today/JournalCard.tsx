@@ -18,7 +18,7 @@ import { moodLabel } from '../checkin/logic'
 import { btnGhost, btnSmall } from '../checkin/styles'
 import { useJournalOptions } from '../checkin/useJournalOptions'
 import { FactorPills, TagPills } from '../journal/EntryPills'
-import { StatusPill } from '../ui'
+import { CardTitleLink, StatusPill } from '../ui'
 
 const LONG_WEEKDAY = new Intl.DateTimeFormat('en-US', { weekday: 'long' })
 
@@ -67,7 +67,9 @@ export function JournalCard({ today, className }: { today: string; className?: s
       <div className="border-b border-border bg-[linear-gradient(180deg,var(--main-tint),var(--surface))] px-[18px] pt-5 pb-3.5 md:px-7 md:pt-[26px] md:pb-[18px]">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="text-sm font-semibold tracking-[0.09em] text-main-text uppercase">
-            {isToday ? "Today's entry" : 'Entry'} · <span className="tabular-nums">{formatDay(day)}</span>
+            <CardTitleLink to="/journal" page="Journal" testId="j-title" className="min-h-11">
+              {isToday ? "Today's entry" : 'Entry'} · <span className="ml-1 tabular-nums">{formatDay(day)}</span>
+            </CardTitleLink>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {!isToday && (

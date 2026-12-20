@@ -122,6 +122,19 @@ describe('Today page', () => {
     expect(screen.getByText(/held back mostly by that heart rate/)).toBeInTheDocument()
   })
 
+  it('links each card title to the page it comes from', async () => {
+    renderToday()
+    await screen.findByRole('img', { name: 'Recovery 69 of 100' })
+    const href = (id: string) => screen.getByTestId(id).getAttribute('href')
+    expect(href('rec-title')).toBe('/insights#training-load')
+    expect(href('steps-title')).toBe('/activity#steps')
+    expect(href('night-title')).toBe('/sleep')
+    expect(href('hm-title')).toBe('/vitals')
+    expect(await screen.findByTestId('j-title')).toHaveAttribute('href', '/journal')
+    // The title stays the card's name, with where it goes said to screen readers.
+    expect(screen.getByRole('link', { name: 'Steps today, open Activity' })).toBeInTheDocument()
+  })
+
   it('shows recovery as a gauge with 0–100 component scores and a why', async () => {
     renderToday()
     const gauge = await screen.findByRole('img', { name: 'Recovery 69 of 100' })
@@ -190,7 +203,7 @@ describe('LastNightCard (backlog C5)', () => {
   const props = { goalMinutes: 480, today: '2026-11-30' }
 
   it('shows the latest synced night, dated, when last night is not synced yet', () => {
-    render(<LastNightCard lastNight={null} latest={night} {...props} />)
+    render(<MemoryRouter><LastNightCard lastNight={null} latest={night} {...props} /></MemoryRouter>)
     expect(screen.getByText(/latest synced night · sat, nov 28/i)).toBeInTheDocument()
     expect(screen.getByText(/last night's sleep \(sun → mon\) hasn't synced yet/i)).toBeInTheDocument()
     expect(screen.getByText('6h 53m')).toBeInTheDocument() // in bed, still shown
@@ -198,32 +211,32 @@ describe('LastNightCard (backlog C5)', () => {
   })
 
   it('compares the goal with time asleep, and keeps both In bed and Asleep rows', () => {
-    render(<LastNightCard lastNight={night} latest={night} {...props} />)
+    render(<MemoryRouter><LastNightCard lastNight={night} latest={night} {...props} /></MemoryRouter>)
     expect(screen.getByText('In bed')).toBeInTheDocument()
     expect(screen.getByText('Asleep')).toBeInTheDocument()
     expect(screen.getAllByText('1h 31m short').length).toBeGreaterThan(0) // 480 goal - 389 asleep
   })
 
   it('reads asleep time and bedtime from the summary entry itself (R2-11)', () => {
-    render(<LastNightCard lastNight={night} latest={night} {...props} />)
+    render(<MemoryRouter><LastNightCard lastNight={night} latest={night} {...props} /></MemoryRouter>)
     expect(screen.getByText('6h 29m')).toBeInTheDocument() // asleep 389 min
     expect(screen.getByText('2:29 AM')).toBeInTheDocument() // to bed
   })
 
   it('shows last night without a caveat when it is synced', () => {
-    render(<LastNightCard lastNight={night} latest={night} {...props} />)
+    render(<MemoryRouter><LastNightCard lastNight={night} latest={night} {...props} /></MemoryRouter>)
     expect(screen.queryByText(/hasn't synced yet/i)).not.toBeInTheDocument()
     expect(screen.getByText(/^last night · /i)).toBeInTheDocument()
   })
 
   it('shows the stage timeline under the range design', () => {
-    const { container } = render(<LastNightCard lastNight={night} latest={night} {...props} />)
+    const { container } = render(<MemoryRouter><LastNightCard lastNight={night} latest={night} {...props} /></MemoryRouter>)
     expect(screen.getByText('Through the night')).toBeInTheDocument()
     expect(container.querySelectorAll('rect[data-stage]')).toHaveLength(4)
   })
 
   it('only shows an empty state with no recent session at all', () => {
-    render(<LastNightCard lastNight={null} latest={null} {...props} />)
+    render(<MemoryRouter><LastNightCard lastNight={null} latest={null} {...props} /></MemoryRouter>)
     expect(screen.getByText(/no sleep recorded in the past 7 days/i)).toBeInTheDocument()
   })
 })

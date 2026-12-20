@@ -5,6 +5,7 @@
    Status is never colour alone: every pill carries an icon and a word. */
 
 import { cloneElement, isValidElement, useId, type CSSProperties, type MouseEvent, type ReactElement, type ReactNode } from 'react'
+import { Link, type To } from 'react-router'
 import { type AskPin, AskAboutThis } from './coach/AskAboutThis'
 import type { PageKey } from '../lib/api'
 import { PageCoachNote } from './coach/PageCoachNote'
@@ -153,6 +154,24 @@ export function CardHead({
         </div>
       )}
     </div>
+  )
+}
+
+/** A card title that opens the page the card comes from (Today's cards). Looks like the title,
+    underlines on hover and focus; `page` is said to screen readers ("Steps today, open Activity"). */
+export function CardTitleLink({ to, page, children, className, testId }: { to: To; page: string; children: ReactNode; className?: string; testId?: string }) {
+  return (
+    <Link
+      to={to}
+      data-testid={testId}
+      className={cx(
+        'inline-flex min-h-11 items-center text-inherit no-underline decoration-2 underline-offset-4 outline-offset-2 hover:underline focus-visible:underline',
+        className,
+      )}
+    >
+      {children}
+      <span className="sr-only">, open {page}</span>
+    </Link>
   )
 }
 

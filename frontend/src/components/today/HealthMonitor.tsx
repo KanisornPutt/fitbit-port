@@ -12,7 +12,7 @@ import type { MetricKey } from '../../lib/chart'
 import { formatNumber, plural } from '../../lib/format'
 import { makePin, vitalValues } from '../../lib/pins'
 import { VITAL_STATUS_WORDS, outsideWord, usualRange, vitalStatus, worseDirection } from '../../lib/vitalStatus'
-import { Card, CardHead, EmptyState, StatusPill } from '../ui'
+import { Card, CardHead, CardTitleLink, EmptyState, StatusPill } from '../ui'
 
 type VitalMeta = { key: string; label: string; unit: string; metric: MetricKey }
 
@@ -103,7 +103,7 @@ export function HealthMonitor({
     <Card as="article" aria-labelledby="hm-h">
       <CardHead
         id="hm-h"
-        title="Health monitor"
+        title={<CardTitleLink to="/vitals" page="Vitals" testId="hm-title">Health monitor</CardTitleLink>}
         aside="vs. your usual range"
         ask={
           any

@@ -9,7 +9,7 @@ import type { MetricSummary } from '../../lib/api'
 import { formatDay, localDateKey, parseDateKey } from '../../lib/dates'
 import { formatNumber } from '../../lib/format'
 import { makePin } from '../../lib/pins'
-import { Card, CardHead, EmptyState, Note, ProgressRing, StatusPill } from '../ui'
+import { Card, CardHead, CardTitleLink, EmptyState, Note, ProgressRing, StatusPill } from '../ui'
 import { CompactWeekBars } from './CompactWeekBars'
 
 /** The 7 days ending `today`, missing days as null (gaps, never zeros). */
@@ -66,7 +66,7 @@ export function StepsCard({
     <Card as="article" aria-labelledby="steps-h">
       <CardHead
         id="steps-h"
-        title="Steps today"
+        title={<CardTitleLink to={{ pathname: '/activity', hash: '#steps' }} page="Activity" testId="steps-title">Steps today</CardTitleLink>}
         aside={<StatusPill status="info">In progress</StatusPill>}
         ask={
           stepsToday === null

@@ -42,8 +42,10 @@ Heart rate through the day, and heart rate during an activity with zones 1–5. 
 ### Changed
 - **Steps today on Today is more compact:** a smaller ring and a shorter week chart (no y-axis or legend; hover or tap a bar for its value), matching the new Heart load card.
 - **The Vitals page waits for the heart-rate card's data** before it appears, so nothing shifts as it loads.
+- **Today's card titles open their page**, like Heart load: Recovery opens Training load on Insights, Steps today the Steps card on Activity, Last night Sleep, the journal entry Journal, and Health monitor Vitals. A link to a card now opens the page at that card (it used to open at the top), once the page has drawn it.
 
 ### Fixed
+- **Today's journal card** keeps its own height instead of stretching to match the column beside it, so an empty entry doesn't open up a big blank card.
 - **Coach on a phone:** the keyboard's return key adds a new line instead of sending (Send is the button; with a real keyboard Enter still sends, Shift+Enter adds a line).
 - **Coach on a phone:** the page can no longer be dragged down to show empty space; it is exactly one screen tall and only the conversation scrolls.
 - **Coach on a phone:** "Ask" on a card, "Ask the coach" and the weekly-review prompt now open the Coach tab with the card attached (or the text in the box), instead of a sheet over the page. With the iPhone keyboard up, that sheet let the page behind show and shake. Back returns you to where you were on the page. From 768 to 1099 px the side sheet stays, with the page behind it locked.

@@ -8,7 +8,7 @@ import { CountUp } from '../Motion'
 import { drawProps, growProps, useCountUp, useInnerMotion } from '../../lib/motion'
 import type { HrvQuality, RecoveryScale, RecoveryScore } from '../../lib/api'
 import { HrvQualityNote } from '../HrvQualityNote'
-import { Card, CardHead, EmptyState, SectionLabel } from '../ui'
+import { Card, CardHead, CardTitleLink, EmptyState, SectionLabel } from '../ui'
 import { Icon } from '../icons'
 import { InfoTip } from '../InfoTip'
 import { makePin } from '../../lib/pins'
@@ -115,7 +115,7 @@ export function RecoveryCard({
     <Card as="article" aria-labelledby="rec-h">
       <CardHead
         id="rec-h"
-        title="Recovery"
+        title={<CardTitleLink to={{ pathname: '/insights', hash: '#training-load' }} page="Insights" testId="rec-title">Recovery</CardTitleLink>}
         aside="from last synced night"
         ask={
           ready

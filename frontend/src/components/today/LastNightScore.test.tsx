@@ -1,3 +1,4 @@
+import { MemoryRouter } from 'react-router'
 import { render, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import type { SleepSummary, SummarySleep } from '../../lib/api'
@@ -22,7 +23,7 @@ const props = { goalMinutes: 480, today: '2026-12-12' }
 
 describe('LastNightCard score (release 0.11)', () => {
   it('shows the five-part dial, the band chip and what cost the most points', () => {
-    render(<LastNightCard lastNight={night(makeQuality())} latest={null} {...props} />)
+    render(<MemoryRouter><LastNightCard lastNight={night(makeQuality())} latest={null} {...props} /></MemoryRouter>)
     expect(screen.getByRole('img', { name: /sleep score 80 of 100, good/i })).toHaveAttribute('width', '112')
     const line = screen.getByTestId('last-night-score')
     expect(line).toHaveTextContent('Good night')
@@ -30,7 +31,7 @@ describe('LastNightCard score (release 0.11)', () => {
   })
 
   it('draws no dial or line for a night without a score', () => {
-    render(<LastNightCard lastNight={night(null)} latest={null} {...props} />)
+    render(<MemoryRouter><LastNightCard lastNight={night(null)} latest={null} {...props} /></MemoryRouter>)
     expect(screen.queryByTestId('last-night-score')).not.toBeInTheDocument()
     expect(screen.queryByRole('img', { name: /sleep score/i })).not.toBeInTheDocument()
     expect(screen.getByText('Asleep')).toBeInTheDocument()
@@ -39,7 +40,7 @@ describe('LastNightCard score (release 0.11)', () => {
   it('works with an older API that sends no quality field at all', () => {
     const n = night(undefined)
     delete n.quality
-    render(<LastNightCard lastNight={n} latest={null} {...props} />)
+    render(<MemoryRouter><LastNightCard lastNight={n} latest={null} {...props} /></MemoryRouter>)
     expect(screen.queryByTestId('last-night-score')).not.toBeInTheDocument()
   })
 })
@@ -49,9 +50,9 @@ describe('LastNightCard naps (RN-07)', () => {
     ({ ...night(null), id: `nap-${start}`, start_time: `2026-12-12T${start}:00+07:00`, duration_minutes: minutes }) as unknown as SleepSummary
 
   it('adds one muted line for a nap, and none without', () => {
-    const { rerender } = render(<LastNightCard lastNight={night(null)} latest={null} {...props} />)
+    const { rerender } = render(<MemoryRouter><LastNightCard lastNight={night(null)} latest={null} {...props} /></MemoryRouter>)
     expect(screen.queryByTestId('last-night-naps')).toBeNull()
-    rerender(<LastNightCard lastNight={night(null)} latest={null} {...props} naps={[nap('14:10', 22)]} />)
+    rerender(<MemoryRouter><LastNightCard lastNight={night(null)} latest={null} {...props} naps={[nap('14:10', 22)]} /></MemoryRouter>)
     expect(screen.getByTestId('last-night-naps')).toHaveTextContent('Plus a 22m nap at 2:10 PM.')
   })
 
@@ -61,7 +62,7 @@ describe('LastNightCard naps (RN-07)', () => {
   })
 
   it('says nothing about naps when only an older night is shown', () => {
-    render(<LastNightCard lastNight={null} latest={night(null)} {...props} naps={[nap('14:10', 22)]} />)
+    render(<MemoryRouter><LastNightCard lastNight={null} latest={night(null)} {...props} naps={[nap('14:10', 22)]} /></MemoryRouter>)
     expect(screen.queryByTestId('last-night-naps')).toBeNull()
   })
 })

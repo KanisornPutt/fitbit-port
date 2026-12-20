@@ -164,7 +164,7 @@ export function Activity() {
             }
           />
 
-          <Card as="article" aria-labelledby="steps-h">
+          <Card as="article" id="steps" aria-labelledby="steps-h">
             <div className="mb-3.5 flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 id="steps-h" className="font-heading text-[1.375rem] leading-tight font-bold">
