@@ -117,8 +117,9 @@ export function Today() {
       )}
 
       {/* Wide screens: a narrow "numbers" column (Recovery, Steps) beside a wide
-          "story" column (Last night, Journal). Cards keep their natural height,
-          and the last card in each column stretches so both columns end level. Health monitor spans the bottom. */}
+          "story" column (Last night, Journal). Cards keep their natural height; only the
+          numbers column's last card stretches to end level. The Journal card never stretches,
+          so an empty entry doesn't open up a big blank card. Health monitor spans the bottom. */}
       {ready && (
       <div className="grid grid-cols-1 gap-6">
         <div className="grid grid-cols-1 gap-6 @[770px]:grid-cols-12">
@@ -138,7 +139,7 @@ export function Today() {
             {thisWeek && <HeartLoadTile week={thisWeek} />}
             <StepsCard stepsToday={stepsToday} goal={stepsGoal} trend={steps.data} today={today} />
           </div>
-          <div className="flex min-w-0 flex-col gap-6 @[770px]:col-span-7 [&>:last-child]:flex-1">
+          <div className="flex min-w-0 flex-col gap-6 @[770px]:col-span-7">
             <LastNightCard
               lastNight={data?.last_night_sleep ?? null}
               latest={data?.latest_sleep ?? null}
