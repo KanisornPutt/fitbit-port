@@ -261,7 +261,7 @@ Commits: Part A `9be1d3f`, Part B `c328087` (local, not pushed, no version bump)
   - **How they work:** the raw body is streamed to `<data dir>/uploads/` through a temp file. The limit is `UPLOAD_MAX_MB` (413 above it), and there is one file per kind.
   - **Restore and Takeout:** in server mode both upload, then go on into the existing check → confirm flow.
 - **R14-A07:** the manifest, 192/512/maskable/Apple-touch icons and an offline-page-only `sw.js`. It handles page loads only, network first, and stores only `offline.html`; a test enforces that. It is registered in production builds only.
-  - **Icon (Q7):** the user picked **C · monogram as a placeholder**, to be replaced later. The source is `frontend/scripts/icons/*.svg`; `make-icons.sh` re-renders the PNGs.
+  - **Icon (Q7):** first built with **C · monogram as a placeholder**; on 2026-12-21 the user picked **B3 "Two leaves"** (two green leaves forming a heart on a light tile) from 13 options, all kept in `docs/design/icon-options.html`. The source is `frontend/scripts/icons/*.svg`; `make-icons.sh` re-renders the PNGs.
 - **R14-A08:** Playwright (`frontend/e2e/smoke.spec.ts`) at phone (Pixel 7) and desktop (1512) widths, in the installed Google Chrome (no browser download).
   - **What it checks:** every page opens with no console error, Today shows its cards, and the banner shows on 502s and clears on Retry.
   - **`make e2e`:** runs against `make demo`.

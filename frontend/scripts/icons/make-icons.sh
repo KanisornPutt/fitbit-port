@@ -2,7 +2,7 @@
 # Renders the PWA icons in public/icons from icon.svg and maskable.svg (R14-A07) with headless
 # Chrome, which loads the Figtree font from Google Fonts. Change the two SVGs, then run:
 #   bash frontend/scripts/icons/make-icons.sh
-# The current icon (C, "FP" monogram) is a placeholder the user may replace later.
+# The current icon is B3 "Two leaves" (picked 2026-12-21); all options: docs/design/icon-options.html.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 out="$here/../../public/icons"
