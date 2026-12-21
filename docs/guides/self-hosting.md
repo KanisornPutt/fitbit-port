@@ -104,15 +104,74 @@ Take a backup first (Settings → Backups → Back up now).
 
 ## Way 3: Docker on a server
 
-The same containers as way 2, on an always-on server, reached only through Tailscale. The step-by-step server setup (an Oracle Cloud Always Free ARM VM, the firewall, Tailscale, the first start, moving your data) arrives with release 0.14.1. Its shape:
+The same containers as way 2, on an always-on server, reached only through your Tailscale network. This guide uses an **Oracle Cloud Always Free** ARM VM; any Linux server with Docker works the same way from step 3 on. Written as it was done, for release 0.14.1.
 
-- **Nothing open to the internet.** No inbound ports. SSH only through `tailscale ssh`.
-- **Tailscale serve** in front of nginx: `tailscale serve --bg --https=443 http://127.0.0.1:8080`, so the app is at `https://<server>.<tailnet>.ts.net` on your devices only. Never Funnel.
-- **In `.env`:** `PUBLIC_URL=https://<server>.<tailnet>.ts.net`, and a `setup-token` token used only by this server.
-- **Both CPU types:** the images build for amd64 and arm64. On an ARM server, `make up` builds them natively. To check an arm64 build from this PC (it needs QEMU emulation in Docker), run:
+The shape:
+
+- **Nothing open to the internet.** No inbound ports at all; SSH only through `tailscale ssh`.
+- **Tailscale serve** in front of nginx, so the app is at `https://<server>.<tailnet>.ts.net` on your own devices only. **Never Funnel.**
+- **Updates** come from release tags: the server keeps a clone of the repo and builds the images itself (`make deploy-update TAG=vX.Y.Z`).
+- **Both CPU types:** the images build for amd64 and arm64. On an ARM server they build natively. To check an arm64 build from an x86 PC (it needs QEMU emulation in Docker), run `make images-multiarch`.
+
+### Step 1. Accounts first, with two-step login
+
+These accounts are the real keys to the server: whoever gets into one of them gets around everything else. Before the server holds anything, turn on two-step login on each:
+
+- **Google** (your Google account: myaccount.google.com → Security → 2-Step Verification). This also protects Tailscale if you sign in to Tailscale with Google.
+- **GitHub** (Settings → Password and authentication → Two-factor authentication). Same for Tailscale if you sign in with GitHub.
+- **Tailscale:** it uses the sign-in of the account you log in with (Google, GitHub, …), so the two above cover it.
+- **Oracle Cloud:** set up while signing up (below); Oracle asks for an authenticator app.
+
+Then sign up at **cloud.oracle.com** → *Sign up* (Free Tier):
+
+- **Home region:** chosen once and can't be changed, and **Always Free compute only exists in the home region** (a VM in any other region you subscribe to later is billed). Pick one near you (for Thailand: *Singapore*, `ap-singapore-1`; it has a single availability domain). Always Free ARM capacity is per region and often runs out; see step 2.
+- **Card:** Oracle asks for a card to check you're a person. Always Free resources aren't charged.
+- **Two-step login:** install an authenticator app (Oracle Mobile Authenticator, or any TOTP app) and finish the MFA setup Oracle asks for.
+- **The card stays.** Oracle won't let an account remove its only card. To be warned of any charge, add a budget once Billing is open (it can take a while after sign-up: "account provisioning is in progress"): *Billing & Cost Management → Budgets → Create budget*, amount 1 (in your billing currency), alert at 1%. It emails you if anything ever costs money.
+- **Free Tier or Pay As You Go.** You can see you're on Free Tier because the shape picker offers *Upgrade*. Upgrading (*Billing & Cost Management → Upgrade and manage payment*) keeps everything Always Free free, but anything beyond the free allowance is then charged. It's worth it here for two reasons: PAYG accounts get A1 capacity much more easily, and Oracle can reclaim an *idle* Always Free VM on a Free Tier account (this app is idle most of the day) but not on PAYG. The upgrade puts a temporary hold of about US$100 on the card, released by the bank after a few days. It asks for tax details: as a private person who isn't VAT-registered, choose *Individual* and tax status *Not registered*. Set the budget alert first.
+
+### Step 2. Create the VM
+
+First make an SSH key on your own computer. It's only used once, to log in before Tailscale is set up; after step 3 public SSH is closed and the key can be deleted.
+
+```bash
+ssh-keygen -t ed25519 -f ~/.ssh/oracle_fitbit -N "" -C "fitbit-vm-bootstrap"
+```
+
+**Make the network first.** The network that the create-instance form makes on the fly can come out without a public subnet (the public IP toggle then stays greyed out with "You must select a public subnet"). Oracle's wizard makes it properly: **☰ → Networking → Virtual cloud networks → Actions → Start VCN Wizard → Create VCN with Internet Connectivity**, name `fitbit-vcn`, keep the defaults, *Create*. That gives a public subnet, an internet gateway and routes. Its default security list lets in SSH (port 22) only; step 3 removes that too.
+
+Then: **☰ → Compute → Instances → Create instance.**
+
+- **Name:** `fitbit-port`.
+- **Image:** *Change image* → **Canonical Ubuntu 24.04** (the plain one, not "Minimal"). Oracle picks the aarch64 build to match the shape.
+- **Shape:** *Change shape* → *Ampere* → **VM.Standard.A1.Flex**, **2 OCPUs, 12 GB memory**. It should say *Always Free-eligible*. (The free allowance is 4 OCPUs / 24 GB in total, so half is left for later.)
+- **Security:** leave *Shielded instance* (Secure Boot, Measured Boot, TPM) off.
+- **Networking:** *Select existing virtual cloud network* → `fitbit-vcn`, *Select existing subnet* → the **public** subnet, and turn **Automatically assign public IPv4 address** on. The VM needs it to reach the internet (Tailscale, Docker Hub, GitHub, Google, Anthropic). Nothing will listen on it once step 3 is done. IPv6 off.
+- **SSH keys:** *Paste public keys* and paste the one line from `cat ~/.ssh/oracle_fitbit.pub` (or *Upload public key files*; on Linux the file dialog hides `.ssh`, press Ctrl+H). Don't let Oracle generate a key pair.
+- **Boot volume:** the default (about 47 GB) is fine; up to 200 GB in total is free. Leave in-transit encryption on.
+- **Review:** check the shape (2 OCPU, 12 GB), the image, **Public IPv4 address: Yes** and one SSH key. Then *Save as stack* (so a retry doesn't mean filling in the form again) and **Create**. It takes a minute or two to reach *Running*. Note the *Public IP address*.
+
+**"Out of capacity for shape VM.Standard.A1.Flex"** is the usual answer, sometimes for days: the region has no free ARM hosts right now. Failed tries cost nothing. What helps:
+
+- In a region with more than one availability domain, try another one. (Singapore has only AD-1.)
+- Try again at quiet times (early morning, weekends). A smaller shape (1 OCPU / 6 GB) fits gaps more often and can be resized later.
+- Upgrade to Pay As You Go (step 1).
+- Let a script retry. With the OCI CLI (`uvx --from oci-cli oci`, no install needed) and an API key (*Profile → My profile → API keys → Add API key*; keep the private key in `~/.oci` with `chmod 600`, never share it), launch the instance every couple of minutes until it works:
+
   ```bash
-  make images-multiarch
+  oci compute instance launch --compartment-id <tenancy-ocid> --availability-domain <ad-name> \
+    --display-name fitbit-port --shape VM.Standard.A1.Flex --shape-config '{"ocpus":2,"memoryInGBs":12}' \
+    --image-id <ubuntu-24.04-aarch64-image-ocid> --subnet-id <public-subnet-ocid> --assign-public-ip true \
+    --ssh-authorized-keys-file ~/.ssh/oracle_fitbit.pub
   ```
+
+  The values are in the saved stack (*Resource Manager → Stacks → your stack → View Terraform configuration*). Every two minutes is far below Oracle's limits; re-applying the *stack* in a loop instead runs into "Too many requests" (429) quickly. Check that no instance with that name exists before each try, so you never get two. Delete the API key once the VM exists.
+
+Check you can log in (Ubuntu images use the user `ubuntu`):
+
+```bash
+ssh -i ~/.ssh/oracle_fitbit ubuntu@<public-ip>
+```
 
 ---
 
