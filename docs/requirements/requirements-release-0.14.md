@@ -292,6 +292,8 @@ Commits: Part A `9be1d3f`, Part B `c328087` (local, not pushed, no version bump)
 
 - **R14-B04, DONE 2026-12-21:** a real coach check in the container (demo database, the user's `claude setup-token` token in the host `.env`). The chat through nginx used `get_day` and streamed in pieces, not buffered; a Sleep page note and the morning digest were both written. **Found by this check:** the coach refused to start in Docker ("isn't installed"), because `_find_claude()` only looked on PATH and in `~/.local/bin`. It now falls back to the `claude` bundled in `claude-agent-sdk`, last, so an installed Claude Code (way 1) still wins. Test: `test_chat_find_claude.py`.
 
+- **R14-A07, DONE 2026-12-21:** Add to Home Screen checked on the user's iPhone. The Docker test stack was served on the tailnet at port 8443 with `tailscale serve`. The icon works, and the app opens from it.
+
 **Checks**
 - **`make check`:** 1120 backend and 866 frontend tests pass, plus tsc and the build. **`make e2e`:** 6/6 pass.
 - **ui-check at 375/1512/1920, light and dark:**
@@ -301,5 +303,4 @@ Commits: Part A `9be1d3f`, Part B `c328087` (local, not pushed, no version bump)
 
 **Not done yet (needs the user)**
 - **R14-B05:** the arm64 image built and smoke-tested under emulation needs QEMU binfmt installed on this PC (`tonistiigi/binfmt`, a privileged container that changes a kernel setting). Otherwise it is checked natively on the VM in 0.14.1.
-- **R14-A07:** Add to Home Screen on the user's iPhone over Tailscale. Service workers need HTTPS, which `tailscale serve` gives. It needs a production build behind Tailscale, for example `make up` + `tailscale serve` to `127.0.0.1:8080`.
 - **Way 1:** `make dev` and the background service still work: the defaults are unchanged and the tests pass. The running service on :8000 has **not** been restarted onto `release-0.14`.
