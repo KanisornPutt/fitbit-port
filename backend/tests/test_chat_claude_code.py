@@ -351,3 +351,4 @@ def test_system_prompt_carries_the_coaching_playbook():
 def test_get_insights_is_a_named_read_tool():
     assert "get_insights" in cc.READ_TOOLS
     assert cc._args_summary({}, "get_insights") == "your insights"
+

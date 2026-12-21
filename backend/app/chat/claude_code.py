@@ -144,7 +144,19 @@ def _find_claude() -> str | None:
     if found:
         return found
     local = Path.home() / ".local" / "bin" / "claude"
-    return str(local) if local.exists() else None
+    if local.exists():
+        return str(local)
+    # Docker (0.14, D-B10): no Claude Code is installed, so use the `claude` that ships inside
+    # the claude-agent-sdk package. Last, so an installed Claude Code (way 1) always wins.
+    bundled = _bundled_claude()
+    return str(bundled) if bundled else None
+
+
+def _bundled_claude() -> Path | None:
+    import claude_agent_sdk
+
+    path = Path(claude_agent_sdk.__file__).parent / "_bundled" / "claude"
+    return path if path.is_file() and os.access(path, os.X_OK) else None
 
 
 def scratch_dir() -> Path:
