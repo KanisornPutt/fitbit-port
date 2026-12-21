@@ -1,6 +1,6 @@
 # FitBit Port — Requirements: release 0.14 "Self-hosted" (your own private copy)
 
-_Status: **DRAFT 2026-12-21**, awaiting your answers to the open questions and your approval. Nothing is built. Build branch: `release-0.14` (from `release-0.13`). · Backlog: "0.14 — Self-hosted" section, items 15 and 2 (Testing mode), plus the deployment plan (Docker stages 1–4, phone stage 2.5, cloud stage 3.5)._
+_Status: **DRAFT 2026-12-21**; your answers to Q1, Q5, Q6 and Q8 recorded 2026-12-21 (plus the ways to run on one machine, D-B10). Q2, Q4 and Q7 still open. Not approved, nothing built. Build branch: `release-0.14` (from `release-0.13`). · Backlog: "0.14 — Self-hosted" section, items 15 and 2 (Testing mode), plus the deployment plan (Docker stages 1–4, phone stage 2.5, cloud stage 3.5)._
 
 ## Goal
 
@@ -12,6 +12,7 @@ What you decided before this doc (2026-12-21):
 - **Who uses it:** only you. No app login while the only way in is your tailnet.
 - **Sync:** option A. The cloud copy is the only live copy; this PC pulls a copy of it. Optional and off by default, so someone who clones the repo can run it locally or in the cloud alone.
 - **In scope:** the "backend unreachable" banner, nginx serving the built frontend, a settings cleanup, a smoke end-to-end test and an Add to Home Screen app (PWA).
+- **Ways to run (2026-12-21):** today's one-machine setup without Docker stays a supported way to run it (D-B10).
 
 ## The picture
 
@@ -80,6 +81,18 @@ Changes to the app itself. Each is useful on this PC as well, so Part A can be b
 - **D-B7 — Health checks and restarts.** Compose health checks (`/health`, nginx answering), `restart: unless-stopped`. The smoke test (R14-A08) runs against `docker compose up` on this PC before anything goes to the cloud.
 - **D-B8 — Both CPU types.** Images build for amd64 (this PC) and arm64 (the Oracle VM) with `docker buildx`.
 - **D-B9 — Local development is unchanged.** `make dev`, `make frontend`, `make demo` and the tests keep working without Docker. `make up` / `make down` run the containers locally.
+- **D-B10 — Three supported ways to run it (you asked, 2026-12-21).** The guide names all three, so someone who clones the repo picks one:
+
+  | Way | For | Coach |
+  |---|---|---|
+  | **1. One machine, no Docker** (today: `make install`, `make service-on`, optional Tailscale serve for the phone) | Someone who keeps one computer on and already has Claude Code | Uses the Claude Code **installed on that machine and its sign-in**, as today. Unchanged by 0.14. |
+  | **2. Docker on one machine** (`make up`, nginx on `127.0.0.1:8080`) | Someone who wants it in containers but on their own computer | The `claude` inside the image, signed in with a token from `claude setup-token` |
+  | **3. Docker on a server** (Parts C–E) | You, on Oracle | Same as 2, with the server-only token |
+
+  - A container **can't use the Claude Code installed on the host**. A Mac or Windows `claude` can't run inside a Linux container, and on a Mac the sign-in sits in the Keychain, which a container can't read. Mounting `~/.claude` into the container (Linux only) would also hand the container your whole Claude setup. So Docker always uses `claude setup-token`: one command, and the token can be revoked on its own.
+  - The `claude` binary ships inside the `claude-agent-sdk` package, so it's in the image either way. That's a size cost, not a security one: without a token it can't do anything.
+  - `COACH_ENABLED=false` runs every way without the coach, for someone with no Claude plan.
+  - Way 1 is what you use until the move (D-C6), and what this PC keeps for development afterwards.
 
 ### Requirements
 
@@ -88,7 +101,7 @@ Changes to the app itself. Each is useful on this PC as well, so Part A can be b
 - **R14-B03** nginx config: SPA fallback to `index.html`, `/api` and `/auth` proxied, no buffering for the chat stream, security headers, gzip.
 - **R14-B04** The coach works in the container with the server token (a real chat, a page note and a digest checked).
 - **R14-B05** `buildx` builds both architectures; the arm64 image starts and passes the smoke test (under emulation locally, natively on the VM).
-- **R14-B06** A guide, `docs/guides/self-hosting.md`: run it locally in Docker, then on a server.
+- **R14-B06** A guide, `docs/guides/self-hosting.md`: the three ways to run it (D-B10), Docker locally, then on a server.
 
 ---
 
@@ -100,7 +113,8 @@ Changes to the app itself. Each is useful on this PC as well, so Part A can be b
 - **D-C2 — No inbound ports at all.** Oracle's security list and the VM firewall allow nothing inbound. SSH only through `tailscale ssh`; the public SSH port is closed once Tailscale works.
 - **D-C3 — Tailscale serve** on the VM (`https://<vm>.<tailnet>.ts.net` → nginx on 127.0.0.1). Never Funnel. Your devices: the phone and this PC today; others added in the Tailscale admin, removed there to cut them off.
 - **D-C4 — Accounts.** Two-step login on Oracle, Tailscale, Google and GitHub before the VM holds anything. These accounts are the real keys: whoever takes one of them gets around everything on the server.
-- **D-C5 — Updates.** `unattended-upgrades` for security updates; app updates by `git pull` of a release tag and `docker compose up -d --build` on the VM (see Q3).
+- **D-C5 — Updates.** `unattended-upgrades` for security updates.
+- **D-C7 — How a new version gets onto the VM (Q3, answered 2026-12-21): build on the VM from a release tag.** It's still Docker; the question is only where the images are built. The VM keeps a clone of the repo (a read-only deploy key, so it can pull but never push). To update: `git fetch --tags`, `git checkout v0.14.1`, `docker compose up -d --build`. Docker builds the images on the VM (natively for ARM) and restarts them; the data volume stays. A backup runs first (`make deploy-update` does all of it). Every release tag is a deployable version. Not chosen for now: CI building images and pushing them to GitHub's registry, with the VM only pulling them. That's the common pattern elsewhere and a good later learning step, but it needs registry storage (the backend image is large, mostly the `claude` binary) and a registry login on the VM.
 - **D-C6 — Moving your data there.** A backup on this PC → copied to the VM over Tailscale → restored there (Restore already checks the account). Then connect Google on the server (Part E) and set the Claude token. After that, **this PC's background service is turned off**, so only one copy syncs and runs the coach. The PC keeps `make dev` for development and the demo.
 
 ### Requirements
@@ -108,6 +122,7 @@ Changes to the app itself. Each is useful on this PC as well, so Part A can be b
 - **R14-C01** A step-by-step VM setup section in the self-hosting guide (account, VM, firewall, Tailscale, Docker, first start), written as you do it.
 - **R14-C02** A check after setup: from outside the tailnet nothing answers on any port (an external port check), from the tailnet the app loads.
 - **R14-C03** The move per D-C6, with a backup first and a row-count comparison after the restore.
+- **R14-C04** `make deploy-update TAG=vX.Y.Z` on the VM: backup, checkout the tag, build, restart, health check; stops and keeps the running version if the build fails.
 
 ---
 
@@ -119,7 +134,11 @@ Changes to the app itself. Each is useful on this PC as well, so Part A can be b
 - **D-D2 — Off unless you set it up.** On the **cloud** side the endpoint is off unless `COPY_SHARE_KEY` is set. On **this PC** the feature is off unless `CLOUD_COPY_URL` and the same key are set. Someone running only locally or only in the cloud never sees it.
 - **D-D3 — Protection.** Only reachable inside the tailnet, and it needs the shared key as a header (a long random string; a wrong key gets 404 and a log line). The copy carries the encrypted Google sign-in but not the key to open it (D-B3), and never the Claude token.
 - **D-D4 — When.** Daily, at a set time after the cloud's nightly backup, plus a "Copy now" button in this PC's Settings → Backups → "Cloud copy" card (last copy, its size, next run). Keeps the last 14 daily copies and 6 monthly, the same rules as other backups. A failed copy shows on the card; after 2 days without a copy, a warning like the existing backup warning.
-- **D-D5 — Using a copy.** Restoring it on this PC (the existing Restore) or onto a new server is how you use it. A read-only "browse the copy in the local app" view is **out of scope** for 0.14 (it would need a read-only mode across the whole app); see Q5.
+- **D-D5 — Using a copy: restore, or develop against it read-only (Q5, answered 2026-12-21).**
+  - **Restore:** onto this PC (the existing Restore) or onto a new server if the VM is lost.
+  - **Develop the next version against your real data: `make dev-copy`.** It unpacks the newest cloud copy into a scratch database (`backend/data/dev-copy.db`, git-ignored) and runs the dev backend on it with Google sync off and its own log folder. The next version (0.15) can change tables, write test journal entries and run the coach there. **Nothing is ever written back to the cloud**: the cloud copy is only read, and the scratch database is replaced on the next `make dev-copy`. This PC's own database and the scheduled copies are never touched.
+  - Not done: pointing a local frontend at the cloud backend. That would write to your live data while you develop, which breaks "read-only".
+  - Not done: a two-way merge (declined, option C).
 
 ### Requirements
 
@@ -127,6 +146,7 @@ Changes to the app itself. Each is useful on this PC as well, so Part A can be b
 - **R14-D02** Pull job + "Cloud copy" card on this PC, off without `CLOUD_COPY_URL`; the schedule rides on the existing 30-min tick like the backup catch-up.
 - **R14-D03** Tests: off by default on both sides, wrong key refused, partial download never replaces a good copy, retention applied.
 - **R14-D04** A real round trip: copy from the cloud, restore it on a throwaway copy on this PC, row counts match.
+- **R14-D05** `make dev-copy` per D-D5; a test that it refuses to start on the real database path and with sync on.
 
 ---
 
@@ -153,25 +173,52 @@ Today Google sends you back to `http://localhost:8000/auth/callback` after you s
 
 ---
 
-## Open questions (answer before the build)
+## Part G — The MCP server through the tailnet (Q6, answered 2026-12-21)
 
-1. **Coach in Docker = Option B** (the `claude` binary bundled in `claude-agent-sdk`, a server-only token from `claude setup-token`)? The deployment plan leaned this way. _Recommended: yes._ The build first checks that the arm64 wheel bundles an arm64 `claude`.
+### Background
+
+- **The coach doesn't need this.** The backend starts its own private MCP server (stdio) inside its container each time the coach runs, so the coach's tools work the same in the cloud.
+- **What does need it:** Claude Code and Claude Desktop on this PC use the `fitbit-port` MCP server (`make mcp`), which reads and writes **this PC's** database. After the move that database stops updating: the tools would show old data, and a journal entry or goal saved through them would land in the wrong copy.
+- **Size: small.** The MCP library already in use can serve the same server over HTTP (`streamable_http_app()`), so it mounts inside the backend; no new container. About half a day to a day with tests and the guide.
+
+### Decisions (recommended)
+
+- **D-G1** The cloud backend serves the same MCP server at `/mcp` (streamable HTTP), inside the backend container. Same tools, prompts, resources and confirm-first writes as stdio.
+- **D-G2** Off unless `MCP_SHARE_KEY` is set; needs the key as a header; reachable only through the tailnet (nginx passes `/mcp`). A separate key from the copy key, so each can be changed alone.
+- **D-G3** Claude Code on this PC connects with `claude mcp add --transport http fitbit-port https://<vm>.<tailnet>.ts.net/mcp --header ...`; the guide covers Claude Desktop through a local bridge. `make mcp` (stdio, local database) stays for way 1 and for development.
+
+### Requirements
+
+- **R14-G01** `/mcp` per D-G1/D-G2; tests: off without the key, wrong key refused, tool list equals the stdio server's.
+- **R14-G02** A real check from Claude Code on this PC against the cloud: read a day, save a journal entry, see it in the cloud app.
+- **R14-G03** `docs/guides/mcp-server-setup.md` gains a "Cloud" section.
+
+---
+
+## Open questions
+
+Answered 2026-12-21:
+
+- **Q1 — Coach in Docker = Option B.** Not discussed separately; recommended yes (the bundled `claude`, a server-only `claude setup-token` token). The build first checks that the arm64 package bundles an arm64 `claude`. See D-B10.
+- **Q3 — New versions onto the VM:** build on the VM from a release tag. See D-C7.
+- **Q5 — The copy on this PC:** restore, plus read-only development with `make dev-copy`. Nothing is written back. See D-D5.
+- **Q6 — MCP server:** not left out. MCP over HTTP through the tailnet, Part G.
+- **Q8 — Release split:** yes, each deployable step is a new tagged version (the VM builds from tags):
+  - **0.14.0:** Parts A and B. The app runs in Docker anywhere, checked on this PC.
+  - **0.14.1:** Parts C, E and F. Live on Oracle, Google sign-in on the server, CI.
+  - **0.14.2:** Parts D and G. This PC's copy, `make dev-copy`, MCP through the tailnet.
+
+Still open:
+
 2. **Testing mode:** try Personal mode on a throwaway project during 0.14 (D-E2)? _Recommended: yes._
-3. **How the VM gets new versions:** build on the VM from a git tag (no registry; needs a read-only deploy key on the VM) or CI pushes images to GitHub's private registry (the images are large, and private storage on a free account is limited)? _Recommended: build on the VM._
 4. **Redirect over `.ts.net`:** test it once and use it if Google accepts it? _Recommended: yes, the tunnel stays the documented fallback._
-5. **The copy on this PC:** restore-only (D-D5), or do you want a read-only view of it in the local app? _Recommended: restore-only for 0.14._
-6. **MCP server:** leave it out of the cloud for now (Claude Desktop on this PC keeps its local MCP setup for development), and look at MCP over HTTP through the tailnet later? _Recommended: leave it out._
 7. **PWA icon:** pick from 2–3 mockups (heart, sleep moon, monogram)? _Recommended: yes, at build time._
-8. **Release split:** one 0.14.0 at the end, or 0.14.0 = Part A (app ready, useful locally) and later 0.14.x for B–F as each works? _Recommended: Part A first as 0.14.0, the rest as 0.14.x._
 
 ## Build order
 
-1. Part A (app changes, checked locally and in the browser at 375/1512/1920, light and dark).
-2. Part B on this PC (`make up`, smoke test, real coach check with the server token).
-3. Part F (CI builds and smoke-tests the containers).
-4. Part C (VM, Tailscale, hardening), then the move (D-C6) with a backup first.
-5. Part E (sign-in on the server, Testing-mode decision).
-6. Part D (this PC's copy), last, once the cloud copy is the live one.
+1. **0.14.0:** Part A (app changes, checked locally and in the browser at 375/1512/1920, light and dark), then Part B on this PC (`make up`, smoke test, real coach check with a `setup-token` token).
+2. **0.14.1:** Part F (CI builds and smoke-tests the containers), Part C (VM, Tailscale, hardening), the move (D-C6) with a backup first, Part E (sign-in on the server, Testing-mode decision).
+3. **0.14.2:** Part D (this PC's copy, `make dev-copy`), Part G (MCP through the tailnet), once the cloud copy is the live one.
 
 ## Checks
 
@@ -179,14 +226,17 @@ Today Google sends you back to `http://localhost:8000/auth/callback` after you s
 - The browser check (`ui-check.js`) for the banner and Settings changes; the PWA tried on your iPhone.
 - From outside the tailnet: no port answers on the VM. From the tailnet: every page loads.
 - A real coach chat, page note and digest on the VM.
-- A real copy pulled to this PC and restored on a throwaway copy.
+- A real copy pulled to this PC and restored on a throwaway copy; `make dev-copy` runs on it.
+- Claude Code on this PC reads and writes the cloud copy through `/mcp`.
+- Way 1 (no Docker) still works after every part.
 - No real health figures in this doc, the build log, the guide or the CHANGELOG.
 
 ## Out of scope
 
 - An app login (only needed if the app is ever opened to other people; backlog 15).
 - Cloudflare Tunnel, a domain name, a public address.
-- Two-way sync or moving the live copy between hosts (options B and C, declined).
+- Two-way sync or moving the live copy between hosts (options B and C, declined); writing from this PC's development setup to the cloud.
+- Pushing images to a registry (D-C7).
 - Push notifications and reminders (backlog 29; the PWA is the first step).
 - The desktop app (deployment stage 5).
 - Other coach providers or an API-key mode (backlog 3).

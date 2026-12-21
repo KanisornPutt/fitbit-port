@@ -69,7 +69,7 @@
 
 ## 0.14 — Self-hosted: your own private copy (user, 2026-12-21)
 
-**Requirements drafted 2026-12-21:** [requirements-release-0.14.md](requirements/requirements-release-0.14.md) (Parts A–F, 8 open questions, with the two architecture drawings). Not approved, not built.
+**Requirements drafted 2026-12-21:** [requirements-release-0.14.md](requirements/requirements-release-0.14.md) (Parts A–G, with the two architecture drawings; Q1/Q3/Q5/Q6/Q8 answered 2026-12-21, Q2/Q4/Q7 open). Not approved, not built.
 
 Release line **0.14 "Self-hosted"**: the app packaged with Docker and run on a server only you can reach (over Tailscale), for personal use (Docker stages from the deployment plan). Before or alongside it, from the 2026-12-21 project review:
 
