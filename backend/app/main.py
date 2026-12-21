@@ -6,6 +6,7 @@ from datetime import datetime, timedelta
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from fastapi import FastAPI
 
+from app.api import app_info as app_info_router
 from app.api import auth as auth_router
 from app.api import backup as backup_router
 from app.api import chat as chat_router
@@ -115,10 +116,10 @@ app = FastAPI(title="FitBit Port API", version="0.1.0", lifespan=lifespan)
 
 
 # CSRF guard for this local, cookie-less API: a web page in the same browser could
-# otherwise POST to localhost:8000. Requests that change data must come from this
+# otherwise POST to this machine's own port. Requests that change data must come from this
 # app's own pages (or from tools with no Origin at all, like curl, tests and MCP).
 # The list comes from ALLOWED_ORIGINS in .env (see app.origins), read once at start-up.
-_LOCAL_ORIGINS = parse_allowed_origins(settings.allowed_origins, settings.frontend_url)
+_LOCAL_ORIGINS = parse_allowed_origins(settings.allowed_origins, settings.frontend_url, settings.public_url)
 
 
 @app.middleware("http")
@@ -142,6 +143,7 @@ async def hold_writes_during_maintenance(request, call_next):
 
 
 app.include_router(auth_router.router)
+app.include_router(app_info_router.router)
 app.include_router(data_router.router)
 app.include_router(backup_router.router)
 app.include_router(logs_router.router)

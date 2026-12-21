@@ -16,6 +16,7 @@ import { type AuthStatus, connectionState, expiryCountdown, notifyExpiryIfDue } 
 import { ChatProvider, useChat } from './coach/ChatProvider'
 import { CoachFab, CoachSheet, DockedPanel, useDock } from './coach/CoachPanel'
 import { Icon } from './icons'
+import { ServerBanner } from './ServerBanner'
 
 async function fetchAuthStatus() {
   const res = await fetch('/auth/status')
@@ -222,6 +223,7 @@ function ShellFrame() {
       </main>
       {dock.docked && <DockedPanel />}
       <TabBar />
+      <ServerBanner />
       <CoachSheet />
       <CoachFab />
     </div>

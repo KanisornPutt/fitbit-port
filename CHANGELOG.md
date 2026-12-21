@@ -2,6 +2,23 @@
 
 All notable changes to FitBit Port. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased] — 0.14.0 "Self-hosted", Parts A and B
+
+The app is ready to run on a server, and runs in Docker. Requirements: [requirements-release-0.14.md](docs/requirements/requirements-release-0.14.md). Guide: [self-hosting.md](docs/guides/self-hosting.md).
+
+### Added
+- **"Can't reach FitBit Port" banner.** When the server stops answering, a banner at the top says so with a Retry button, keeps checking, and clears itself (refreshing the page's data) when the server is back. Pages keep their own error states.
+- **Add to Home Screen (PWA).** A web app manifest and icons (a placeholder "FP" monogram for now), so the app opens full screen from the phone's home screen. A small service worker shows an offline page when the server can't be reached; it never stores API answers, so no health data is kept by the browser.
+- **Server mode** (`DEPLOY_MODE=server`). Hides what only works on a desktop: the background-service switch, choosing the backup folder and the "Show in folder" buttons (their API routes answer 404). Restore and Takeout import take an uploaded file instead (`UPLOAD_MAX_MB`, 2048 by default). Settings shows "Running on a server". `TIMEZONE` is required in server mode.
+- **`PUBLIC_URL`** sets the Google redirect URI, the frontend URL and an extra allowed origin from one address. Local defaults are unchanged.
+- **`backend/.env.example`** lists every setting with a comment; a test keeps it complete. Another test refuses new hard-coded `localhost` addresses outside the defaults.
+- **Docker.** `backend/Dockerfile` (uv, non-root, the `claude` bundled in `claude-agent-sdk`), `frontend/Dockerfile` (the built app on nginx: `/api`, `/auth`, `/sync` and `/health` proxied, an unbuffered chat stream, security headers, gzip), and `compose.yaml` (one `/data` volume, secrets only from a host `.env`, nginx on `127.0.0.1` only, health checks). `make up` / `make down`; `make images-multiarch` for amd64 + arm64.
+- **Smoke end-to-end test.** Playwright, `make e2e` against the demo and `make e2e-docker` against the built containers (its own project and volume), at phone and desktop widths.
+- `GET /api/app-info` (deploy mode and version).
+
+### Fixed
+- The Vite dev server now proxies `/health`.
+
 ## [0.13.0] — 2026-12-20
 
 Your heart rate, read closely. Heart rate through the day on Vitals; heart rate, zones 1–5 and heart load for every workout; heart load as a weekly measure on Today, Activity and Insights, read against recovery; a clear "coach is writing" state; and phone fixes. Requirements: [requirements-daytime-heart-rate.md](docs/requirements/requirements-daytime-heart-rate.md), [requirements-activity-heart-rate.md](docs/requirements/requirements-activity-heart-rate.md), [requirements-coach-writing.md](docs/requirements/requirements-coach-writing.md), [requirements-heart-load.md](docs/requirements/requirements-heart-load.md).

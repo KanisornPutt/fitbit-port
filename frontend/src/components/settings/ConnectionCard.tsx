@@ -3,6 +3,7 @@
 
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useId, useRef, useState } from 'react'
+import { useAppInfo } from '../../lib/appInfo'
 import { formatNumber } from '../../lib/format'
 import { Button, Card, StatusPill } from '../ui'
 import { Modal } from './Modal'
@@ -117,6 +118,7 @@ export function ConnectionCard({
   accountKnown?: boolean
 }) {
   const client = useQueryClient()
+  const { isServer } = useAppInfo()
   const [confirming, setConfirming] = useState(false)
   const disconnect = useMutation({
     mutationFn: disconnectGoogle,
@@ -226,6 +228,7 @@ export function ConnectionCard({
           )
         }
       />
+      {isServer && <p className="m-0 mt-4 text-sm text-fg-muted">Running on a server</p>}
       {(state?.kind === 'ok' || state?.kind === 'expiring') && notificationsSupported() && <ExpiryNotifyToggle />}
       {confirming && (
         <DisconnectDialog

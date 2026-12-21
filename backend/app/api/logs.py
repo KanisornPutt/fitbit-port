@@ -10,6 +10,7 @@ from pathlib import Path
 
 from fastapi import APIRouter, HTTPException
 
+from app.api.app_info import SERVER_MODE_MESSAGE, require_local
 from app.api.backup import _opener
 from app.config import log_dir_path, settings
 
@@ -28,6 +29,8 @@ def _log_files(folder: Path) -> list[Path]:
 
 
 def _reveal_unavailable() -> str | None:
+    if settings.deploy_mode == "server":
+        return SERVER_MODE_MESSAGE
     if not settings.sync_enabled:
         return "Opening folders is turned off in demo mode."
     if not _opener():
@@ -63,6 +66,7 @@ def get_logs() -> dict:
 @router.post("/reveal")
 def reveal_logs() -> dict:
     """Open the log folder in the OS file manager (fixed argv, no user input)."""
+    require_local()
     reason = _reveal_unavailable()
     if reason:
         raise HTTPException(status_code=501, detail=reason)

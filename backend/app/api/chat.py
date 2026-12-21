@@ -2,7 +2,7 @@
 server-sent events; `GET /api/chat/usage` lists the usage log (counts and timings,
 never text). The conversations themselves are kept locally so they can be reopened,
 searched and deleted (R4-15), and the coach's proposed writes wait for the user's
-confirmation here (R4-14). Like the rest of the API it is only meant for localhost."""
+confirmation here (R4-14). Like the rest of the API it is only meant for a trusted network."""
 
 import json
 import re

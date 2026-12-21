@@ -1,6 +1,7 @@
 /* Logs (requirements-logging RL-05): where the app's log files are, how big they are, Show in
    folder, and one Delete all logs button. No folder setting and no options (D1, D3). */
 
+import { useAppInfo } from '../../lib/appInfo'
 import { useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { plural } from '../../lib/format'
@@ -73,6 +74,7 @@ export function DeleteDialog({ running, error, onCancel, onConfirm }: { running:
 }
 
 export function LogsCard() {
+  const { isServer } = useAppInfo()
   const client = useQueryClient()
   const logs = useQuery({ queryKey: ['logs'], queryFn: fetchLogs })
   const [confirming, setConfirming] = useState(false)
@@ -142,11 +144,13 @@ export function LogsCard() {
               <Button type="button" onClick={copy} disabled={!data} className="min-h-11 py-0 text-sm">
                 {copied ? 'Copied' : 'Copy path'}
               </Button>
-              <WhyDisabled reason={revealReason} dim={false} wrapperClassName="inline-flex">
-                <Button type="button" onClick={() => reveal.mutate()} disabled={!data || reveal.isPending} className="min-h-11 py-0 text-sm">
-                  Show in folder
-                </Button>
-              </WhyDisabled>
+              {!isServer && (
+                <WhyDisabled reason={revealReason} dim={false} wrapperClassName="inline-flex">
+                  <Button type="button" onClick={() => reveal.mutate()} disabled={!data || reveal.isPending} className="min-h-11 py-0 text-sm">
+                    Show in folder
+                  </Button>
+                </WhyDisabled>
+              )}
               <WhyDisabled reason={deleteReason} dim={false} wrapperClassName="inline-flex">
                 <Button
                   type="button"

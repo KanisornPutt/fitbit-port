@@ -19,3 +19,10 @@ docs/archive/raw/
 
 # Coach evaluation results (R4-20): answers about the demo data, local only
 backend/evals/results/
+
+# Docker host secrets (compose.yaml reads ./.env); never commit
+/.env
+
+# Playwright output (make e2e)
+frontend/test-results/
+frontend/playwright-report/

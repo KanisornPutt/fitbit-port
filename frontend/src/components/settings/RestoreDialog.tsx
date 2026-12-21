@@ -4,6 +4,7 @@
 
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
+import { uploadFile, useAppInfo } from '../../lib/appInfo'
 import { Button, WhyDisabled } from '../ui'
 import { formatBytes } from './BackupCard'
 import { PickerUnavailableError, pickPath } from './BackupFolderRow'
@@ -84,6 +85,7 @@ export function RestoreDialog({
   onGoToWipe?: () => void
   reload?: () => void
 }) {
+  const { isServer } = useAppInfo()
   const list = useQuery({ queryKey: ['restorable-backups'], queryFn: fetchRestorable, gcTime: 0 })
   const [path, setPath] = useState<string | null>(null)
   const [manual, setManual] = useState(false)
@@ -104,6 +106,13 @@ export function RestoreDialog({
       if (e instanceof PickerUnavailableError) setManual(true)
     },
   })
+  const upload = useMutation({
+    mutationFn: (file: File) => uploadFile<{ path: string }>('/api/backup/restore/upload', file),
+    onSuccess: (r) => {
+      choose(r.path)
+      check.mutate(r.path)
+    },
+  })
   const reveal = useMutation({ mutationFn: () => post('/api/backup/reveal', {}, "Couldn't open the folder") })
 
   const choose = (p: string) => {
@@ -112,7 +121,7 @@ export function RestoreDialog({
     check.reset()
     restore.reset()
   }
-  const running = check.isPending || restore.isPending
+  const running = check.isPending || restore.isPending || upload.isPending
   const result = check.data
   const done = restore.data
   const passed = !!result?.ok
@@ -120,7 +129,7 @@ export function RestoreDialog({
   const canRestore = passed && (!needsTick || accepted) && !running && !done
 
   const close = () => (done ? reload() : onClose())
-  const error = pick.isError && !(pick.error instanceof PickerUnavailableError) ? pick.error.message : check.error?.message ?? restore.error?.message ?? null
+  const error = pick.isError && !(pick.error instanceof PickerUnavailableError) ? pick.error.message : upload.error?.message ?? check.error?.message ?? restore.error?.message ?? null
 
   return (
     <Modal title="Restore a backup" onClose={close} busy={running} initialFocusRef={cancelRef}>
@@ -130,13 +139,15 @@ export function RestoreDialog({
             Restored the backup from {formatStamp(done.taken_at)}. Safety backup: <span className="break-all">{done.backup}</span>
           </p>
           <div className="mt-4 flex flex-wrap-reverse justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => reveal.mutate()}
-              className="min-h-11 rounded-full px-[18px] font-semibold text-fg-muted hover:text-fg"
-            >
-              Show in folder
-            </button>
+            {!isServer && (
+              <button
+                type="button"
+                onClick={() => reveal.mutate()}
+                className="min-h-11 rounded-full px-[18px] font-semibold text-fg-muted hover:text-fg"
+              >
+                Show in folder
+              </button>
+            )}
             <Button type="button" onClick={reload} className="min-h-11 py-0">
               Reload the page
             </Button>
@@ -166,6 +177,24 @@ export function RestoreDialog({
                 </li>
               ))}
             </ul>
+            {isServer ? (
+              <div className="mt-2">
+                <label htmlFor="restore-upload" className="block text-sm font-semibold">
+                  Or upload a backup file (.db or .gz)
+                </label>
+                <input
+                  id="restore-upload"
+                  type="file"
+                  accept=".db,.gz"
+                  className="mt-1 block min-h-11 w-full text-sm"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0]
+                    if (file) upload.mutate(file)
+                    e.target.value = ''
+                  }}
+                />
+              </div>
+            ) : (
             <div className="mt-2 flex flex-wrap items-center gap-2">
               <button
                 type="button"
@@ -176,7 +205,11 @@ export function RestoreDialog({
               </button>
               {path && !list.data?.backups.some((b) => b.path === path) && <span className="min-w-0 break-all text-sm">{path}</span>}
             </div>
-            {manual && (
+            )}
+            {isServer && path && !list.data?.backups.some((b) => b.path === path) && (
+              <p className="m-0 mt-1 min-w-0 text-sm break-all">{path}</p>
+            )}
+            {manual && !isServer && (
               <div className="mt-2">
                 <label htmlFor="restore-path" className="block text-sm font-semibold">
                   File picker isn't available here. Type the path of the backup
@@ -196,6 +229,7 @@ export function RestoreDialog({
             )}
           </fieldset>
 
+          {upload.isPending && <p role="status" className="m-0 mt-3 text-sm text-fg-muted">Uploading…</p>}
           {check.isPending && <p role="status" className="m-0 mt-3 text-sm text-fg-muted">Checking the backup…</p>}
           {result && !result.ok && (
             <div role="alert" className="mt-3 rounded-xl bg-attention-bg px-3.5 py-2.5 text-sm font-semibold text-attention-text">

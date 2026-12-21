@@ -29,6 +29,8 @@ export default defineConfig({
       '/api': apiTarget,
       '/auth': apiTarget,
       '/sync': apiTarget,
+      // The "can't reach" banner probes /health (0.14, D-A1).
+      '/health': apiTarget,
     },
   },
 })

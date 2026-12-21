@@ -1,4 +1,4 @@
-.PHONY: dev sync sleep-refetch mcp test eval install check demo demo-stop service-install service-uninstall service-render service-on service-off
+.PHONY: dev sync sleep-refetch mcp test eval install check demo demo-stop service-install service-uninstall service-render service-on service-off e2e e2e-docker up down images-multiarch
 
 install:
 	cd backend && uv sync --all-extras
@@ -94,3 +94,41 @@ service-uninstall:
 	-systemctl --user disable $(SERVICE_NAME)
 	rm -f $(SERVICE_DIR)/$(SERVICE_NAME)
 	systemctl --user daemon-reload
+
+# Smoke end-to-end test (R14-A08): Playwright in the installed Google Chrome against `make demo`
+# (synthetic data, coach off). Starts the demo if it isn't running, and stops it again after.
+e2e:
+	@started=0; \
+	if ! curl -sf -o /dev/null http://localhost:8001/health; then $(MAKE) --no-print-directory demo && started=1; \
+		for i in $$(seq 1 60); do curl -sf -o /dev/null http://localhost:5174/ && curl -sf -o /dev/null http://localhost:8001/health && break; sleep 1; done; fi; \
+	cd frontend && E2E_BASE_URL=http://localhost:5174 pnpm exec playwright test; rc=$$?; \
+	cd $(CURDIR); if [ $$started = 1 ]; then $(MAKE) --no-print-directory demo-stop; fi; exit $$rc
+
+# The same smoke test against the built containers (D-B7): its own compose project and
+# volume (fitbit-port-smoke, nginx on 127.0.0.1:8090), the demo's synthetic database, no
+# secrets, sync and coach off. Removes its containers and volume afterwards.
+SMOKE := docker compose -p fitbit-port-smoke -f compose.yaml -f deploy/compose.smoke.yaml
+SMOKE_SEED_DIR := $(CURDIR)/backend/data/smoke-seed
+e2e-docker:
+	mkdir -p $(SMOKE_SEED_DIR)
+	cd backend && uv run python scripts/seed_demo.py --out $(SMOKE_SEED_DIR)/demo.db
+	chmod 777 $(SMOKE_SEED_DIR) && chmod 666 $(SMOKE_SEED_DIR)/demo.db
+	SMOKE_SEED_DIR=$(SMOKE_SEED_DIR) $(SMOKE) up -d --build --wait
+	@cd frontend && E2E_BASE_URL=http://localhost:8090 pnpm exec playwright test; rc=$$?; \
+	cd $(CURDIR) && SMOKE_SEED_DIR=$(SMOKE_SEED_DIR) $(SMOKE) down -v; exit $$rc
+
+# Docker (ways 2 and 3 in docs/guides/self-hosting.md). Secrets come from ./.env (chmod 600).
+up:
+	@test -f .env || { echo "No .env next to compose.yaml. Run: cp deploy/docker.env.example .env && chmod 600 .env, then fill it in."; exit 1; }
+	docker compose up -d --build
+	@echo "FitBit Port in Docker: http://localhost:$${WEB_PORT:-8080}  (make down to stop; data stays in the fitbit-data volume)"
+
+down:
+	docker compose down
+
+# Build both images for amd64 (this PC) and arm64 (the Oracle VM) without running them (D-B8).
+# Needs a buildx builder that can do arm64 (QEMU binfmt, or a native arm64 machine).
+PLATFORMS ?= linux/amd64,linux/arm64
+images-multiarch:
+	docker buildx build --platform $(PLATFORMS) -t fitbit-port-backend:multiarch backend
+	docker buildx build --platform $(PLATFORMS) -t fitbit-port-web:multiarch frontend

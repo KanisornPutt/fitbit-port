@@ -11,6 +11,7 @@ import { Button, Card, ProgressBar, StatusPill, WhyDisabled } from '../ui'
 import { TakeoutImportSection } from './TakeoutImportSection'
 import { CARD_CONTAINER, ZoneRow } from './Zones'
 import { fetchService } from './serviceApi'
+import { useAppInfo } from '../../lib/appInfo'
 import { dataTypeLabel, errorSummary } from './settingsLogic'
 
 export const MIN_DAYS = 1
@@ -130,9 +131,16 @@ export function HistoryCard({ onGoToWipe }: { onGoToWipe?: () => void } = {}) {
     queryFn: fetchSyncHistory,
     refetchInterval: (q) => (q.state.data?.running ? 2000 : false),
   })
-  // The service endpoint 404s in demo mode (null), the same signal ServiceSwitch uses.
-  const service = useQuery({ queryKey: ['service'], queryFn: fetchService, retry: false })
-  const demo = service.data === null
+  // The service endpoint 404s in demo mode (null), the same signal ServiceSwitch uses. On a
+  // server (0.14, D-A3) it 404s too, so it isn't asked there and the card stays enabled.
+  const appInfo = useAppInfo()
+  const service = useQuery({
+    queryKey: ['service'],
+    queryFn: fetchService,
+    retry: false,
+    enabled: !appInfo.isPending && !appInfo.isServer,
+  })
+  const demo = !appInfo.isServer && service.data === null
 
   const data = history.data
   // "What was added" shows only after a fetch this page watched finish; a reload forgets it.

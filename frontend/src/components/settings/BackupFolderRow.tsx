@@ -4,6 +4,7 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
+import { useAppInfo } from '../../lib/appInfo'
 import { plural } from '../../lib/format'
 import { Button, WhyDisabled } from '../ui'
 import { formatBytes, type BackupStatus } from './BackupCard'
@@ -120,6 +121,7 @@ export function MoveDialog({
 
 export function BackupFolderRow({ status }: { status: BackupStatus }) {
   const client = useQueryClient()
+  const { isServer } = useAppInfo()
   const info = useQuery({ queryKey: ['backup-folder'], queryFn: fetchFolderInfo })
   const [manual, setManual] = useState(false)
   const [typed, setTyped] = useState('')
@@ -202,6 +204,7 @@ export function BackupFolderRow({ status }: { status: BackupStatus }) {
         </>
       }
       right={
+        isServer ? null : (
         <>
           <div className="mt-2 flex flex-wrap items-center gap-2">
             <Button type="button" onClick={() => pick.mutate()} disabled={busy} className="min-h-11 py-0 text-sm">
@@ -268,6 +271,7 @@ export function BackupFolderRow({ status }: { status: BackupStatus }) {
             />
           )}
         </>
+        )
       }
     />
   )

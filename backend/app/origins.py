@@ -18,9 +18,9 @@ DEFAULT_ALLOWED_ORIGINS = tuple(
 _ORIGIN_RE = re.compile(r"^https?://(\[[0-9A-Fa-f:.]+\]|[A-Za-z0-9.-]+)(:\d{1,5})?$")
 
 
-def parse_allowed_origins(raw: str, frontend_url: str) -> frozenset[str]:
+def parse_allowed_origins(raw: str, frontend_url: str, extra: str = "") -> frozenset[str]:
     """The allowed set: the `raw` comma-separated list (or the default list when blank),
-    always plus `frontend_url` (D-A2). Malformed items are skipped with a warning (RA-02)."""
+    always plus `frontend_url` (D-A2) and `extra` (`PUBLIC_URL`, when set). Malformed items are skipped with a warning (RA-02)."""
     items = [item.strip().rstrip("/") for item in raw.split(",")]
     items = [item for item in items if item]
     if not items:
@@ -32,4 +32,6 @@ def parse_allowed_origins(raw: str, frontend_url: str) -> frozenset[str]:
         else:
             logger.warning("ALLOWED_ORIGINS: skipped %r (expected http(s)://host[:port])", item)
     allowed.add(frontend_url.strip().rstrip("/"))
+    if extra.strip():
+        allowed.add(extra.strip().rstrip("/"))
     return frozenset(allowed)

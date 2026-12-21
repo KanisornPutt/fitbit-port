@@ -10,6 +10,7 @@ import { Button, WhyDisabled } from '../ui'
 import { formatBytes } from './BackupCard'
 import { Modal } from './Modal'
 import { ZoneRow } from './Zones'
+import { useAppInfo } from '../../lib/appInfo'
 import { PickerUnavailableError, pickPath } from './BackupFolderRow'
 
 export type MinuteDetailChoice = { years: number; cutoff: string; rows: number; approx_bytes_freed: number }
@@ -164,6 +165,7 @@ function BringBackDialog({
 }
 
 function BringBackSection({ backups, freed, onDone }: { backups: RestorableBackup[]; freed: boolean; onDone: () => void }) {
+  const { isServer } = useAppInfo()
   const [target, setTarget] = useState<string | null>(null)
   const [manual, setManual] = useState(false)
   const [typed, setTyped] = useState('')
@@ -224,6 +226,7 @@ function BringBackSection({ backups, freed, onDone }: { backups: RestorableBacku
       ) : (
         <p className="m-0 mt-2 text-sm text-fg-muted">No kept-forever backups found in the backup folder.</p>
       )}
+      {!isServer && (
       <div className="mt-2 flex flex-wrap items-center gap-2">
         {/* Not freed yet: WhyDisabled keeps the button hoverable and focusable for its tooltip. */}
         <WhyDisabled
@@ -239,7 +242,8 @@ function BringBackSection({ backups, freed, onDone }: { backups: RestorableBacku
           </button>
         </WhyDisabled>
       </div>
-      {manual && (
+      )}
+      {(manual || isServer) && (
         <form
           className="mt-2 flex flex-wrap items-center gap-2"
           onSubmit={(e) => {
@@ -462,6 +466,7 @@ function ConfirmDialog({
 }
 
 export function MinuteDetailSection() {
+  const { isServer } = useAppInfo()
   const client = useQueryClient()
   const detail = useQuery({ queryKey: ['minute-detail'], queryFn: fetchMinuteDetail })
   const [years, setYears] = useState(1)
@@ -629,9 +634,11 @@ export function MinuteDetailSection() {
                 {done.backup}
               </code>
               <span className="mt-2 flex flex-wrap items-center gap-2">
-                <Button type="button" onClick={() => reveal.mutate()} disabled={reveal.isPending} className="min-h-11 py-0 text-sm">
-                  Show in folder
-                </Button>
+                {!isServer && (
+                  <Button type="button" onClick={() => reveal.mutate()} disabled={reveal.isPending} className="min-h-11 py-0 text-sm">
+                    Show in folder
+                  </Button>
+                )}
                 <button
                   type="button"
                   onClick={() => done.backup && copyPath(done.backup)}

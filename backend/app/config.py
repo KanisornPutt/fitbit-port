@@ -1,5 +1,8 @@
 from pathlib import Path
+from typing import Literal
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
@@ -14,6 +17,15 @@ class Settings(BaseSettings):
     google_client_secret: str = ""
     google_oauth_redirect_uri: str = "http://localhost:8000/auth/callback"
     frontend_url: str = "http://localhost:5173"
+    public_url: str = ""
+    """Where the app is reached from outside (env `PUBLIC_URL`, e.g. `https://vm.tailnet.ts.net`,
+    trailing slash stripped). When set it fills `google_oauth_redirect_uri` (+ `/auth/callback`)
+    and `frontend_url`, unless those are set explicitly, and is added to the allowed origins."""
+    deploy_mode: Literal["local", "server"] = "local"
+    """`server` hides what only works on a desktop (service switch, pickers, "Show in folder")
+    and makes `TIMEZONE` required. Env `DEPLOY_MODE`."""
+    upload_max_mb: int = 2048
+    """Largest backup or Takeout upload accepted, in MB (env `UPLOAD_MAX_MB`)."""
     allowed_origins: str = ""
     """Web origins allowed to send data-changing requests (env `ALLOWED_ORIGINS`), comma
     separated, e.g. `http://localhost:5173,http://localhost:5174`. Blank means the default
@@ -95,6 +107,26 @@ class Settings(BaseSettings):
     """Fernet key for encrypting the token row when the OS keyring is unavailable.
     Generate with: python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
     """
+
+    @model_validator(mode="after")
+    def _derive_from_public_url_and_check_server(self) -> "Settings":
+        public = self.public_url.strip().rstrip("/")
+        object.__setattr__(self, "public_url", public)
+        if public:
+            if "google_oauth_redirect_uri" not in self.model_fields_set:
+                object.__setattr__(self, "google_oauth_redirect_uri", public + "/auth/callback")
+            if "frontend_url" not in self.model_fields_set:
+                object.__setattr__(self, "frontend_url", public)
+        if self.deploy_mode == "server":
+            if "timezone" not in self.model_fields_set:
+                raise ValueError("TIMEZONE must be set when DEPLOY_MODE=server")
+            try:
+                ZoneInfo(self.timezone)
+            except (ZoneInfoNotFoundError, ValueError) as exc:
+                raise ValueError(
+                    f"TIMEZONE {self.timezone!r} is not a valid time zone name (DEPLOY_MODE=server)"
+                ) from exc
+        return self
 
 
 settings = Settings()

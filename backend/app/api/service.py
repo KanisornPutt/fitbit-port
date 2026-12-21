@@ -4,6 +4,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from app import service_control
+from app.api.app_info import require_local
 from app.config import SYNC_DISABLED_MESSAGE, settings
 
 router = APIRouter(prefix="/api/service", tags=["service"])
@@ -14,6 +15,7 @@ class ServiceUpdate(BaseModel):
 
 
 def _require_real_mode() -> None:
+    require_local()
     if not settings.sync_enabled:
         raise HTTPException(status_code=404, detail=SYNC_DISABLED_MESSAGE)
 

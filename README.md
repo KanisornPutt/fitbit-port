@@ -101,6 +101,7 @@ Full-page screenshots in the order of the tabs (demo data, dark theme, 1440 px w
 
 - [Release process](docs/guides/release-process.md): bump the version, update the changelog, tag and publish a GitHub Release
 - [Backup and restore](docs/guides/backup-restore.md): the local SQLite backups and how to restore one
+- [Self-hosting](docs/guides/self-hosting.md): the three ways to run it (one machine without Docker, Docker on one machine, Docker on a server) and `make up`
 - [Background service](docs/guides/background-service.md): run the backend as a user service so sync continues when the dashboard is closed
 - [Demo mode](docs/guides/demo-mode.md): `make demo` runs the app on synthetic data with sync off, for screenshots and demos
 - [Sync performance](docs/guides/sync-performance.md): per-job look-back, parallel jobs, per-minute heart rate and its one-time migration

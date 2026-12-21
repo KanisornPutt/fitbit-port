@@ -6,6 +6,7 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useId, useState } from 'react'
+import { uploadFile, useAppInfo } from '../../lib/appInfo'
 import { formatShortDate, parseDateKey } from '../../lib/dates'
 import { Button, ProgressBar, StatusPill, WhyDisabled } from '../ui'
 import { ZoneRow } from './Zones'
@@ -113,6 +114,8 @@ export function TakeoutImportSection({
   disabledReason?: string | null
 }) {
   const client = useQueryClient()
+  const { isServer } = useAppInfo()
+  const uploadId = useId()
   const pathId = useId()
   const [paths, setPaths] = useState<string[]>([])
   const [manual, setManual] = useState(false)
@@ -139,6 +142,10 @@ export function TakeoutImportSection({
     onError: (e) => {
       if (e instanceof PickerUnavailable) setManual(true)
     },
+  })
+  const upload = useMutation({
+    mutationFn: (file: File) => uploadFile<{ paths: string[] }>('/api/takeout/upload', file),
+    onSuccess: (r) => runCheck(r.paths),
   })
   const start = useMutation({
     mutationFn: startTakeoutImport,
@@ -182,7 +189,7 @@ export function TakeoutImportSection({
       : asks && !confirmed
         ? 'Confirm the export is yours first.'
         : null
-  const errorText = [pick, check, start, stop].find((m) => m.isError && !(m.error instanceof PickerUnavailable))
+  const errorText = [upload, pick, check, start, stop].find((m) => m.isError && !(m.error instanceof PickerUnavailable))
     ?.error as Error | undefined
 
   let pill = null
@@ -191,7 +198,7 @@ export function TakeoutImportSection({
   else if (finished && live?.status === 'stopped') pill = <StatusPill status="warn" icon="alert">Stopped</StatusPill>
   else if (finished && live?.status === 'failed') pill = <StatusPill status="warn" icon="alert">Not finished</StatusPill>
 
-  const busy = pick.isPending || check.isPending || start.isPending
+  const busy = pick.isPending || check.isPending || start.isPending || upload.isPending
 
   return (
     <ZoneRow
@@ -211,7 +218,31 @@ export function TakeoutImportSection({
       }
       right={
         <>
-          {!running && (
+          {!running && isServer && (
+            <div>
+              <label htmlFor={uploadId} className="block text-sm font-semibold text-fg">
+                Upload the export (.zip)
+              </label>
+              <input
+                id={uploadId}
+                type="file"
+                accept=".zip"
+                disabled={busy || !!disabledReason}
+                className="mt-1 block min-h-11 w-full text-sm"
+                onChange={(e) => {
+                  const file = e.target.files?.[0]
+                  if (file) upload.mutate(file)
+                  e.target.value = ''
+                }}
+              />
+              {upload.isPending && (
+                <p role="status" className="m-0 mt-2 text-sm text-fg-muted">
+                  Uploading…
+                </p>
+              )}
+            </div>
+          )}
+          {!running && !isServer && (
             <div className="flex flex-wrap items-center gap-3">
               <WhyDisabled reason={disabledReason} dim={false}>
                 <Button type="button" disabled={busy} onClick={() => pick.mutate('zip')}>
@@ -225,13 +256,13 @@ export function TakeoutImportSection({
               </WhyDisabled>
             </div>
           )}
-          {!running && (
+          {!running && !isServer && (
             <p className="m-0 mt-2 max-w-[60ch] text-sm text-fg-muted">
               Choose the .zip as downloaded, or several parts at once if Google split it, or the extracted folder.
             </p>
           )}
 
-          {manual && !running && (
+          {manual && !running && !isServer && (
             <div className="mt-3">
               <label htmlFor={pathId} className="block text-sm font-semibold text-fg">
                 The picker isn't available here. Type the path (one per line)

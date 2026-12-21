@@ -40,7 +40,7 @@ function setup(o: Opts = {}, props: { disabledReason?: string | null } = {}) {
       <TakeoutImportSection onGoToWipe={onGoToWipe} {...props} />
     </QueryClientProvider>,
   )
-  return { fetchMock, onGoToWipe, client }
+  return { fetchMock, onGoToWipe, client, setStatus: (next: TakeoutStatus) => { status = next } }
 }
 
 const bodyOf = (m: ReturnType<typeof setup>['fetchMock'], url: string) =>
@@ -129,15 +129,17 @@ describe('TakeoutImportSection', () => {
   })
 
   it('shows what was added when an import it watched finishes, and refreshes the data', async () => {
-    const { client } = setup()
+    const { client, setStatus } = setup()
     const refresh = vi.spyOn(client, 'invalidateQueries')
     choose()
     fireEvent.click(await screen.findByRole('button', { name: 'Import' }))
     await screen.findByRole('progressbar')
-    client.setQueryData(['takeout-status'], {
+    const done = {
       ...idle, status: 'done', fraction: 1,
       last_result: { lines: ['3 days of steps', '1 sleep'], types: [], finished_at: '2026-12-13T10:00:00Z' },
-    } satisfies TakeoutStatus)
+    } satisfies TakeoutStatus
+    setStatus(done)
+    client.setQueryData(['takeout-status'], done)
     expect(await screen.findByText(/Done\. Added: 3 days of steps, 1 sleep\./)).toBeTruthy()
     expect(screen.getByText('Imported')).toBeTruthy()
     await waitFor(() => expect(refresh).toHaveBeenCalledWith())
@@ -182,6 +184,6 @@ describe('TakeoutImportSection', () => {
     const btn = await screen.findByRole('button', { name: 'Choose export…' })
     expect(btn.getAttribute('aria-disabled')).toBe('true')
     fireEvent.click(btn)
-    expect(fetchMock.mock.calls.length).toBe(0)
+    expect(fetchMock.mock.calls.filter((c) => c[0] !== '/api/app-info').length).toBe(0)
   })
 })

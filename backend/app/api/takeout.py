@@ -3,10 +3,11 @@
 import asyncio
 from typing import Literal
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, StrictBool
 
-from app import backup, backup_folder, maintenance
+from app import backup, backup_folder, maintenance, uploads
+from app.api.app_info import require_local
 from app.config import settings
 from app.sync.takeout import job
 from app.sync.takeout.reader import FormatChanged, TakeoutError
@@ -28,6 +29,7 @@ class PickBody(BaseModel):
 @router.post("/pick")
 async def pick(body: PickBody | None = None) -> dict:
     """Native file picker: one or more Takeout .zip parts, or the extracted folder."""
+    require_local()
     _demo_guard()
     kind = (body.kind if body else "zip")
     try:
@@ -99,6 +101,14 @@ async def start_import(body: ImportBody) -> dict:
 @router.get("/status")
 def status() -> dict:
     return job.status()
+
+
+@router.post("/upload")
+async def upload(request: Request, name: str) -> dict:
+    """Receive a Takeout .zip (raw body) for importing on a server (R14-A06)."""
+    _demo_guard()
+    path = await uploads.save_upload(request, "takeout", name)
+    return {"paths": [str(path)]}
 
 
 @router.post("/stop")

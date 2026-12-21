@@ -65,7 +65,7 @@ describe('ConnectionCard disconnect', () => {
     vi.stubGlobal('fetch', fetchMock)
     wrap(<ConnectionCard state={{ kind: 'ok', ageDays: 1, daysLeft: 6 }} loading={false} accountKnown />)
     fireEvent.click(screen.getByRole('button', { name: 'Disconnect' }))
-    expect(fetchMock).not.toHaveBeenCalled()
+    expect(fetchMock.mock.calls.filter((c) => c[0] !== '/api/app-info')).toHaveLength(0)
     await screen.findByRole('dialog', { name: 'Disconnect Google Health?' })
     fireEvent.click(screen.getAllByRole('button', { name: 'Disconnect' }).at(-1)!)
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/auth/disconnect', { method: 'POST' }))

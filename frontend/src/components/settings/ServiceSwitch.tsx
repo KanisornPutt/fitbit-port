@@ -4,6 +4,7 @@
    backend itself, so the page says so and polling stops. Hidden in demo mode. */
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useAppInfo } from '../../lib/appInfo'
 import { WhyDisabled } from '../ui'
 import { ZoneRow } from './Zones'
 import { type ServiceState, fetchService, setService } from './serviceApi'
@@ -17,7 +18,8 @@ const STATE_TEXT: Record<ServiceState, string> = {
 
 export function ServiceSwitch({ stopping, onStopping }: { stopping: boolean; onStopping: () => void }) {
   const client = useQueryClient()
-  const query = useQuery({ queryKey: ['service'], queryFn: fetchService, enabled: !stopping, retry: false })
+  const { isServer } = useAppInfo()
+  const query = useQuery({ queryKey: ['service'], queryFn: fetchService, enabled: !stopping && !isServer, retry: false })
   const change = useMutation({
     mutationFn: setService,
     onSuccess: (data) => {
@@ -25,6 +27,7 @@ export function ServiceSwitch({ stopping, onStopping }: { stopping: boolean; onS
       if (data.stopping) onStopping()
     },
   })
+  if (isServer) return null // a server has no desktop service to switch
   const data = query.data ?? (stopping ? { state: 'off' as const, running: false, served_by_service: true } : query.data)
   if (data === null) return null // demo mode: no service switch
   if (!data) return query.isError ? <ServiceError /> : null

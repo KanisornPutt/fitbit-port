@@ -5,10 +5,11 @@ import sys
 from datetime import datetime
 from typing import Literal
 
-from fastapi import APIRouter, BackgroundTasks, HTTPException
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Request
 from pydantic import BaseModel, StrictBool
 
-from app import backup, backup_folder, backup_schedule, maintenance, restore, retention
+from app import backup, backup_folder, backup_schedule, maintenance, restore, retention, uploads
+from app.api.app_info import require_local
 from app.config import settings
 from app.db.session import get_connection
 
@@ -122,6 +123,7 @@ async def bring_back_minute_detail(body: BringBackBody) -> dict:
 
 
 async def _pick(kind: str) -> dict:
+    require_local()
     if not settings.sync_enabled:
         raise HTTPException(status_code=501, detail="Choosing a folder or file is turned off in demo mode.")
     try:
@@ -163,6 +165,7 @@ class FolderResetBody(BaseModel):
 
 @router.post("/folder/check")
 def check_folder(body: FolderPathBody) -> dict:
+    require_local()
     return backup_folder.check_folder(body.path)
 
 
@@ -175,6 +178,7 @@ def _apply(path: str | None, move: bool) -> dict:
 
 @router.post("/folder/apply")
 async def apply_folder(body: FolderApplyBody) -> dict:
+    require_local()
     if not settings.sync_enabled:
         raise HTTPException(status_code=501, detail="Changing the backup folder is turned off in demo mode.")
     return await asyncio.to_thread(_apply, body.path, body.move)
@@ -182,6 +186,7 @@ async def apply_folder(body: FolderApplyBody) -> dict:
 
 @router.post("/folder/reset")
 async def reset_folder(body: FolderResetBody) -> dict:
+    require_local()
     if not settings.sync_enabled:
         raise HTTPException(status_code=501, detail="Changing the backup folder is turned off in demo mode.")
     return await asyncio.to_thread(_apply, None, body.move)
@@ -194,6 +199,7 @@ def _opener() -> str | None:
 @router.post("/reveal")
 def reveal_backup_folder() -> dict:
     """Open the backups folder in the OS file manager (fixed argv, no user input)."""
+    require_local()
     if not settings.sync_enabled:
         raise HTTPException(status_code=501, detail="Opening folders is turned off in demo mode.")
     opener = _opener()
@@ -266,3 +272,11 @@ async def restore_backup(body: RestoreBody, background: BackgroundTasks) -> dict
 @router.post("/restore/pick-file")
 async def restore_pick_file() -> dict:
     return await _pick("file")
+
+
+@router.post("/restore/upload")
+async def restore_upload(request: Request, name: str) -> dict:
+    """Receive a backup file (raw body) for restoring on a server (R14-A06)."""
+    _refuse_in_demo()
+    path = await uploads.save_upload(request, "restore", name)
+    return {"path": str(path)}
