@@ -1,4 +1,4 @@
-.PHONY: dev sync sleep-refetch mcp test eval install check demo demo-stop service-install service-uninstall service-render service-on service-off e2e e2e-docker up down images-multiarch
+.PHONY: dev sync sleep-refetch mcp test eval install check demo demo-stop service-install service-uninstall service-render service-on service-off e2e e2e-docker up down images-multiarch deploy-update
 
 install:
 	cd backend && uv sync --all-extras
@@ -125,6 +125,11 @@ up:
 
 down:
 	docker compose down
+
+# On the server (R14-C04): backup, check out a release tag, build, restart, health check.
+# Keeps the running version if the build or the start fails. See deploy/update.sh.
+deploy-update:
+	bash deploy/update.sh $(TAG)
 
 # Build both images for amd64 (this PC) and arm64 (the Oracle VM) without running them (D-B8).
 # Needs a buildx builder that can do arm64 (QEMU binfmt, or a native arm64 machine).
