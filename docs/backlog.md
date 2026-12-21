@@ -64,6 +64,8 @@
 
 ## 0.14 — Self-hosted: your own private copy (user, 2026-12-21)
 
+**Requirements drafted 2026-12-21:** [requirements-release-0.14.md](requirements/requirements-release-0.14.md) (Parts A–F, 8 open questions, with the two architecture drawings). Not approved, not built.
+
 Release line **0.14 "Self-hosted"**: the app packaged with Docker and run on a server only you can reach (over Tailscale), for personal use (Docker stages from the deployment plan). Before or alongside it, from the 2026-12-21 project review:
 
 - **Where it runs (user, 2026-12-21): Oracle Cloud Always Free (ARM VM) + Tailscale. No Cloudflare.** No home box. Reasons: the user's main worry is someone stealing the Claude credentials, and with Tailscale the server has no public address or open ports. Cloudflare Tunnel + Access (free, but needs a ~$10/year domain) was declined: a public hostname where one wrong Access rule exposes an app with no login and a coach that spends the user's Claude plan. Revisit Cloudflare only for a machine that can't run Tailscale, and then bring back an app login. Hardening for the doc: two-step login on Oracle, Tailscale and Google; no inbound ports (SSH via `tailscale ssh`); a separate server-only Claude token from `claude setup-token` (revocable on its own), never in the image or git; check the coach can use only its own tools (no shell or file access); automatic security updates; encrypted backups kept off the server.
