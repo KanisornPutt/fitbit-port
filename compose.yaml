@@ -1,0 +1,52 @@
+# FitBit Port in Docker (release 0.14, Part B). Two containers and one data volume:
+#   web      nginx with the built frontend, the only published port, on 127.0.0.1 only (D-B6)
+#   backend  FastAPI + sync scheduler + coach (the bundled `claude`), no published port
+# Secrets come from a .env file next to this one (chmod 600, never in git, never on the
+# volume, never in an image; D-B3). Copy deploy/docker.env.example to .env to start.
+# Run with `make up` / `make down`; guide: docs/guides/self-hosting.md.
+
+name: fitbit-port
+
+services:
+  backend:
+    build:
+      context: ./backend
+    image: fitbit-port-backend:local
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: true
+    environment:
+      DEPLOY_MODE: server
+      DATABASE_URL: sqlite:////data/fitbit.db
+      BACKUP_DIR: /data/backups
+      LOG_DIR: /data/logs
+      PUBLIC_URL: ${PUBLIC_URL:-http://localhost:8080}
+    volumes:
+      - fitbit-data:/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=4).status == 200 else 1)"]
+      interval: 30s
+      timeout: 5s
+      start_period: 30s
+      retries: 3
+
+  web:
+    build:
+      context: ./frontend
+    image: fitbit-port-web:local
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${WEB_PORT:-8080}:8080"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/nginx-health"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+
+volumes:
+  fitbit-data:

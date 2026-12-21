@@ -1,0 +1,14 @@
+# Never in an image: personal data, secrets, local environments (R14-B01).
+data/
+.env
+.env.*
+!.env.example
+.venv/
+**/__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+tests/
+evals/
+notebooks/
+scripts/

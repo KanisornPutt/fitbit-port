@@ -1,0 +1,18 @@
+# Smoke-test overlay for compose.yaml (R14-A08 against the containers, D-B7). Used only by
+# `make e2e-docker`, under its own project name (fitbit-port-smoke), so it gets its own
+# volume and can never touch your real data. Runs on the demo's synthetic database, with
+# Google sync and the coach off, and no secrets at all.
+services:
+  backend:
+    env_file: !reset []
+    environment:
+      TIMEZONE: Asia/Bangkok
+      PUBLIC_URL: http://localhost:8090
+      SYNC_ENABLED: "false"
+      COACH_ENABLED: "false"
+      DATABASE_URL: sqlite:////seed/demo.db
+    volumes:
+      - ${SMOKE_SEED_DIR:?set by make e2e-docker}:/seed
+  web:
+    ports: !override
+      - "127.0.0.1:8090:8080"
