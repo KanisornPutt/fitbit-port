@@ -1,6 +1,6 @@
 # FitBit Port — Requirements: release 0.14 "Self-hosted" (your own private copy)
 
-_Status: **APPROVED 2026-12-21** as recommended (all open questions answered 2026-12-21, plus the ways to run on one machine, D-B10). Nothing built yet. Build branch: `release-0.14` (from `release-0.13`). · Backlog: "0.14 — Self-hosted" section, items 15 and 2 (Testing mode), plus the deployment plan (Docker stages 1–4, phone stage 2.5, cloud stage 3.5)._
+_Status: **APPROVED 2026-12-21** as recommended (all open questions answered 2026-12-21, plus the ways to run on one machine, D-B10). **0.14.0 (Parts A and B) BUILT 2026-12-21** on `release-0.14`; see the build log at the end. Build branch: `release-0.14` (from `release-0.13`). · Backlog: "0.14 — Self-hosted" section, items 15 and 2 (Testing mode), plus the deployment plan (Docker stages 1–4, phone stage 2.5, cloud stage 3.5)._
 
 ## Goal
 
@@ -240,3 +240,65 @@ Also answered 2026-12-21, as recommended:
 - Push notifications and reminders (backlog 29; the PWA is the first step).
 - The desktop app (deployment stage 5).
 - Other coach providers or an API-key mode (backlog 3).
+
+## Build log
+
+### 0.14.0, Parts A and B (2026-12-21, branch `release-0.14`)
+
+Commits: Part A `9be1d3f`, Part B `c328087` (local, not pushed, no version bump).
+
+**Part A**
+- **R14-A01:** `components/ServerBanner.tsx` + `lib/reachability.ts`. A failed query or mutation that isn't a 4xx starts a `/health` probe, and only a failed probe shows the banner. The probe repeats at 3, 6, 12 and then 30 s, plus on coming back online or visible, and a 60 s heartbeat runs while the tab is visible. Recovery refetches the page's data. The banner is a fixed overlay (`role="status"`) with no layout shift. **Found by the smoke test:** Vite didn't proxy `/health`, so in development the probe got `index.html` and the banner could never clear. Fixed in `vite.config.ts`.
+- **R14-A02:** `backend/.env.example` lists every `Settings` field, plus a commented `CLAUDE_CODE_OAUTH_TOKEN`. A test checks that every field is in it.
+- **R14-A03:** `PUBLIC_URL` fills the redirect URI and the frontend URL unless those are set explicitly, and is added to the allowed origins. The local defaults are unchanged.
+- **R14-A04:** a guard test fails on `localhost` or `127.0.0.1` in `backend/app` or `frontend/src` outside `config.py` and `origins.py`.
+- **R14-A05:** `DEPLOY_MODE=server` (`GET /api/app-info` tells the frontend).
+  - **404 routes:** the service switch, the folder pick, check, apply and reset routes, every reveal, and the file pickers.
+  - **Hidden in the UI:** the matching controls. Settings → Connection shows "Running on a server".
+  - **TIMEZONE:** required, and must be a valid zone, or the backend refuses to start.
+  - **Settings → History** no longer reads the service 404 as demo mode on a server.
+- **R14-A06:** `POST /api/backup/restore/upload` and `POST /api/takeout/upload`.
+  - **How they work:** the raw body is streamed to `<data dir>/uploads/` through a temp file. The limit is `UPLOAD_MAX_MB` (413 above it), and there is one file per kind.
+  - **Restore and Takeout:** in server mode both upload, then go on into the existing check → confirm flow.
+- **R14-A07:** the manifest, 192/512/maskable/Apple-touch icons and an offline-page-only `sw.js`. It handles page loads only, network first, and stores only `offline.html`; a test enforces that. It is registered in production builds only.
+  - **Icon (Q7):** the user picked **C · monogram as a placeholder**, to be replaced later. The source is `frontend/scripts/icons/*.svg`; `make-icons.sh` re-renders the PNGs.
+- **R14-A08:** Playwright (`frontend/e2e/smoke.spec.ts`) at phone (Pixel 7) and desktop (1512) widths, in the installed Google Chrome (no browser download).
+  - **What it checks:** every page opens with no console error, Today shows its cards, and the banner shows on 502s and clears on Retry.
+  - **`make e2e`:** runs against `make demo`.
+  - **Allowed console errors:** web-font load failures, and `/api/service`'s intended 404 in demo and server mode.
+
+**Part B**
+- **R14-B01:** `backend/Dockerfile` and `frontend/Dockerfile`, with `.dockerignore` files that keep data, `.env`, tests and the venv out.
+  - **Backend:** Python 3.12 slim (Debian), uv 0.13.9, non-root `app` (uid 10001), `HOME=/data/home`.
+  - **Frontend:** Node 24 build stage, then nginx-unprivileged on 8080.
+  - **Size:** the backend image is 1.16 GB, mostly the bundled `claude`; the web image is 83 MB.
+- **R14-B02:** `compose.yaml`.
+  - **Data and secrets:** one `fitbit-data` volume at `/data`, and a host `.env` (required; template `deploy/docker.env.example`).
+  - **Network:** only `web` publishes a port, on `127.0.0.1:8080`.
+  - **Running:** health checks on both containers, `restart: unless-stopped`, and `web` waits for a healthy backend.
+- **R14-B03:** `frontend/nginx.conf`.
+  - **Routing:** SPA fallback, with `/api`, `/auth`, `/sync` and `/health` proxied.
+  - **Streaming:** `/api/chat` unbuffered; uploads streamed with a 4 GB nginx cap (the backend checks the real limit).
+  - **Headers and caching:** security headers on every location (CSP, nosniff, frame DENY, Referrer-Policy, Permissions-Policy), gzip, immutable `/assets`, no-cache for `index.html`, `sw.js` and the manifest.
+- **R14-B05, first part:** the arm64 `claude-agent-sdk` 0.2.190 wheel bundles an **arm64 glibc `claude`** (checked from the wheel), so Option B works on the Oracle VM. That is why the base is Debian, not Alpine. `make images-multiarch` builds both architectures.
+- **R14-B06:** `docs/guides/self-hosting.md` covers the three ways to run it (D-B10). The README links it.
+- **Smoke test against the containers (D-B7):** `make e2e-docker` runs `compose.yaml` + `deploy/compose.smoke.yaml` under its own project `fitbit-port-smoke`, on port 8090 with its own volume. It uses the demo's synthetic database, no secrets, and sync and the coach off, and removes everything afterwards. **6/6 passed.**
+- **Checked by hand in the containers:**
+  - **User and port:** it runs as uid 10001, and the port is bound to `127.0.0.1` only.
+  - **Server mode:** `/api/app-info` says server, and `/api/service` answers 404.
+  - **Coach binary:** the bundled `claude --version` runs (2.1.337).
+  - **TIMEZONE:** an image started without it refuses to start.
+  - **Banner on a real stop:** stopping the backend container made nginx answer 502, and the banner showed. After `start` it cleared by itself in about 3 s.
+
+**Checks**
+- **`make check`:** 1120 backend and 866 frontend tests pass, plus tsc and the build. **`make e2e`:** 6/6 pass.
+- **ui-check at 375/1512/1920, light and dark:**
+  - **Banner (real backend stop):** no contrast, overflow or tap-target problems, and layout shift ≤ 0.001.
+  - **Server-mode Settings:** no contrast or overflow problems. The tap-target flags are form labels next to 44 px inputs, the same as the existing local-mode flags (Birth date and others).
+  - **Settings layout shift:** about 0.1 on desktop and 0.65 on phone. It is the same in local mode on `release-0.13`, so it isn't new, and it isn't fixed here.
+
+**Not done yet (needs the user)**
+- **R14-B04:** a real coach check in the container (chat, page note, digest) needs a `claude setup-token` token from the user.
+- **R14-B05:** the arm64 image built and smoke-tested under emulation needs QEMU binfmt installed on this PC (`tonistiigi/binfmt`, a privileged container that changes a kernel setting). Otherwise it is checked natively on the VM in 0.14.1.
+- **R14-A07:** Add to Home Screen on the user's iPhone over Tailscale. Service workers need HTTPS, which `tailscale serve` gives. It needs a production build behind Tailscale, for example `make up` + `tailscale serve` to `127.0.0.1:8080`.
+- **Way 1:** `make dev` and the background service still work: the defaults are unchanged and the tests pass. The running service on :8000 has **not** been restarted onto `release-0.14`.
