@@ -1,6 +1,6 @@
 # FitBit Port — Requirements: release 0.14 "Self-hosted" (your own private copy)
 
-_Status: **DRAFT 2026-12-21**; your answers to Q1, Q5, Q6 and Q8 recorded 2026-12-21 (plus the ways to run on one machine, D-B10). Q2, Q4 and Q7 still open. Not approved, nothing built. Build branch: `release-0.14` (from `release-0.13`). · Backlog: "0.14 — Self-hosted" section, items 15 and 2 (Testing mode), plus the deployment plan (Docker stages 1–4, phone stage 2.5, cloud stage 3.5)._
+_Status: **APPROVED 2026-12-21** as recommended (all open questions answered 2026-12-21, plus the ways to run on one machine, D-B10). Nothing built yet. Build branch: `release-0.14` (from `release-0.13`). · Backlog: "0.14 — Self-hosted" section, items 15 and 2 (Testing mode), plus the deployment plan (Docker stages 1–4, phone stage 2.5, cloud stage 3.5)._
 
 ## Goal
 
@@ -208,11 +208,11 @@ Answered 2026-12-21:
   - **0.14.1:** Parts C, E and F. Live on Oracle, Google sign-in on the server, CI.
   - **0.14.2:** Parts D and G. This PC's copy, `make dev-copy`, MCP through the tailnet.
 
-Still open:
+Also answered 2026-12-21, as recommended:
 
-2. **Testing mode:** try Personal mode on a throwaway project during 0.14 (D-E2)? _Recommended: yes._
-4. **Redirect over `.ts.net`:** test it once and use it if Google accepts it? _Recommended: yes, the tunnel stays the documented fallback._
-7. **PWA icon:** pick from 2–3 mockups (heart, sleep moon, monogram)? _Recommended: yes, at build time._
+- **Q2 — Testing mode:** try Personal mode on a throwaway Google Cloud project during 0.14 (D-E2); move the real setup only if it works for the Health scopes.
+- **Q4 — Redirect over `.ts.net`:** test it once and use it if Google accepts it; the SSH tunnel stays the documented fallback.
+- **Q7 — PWA icon:** pick from 2–3 mockups (heart, sleep moon, monogram) at build time.
 
 ## Build order
 
