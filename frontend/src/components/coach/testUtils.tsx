@@ -6,7 +6,7 @@ import { render } from '@testing-library/react'
 import type { ReactElement } from 'react'
 import { MemoryRouter } from 'react-router'
 import { vi } from 'vitest'
-import { ChatProvider } from './ChatProvider'
+import { ChatProvider, useChat } from './ChatProvider'
 
 const enc = new TextEncoder()
 const frame = (name: string, data: unknown) => `event: ${name}\ndata: ${JSON.stringify(data)}\n\n`
@@ -25,7 +25,7 @@ export function sseResponse(events: SseEvent[], status = 200) {
 }
 
 /** A stream the test feeds by hand; aborting the request errors it, as fetch would. */
-export function liveSse(signal?: AbortSignal) {
+export function liveSse(signal?: AbortSignal, headers?: Record<string, string>) {
   let ctl!: ReadableStreamDefaultController<Uint8Array>
   const body = new ReadableStream<Uint8Array>({
     start(c) {
@@ -40,7 +40,7 @@ export function liveSse(signal?: AbortSignal) {
     }
   })
   return {
-    response: { ok: true, status: 200, body, json: async () => ({}) },
+    response: { ok: true, status: 200, body, json: async () => ({}), headers: headers ? new Headers(headers) : undefined },
     push: (name: string, data: unknown) => ctl.enqueue(enc.encode(frame(name, data))),
     close: () => ctl.close(),
   }
@@ -87,4 +87,23 @@ export function renderWithChat(ui: ReactElement, { path = '/today', client = mak
 export function chatBody(fn: ReturnType<typeof vi.fn>, n = 0) {
   const calls = fn.mock.calls.filter(([u, i]) => String(u) === '/api/chat' && i?.method === 'POST')
   return JSON.parse(calls[n][1].body as string)
+}
+
+/** Test-only buttons for the chat's New chat and open-a-chat actions. */
+export function NewChatButton() {
+  const { newChat } = useChat()
+  return (
+    <button type="button" onClick={newChat}>
+      New chat (test)
+    </button>
+  )
+}
+
+export function OpenChatButton({ id }: { id: string }) {
+  const { openConversation } = useChat()
+  return (
+    <button type="button" onClick={() => void openConversation(id)}>
+      Open chat (test)
+    </button>
+  )
 }

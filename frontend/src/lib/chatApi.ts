@@ -1,6 +1,8 @@
-/* Coach chat API (R4-12 … R4-16). POST /api/chat answers with a server-sent event
-   stream; fetch is used (not EventSource) because the request has a body and can be
-   aborted by the Stop button. Contract: side-session-notes/phase6-contract.md. */
+/* Coach chat API (R4-12 … R4-16). POST /api/chat starts an answer on the server and
+   streams it as server-sent events; fetch is used (not EventSource) because the request
+   has a body. The answer belongs to the server (backlog 31): dropping the stream only
+   stops watching it, `watchRun` re-attaches and `stopRun` (the Stop button) stops it.
+   Contract: side-session-notes/phase6-contract.md. */
 
 export type ChatModel = 'opus' | 'sonnet'
 
@@ -38,6 +40,7 @@ export type DoneData = {
 }
 
 export type ChatEvent =
+  | { type: 'started'; conversationId: string; runId: string }
   | { type: 'token'; text: string }
   | { type: 'tool'; tool: string; summary: string }
   | { type: 'confirm'; action: ChatActionData }
@@ -110,7 +113,17 @@ export async function* readEvents(body: ReadableStream<Uint8Array>): AsyncGenera
 
 export type SendBody = { message: string; conversation_id?: string; model?: ChatModel; context?: PinnedItem[] }
 
-/** Starts a chat turn. Throws ChatHttpError for a non-2xx answer (503 = coach off). */
+async function* fromResponse(res: Response): AsyncGenerator<ChatEvent> {
+  if (!res.ok) throw new ChatHttpError(res.status, `Chat failed (${res.status})`)
+  if (!res.body) throw new ChatHttpError(res.status, 'The coach sent no answer')
+  const conversationId = res.headers?.get('X-Conversation-Id')
+  const runId = res.headers?.get('X-Run-Id')
+  if (conversationId && runId) yield { type: 'started', conversationId, runId }
+  yield* readEvents(res.body)
+}
+
+/** Starts a chat turn. Throws ChatHttpError for a non-2xx answer (503 = coach off,
+    409 = this chat is still answering). The first event names the conversation. */
 export async function* streamChat(body: SendBody, signal: AbortSignal): AsyncGenerator<ChatEvent> {
   const res = await fetch('/api/chat', {
     method: 'POST',
@@ -118,9 +131,23 @@ export async function* streamChat(body: SendBody, signal: AbortSignal): AsyncGen
     body: JSON.stringify(body),
     signal,
   })
-  if (!res.ok) throw new ChatHttpError(res.status, `Chat failed (${res.status})`)
-  if (!res.body) throw new ChatHttpError(res.status, 'The coach sent no answer')
-  yield* readEvents(res.body)
+  yield* fromResponse(res)
+}
+
+/** Re-attach to an answer still being written (or just finished), from its start.
+    Throws ChatHttpError 404 when the chat isn't answering. */
+export async function* watchRun(conversationId: string, signal: AbortSignal): AsyncGenerator<ChatEvent> {
+  const res = await fetch(`/api/chat/conversations/${encodeURIComponent(conversationId)}/run`, {
+    headers: { Accept: 'text/event-stream' },
+    signal,
+  })
+  yield* fromResponse(res)
+}
+
+/** Stop: the only thing that ends an answer early. Resolves once the partial answer is saved. */
+export async function stopRun(conversationId: string): Promise<void> {
+  const res = await fetch(`/api/chat/conversations/${encodeURIComponent(conversationId)}/stop`, { method: 'POST' })
+  if (!res.ok) throw new ChatHttpError(res.status, `Couldn't stop the answer (${res.status})`)
 }
 
 /* ---------- History (R4-15) ---------- */
@@ -132,6 +159,8 @@ export type ConversationSummary = {
   updated_at: string
   message_count: number
   model?: string | null
+  /** The coach is still writing an answer in this chat. */
+  running?: boolean
 }
 
 export type StoredMessage = {
@@ -153,6 +182,7 @@ export type StoredConversation = {
   created_at: string
   updated_at: string
   messages: StoredMessage[]
+  running?: boolean
 }
 
 export async function fetchConversations(q = '', limit = 50): Promise<{ conversations: ConversationSummary[] }> {

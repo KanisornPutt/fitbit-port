@@ -1,6 +1,6 @@
 # FitBit Port — Requirements: coach chat keeps answering until you press Stop
 
-_Status: **DRAFT 2026-12-23**, awaiting your approval. Release: open (D-B8). · Backlog item 31._
+_Status: **APPROVED 2026-12-23** as recommended (your answer: "As recommended"). Release **0.14.x**, built on `release-0.14`. · Backlog item 31._
 
 ## Background
 
@@ -23,7 +23,7 @@ A chat answer belongs to the server, not to your browser tab. It runs to the end
 
 ## Decisions
 
-_Recommendations; open until you approve._
+_Approved by you on 2026-12-23 as recommended._
 
 - **D-B1. What ends an answer:** only **Stop**, finishing, an error, the 90 s timeout, the turn cap, or the backend restarting. Leaving, New chat, another conversation, reload and closing the tab no longer stop it. _Recommended._
 - **D-B2. Keep the 90 s timeout and the limit of 2 runs at once.** Without a tab holding it open, a stuck run would otherwise use plan usage and a run slot with no one watching. _Recommended._ (Alternative: raise the timeout to 3 min.)
@@ -32,7 +32,7 @@ _Recommendations; open until you approve._
 - **D-B5. Showing it in the chat list:** a chat that is still answering shows the chat's typing dots next to its title in History. A chat that finished while you were away shows a small dot until you open it. _Recommended._ (Simpler option: the typing dots only, no "new answer" dot.)
 - **D-B6. Write proposals while you're away:** if the coach proposes a change (goal, journal entry) while you're away, the Confirm card waits in that chat until you open it, as pending actions already do. Nothing is saved without your OK. _Recommended._
 - **D-B7. Backend restarts mid-answer:** the answer so far is saved and marked "stopped" (as a dropped connection is today). The run doesn't resume. _Recommended._
-- **D-B8. Release:** this is app work, not deployment work. **Open:** build it on `release-0.14` as the next 0.14.x patch, or hold it for 0.15. _Recommended: 0.14.x_ (0.14 isn't released yet, so per the version rule it stays 0.14.x).
+- **D-B8. Release: 0.14.x**, built on `release-0.14` (approved; 0.14 isn't released yet, so per the version rule it stays 0.14.x).
 
 ## Requirements
 
@@ -51,3 +51,13 @@ _Recommendations; open until you approve._
 - Queuing a second message in a chat that is still answering (D-B4).
 - Resuming a run after a backend restart (D-B7).
 - A notification when an answer finishes while the app is closed (see backlog 29, Reminders).
+
+## Build log
+
+**2026-12-23, BUILT on `release-0.14`** (not released, not pushed).
+
+- **Backend.** New `app/chat/runs.py`: `POST /api/chat` starts the answer as its own asyncio task (`runs.start`) that keeps every SSE frame in memory; the POST response is just the first watcher (`runs.watch`), so the browser leaving closes only the watcher. `stream_chat` / `run_logged` are unchanged, so the usage log, history and "stopped" marking work as before. The run id and conversation id come as response headers (`X-Run-Id`, `X-Conversation-Id`) instead of a new event, so the stream format is unchanged. A finished run stays readable for 60 s. Shutdown (lifespan) stops running answers and saves them as stopped (D-B7). Deleting a chat (or all chats) stops its answer first.
+- **API shape (small change from RB-02/03):** the re-attach and Stop routes are keyed by the conversation, not the run (`GET /api/chat/conversations/{id}/run?after=N`, `POST /api/chat/conversations/{id}/stop`), since a chat has at most one answer at a time (D-B4). `running` is on the chat list and on a chat. A second message in a chat that is still answering gets 409.
+- **Frontend.** `ChatProvider`: New chat, opening another chat and leaving only stop watching; Stop calls the server (`stopRun`), and a Stop pressed before the server named the chat is sent as soon as it does. Opening a chat that is still answering re-attaches from the start. A dropped connection re-attaches up to 3 times (1 s apart). `pagehide` remembers the answering chat so a reload re-opens it (`lib/chatMarks.ts`, localStorage `fp.coach.openRun`) and marks it "away" (`fp.coach.away`) for the History "New answer" dot, which clears when you open the chat. History polls every 3 s while a chat is answering and refreshes when an answer starts.
+- **Tests.** `backend/tests/test_chat_runs.py` (9): leaving doesn't stop, re-attach gets every frame once, Stop keeps the partial answer, Stop before the task starts, one answer per chat, the limit of 2 counts runs nobody watches, shutdown saves as stopped, API headers/flags/409/stop/404, delete stops first. Frontend: Stop goes through the server, New chat never stops the answer, opening an answering chat streams on, History marks. `make check` 1130 backend / 869 frontend passed.
+- **Browser check** (scratch backend on a copy of the demo DB with a slow fake coach, no Claude calls; 1024 desktop + 375 phone): reload mid-answer re-opened the chat and streamed on (History "Answering…"); New chat mid-answer, the answer finished on the server ("answered in 18.6s") and History showed "New answer", which cleared on opening, with the whole text once; Stop showed "Stopped." and the server logged "stopped"; a reload after Stop didn't re-open the chat. Found and fixed during the check: a new chat didn't show in History until its answer ended. Not checked: the light theme (the list marks use the existing main-colour tokens), a real iPhone connection drop, and the real coach (the service on :8000 still runs the old code until it is restarted).

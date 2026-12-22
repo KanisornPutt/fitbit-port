@@ -3,7 +3,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AskAboutThis } from './AskAboutThis'
 import { ChatMessages } from './ChatMessages'
 import { Composer } from './Composer'
-import { chatBody, jsonResponse, liveSse, mockFetch, renderWithChat, sseResponse } from './testUtils'
+import { HistoryList } from './HistoryList'
+import { chatBody, jsonResponse, liveSse, mockFetch, NewChatButton, OpenChatButton, renderWithChat, sseResponse } from './testUtils'
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -104,13 +105,19 @@ describe('streaming', () => {
     await waitFor(() => expect(text.closest('[aria-busy="true"]')).toBeNull())
   })
 
-  it('Stop aborts the request, keeps the partial answer and frees the input', async () => {
+  it('Stop asks the server to stop, keeps the partial answer and frees the input', async () => {
     let signal: AbortSignal | undefined
     const live: { current?: ReturnType<typeof liveSse> } = {}
+    const stopped: string[] = []
     mockFetch({
+      'POST /api/chat/conversations/': (url) => {
+        stopped.push(url)
+        live.current!.close() // the server ends the stream once the run has stopped
+        return jsonResponse(null, 204)
+      },
       'POST /api/chat': (_u, init) => {
         signal = init?.signal as AbortSignal
-        live.current = liveSse(signal)
+        live.current = liveSse(signal, { 'X-Conversation-Id': 'c7', 'X-Run-Id': 'r1' })
         return live.current.response
       },
       'GET /api/chat/conversations': () => jsonResponse({ conversations: [] }),
@@ -121,11 +128,69 @@ describe('streaming', () => {
     act(() => live.current!.push('token', { text: 'Half an answ' }))
     await screen.findByText('Half an answ')
     fireEvent.click(screen.getByRole('button', { name: 'Stop' }))
-    expect(signal?.aborted).toBe(true)
     expect(await screen.findByText('Stopped.')).toBeInTheDocument()
+    expect(stopped).toEqual(['/api/chat/conversations/c7/stop'])
+    expect(signal?.aborted).toBe(false)
     expect(screen.getByText('Half an answ')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Stop' })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Send' })).toBeInTheDocument()
+  })
+
+  it('New chat stops watching but never stops the answer', async () => {
+    let signal: AbortSignal | undefined
+    const live: { current?: ReturnType<typeof liveSse> } = {}
+    const fetchMock = mockFetch({
+      'POST /api/chat': (_u, init) => {
+        signal = init?.signal as AbortSignal
+        live.current = liveSse(signal, { 'X-Conversation-Id': 'c8', 'X-Run-Id': 'r2' })
+        return live.current.response
+      },
+      'GET /api/chat/conversations': () => jsonResponse({ conversations: [] }),
+    })
+    renderWithChat(
+      <>
+        <NewChatButton />
+        <Chat />
+      </>,
+    )
+    await ask('Long one')
+    await waitFor(() => expect(live.current).toBeDefined())
+    act(() => live.current!.push('token', { text: 'Still going' }))
+    await screen.findByText('Still going')
+    fireEvent.click(screen.getByRole('button', { name: 'New chat (test)' }))
+    expect(signal?.aborted).toBe(true)
+    expect(fetchMock.mock.calls.some(([u, i]) => String(u).endsWith('/stop') && i?.method === 'POST')).toBe(false)
+    expect(localStorage.getItem('fp.coach.away')).toContain('c8')
+  })
+
+  it('opening a chat that is still answering picks the answer up and streams on', async () => {
+    const live: { current?: ReturnType<typeof liveSse> } = {}
+    mockFetch({
+      'GET /api/chat/conversations/c5/run': (_u, init) => {
+        live.current = liveSse(init?.signal as AbortSignal, { 'X-Conversation-Id': 'c5', 'X-Run-Id': 'r5' })
+        return live.current.response
+      },
+      'GET /api/chat/conversations/c5': () =>
+        jsonResponse({ id: 'c5', title: 'Q', created_at: '', updated_at: '', running: true, messages: [{ id: 'u1', role: 'user', text: 'Earlier question' }] }),
+      'GET /api/chat/conversations': () => jsonResponse({ conversations: [] }),
+    })
+    renderWithChat(
+      <>
+        <OpenChatButton id="c5" />
+        <Chat />
+      </>,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Open chat (test)' }))
+    await screen.findByText('Earlier question')
+    await waitFor(() => expect(live.current).toBeDefined())
+    expect(screen.getByRole('button', { name: 'Stop' })).toBeInTheDocument()
+    act(() => live.current!.push('token', { text: 'Picked up mid-answer' }))
+    await screen.findByText('Picked up mid-answer')
+    act(() => {
+      live.current!.push('done', { conversation_id: 'c5' })
+      live.current!.close()
+    })
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Stop' })).not.toBeInTheDocument())
   })
 })
 
@@ -352,5 +417,27 @@ describe('prefill ("Ask the coach")', () => {
     fireEvent.click(screen.getByRole('button', { name: 'open' }))
     await waitFor(() => expect(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('Do my weekly review'))
     expect(fetchMock.mock.calls.filter(([, i]) => i?.method === 'POST')).toHaveLength(0)
+  })
+})
+
+describe('chat list marks (backlog 31)', () => {
+  it('shows "Answering…" while a chat answers and "New answer" for one left while answering', async () => {
+    localStorage.setItem('fp.coach.away', JSON.stringify(['c2']))
+    mockFetch({
+      'GET /api/chat/conversations': () =>
+        jsonResponse({
+          conversations: [
+            { id: 'c1', title: 'Still going', created_at: '', updated_at: '', message_count: 1, running: true },
+            { id: 'c2', title: 'Done while away', created_at: '', updated_at: '', message_count: 2, running: false },
+            { id: 'c3', title: 'Old one', created_at: '', updated_at: '', message_count: 2, running: false },
+          ],
+        }),
+    })
+    renderWithChat(<HistoryList q="" onQChange={() => {}} onOpen={() => {}} />)
+    const row = (title: string) => screen.getByText(title).closest('button')!
+    await screen.findByText('Still going')
+    expect(row('Still going')).toHaveTextContent('Answering…')
+    expect(row('Done while away')).toHaveTextContent('New answer')
+    expect(row('Old one')).not.toHaveTextContent(/New answer|Answering/)
   })
 })

@@ -5,8 +5,10 @@
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { type ConversationSummary, fetchConversations } from '../../lib/chatApi'
+import { useAwayChats } from '../../lib/chatMarks'
 import { formatDay, localDateKey } from '../../lib/dates'
 import { Icon } from '../icons'
+import { TypingDots } from './CoachWriting'
 import { useChat } from './ChatProvider'
 
 /** "Today" or "Sun, Dec 6" for a stored timestamp (no zone = UTC). */
@@ -29,6 +31,7 @@ export function HistoryList({
   autoFocusSearch?: boolean
 }) {
   const { conversationId, removeConversation } = useChat()
+  const away = useAwayChats()
   const [debounced, setDebounced] = useState(q)
   const [confirming, setConfirming] = useState<string | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
@@ -46,6 +49,8 @@ export function HistoryList({
     queryKey: ['chat', 'conversations', debounced.trim()],
     queryFn: () => fetchConversations(debounced),
     staleTime: 0,
+    // While a chat is still answering, check again so its mark turns into "new answer".
+    refetchInterval: (query) => (query.state.data?.conversations.some((c) => c.running) ? 3000 : false),
   })
   const items = list.data?.conversations ?? []
 
@@ -118,7 +123,23 @@ export function HistoryList({
                     aria-current={c.id === conversationId ? 'true' : undefined}
                     className="min-h-11 min-w-0 flex-1 px-3.5 py-2.5 text-left hover:bg-surface-2"
                   >
-                    <span className="block text-sm text-fg-muted">{whenLabel(c.updated_at)}</span>
+                    <span className="flex items-center gap-2 text-sm text-fg-muted">
+                      {whenLabel(c.updated_at)}
+                      {c.running ? (
+                        <span className="inline-flex items-center gap-1.5 text-main-text">
+                          <TypingDots />
+                          <span>Answering…</span>
+                        </span>
+                      ) : (
+                        away.has(c.id) &&
+                        c.id !== conversationId && (
+                          <span className="inline-flex items-center gap-1.5 font-semibold text-main-text">
+                            <span aria-hidden="true" className="size-2 rounded-full bg-main" />
+                            <span>New answer</span>
+                          </span>
+                        )
+                      )}
+                    </span>
                     <span className="block [overflow-wrap:anywhere]">{c.title}</span>
                   </button>
                   <button

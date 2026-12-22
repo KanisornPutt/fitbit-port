@@ -6,35 +6,36 @@ from datetime import datetime, timedelta
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from fastapi import FastAPI
 
+from app import backup_schedule, maintenance
 from app.api import app_info as app_info_router
 from app.api import auth as auth_router
 from app.api import backup as backup_router
 from app.api import chat as chat_router
 from app.api import coach as coach_router
 from app.api import data as data_router
-from app.api import page_notes as page_notes_router
-from app.api import profile as profile_router
 from app.api import goals as goals_router
 from app.api import heart_load as heart_load_router
 from app.api import heart_rate as heart_rate_router
 from app.api import insights as insights_router
 from app.api import journal as journal_router
 from app.api import logs as logs_router
+from app.api import page_notes as page_notes_router
+from app.api import profile as profile_router
+from app.api import service as service_router
 from app.api import sleep as sleep_router
 from app.api import summary as summary_router
 from app.api import sync as sync_router
 from app.api import takeout as takeout_router
-from app.api import service as service_router
 from app.api import trends as trends_router
 from app.api import vitals as vitals_router
-from app import backup_schedule, maintenance
-from app.config import SYNC_DISABLED_MESSAGE, settings
-from app.origins import parse_allowed_origins
 from app.chat import digest, warm, weekly
+from app.chat import runs as chat_runs
+from app.config import SYNC_DISABLED_MESSAGE, settings
 from app.db.session import init_db
 from app.logging_setup import setup_logging
-from app.sync import status as sync_status
+from app.origins import parse_allowed_origins
 from app.sync import migrate_hr
+from app.sync import status as sync_status
 from app.sync.worker import sync_all
 
 logger = logging.getLogger(__name__)
@@ -80,6 +81,7 @@ async def lifespan(app: FastAPI):
         async with _lifespan_inner():
             yield
     finally:
+        await chat_runs.stop_all()  # D-B7: running answers are saved as stopped
         warm_sweeper.cancel()
         await warm.pool.close_all()
 

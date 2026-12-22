@@ -109,6 +109,7 @@ function ChatText({ text, stream = false }: { text: string; stream?: boolean }) 
 const ERROR_COPY: Record<string, string> = {
   rate_limited: "You've reached your plan's usage limit for now. It frees up on its own, so you can try again later.",
   busy: 'The coach is busy with other chats. Try again in a moment.',
+  in_progress: 'This chat is still answering. Wait for it to finish, or press Stop.',
   timeout: 'That took too long, so it was stopped. Try a narrower question.',
   engine_unavailable: "The coach isn't available right now. Check that Claude Code is installed and signed in on this computer.",
   coach_off: 'The coach is turned off on this server',

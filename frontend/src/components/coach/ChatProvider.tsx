@@ -16,10 +16,14 @@ import {
   deleteConversation,
   fetchConversation,
   type PinnedItem,
+  type ChatEvent,
+  stopRun,
   streamChat,
   type StoredMessage,
   type ToolLine,
+  watchRun,
 } from '../../lib/chatApi'
+import { clearAway, markAway, takeOpenRun, writeOpenRun } from '../../lib/chatMarks'
 import { useLocation, useNavigate } from 'react-router'
 import { readPanelPrefs, writePanelPrefs } from '../../lib/panelPrefs'
 
@@ -175,13 +179,104 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     statusRef.current = status
   })
 
-  useEffect(() => () => abortRef.current?.abort(), [])
+  const stoppingRef = useRef(false) // Stop was pressed for the answer being watched
+  const watchConvRef = useRef<string | null>(null) // the chat whose answer is being watched
+  const reattachTries = useRef(0)
 
   const patchMessage = useCallback((id: string, fn: (m: ChatMessage) => ChatMessage) => {
     setMessages((ms) => ms.map((m) => (m.id === id ? fn(m) : m)))
   }, [])
 
   const refreshHistory = useCallback(() => client.invalidateQueries({ queryKey: ['chat', 'conversations'] }), [client])
+
+  /** Stop watching the answer (New chat, another chat, leaving the app). The answer
+      keeps going on the server (backlog 31); only Stop ends it. */
+  const detach = useCallback(() => {
+    const controller = abortRef.current
+    if (!controller) return
+    if (watchConvRef.current && statusRef.current === 'streaming' && !stoppingRef.current) markAway(watchConvRef.current)
+    abortRef.current = null
+    watchConvRef.current = null
+    controller.abort()
+  }, [])
+
+  const openRef = useRef<(id: string, attach?: boolean) => Promise<void>>(async () => {})
+
+  /** Feed one answer's events into its bubble, whether it was just asked or re-attached. */
+  const consume = useCallback(
+    async (aid: string, events: AsyncGenerator<ChatEvent>, controller: AbortController) => {
+      let sawEnd = false
+      let after: { reopen: string; attach: boolean } | null = null
+      try {
+        for await (const ev of events) {
+          if (ev.type === 'started') {
+            watchConvRef.current = ev.conversationId
+            if (convRef.current !== ev.conversationId) {
+              convRef.current = ev.conversationId
+              setConversationId(ev.conversationId)
+            }
+            // Stop pressed before the server named the chat: send it now.
+            if (stoppingRef.current) stopRun(ev.conversationId).catch(() => controller.abort())
+            refreshHistory() // the chat (maybe new) shows in History as answering
+          } else if (ev.type === 'token') patchMessage(aid, (m) => ({ ...m, text: m.text + ev.text }))
+          else if (ev.type === 'tool') patchMessage(aid, (m) => ({ ...m, tools: [...m.tools, { tool: ev.tool, summary: ev.summary }] }))
+          else if (ev.type === 'confirm')
+            patchMessage(aid, (m) => ({ ...m, actions: [...m.actions, { ...ev.action, status: 'pending' }] }))
+          else if (ev.type === 'done') {
+            sawEnd = true
+            reattachTries.current = 0
+            if (ev.data.conversation_id && abortRef.current === controller && convRef.current !== ev.data.conversation_id) {
+              convRef.current = ev.data.conversation_id
+              setConversationId(ev.data.conversation_id)
+            }
+            patchMessage(aid, (m) => ({ ...m, streaming: false, capReached: ev.data.cap_reached || undefined }))
+          } else if (ev.type === 'error') {
+            sawEnd = true
+            patchMessage(aid, (m) => ({ ...m, streaming: false, error: ev.error }))
+          }
+        }
+      } catch (e) {
+        sawEnd = true
+        const conv = watchConvRef.current
+        if (controller.signal.aborted) {
+          // We stopped watching. With Stop it's the end of the answer; otherwise the
+          // bubble is gone from the screen and the answer goes on.
+          if (stoppingRef.current) patchMessage(aid, (m) => ({ ...m, streaming: false, aborted: true }))
+        } else if (e instanceof ChatHttpError && e.status === 503) {
+          setCoachOff(true)
+          patchMessage(aid, (m) => ({ ...m, streaming: false, error: { code: 'coach_off', message: '' } }))
+        } else if (e instanceof ChatHttpError && e.status === 409) {
+          patchMessage(aid, (m) => ({ ...m, streaming: false, error: { code: 'in_progress', message: '' } }))
+        } else if (e instanceof ChatHttpError && e.status === 404 && conv) {
+          after = { reopen: conv, attach: false } // the answer ended before we got there
+        } else if (conv && reattachTries.current < 3) {
+          // The connection dropped (phone asleep, network blip): the answer is still
+          // going on the server, so pick it up again.
+          reattachTries.current += 1
+          after = { reopen: conv, attach: true }
+        } else {
+          patchMessage(aid, (m) => ({ ...m, streaming: false, error: { code: 'network', message: '' } }))
+        }
+      } finally {
+        const stopped = stoppingRef.current // read now: the updater below runs later
+        if (!sawEnd) patchMessage(aid, (m) => ({ ...m, streaming: false, aborted: stopped || undefined }))
+        if (abortRef.current === controller) {
+          abortRef.current = null
+          watchConvRef.current = null
+          stoppingRef.current = false
+          if (!after) setStatus('idle')
+        }
+        refreshHistory()
+      }
+      if (after && convRef.current === after.reopen && abortRef.current === null) {
+        const { reopen, attach } = after
+        if (attach) await new Promise((r) => setTimeout(r, 1000))
+        if (convRef.current === reopen && abortRef.current === null) await openRef.current(reopen, attach)
+        else setStatus('idle')
+      }
+    },
+    [patchMessage, refreshHistory],
+  )
 
   const run = useCallback(
     async (text: string, context: PinnedItem[], useModel: ChatModel) => {
@@ -193,51 +288,33 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       setLoadError(null)
       const controller = new AbortController()
       abortRef.current = controller
-      let sawEnd = false
-      try {
-        const body = {
-          message: text,
-          model: useModel,
-          ...(convRef.current ? { conversation_id: convRef.current } : {}),
-          ...(context.length ? { context } : {}),
-        }
-        for await (const ev of streamChat(body, controller.signal)) {
-          if (ev.type === 'token') patchMessage(aid, (m) => ({ ...m, text: m.text + ev.text }))
-          else if (ev.type === 'tool') patchMessage(aid, (m) => ({ ...m, tools: [...m.tools, { tool: ev.tool, summary: ev.summary }] }))
-          else if (ev.type === 'confirm')
-            patchMessage(aid, (m) => ({ ...m, actions: [...m.actions, { ...ev.action, status: 'pending' }] }))
-          else if (ev.type === 'done') {
-            sawEnd = true
-            if (ev.data.conversation_id) {
-              convRef.current = ev.data.conversation_id
-              setConversationId(ev.data.conversation_id)
-            }
-            patchMessage(aid, (m) => ({ ...m, streaming: false, capReached: ev.data.cap_reached || undefined }))
-          } else if (ev.type === 'error') {
-            sawEnd = true
-            patchMessage(aid, (m) => ({ ...m, streaming: false, error: ev.error }))
-          }
-        }
-      } catch (e) {
-        if (controller.signal.aborted) {
-          sawEnd = true
-          patchMessage(aid, (m) => ({ ...m, streaming: false, aborted: true }))
-        } else if (e instanceof ChatHttpError && e.status === 503) {
-          sawEnd = true
-          setCoachOff(true)
-          patchMessage(aid, (m) => ({ ...m, streaming: false, error: { code: 'coach_off', message: '' } }))
-        } else {
-          sawEnd = true
-          patchMessage(aid, (m) => ({ ...m, streaming: false, error: { code: 'network', message: '' } }))
-        }
-      } finally {
-        if (!sawEnd) patchMessage(aid, (m) => ({ ...m, streaming: false }))
-        if (abortRef.current === controller) abortRef.current = null
-        setStatus('idle')
-        refreshHistory()
+      stoppingRef.current = false
+      watchConvRef.current = convRef.current
+      reattachTries.current = 0
+      const body = {
+        message: text,
+        model: useModel,
+        ...(convRef.current ? { conversation_id: convRef.current } : {}),
+        ...(context.length ? { context } : {}),
       }
+      await consume(aid, streamChat(body, controller.signal), controller)
     },
-    [patchMessage, refreshHistory],
+    [consume],
+  )
+
+  /** Follow an answer still being written in the open chat, from its start. */
+  const attach = useCallback(
+    async (conv: string) => {
+      const aid = nextId()
+      setMessages((ms) => [...ms, { id: aid, role: 'assistant', text: '', tools: [], actions: [], streaming: true }])
+      setStatus('streaming')
+      const controller = new AbortController()
+      abortRef.current = controller
+      stoppingRef.current = false
+      watchConvRef.current = conv
+      await consume(aid, watchRun(conv, controller.signal), controller)
+    },
+    [consume],
   )
 
   const send = useCallback(
@@ -252,7 +329,15 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     [run],
   )
 
-  const stop = useCallback(() => abortRef.current?.abort(), [])
+  /** Stop: the only thing that ends an answer early (D-B1). */
+  const stop = useCallback(() => {
+    if (statusRef.current !== 'streaming' || !abortRef.current) return
+    stoppingRef.current = true
+    const conv = watchConvRef.current
+    if (!conv) return // the server hasn't named the chat yet; `started` sends the stop
+    const controller = abortRef.current
+    stopRun(conv).catch(() => controller.abort())
+  }, [])
 
   const retryWith = useCallback(
     async (next: ChatModel) => {
@@ -271,33 +356,58 @@ export function ChatProvider({ children }: { children: ReactNode }) {
   )
 
   const newChat = useCallback(() => {
-    abortRef.current?.abort()
+    detach()
     convRef.current = null
     setConversationId(null)
     setMessages([])
     setModel('opus')
     setLoadError(null)
     setStatus('idle')
-  }, [])
+  }, [detach])
 
   const openConversation = useCallback(
-    async (id: string) => {
-      abortRef.current?.abort()
+    async (id: string, follow = true) => {
+      detach()
       setStatus('loading')
       setLoadError(null)
+      let running = false
       try {
         const conv = await fetchConversation(id)
         convRef.current = conv.id
         setConversationId(conv.id)
         setMessages(conv.messages.map(fromStored))
+        clearAway(conv.id)
+        running = follow && !!conv.running
       } catch (e) {
         setLoadError(e instanceof Error ? e.message : "Couldn't open that chat")
-      } finally {
-        setStatus('idle')
       }
+      if (running) await attach(id)
+      else setStatus('idle')
     },
-    [],
+    [detach, attach],
   )
+  useEffect(() => {
+    openRef.current = openConversation
+  })
+
+  // Leaving the app never stops an answer: remember the chat so a reload re-opens it,
+  // and mark it so History shows a dot if you come back another way.
+  useEffect(() => {
+    const onHide = () => {
+      const c = watchConvRef.current
+      if (c && statusRef.current === 'streaming' && !stoppingRef.current) {
+        writeOpenRun(c)
+        markAway(c)
+      }
+    }
+    window.addEventListener('pagehide', onHide)
+    const reopen = takeOpenRun()
+    if (reopen) void openRef.current(reopen)
+    return () => {
+      window.removeEventListener('pagehide', onHide)
+      detach()
+    }
+  }, [detach])
 
   const removeConversation = useCallback(
     async (id: string) => {

@@ -16,6 +16,9 @@ The app is ready to run on a server, and runs in Docker. Requirements: [requirem
 - **Smoke end-to-end test.** Playwright, `make e2e` against the demo and `make e2e-docker` against the built containers (its own project and volume), at phone and desktop widths.
 - `GET /api/app-info` (deploy mode and version).
 
+### Changed
+- **The coach keeps answering until you press Stop** ([requirements-coach-background-chat.md](docs/requirements/requirements-coach-background-chat.md), backlog 31). A chat answer now runs on the server: leaving the app, reloading, closing the tab, New chat, opening another chat or the phone dropping the connection no longer stop it. Coming back to the chat (also after a reload, or from another device) picks the answer up where it is. History marks a chat that is still answering ("Answering…") and one that finished while you were away ("New answer"). New API: `GET /api/chat/conversations/{id}/run` (re-attach) and `POST /api/chat/conversations/{id}/stop`; `running` on the chat list and on a chat; a second message in a chat that is still answering gets 409. The 90 s timeout and the limit of 2 answers at once stay.
+
 ### Fixed
 - The Vite dev server now proxies `/health`.
 
