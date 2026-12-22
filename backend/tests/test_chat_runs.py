@@ -165,3 +165,38 @@ async def test_delete_stops_the_run_first():
         assert (await c.delete("/api/chat/conversations/conv-del")).status_code == 204
         assert run.done and history.get_conversation("conv-del") is None
     gate.set()
+
+
+async def test_deleted_chat_text_is_not_readable_through_run():
+    engine = FakeEngine()
+    async with client(engine) as c:
+        run = runs.start(engine, ChatRequest(message=SECRET), "conv-gone")
+        await until(lambda: run.done)
+        assert (await c.get("/api/chat/conversations/conv-gone/run")).status_code == 200
+        assert (await c.delete("/api/chat/conversations/conv-gone")).status_code == 204
+        assert (await c.get("/api/chat/conversations/conv-gone/run")).status_code == 404
+        assert run.frames == []
+
+
+async def test_delete_all_forgets_finished_and_running_answers():
+    gate = asyncio.Event()
+    engine = FakeEngine(block=gate)
+    async with client(engine) as c:
+        done = runs.start(FakeEngine(), ChatRequest(message=SECRET), "conv-x")
+        await until(lambda: done.done)
+        live = runs.start(engine, ChatRequest(message="hi"), "conv-y")
+        await until(lambda: service.active_runs() == 1)
+        assert (await c.delete("/api/chat/conversations")).status_code == 204
+        assert runs._runs == {} and done.frames == [] and live.done
+    gate.set()
+
+
+async def test_maintenance_pause_stops_and_forgets_answers():
+    from app import maintenance
+
+    gate = asyncio.Event()
+    run = runs.start(FakeEngine(block=gate), ChatRequest(message=SECRET), "conv-wipe")
+    await until(lambda: service.active_runs() == 1)
+    async with maintenance.paused("test"):
+        assert run.done and runs._runs == {} and run.frames == []
+    gate.set()

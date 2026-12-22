@@ -4,7 +4,7 @@
         ...  # nothing else writes now
 
 While paused: no scheduled/manual sync starts and none is running, the History fetch is stopped,
-no minute-detail run is in flight, the coach's warm sessions are closed, and every write endpoint
+no minute-detail run is in flight, the coach's warm sessions are closed, running chat answers are stopped and forgotten, and every write endpoint
 (POST/PUT/PATCH/DELETE) answers 503 "Busy: ..." (see `busy_response`, wired in `app.main`).
 Everything resumes on exit, also after an error. The operation's own request is already past
 the check when it sets the flag, so it needs no exemption; a second one is refused with 503.
@@ -90,6 +90,12 @@ async def paused(reason: str, wait_seconds: float = WAIT_SECONDS):
         for lock in (worker._WRITE_LOCK, retention._LOCK):
             if not await asyncio.to_thread(_wait_for_lock, lock, wait_seconds):
                 raise MaintenanceBusy("Another write is still running. Try again in a moment.")
+        # Chat answers run on their own (backlog 31): stop them and forget their kept
+        # text, so nothing lands in, or stays readable from, a wiped or restored database.
+        from app.chat import runs as chat_runs  # lazy: avoids an import cycle
+
+        if not await chat_runs.discard_all(wait_seconds):
+            raise MaintenanceBusy("A coach answer is still stopping. Try again in a moment.")
         await warm.pool.close_all()
         logger.info("maintenance pause started")
         yield

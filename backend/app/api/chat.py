@@ -158,19 +158,17 @@ def get_conversation(conversation_id: str) -> dict:
 
 @router.delete("/conversations/{conversation_id}", status_code=204)
 async def delete_conversation(conversation_id: str) -> Response:
-    run = runs.get_run(conversation_id)
-    if run is not None:
-        await runs.stop(run)  # its partial answer must not land after the delete
+    # Stop the answer (its partial text must not land after the delete) and drop its
+    # kept frames, so the text isn't readable through /run afterwards.
+    await runs.discard(conversation_id)
     history.delete_conversation(conversation_id)
     return Response(status_code=204)
 
 
 @router.delete("/conversations", status_code=204)
 async def delete_all_conversations() -> Response:
-    for cid in runs.running_ids():
-        run = runs.get_run(cid)
-        if run is not None:
-            await runs.stop(run)
+    if not await runs.discard_all():
+        raise HTTPException(status_code=409, detail="An answer is still stopping. Try again in a moment.")
     history.delete_all()
     return Response(status_code=204)
 

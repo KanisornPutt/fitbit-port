@@ -114,13 +114,40 @@ async def stop(run: ChatRun) -> None:
     _finish(run)  # a task cancelled before its first step never runs its finally
 
 
-async def stop_all() -> None:
-    """Server shutdown (D-B7): save every running answer as stopped."""
+async def stop_all(timeout: float = 5.0) -> bool:
+    """Server shutdown (D-B7): save every running answer as stopped. True when every run
+    has finished within `timeout`."""
     tasks = [r.task for r in _runs.values() if r.task is not None and not r.done]
     for t in tasks:
         t.cancel()
+    pending: set = set()
     if tasks:
-        with contextlib.suppress(Exception):
-            await asyncio.wait(tasks, timeout=5)
+        _, pending = await asyncio.wait(tasks, timeout=timeout)
     for r in list(_runs.values()):
-        _finish(r)
+        if r.task is None or r.task.done():
+            _finish(r)
+    return not pending
+
+
+def _drop(run: ChatRun) -> None:
+    run.frames.clear()  # its text must not stay readable through `watch`
+    if _runs.get(run.conversation_id) is run:
+        del _runs[run.conversation_id]
+
+
+async def discard(conversation_id: str) -> None:
+    """Deleting a chat: stop its answer and forget every kept frame of it."""
+    run = _runs.get(conversation_id)
+    if run is not None:
+        await stop(run)
+        _drop(run)
+
+
+async def discard_all(timeout: float = 5.0) -> bool:
+    """Delete all chats, wipe, restore: stop every answer and forget every kept frame.
+    False when a run didn't finish in time (it is then kept, still stopping)."""
+    finished = await stop_all(timeout)
+    for run in list(_runs.values()):
+        if run.done:
+            _drop(run)
+    return finished
