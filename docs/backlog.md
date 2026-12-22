@@ -64,6 +64,7 @@
     - Needed, as layers so one mistake exposes nothing: (1) Cloudflare Access in front, only the user's email allowed; (2) an app login behind it with a passkey or password + two-step codes, secure session cookies (HttpOnly, Secure, SameSite) and attempt limits; (3) a daily coach limit so misuse can't burn the plan; (4) everything from 0.14 kept: no open ports (the tunnel connects outward), the Claude token only on the server on its own volume, automatic updates.
     - Accepted trade-offs: Cloudflare decrypts the traffic in the middle (user doesn't mind big companies seeing the data); strangers can see the address and try the login page, as with any public service.
     - Risk to keep apart in the doc: reaching the app lets someone use the coach and read data, but taking the Claude token needs a break-in to the server itself (a code-execution bug or weak SSH), which the public address alone doesn't give.
+31. **Coach chat keeps answering until you press Stop (user, 2026-12-23).** DRAFT requirements: `docs/requirements/requirements-coach-background-chat.md`. Today leaving the app, reloading, New chat or opening another chat stops the answer; the run should belong to the server and only Stop ends it, like Claude Code chats.
 
 **Checked, not available (2026-12-21):** VO2 max / cardio fitness and floors. The Takeout export has no VO2 max or cardio fitness file at all, and every floors reading comes from the phone (Apple Health), not the tracker. The API client has neither type. Not worth adding.
 
