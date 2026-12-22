@@ -69,6 +69,22 @@ async def _wait_history_stopped(timeout: float) -> bool:
     return True
 
 
+async def _stop_coach_jobs(timeout: float) -> bool:
+    """Stop a digest, weekly review or page note being written, so it can't save into a
+    wiped or restored database. New ones can't start while paused (their triggers are a
+    sync or a write request). True when all of them finished within `timeout`."""
+    from app.chat import digest, page_notes, weekly  # lazy: avoids an import cycle
+
+    jobs = (digest._task, weekly._task, *page_notes._inflight.values())
+    tasks = [t for t in jobs if t is not None and not t.done()]
+    for t in tasks:
+        t.cancel()
+    if not tasks:
+        return True
+    _, pending = await asyncio.wait(tasks, timeout=timeout)
+    return not pending
+
+
 @asynccontextmanager
 async def paused(reason: str, wait_seconds: float = WAIT_SECONDS):
     """Pause everything that writes (see module doc). Raises MaintenanceBusy, with the pause
@@ -96,6 +112,8 @@ async def paused(reason: str, wait_seconds: float = WAIT_SECONDS):
 
         if not await chat_runs.discard_all(wait_seconds):
             raise MaintenanceBusy("A coach answer is still stopping. Try again in a moment.")
+        if not await _stop_coach_jobs(wait_seconds):
+            raise MaintenanceBusy("A coach note is still stopping. Try again in a moment.")
         await warm.pool.close_all()
         logger.info("maintenance pause started")
         yield

@@ -200,3 +200,19 @@ async def test_maintenance_pause_stops_and_forgets_answers():
     async with maintenance.paused("test"):
         assert run.done and runs._runs == {} and run.frames == []
     gate.set()
+
+
+async def test_maintenance_pause_stops_coach_notes_being_written(monkeypatch):
+    from app import maintenance
+    from app.chat import digest, page_notes, weekly
+
+    async def forever():
+        await asyncio.Event().wait()
+
+    note = asyncio.create_task(forever())
+    review = asyncio.create_task(forever())
+    monkeypatch.setitem(page_notes._inflight, "vitals", note)
+    monkeypatch.setattr(weekly, "_task", review)
+    monkeypatch.setattr(digest, "_task", None)
+    async with maintenance.paused("test"):
+        assert note.cancelled() and review.cancelled()
