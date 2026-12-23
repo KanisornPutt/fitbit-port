@@ -16,6 +16,7 @@ import { type AuthStatus, connectionState, expiryCountdown, notifyExpiryIfDue } 
 import { ChatProvider, useChat } from './coach/ChatProvider'
 import { CoachFab, CoachSheet, DockedPanel, useDock } from './coach/CoachPanel'
 import { Icon } from './icons'
+import { Logo } from './Logo'
 import { ServerBanner } from './ServerBanner'
 
 async function fetchAuthStatus() {
@@ -64,9 +65,12 @@ function Sidebar() {
       aria-label="Main"
       className="fp-transition sticky top-0 hidden h-screen flex-col gap-7 overflow-y-auto border-r border-border bg-sidebar px-[18px] py-7 md:flex"
     >
-      <div className="px-2.5">
-        <b className="block font-heading text-[1.375rem] font-extrabold tracking-[-0.02em] text-main-text">FitBit Port</b>
-        <span className="block text-sm text-fg-muted">A personal health journal</span>
+      <div className="flex flex-col items-start gap-2 px-2.5 lg:flex-row lg:items-center lg:gap-2.5">
+        <Logo size={36} />
+        <div>
+          <b className="block whitespace-nowrap font-heading text-[1.375rem] font-extrabold tracking-[-0.02em] text-main-text">FitBit Port</b>
+          <span className="block text-sm text-fg-muted">A personal health journal</span>
+        </div>
       </div>
       <nav aria-label="Pages">
         <ul className="m-0 flex list-none flex-col gap-0.5 p-0">
