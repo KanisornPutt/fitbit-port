@@ -22,7 +22,7 @@ Measured on the current page: next to Blood oxygen, the HRV card is taller and l
 - **D-V2. Layout B:** HRV takes the full-width row at the top of the 28-night grid; resting heart rate moves into the grid below.
 - **D-V3. Night panel:** the score goes beside the date.
 - **D-V4. Calendar 2b:** an Hours / Score switch.
-- **D-V5. Smaller score numbers** than the first mockup, in both places: 15 px on phones and 18 px on desktop in the calendar, 24 px in the panel.
+- **D-V5. Smaller score numbers** than the first mockup, in both places: 13 px on phones and 15 px on desktop in the calendar, 24 px in the panel.
 
 ## Decisions for you
 
