@@ -60,7 +60,7 @@ Both signals are compared with the normal range the card already uses (28-day us
 **Sleep**
 
 - **RV-08. Night panel.** Score and band tag beside the date. A night without a score shows neither.
-- **RV-09. Calendar switch.** Hours is today's calendar, unchanged. Score shows the date, the score and a band-coloured line on a light tint, with a band legend. Nights without a score, today and future days look as they do now.
+- **RV-09. Calendar switch.** Hours is today's calendar, unchanged. Score shows the date top left, the score lower right just above a band-coloured line, on a light tint, with a band legend. Nights without a score, today and future days look as they do now.
 - **RV-10. Not colour alone.** The number is always shown, and each cell's label for screen readers includes score and band. The switch works by keyboard and its targets are at least 44 px tall.
 
 **Checks**
