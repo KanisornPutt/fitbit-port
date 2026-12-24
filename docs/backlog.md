@@ -65,6 +65,8 @@
     - Accepted trade-offs: Cloudflare decrypts the traffic in the middle (user doesn't mind big companies seeing the data); strangers can see the address and try the login page, as with any public service.
     - Risk to keep apart in the doc: reaching the app lets someone use the coach and read data, but taking the Claude token needs a break-in to the server itself (a code-execution bug or weak SSH), which the public address alone doesn't give.
 31. **Coach chat keeps answering until you press Stop (user, 2026-12-23).** APPROVED 2026-12-23, 0.14.x; requirements: `docs/requirements/requirements-coach-background-chat.md`. Today leaving the app, reloading, New chat or opening another chat stops the answer; the run should belong to the server and only Stop ends it, like Claude Code chats.
+32. **HRV verdict you can act on (user, 2026-12-25).** The Vitals card says "below your normal range" for days after the nights have recovered, because it reads only the 7-day average. Combine it with the last 3 nights into one verdict plus "What to do", in a full-width card (layout B, picked from mockups). Requirements drafted, proposed 0.14.x: [requirements-hrv-verdict-sleep-score.md](requirements/requirements-hrv-verdict-sleep-score.md).
+33. **Sleep score by the calendar (user, 2026-12-25).** Score beside the date in the selected-night panel, and an Hours / Score switch on the calendar (option 2b, picked from mockups). Same doc as item 32.
 
 **Checked, not available (2026-12-21):** VO2 max / cardio fitness and floors. The Takeout export has no VO2 max or cardio fitness file at all, and every floors reading comes from the phone (Apple Health), not the tracker. The API client has neither type. Not worth adding.
 
