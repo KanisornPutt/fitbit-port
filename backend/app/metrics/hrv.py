@@ -19,6 +19,8 @@ MIN_STEADINESS_NIGHTS = 5
 MIN_STEADINESS_HISTORY_NIGHTS = 30
 STEADINESS_HISTORY_DAYS = 60
 STEADINESS_PERCENTILE = 80
+RECENT_NIGHTS = 3  # the recent-nights signal: the latest 3 readings ...
+RECENT_LOOKBACK_DAYS = 5  # ... from the last 5 days
 
 
 def to_ln(series: dict[str, float]) -> dict[str, float]:
@@ -66,6 +68,31 @@ def range_ms(baseline: Baseline) -> tuple[float, float] | None:
         return None
     half = RANGE_SD_FACTOR * baseline.stddev
     return math.exp(baseline.mean - half), math.exp(baseline.mean + half)
+
+
+def position_of(value: float, rng: tuple[float, float]) -> str:
+    """Against the normal range; a value exactly on a limit is inside."""
+    return "above" if value > rng[1] else "below" if value < rng[0] else "inside"
+
+
+def recent_nights(ln: dict[str, float], day: str) -> tuple[float, list[str]] | None:
+    """(average in ms, dates oldest first) of the latest 3 readings from the 5 days
+    ending on `day`; None with fewer than 3 (RV-02)."""
+    dates = [d for d in (_shift(day, -i) for i in range(RECENT_LOOKBACK_DAYS)) if d in ln][:RECENT_NIGHTS]
+    if len(dates) < RECENT_NIGHTS:
+        return None
+    return math.exp(sum(ln[d] for d in dates) / len(dates)), dates[::-1]
+
+
+def verdict_of(trend: str | None, recent: str | None) -> str | None:
+    """RV-01: the weekly average's and the recent nights' positions as one verdict."""
+    if trend is None or recent is None:
+        return None
+    if trend == "below":
+        return "still_low" if recent == "below" else "bouncing_back"
+    if recent == "below":
+        return "dipping"
+    return "above_usual" if trend == "above" else "normal"
 
 
 def cv_pct(ln: dict[str, float], day: str) -> float | None:
@@ -126,7 +153,9 @@ def build_trend(ln: dict[str, float], today: str, days: int, *, window_days: int
     avg, rng = state(today)
     position = None
     if avg is not None and rng is not None:
-        position = "above" if avg > rng[1] else "below" if avg < rng[0] else "inside"
+        position = position_of(avg, rng)
+    recent = recent_nights(ln, today)
+    recent_position = position_of(recent[0], rng) if recent and rng else None
 
     days_below = 0
     if position == "below":
@@ -155,6 +184,10 @@ def build_trend(ln: dict[str, float], today: str, days: int, *, window_days: int
         "range_high_ms": None if rng is None else round(rng[1], 1),
         "position": position,
         "days_below": days_below,
+        "recent": None
+        if recent is None
+        else {"avg_ms": round(recent[0], 1), "position": recent_position, "dates": recent[1]},
+        "verdict": verdict_of(position, recent_position),
         "line": line,
         "range_line": range_line,
         "steadiness": steadiness(ln, today),

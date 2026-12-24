@@ -46,6 +46,8 @@ function hrvTrend(over: Partial<HrvTrend> = {}): HrvTrend {
     range_high_ms: 66,
     position: 'inside',
     days_below: 0,
+    recent: { avg_ms: 61, position: 'inside', dates: [addDays(today, -2), addDays(today, -1), today] },
+    verdict: 'normal',
     line: trendLine(60),
     range_line: Array.from({ length: 7 }, (_, i) => ({ date: addDays(today, -(6 - i)), low: 54, high: 66 })),
     steadiness: { status: 'steady', cv_pct: 4.2, usual_cv_pct_p80: 7.5 },
@@ -91,7 +93,7 @@ describe('Vitals', () => {
   })
 
 
-  it('tells the flagged story, leads with the flagged vital and labels the flag in words', async () => {
+  it('tells the flagged story, keeps HRV on top with the flagged vital next, and labels the flag in words', async () => {
     renderVitals({
       resting_heart_rate_bpm: ok(56.46, 1.5, { flagged: true, consecutive_count: 4, latest_z: 2.4 }),
       heart_rate_variability_ms: ok(120, 16.7),
@@ -103,12 +105,13 @@ describe('Vitals', () => {
     expect((await screen.findByRole('heading', { level: 1 })).textContent).toMatch(/resting heart rate has run above its usual range for 4 nights/i)
     const cards = screen.getAllByRole('article')
     expect(cards).toHaveLength(5)
-    // Odd count: the lead (flagged) card spans both columns, so there's no orphan.
-    expect(cards[0]).toHaveAttribute('data-vital', 'resting_heart_rate_bpm')
+    // Odd count: HRV leads and spans both columns, so every row below it is even (D-V8).
+    expect(cards[0]).toHaveAttribute('data-vital', 'heart_rate_variability_ms')
     expect(cards[0].className).toMatch(/@\[704px\]:col-span-2/)
     expect(cards.slice(1).every((c) => !/col-span-2/.test(c.className))).toBe(true)
+    expect(cards[1]).toHaveAttribute('data-vital', 'resting_heart_rate_bpm')
 
-    const rhr = within(cards[0])
+    const rhr = within(cards[1])
     expect(rhr.getByText('Above usual · 4 nights')).toBeInTheDocument()
     // Usual range = baseline ± 2 SD, rounded like the metric.
     expect(rhr.getByText('53–59', { selector: 'dd' })).toBeInTheDocument()
@@ -158,20 +161,54 @@ describe('Vitals', () => {
     })
 
     it.each([
-      [{ position: 'inside' as const }, 'Inside your normal range'],
-      [{ position: 'above' as const }, 'Above your normal range'],
-      [{ position: 'below' as const, days_below: 3 }, 'Below your normal range for 3 days'],
-      [{ position: 'below' as const, days_below: 1 }, 'Below your normal range for 1 day'],
-    ])('verdict %j reads %s', async (over, text) => {
-      renderVitals({ heart_rate_variability_ms: ok(60, 3) }, hrvTrend(over))
+      ['bouncing_back', { position: 'below', days_below: 6 }, 'Bouncing back', /last 3 nights have recovered.*still catching up/, /Train as normal/],
+      ['still_low', { position: 'below', days_below: 3 }, 'Still low', /still low.*for 3 days/, /Go easier/],
+      ['still_low', { position: 'below', days_below: 1 }, 'Still low', /for 1 day\./, /Go easier/],
+      ['dipping', { position: 'inside' }, 'Dipping', /a little low.*may just be chance/, /Nothing to fix yet/],
+      ['normal', { position: 'inside' }, 'Normal', /normal for you/, /Nothing to change/],
+      ['above_usual', { position: 'above' }, 'Above usual', /above your normal range/, /Carry on/],
+    ] as const)('verdict %s %j: one tag, one sentence, what to do', async (verdict, over, tag, text, todo) => {
+      renderVitals({ heart_rate_variability_ms: ok(60, 3) }, hrvTrend({ verdict, ...over }))
       const card = await hrvCard()
+      expect(within(card).getByText(tag)).toBeInTheDocument()
       expect(within(card).getByTestId('hrv-verdict')).toHaveTextContent(text)
+      expect(within(card).getByTestId('hrv-todo')).toHaveTextContent(todo)
+      // The old tag said "Within usual" while the text said "Below your normal range".
+      expect(within(card).queryByText('Within usual')).not.toBeInTheDocument()
+      expect(within(card).getByText('Last 3 nights')).toBeInTheDocument()
+      expect(card.querySelectorAll('circle[data-recent]')).toHaveLength(3)
     })
 
-    it('shows no verdict when there is no position', async () => {
-      renderVitals({ heart_rate_variability_ms: ok(60, 3) }, hrvTrend({ position: null, range_low_ms: null, range_high_ms: null }))
+    it('only "Still low" uses the attention colour', async () => {
+      renderVitals({ heart_rate_variability_ms: ok(60, 3) }, hrvTrend({ verdict: 'dipping' }))
+      expect(within(await hrvCard()).getByText('Dipping').className).not.toMatch(/attention/)
+    })
+
+    it('with too few recent nights shows where the average sits, with no verdict or advice', async () => {
+      renderVitals({ heart_rate_variability_ms: ok(60, 3) }, hrvTrend({ position: 'below', recent: null, verdict: null }))
       const card = await hrvCard()
+      expect(within(card).getByTestId('hrv-average-only')).toHaveTextContent('Weekly average below your normal range')
+      expect(within(card).getByText('Not enough recent nights')).toBeInTheDocument()
       expect(within(card).queryByTestId('hrv-verdict')).not.toBeInTheDocument()
+      expect(within(card).queryByTestId('hrv-todo')).not.toBeInTheDocument()
+      expect(within(card).queryByText('Last 3 nights')).not.toBeInTheDocument()
+    })
+
+    it('shows no verdict when there is no normal range yet', async () => {
+      renderVitals(
+        { heart_rate_variability_ms: { ...ok(0, 0), status: 'insufficient_baseline' } },
+        hrvTrend({ position: null, range_low_ms: null, range_high_ms: null, verdict: null }),
+      )
+      const card = await hrvCard()
+      expect(within(card).getByText('Baseline building')).toBeInTheDocument()
+      expect(within(card).queryByTestId('hrv-verdict')).not.toBeInTheDocument()
+    })
+
+    it('the page headline does not call HRV within usual while it is still low', async () => {
+      renderVitals(Object.fromEntries(KEYS.map((k) => [k, ok(60, 3)])), hrvTrend({ position: 'below', days_below: 4, verdict: 'still_low' }))
+      const h1 = await screen.findByRole('heading', { level: 1 })
+      expect(h1).toHaveTextContent('Your HRV is still low for you.')
+      expect(screen.queryByText(/All five vitals/)).not.toBeInTheDocument()
     })
 
     it.each([
@@ -188,11 +225,14 @@ describe('Vitals', () => {
       expect(within(line).getByRole('tooltip')).toHaveTextContent(/9\.1%/)
     })
 
-    it('keeps the anomaly pill alongside the trend verdict', async () => {
-      renderVitals({ heart_rate_variability_ms: ok(60, 3, { flagged: true, consecutive_count: 2, direction: 'below', status: 'ok' }) }, hrvTrend({ position: 'below', days_below: 2 }))
+    it('says so when the latest nights were unusually low', async () => {
+      renderVitals(
+        { heart_rate_variability_ms: ok(60, 3, { flagged: true, consecutive_count: 2, direction: 'below', status: 'ok' }) },
+        hrvTrend({ position: 'below', days_below: 2, verdict: 'still_low' }),
+      )
       const card = await hrvCard()
-      expect(within(card).getByText(/Below usual · 2 nights/)).toBeInTheDocument()
-      expect(within(card).getByTestId('hrv-verdict')).toHaveTextContent('Below your normal range for 2 days')
+      expect(within(card).getByText('Still low')).toBeInTheDocument()
+      expect(within(card).getByTestId('hrv-unusual')).toHaveTextContent('Your latest 2 nights were unusually low.')
     })
   })
 })

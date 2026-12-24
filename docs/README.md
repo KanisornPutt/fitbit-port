@@ -20,7 +20,7 @@
 | | [requirements/requirements-coach-writing.md](requirements/requirements-coach-writing.md) | 0.13.0: a clear "coach is writing" state |
 | | [requirements/requirements-heart-load.md](requirements/requirements-heart-load.md) | 0.13.0: heart load (our own Cardio Load) and Training load on Insights |
 | | [requirements/requirements-release-0.14.md](requirements/requirements-release-0.14.md) | 0.14 "Self-hosted" (draft): Docker, Oracle + Tailscale, PWA, copy to this PC |
-| | [requirements/requirements-hrv-verdict-sleep-score.md](requirements/requirements-hrv-verdict-sleep-score.md) | 0.14.x (draft): HRV verdict you can act on, sleep score by the calendar |
+| | [requirements/requirements-hrv-verdict-sleep-score.md](requirements/requirements-hrv-verdict-sleep-score.md) | 0.14.x: HRV verdict you can act on, sleep score by the calendar |
 | Design | [design/design-system.md](design/design-system.md) | "Field Notes" + Garden palette: tokens, type, theme, responsive rules, patterns |
 | | [design/inspiration-and-credits.md](design/inspiration-and-credits.md) | Projects and references the design builds on |
 | Guides | [guides/google-oauth-setup.md](guides/google-oauth-setup.md) | Set up your own Google OAuth client and `.env`: steps, trade-offs, troubleshooting |

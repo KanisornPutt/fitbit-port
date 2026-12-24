@@ -66,6 +66,7 @@ export function MonthCalendar({
   selectedDate,
   metric = 'main',
   subtitle,
+  controls,
   legend,
   ariaLabel,
   todayKey = localDateKey(),
@@ -88,6 +89,8 @@ export function MonthCalendar({
   metric?: CalendarMetric
   /** Muted text beside the month title, e.g. "Tap a night for details". */
   subtitle?: ReactNode
+  /** Between the month title and the grid, e.g. a view switch. */
+  controls?: ReactNode
   /** Key under the grid. */
   legend?: ReactNode
   ariaLabel?: string
@@ -145,6 +148,8 @@ export function MonthCalendar({
         </div>
       </div>
 
+      {controls && <div className="mt-2.5 mb-1.5">{controls}</div>}
+
       <div className="grid grid-cols-7" role="group" aria-label={ariaLabel ?? `${monthLabel} calendar`}>
         {WEEKDAY_LABELS.map((label) => (
           <div
@@ -172,7 +177,9 @@ export function MonthCalendar({
             ? 'repeating-linear-gradient(135deg, var(--surface) 0 6px, var(--main-tint) 6px 8px)'
             : shade
               ? `color-mix(in srgb, ${fillColor} ${shade}%, var(--surface))`
-              : undefined
+              : cell.score
+                ? `color-mix(in srgb, ${cell.score.fill} 13%, var(--surface))`
+                : undefined
           const base = `relative flex h-14 min-w-0 flex-col justify-between border-b border-b-rule px-1 pt-1.5 pb-1.5 text-left md:h-[76px] md:px-1.5 md:pb-2 ${
             column === 6 ? '' : 'border-r border-r-border'
           }`
@@ -189,7 +196,7 @@ export function MonthCalendar({
               >
                 {Number(dateKey.slice(-2))}
               </span>
-              {cellFor && cell.color === 'green' && (
+              {cellFor && cell.color === 'green' && !cell.score && (
                 <span aria-hidden="true" className="inline-flex h-3.5 w-3.5 items-center justify-center rounded-full bg-good text-on-main">
                   <Icon name="check" size={10} />
                 </span>
@@ -220,13 +227,13 @@ export function MonthCalendar({
               style={background && !selected ? { background } : undefined}
             >
               {dayNumber}
-              {cell.mark && (
+              {cell.mark && !cell.score && (
                 <span
                   aria-hidden="true"
                   className="absolute top-[7px] right-1.5 h-2 w-2 rounded-full border-2 border-sleep-text"
                 />
               )}
-              {cell.label && (
+              {cell.label && !cell.score && (
                 <span
                   className={`hidden text-xs leading-[1.15] [overflow-wrap:anywhere] md:line-clamp-2 ${
                     cell.inProgress ? 'font-semibold text-ink-text' : shade ? 'text-fg' : LABEL_COLOR[cell.color]
@@ -236,7 +243,18 @@ export function MonthCalendar({
                 </span>
               )}
               {markFor && <span className="flex justify-end">{markFor(dateKey)}</span>}
-              {cell.fill !== undefined && cell.fill !== null ? (
+              {cell.score ? (
+                <span aria-hidden="true" className="grid gap-1">
+                  <b
+                    className="text-right font-heading text-[0.8125rem] leading-none tabular-nums md:text-[0.9375rem]"
+                    style={{ color: cell.score.text }}
+                    data-score=""
+                  >
+                    {cell.score.value}
+                  </b>
+                  <span className="block h-1 rounded-full" style={{ background: cell.score.fill }} />
+                </span>
+              ) : cell.fill !== undefined && cell.fill !== null ? (
                 <span aria-hidden="true" className="relative mt-1 block h-1.5 overflow-hidden rounded-full bg-track">
                   <i
                     className="absolute inset-y-0 left-0 rounded-full"

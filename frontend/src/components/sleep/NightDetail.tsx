@@ -8,6 +8,7 @@ import { growProps, useInnerMotion } from '../../lib/motion'
 import { Icon } from '../icons'
 import { Crossfade, CountUp } from '../Motion'
 import { Card, SectionLabel, StatusPill } from '../ui'
+import { BAND_CLASS, BAND_TEXT, bandOf } from './quality'
 import type { Night } from './sleepModel'
 import { STAGES, StageBar } from './StageBar'
 
@@ -59,7 +60,10 @@ export function NightDetail({
         <p className="mt-2 mb-0 text-fg-muted">Tap a night on the calendar to see it here.</p>
       ) : (
         <>
-          <h2 className="mt-1 font-heading text-2xl font-bold tabular-nums">{formatDay(date)}</h2>
+          <div className="mt-1 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+            <h2 className="font-heading text-2xl font-bold tabular-nums">{formatDay(date)}</h2>
+            {night && <NightScore score={night.main.quality?.score} />}
+          </div>
           {date === todayKey && !night ? (
             <div className="mt-2 grid gap-2">
               <StatusPill status="info" className="justify-self-start">
@@ -83,6 +87,21 @@ export function NightDetail({
       )}
       </Crossfade>
     </Card>
+  )
+}
+
+/** The night's score beside its date (backlog 33), so picking a night doesn't mean scrolling up. */
+function NightScore({ score }: { score: number | null | undefined }) {
+  const band = bandOf(score)
+  if (score == null || !band) return null
+  return (
+    <span className="inline-flex items-center gap-2" data-testid="night-score">
+      <span className="sr-only">Sleep score</span>
+      <b className="font-heading text-2xl leading-none tabular-nums" style={{ color: BAND_TEXT[band] }}>
+        {score}
+      </b>
+      <span className={`rounded-full px-2.5 py-0.5 text-sm font-semibold ${BAND_CLASS[band]}`}>{band}</span>
+    </span>
   )
 }
 

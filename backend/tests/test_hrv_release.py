@@ -165,7 +165,7 @@ def test_vitals_hrv_trend_shape_and_position(tmp_db):
     body = TestClient(app).get("/api/vitals?days=14").json()["hrv_trend"]
     assert set(body) == {
         "nights_in_7", "avg_7d_ms", "range_low_ms", "range_high_ms", "position",
-        "days_below", "line", "range_line", "steadiness",
+        "days_below", "recent", "verdict", "line", "range_line", "steadiness",
     }
     assert body["nights_in_7"] == 7 and body["avg_7d_ms"] == pytest.approx(30.0, abs=0.1)
     assert body["position"] == "below" and body["days_below"] >= 1
@@ -174,9 +174,78 @@ def test_vitals_hrv_trend_shape_and_position(tmp_db):
     assert set(body["steadiness"]) == {"status", "cv_pct", "usual_cv_pct_p80"}
 
 
+@pytest.mark.parametrize(
+    ("trend", "recent", "verdict"),
+    [
+        ("below", "inside", "bouncing_back"),
+        ("below", "above", "bouncing_back"),
+        ("below", "below", "still_low"),
+        ("inside", "below", "dipping"),
+        ("above", "below", "dipping"),
+        ("inside", "inside", "normal"),
+        ("inside", "above", "normal"),
+        ("above", "inside", "above_usual"),
+        ("above", "above", "above_usual"),
+        (None, "inside", None),
+        ("below", None, None),
+    ],
+)
+def test_hrv_verdict_table(trend, recent, verdict):
+    assert hrv.verdict_of(trend, recent) == verdict
+
+
+def test_position_on_the_limits_is_inside():
+    assert [hrv.position_of(v, (50, 60)) for v in (49.9, 50, 60, 60.1)] == ["below", "inside", "inside", "above"]
+
+
+def test_recent_nights_are_the_latest_three_within_five_days():
+    ln = hrv.to_ln({_day(1): 40.0, _day(2): 50.0, _day(4): 60.0, _day(5): 999.0})
+    avg, dates = hrv.recent_nights(ln, _day(0))  # last night not synced yet
+    assert dates == [_day(4), _day(2), _day(1)]
+    assert avg == pytest.approx((40 * 50 * 60) ** (1 / 3))  # averaged on the log scale
+    del ln[_day(4)]
+    assert hrv.recent_nights(ln, _day(0)) is None
+
+
+def _dip_then(conn, last_three: float) -> dict:
+    for o in range(7, 40):
+        _hrv(conn, o, 50 + (o % 5) - 2)
+    for o in range(3, 7):
+        _hrv(conn, o, 30)
+    for o in range(3):
+        _hrv(conn, o, last_three)
+    conn.commit()
+    return TestClient(app).get("/api/vitals").json()["hrv_trend"]
+
+
+def test_recovered_nights_read_bouncing_back_while_the_average_lags(tmp_db):
+    body = _dip_then(tmp_db, 50)
+    assert body["position"] == "below" and body["verdict"] == "bouncing_back"
+    assert body["recent"]["dates"] == [_day(2), _day(1), _day(0)]
+    assert body["recent"]["avg_ms"] == pytest.approx(50, abs=0.1)
+
+
+def test_coach_reads_the_same_verdict_as_the_page(tmp_db):
+    from app.coach_tools import insights, reads
+
+    page = _dip_then(tmp_db, 30)
+    assert page["verdict"] == "still_low"
+    tool = reads.get_metric_trend("hrv", 14)["trend_7d"]
+    assert tool["verdict"] == "still_low" and tool["recent"] == page["recent"]
+    assert "still low" in insights._hrv_lines(page)[0]
+
+
+def test_every_verdict_has_coach_words():
+    from app.coach_tools.insights import HRV_VERDICT_WORDS
+
+    pos = ("below", "inside", "above")
+    assert set(HRV_VERDICT_WORDS) == {hrv.verdict_of(a, b) for a in pos for b in pos}
+
+
 def test_vitals_hrv_trend_empty(tmp_db):
     body = TestClient(app).get("/api/vitals").json()["hrv_trend"]
     assert body["avg_7d_ms"] is None and body["position"] is None and body["line"] == []
+    assert body["recent"] is None and body["verdict"] is None
     assert body["steadiness"]["status"] == "not_enough_nights"
 
 
@@ -376,3 +445,11 @@ def test_insights_rows_carry_clear_and_the_threshold(tmp_db):
     body = TestClient(app).get("/api/insights").json()
     assert all("clear" in r for r in body["journal_correlations"])
     assert body["thresholds"]["correlation_significance_z"] == 1.96
+
+
+def test_digest_gets_the_page_verdict_and_nothing_without_one(tmp_db):
+    from app.chat import digest
+
+    assert digest.digest_prompt() == digest.DIGEST_PROMPT
+    assert _dip_then(tmp_db, 50)["verdict"] == "bouncing_back"
+    assert "bouncing back" in digest.digest_prompt()

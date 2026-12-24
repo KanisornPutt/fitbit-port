@@ -1,6 +1,6 @@
 # FitBit Port — Requirements: an HRV verdict you can act on, and the sleep score by the calendar
 
-_Status: **DRAFT 2026-12-25**, waiting for your approval. Layouts picked by you from mockups (HRV **B**, calendar **2b**). Proposed release **0.14.x** on `release-0.14`. · Backlog items 32 and 33._
+_Status: **APPROVED 2026-12-25** as recommended ("Approve and build"). Layouts picked by you from mockups (HRV **B**, calendar **2b**). Proposed release **0.14.x** on `release-0.14`. · Backlog items 32 and 33._
 
 ## Background
 
@@ -24,7 +24,7 @@ Measured on the current page: next to Blood oxygen, the HRV card is taller and l
 - **D-V4. Calendar 2b:** an Hours / Score switch.
 - **D-V5. Smaller score numbers** than the first mockup, in both places: 13 px on phones and 15 px on desktop in the calendar, 24 px in the panel.
 
-## Decisions for you
+## Decisions, approved 2026-12-25 as recommended
 
 - **D-V6. "Dipping" is a quiet heads-up, not a warning.** Three nights is a small sample, and the normal range is narrow (±half an SD), so a 3-night average can fall below it by chance fairly often. Use a neutral tag and soft wording; only "Still low" uses the attention colour. _Recommended._
 - **D-V7. The verdict replaces the "Within usual" tag on the HRV card.** The ±2 SD check on the latest night keeps running for the early-warning signal and Today. If it flags the latest night, the card adds "Last night was unusually low". _Recommended._
@@ -72,3 +72,15 @@ Both signals are compared with the normal range the card already uses (28-day us
 - Changing the normal range or the 7-day average.
 - Scores on the Activity or Journal calendars.
 - Notifications when the verdict changes (see backlog 29, Reminders).
+
+## Build log
+
+**2026-12-25, BUILT on `release-0.14`** (not released, not pushed).
+
+- **Backend.** `metrics/hrv.py`: `recent_nights`, `position_of` and `verdict_of`; `hrv_trend` gains `recent` (average, position, dates) and `verdict`. The coach's HRV tool, `get_insights` text and the daily digest prompt carry the same verdict (`HRV_VERDICT_WORDS`).
+- **Vitals.** Wording in `components/vitals/hrvVerdict.ts`, card text in `HrvSummary` (`Vitals.tsx`); the last 3 nights are filled dots on the chart. HRV leads the grid, then flagged vitals. The page headline says "Your HRV is still low for you" when that is the verdict.
+- **Small choices.** The 28-day average is in the steadiness tip. With fewer than 3 recent nights the first figure is the latest night. The "unusually low" line counts nights when there is more than one.
+- **Sleep.** `CalendarCell.score` and a `controls` slot in `MonthCalendar`; the switch is remembered in `lib/calendarView.ts` (`fp.sleep.calendar`). The goal check and nap ring show only in Hours; the nap stays in each cell's label.
+- **Tests.** `make check` passes (1151 backend, 878 frontend), including the whole rule table, range limits, missing nights, coach wording and the switch's memory.
+- **Browser check** (scratch copy of the database, sync and coach off): 375 and 1512 in light and dark, 1920 in dark. No contrast, tap-target, text-size or overflow findings; every row of cards is even with no blank space. The HRV card on a phone is 468 px (491 px for "Still low", whose text runs one line longer).
+- **Seen, not changed:** on a phone, the Sleep page header shifts slightly on load when the "Latest synced night" pill wraps (0.014, limit 0.01). It isn't part of this work.

@@ -17,11 +17,13 @@ from app.api._queries import today_str
 from app.chat import page_notes
 from app.chat.engine import ChatEngine, ChatRequest, DoneEvent, ErrorEvent, TokenEvent
 from app.chat.service import run_logged
+from app.coach_tools.insights import HRV_VERDICT_WORDS
 from app.coach_tools.notes import save_coach_note
 from app.coach_tools.reads import _main_sleep, _naps
 from app.config import settings
 from app.db.session import get_connection
 from app.metrics.early_warning import compute_early_warning
+from app.metrics.service import compute_hrv_trend
 
 logger = logging.getLogger(__name__)
 
@@ -100,6 +102,11 @@ calmly: it can be an early sign of getting run-down or ill, and a lighter day, a
 and easy training help if I feel off. Never name an illness or diagnose. Add one bullet first, \
 e.g. "- Heads-up: resting HR and skin temp above usual, 2 nights"."""
 
+HRV_PROMPT = """\
+
+My HRV verdict today, the same one the Vitals page shows, is "{verdict}". If you mention HRV, agree \
+with it; never describe HRV from the 7-day average alone."""
+
 _WARNING_WORDS = {
     "resting_heart_rate_bpm": "resting heart rate (higher)",
     "heart_rate_variability_ms": "HRV (lower)",
@@ -110,8 +117,8 @@ _WARNING_WORDS = {
 
 
 def digest_prompt() -> str:
-    """DIGEST_PROMPT, plus the early-warning signal when it is on (REW-03) and yesterday's
-    naps when there were any (RN-03)."""
+    """DIGEST_PROMPT, plus the HRV verdict (RV-06), the early-warning signal when it is on
+    (REW-03) and yesterday's naps when there were any (RN-03)."""
     yesterday = (date.fromisoformat(today_str()) - timedelta(days=1)).isoformat()
     with get_connection() as conn:
         naps = _naps(conn, yesterday)
@@ -120,7 +127,14 @@ def digest_prompt() -> str:
         except Exception:
             logger.exception("could not work out the early-warning signal for the digest")
             warning = None
+        try:
+            verdict = compute_hrv_trend(conn, 1)["verdict"]
+        except Exception:
+            logger.exception("could not work out the HRV verdict for the digest")
+            verdict = None
     prompt = DIGEST_PROMPT
+    if verdict:
+        prompt += HRV_PROMPT.format(verdict=HRV_VERDICT_WORDS[verdict])
     if warning:
         prompt += WARNING_PROMPT.format(
             level="worth watching" if warning["level"] == "watch" else "a stronger sign",

@@ -11,6 +11,7 @@ import { NightByNight } from '../components/sleep/NightByNight'
 import { NightDetail } from '../components/sleep/NightDetail'
 import { ThroughTheNight } from '../components/sleep/OvernightHrv'
 import { HowTheNightWent } from '../components/sleep/HowTheNightWent'
+import { BAND_FILL, BAND_LEGEND, BAND_TEXT, bandOf } from '../components/sleep/quality'
 import { RecentSessions } from '../components/sleep/RecentSessions'
 import { SleepScoreCard } from '../components/sleep/SleepScoreCard'
 import { SleepStats } from '../components/sleep/SleepStats'
@@ -22,11 +23,31 @@ import { fetchSleep } from '../lib/api'
 import { sleepCell } from '../lib/calendarColors'
 import { formatDay, localDateKey } from '../lib/dates'
 import { formatDuration } from '../lib/duration'
+import { type SleepCalendarView, readSleepCalendarView, writeSleepCalendarView } from '../lib/calendarView'
 import { makePin, rangeOf } from '../lib/pins'
+
+function ViewSwitch({ value, onChange }: { value: SleepCalendarView; onChange: (v: SleepCalendarView) => void }) {
+  return (
+    <div role="group" aria-label="Calendar shows" className="inline-grid grid-cols-2 gap-0.5 rounded-full border border-border bg-surface-2 p-[3px]">
+      {(['hours', 'score'] as const).map((v) => (
+        <button
+          key={v}
+          type="button"
+          aria-pressed={value === v}
+          onClick={() => onChange(v)}
+          className={`min-h-11 rounded-full px-4 text-[0.9375rem] font-semibold ${value === v ? 'bg-surface text-fg shadow-card' : 'text-fg-muted hover:text-fg'}`}
+        >
+          {v === 'hours' ? 'Hours' : 'Score'}
+        </button>
+      ))}
+    </div>
+  )
+}
 
 export function Sleep() {
   const [month, setMonth] = useState(() => startOfMonth(new Date()))
   const [picked, setPicked] = useState<string | null>(null)
+  const [view, setView] = useState(readSleepCalendarView)
   const { data, isLoading, isError } = useQuery({ queryKey: ['sleep', 365], queryFn: () => fetchSleep(365) })
 
   const todayKey = localDateKey()
@@ -122,17 +143,43 @@ export function Sleep() {
                 todayKey={todayKey}
                 selectedDate={selected}
                 onDayClick={setPicked}
-                cellFor={(key) =>
-                  sleepCell({
+                controls={
+                  <ViewSwitch
+                    value={view}
+                    onChange={(v) => {
+                      setView(v)
+                      writeSleepCalendarView(v)
+                    }}
+                  />
+                }
+                cellFor={(key) => {
+                  const main = nights[key]?.main
+                  const cell = sleepCell({
                     dateKey: key,
                     todayKey,
-                    minutes: nights[key]?.main ? nightMinutes(nights[key].main) : undefined,
+                    minutes: main ? nightMinutes(main) : undefined,
                     napCount: nights[key]?.naps.length ?? 0,
                     goalMinutes: goal,
                     latestSyncedNight: latest,
                   })
-                }
+                  const score = main?.quality?.score
+                  const band = bandOf(score)
+                  if (score == null || !band) return cell
+                  return {
+                    ...cell,
+                    ariaLabel: `${cell.ariaLabel}, sleep score ${score}, ${band}`,
+                    score: view === 'score' ? { value: score, fill: BAND_FILL[band], text: BAND_TEXT[band] } : undefined,
+                  }
+                }}
                 legend={
+                  view === 'score' ? (
+                    BAND_LEGEND.map(({ band, range }) => (
+                      <span key={band} className="inline-flex items-center gap-1.5">
+                        <i aria-hidden="true" className="inline-block h-3 w-3 rounded-[3px]" style={{ background: BAND_FILL[band] }} />
+                        {band} {range}
+                      </span>
+                    ))
+                  ) : (
                   <>
                     <span className="inline-flex items-center gap-1.5">
                       <i aria-hidden="true" className="inline-block h-1.5 w-4 rounded-full bg-sleep" />
@@ -158,6 +205,7 @@ export function Sleep() {
                       today, in progress
                     </span>
                   </>
+                  )
                 }
               />
             </Card>

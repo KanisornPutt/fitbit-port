@@ -34,6 +34,8 @@ export type VitalChartProps = {
   trend?: { avg: DatedValue[]; range: { date: string; low: number; high: number }[] } | null
   /** 0.12.2 REW-05: nights the early-warning signal was on; a light column behind each. */
   signalDates?: string[]
+  /** HRV only: the recent nights behind the verdict, drawn as filled dots. */
+  recentDates?: string[]
 }
 
 /** Closed polygon: the top edge of the range left to right, then the bottom edge back. */
@@ -64,6 +66,7 @@ export function VitalChart({
   ariaLabel,
   trend = null,
   signalDates = [],
+  recentDates = [],
 }: VitalChartProps) {
   const [ref, width] = useMeasuredWidth()
   const inner = useInnerMotion()
@@ -87,6 +90,7 @@ export function VitalChart({
   const fmt = (v: number) => formatNumber(v, digits)
 
   const outside = new Set(outsideDates)
+  const recent = new Set(recentDates)
   const outsidePts = points.filter((p) => outside.has(p.date))
   const markColor = flagged ? 'var(--attention-text)' : 'var(--fg-muted)'
   let callout: { x: number; y: number; anchor: 'start' | 'end'; text: string } | null = null
@@ -200,14 +204,16 @@ export function VitalChart({
         )}
         {points.map((p) => {
           const isOut = outside.has(p.date)
+          const isRecent = recent.has(p.date)
           return (
             <g key={p.date} {...fadeInProps(inner, FILL_MS * 0.7)}>
               {isOut && <circle cx={x(p.date)} cy={y(p.value)} r={7} fill="none" stroke={markColor} strokeWidth={2} />}
               <circle
                 cx={x(p.date)}
                 cy={y(p.value)}
-                r={isOut ? 3.5 : 2.8}
-                fill={isOut ? markColor : 'var(--surface)'}
+                r={isOut ? 3.5 : isRecent ? 4.5 : 2.8}
+                fill={isOut ? markColor : isRecent ? color : 'var(--surface)'}
+                data-recent={isRecent ? '' : undefined}
                 stroke={isOut ? markColor : color}
                 strokeWidth={1.5}
               />

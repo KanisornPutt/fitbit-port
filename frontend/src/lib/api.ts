@@ -263,6 +263,8 @@ export type AnomalyFlag = {
   usual_range: { low: number; high: number } | null
 }
 
+export type HrvVerdict = 'bouncing_back' | 'still_low' | 'dipping' | 'normal' | 'above_usual'
+
 export type HrvTrend = {
   nights_in_7: number
   avg_7d_ms: number | null
@@ -270,6 +272,10 @@ export type HrvTrend = {
   range_high_ms: number | null
   position: 'inside' | 'above' | 'below' | null
   days_below: number
+  /** The latest 3 readings from the last 5 days; null with fewer. */
+  recent: { avg_ms: number; position: 'inside' | 'above' | 'below' | null; dates: string[] } | null
+  /** Recent nights and 7-day average read together; null when either is missing. */
+  verdict: HrvVerdict | null
   /** 7-day average per day. */
   line: { date: string; value: number }[]
   /** Normal range per day. */

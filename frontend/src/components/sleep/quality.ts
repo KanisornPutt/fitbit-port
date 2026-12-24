@@ -35,6 +35,22 @@ export const BAND_FILL: Record<SleepBand, string> = {
   Low: 'var(--ink-text)',
 }
 
+/** Colour of a band used as text on a surface or its own light tint. */
+export const BAND_TEXT: Record<SleepBand, string> = {
+  Great: 'var(--good-text)',
+  Good: 'var(--main-text)',
+  Fair: 'var(--warn-text)',
+  Low: 'var(--ink-text)',
+}
+
+/** The calendar's band key, best first. */
+export const BAND_LEGEND: { band: SleepBand; range: string }[] = [
+  { band: 'Great', range: '85+' },
+  { band: 'Good', range: '70–84' },
+  { band: 'Fair', range: '60–69' },
+  { band: 'Low', range: 'under 60' },
+]
+
 export function bandOf(score: number | null | undefined): SleepBand | null {
   if (score == null) return null
   return score >= 85 ? 'Great' : score >= 70 ? 'Good' : score >= 60 ? 'Fair' : 'Low'

@@ -679,11 +679,14 @@ def get_metric_trend(metric: str, days: int = 14) -> dict:
             trend = compute_hrv_trend(conn, 1, cfg)
         out["trend_7d"] = {
             k: trend[k]
-            for k in ("avg_7d_ms", "range_low_ms", "range_high_ms", "position", "days_below", "nights_in_7")
+            for k in ("avg_7d_ms", "range_low_ms", "range_high_ms", "position", "days_below", "nights_in_7", "recent", "verdict")
         }
         out["trend_7d"]["note"] = (
             "7-day average of nightly HRV (log scale) against the normal range "
-            "(your 28-day usual +/- half an SD); read this, not single nights"
+            "(your 28-day usual +/- half an SD). verdict combines it with recent (the last 3 nights) and is "
+            "what the Vitals page shows: lead with it, not with single nights or the 7-day average alone. "
+            "bouncing_back = nights recovered, average still catching up; dipping = a quiet heads-up, often chance; "
+            "null = not enough recent nights to say"
         )
     if days != requested:
         out["note"] = f"days={requested} is outside {MIN_TREND_DAYS}..{MAX_TREND_DAYS}; used {days}"

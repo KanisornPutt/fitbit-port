@@ -133,8 +133,25 @@ _STEADINESS_WORDS = {
 }
 
 
+# The same verdict the Vitals page shows (RV-06), so chat and page agree.
+HRV_VERDICT_WORDS = {
+    "bouncing_back": "bouncing back: the last 3 nights are back in or above their normal range and the "
+    "7-day average is still catching up (don't call their HRV low)",
+    "still_low": "still low: both the last 3 nights and the 7-day average are below their normal range",
+    "dipping": "dipping: the last 3 nights are below their normal range while the 7-day average isn't "
+    "(a quiet heads-up that is often chance, not a warning)",
+    "normal": "normal: the 7-day average is inside their normal range and the last 3 nights are not below it",
+    "above_usual": "above usual: the 7-day average is above their normal range (higher isn't always better)",
+}
+
+
 def _hrv_lines(trend: dict) -> list[str]:
     lines = []
+    if trend["verdict"]:
+        lines.append(
+            f"HRV verdict (as on the Vitals page): {HRV_VERDICT_WORDS[trend['verdict']]}. "
+            f"Last 3 nights average {trend['recent']['avg_ms']:.0f} ms."
+        )
     if trend["avg_7d_ms"] is None:
         lines.append("HRV trend: not enough recent nights for a 7-day average (needs 3 of the last 7).")
     else:

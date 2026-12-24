@@ -32,6 +32,9 @@ export type CalendarCell = {
   inProgress?: boolean
   /** Days after today: drawn, but not tappable. */
   future?: boolean
+  /** A score view: the number lower right above a full-width line, on a light tint.
+      Replaces the label, bar, check and corner ring. */
+  score?: { value: number; fill: string; text: string }
   /** Full screen-reader description of the cell. */
   ariaLabel?: string
 }
