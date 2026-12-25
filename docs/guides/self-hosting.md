@@ -204,6 +204,42 @@ After this step nothing on the server is reachable from the internet, only from 
 
 **Locked out?** Add the port 22 rule back in the Oracle console, log in with the SSH key from step 2, and fix Tailscale. Keep that key for this.
 
+### Step 4. Docker, and read access to the repo
+
+All of this runs on the VM (`ssh ubuntu@fitbit-vm`).
+
+1. Install Docker Engine and the Compose plugin from Docker's own source (Ubuntu's version is older):
+
+   ```bash
+   sudo install -m 0755 -d /etc/apt/keyrings
+   sudo curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
+   echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu $(. /etc/os-release && echo $VERSION_CODENAME) stable" | sudo tee /etc/apt/sources.list.d/docker.list
+   sudo apt-get update
+   sudo apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin make git
+   sudo usermod -aG docker ubuntu
+   ```
+
+   Log out and in again, so the last line takes effect.
+
+2. Cap the container logs, which otherwise grow until the disk is full:
+
+   ```bash
+   echo '{ "log-driver": "json-file", "log-opts": { "max-size": "10m", "max-file": "3" } }' | sudo tee /etc/docker/daemon.json
+   sudo systemctl restart docker
+   docker run --rm hello-world
+   ```
+
+3. Make a key that can only read the repo:
+
+   ```bash
+   ssh-keygen -t ed25519 -N '' -C fitbit-vm-deploy -f ~/.ssh/fitbit_deploy
+   cat ~/.ssh/fitbit_deploy.pub
+   ```
+
+   On GitHub, open the repo's *Settings → Deploy keys → Add deploy key*, paste the line, and leave **Allow write access** off. The VM can then download releases but never change the repo.
+
+Security updates need nothing: Ubuntu's Oracle image has `unattended-upgrades` on (`systemctl is-enabled unattended-upgrades`). The image's own firewall also refuses everything except port 22, which step 3 closed at Oracle's side.
+
 ---
 
 ## Reference
