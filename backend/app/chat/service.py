@@ -45,6 +45,7 @@ async def stream_chat(
     conv_id = conversation_id or uuid.uuid4().hex
     user_msg_id, reply_id = uuid.uuid4().hex, uuid.uuid4().hex
     request.validate_write = actions.validation_message
+    request.load_earlier = lambda: history.earlier(conv_id, before=user_msg_id)
     stored = _safely(
         history.start_turn, conv_id, user_msg_id, request.message, request.model, request.context
     )

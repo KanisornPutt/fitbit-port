@@ -92,6 +92,25 @@ def finish_turn(conversation_id: str, message_id: str, turn: Turn) -> None:
         conn.commit()
 
 
+def earlier(conversation_id: str, before: str, max_chars: int = 12_000) -> list[dict[str, str]]:
+    """The messages before message `before`, oldest first, without empty ones: the newest
+    that fit in `max_chars`. For a coach session that can't be resumed."""
+    with get_connection() as conn:
+        rows = conn.execute(
+            "SELECT role, text FROM chat_messages WHERE conversation_id = ? AND text != '' "
+            "AND rowid < (SELECT rowid FROM chat_messages WHERE id = ?) ORDER BY rowid DESC",
+            (conversation_id, before),
+        )
+        kept: list[dict[str, str]] = []
+        used = 0
+        for role, text in rows:
+            used += len(text)
+            if used > max_chars:
+                break
+            kept.append({"role": role, "text": text})
+    return kept[::-1]
+
+
 _TITLE_SQL = (
     "(SELECT text FROM chat_messages m WHERE m.conversation_id = c.conversation_id "
     "AND m.role = 'user' ORDER BY m.created_at, m.rowid LIMIT 1)"

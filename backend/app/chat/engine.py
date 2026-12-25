@@ -25,6 +25,11 @@ class ChatRequest:
     """Pinned dashboard items (FR-028): [{label, metric?, range?, values}]."""
     resume_session_id: str | None = None
     """Engine session of the earlier messages of this conversation, if any."""
+    load_earlier: Callable[[], list[dict[str, str]]] | None = field(default=None, repr=False)
+    """Reads this conversation's earlier messages ([{role, text}], oldest first) from the
+    app's own history. Used only when `resume_session_id` turns out not to exist here."""
+    earlier: list[dict[str, str]] = field(default_factory=list, repr=False)
+    """Earlier messages to put in the prompt, for a session that can't be resumed."""
     validate_write: Callable[[str, dict[str, Any]], str | None] | None = field(
         default=None, repr=False
     )
