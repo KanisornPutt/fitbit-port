@@ -169,23 +169,37 @@ def day_loads(conn: sqlite3.Connection, first: date, last: date) -> dict[str, di
     lo, hi = first.isoformat(), (last + timedelta(days=1)).isoformat()
     sex = profile_sex(conn)
 
-    # Minutes of the range, grouped by date.
-    by_date: dict[str, list[tuple[int, float]]] = {}
-    for key, avg in conn.execute(
-        "SELECT minute, avg_bpm FROM heart_rate_minutes WHERE minute >= ? AND minute < ?", (lo, hi)
-    ):
-        by_date.setdefault(key[:10], []).append((int(key[11:13]) * 60 + int(key[14:16]), float(avg)))
-
-    # Highest minute average per date, including the 89 days before the range ("reached" max).
-    day_max = {d: max(a for _, a in rows) for d, rows in by_date.items()}
+    # Highest minute average per date (a date in here has minutes), including the 89 days before
+    # the range ("reached" max).
     before = (first - timedelta(days=hr_zones.REACHED_DAYS - 1)).isoformat()
-    for d, top in conn.execute(
-        "SELECT substr(minute, 1, 10), MAX(avg_bpm) FROM heart_rate_minutes WHERE minute >= ? AND minute < ? "
-        "GROUP BY 1",
-        (before, lo),
-    ):
-        day_max[d] = top
+    day_max = dict(
+        conn.execute(
+            "SELECT substr(minute, 1, 10), MAX(avg_bpm) FROM heart_rate_minutes WHERE minute >= ? AND minute < ? "
+            "GROUP BY 1",
+            (before, hi),
+        ).fetchall()
+    )
     bounds = _Bounds(conn, first, last, day_max)
+
+    # Only minutes at the 40% floor or above can count, so the rest (most of a day) stay in the
+    # database. The lowest floor of the range, less a margin; the exact test per day is below.
+    limits: dict[str, tuple[int, int]] = {}
+    for n in range((last - first).days + 1):
+        day = first + timedelta(days=n)
+        if day.isoformat() not in day_max:
+            continue
+        resting, top = bounds.resting(day), bounds.max(day)
+        if resting is not None and top is not None and top > resting:
+            limits[day.isoformat()] = (resting, top)
+    by_date: dict[str, list[tuple[int, float]]] = {}
+    if limits:
+        lowest = min(r + FLOOR * (t - r) for r, t in limits.values()) - 1
+        for key, avg in conn.execute(
+            "SELECT minute, avg_bpm FROM heart_rate_minutes WHERE minute >= ? AND minute < ? AND avg_bpm >= ?"
+            " ORDER BY minute",
+            (lo, hi, lowest),
+        ):
+            by_date.setdefault(key[:10], []).append((int(key[11:13]) * 60 + int(key[14:16]), float(avg)))
 
     # Steps (a minute with steps, as an absolute minute number) and workouts.
     origin = first.toordinal()
@@ -229,20 +243,19 @@ def day_loads(conn: sqlite3.Connection, first: date, last: date) -> dict[str, di
     for n in range((last - first).days + 1):
         day = first + timedelta(days=n)
         key = day.isoformat()
-        rows = by_date.get(key)
-        if not rows:
+        if key not in day_max:
             if key in saved and saved[key][0] is not None:
                 days[key] = {"load": saved[key][0], "minutes": saved[key][1], "source": "saved"}
             else:
                 days[key] = {"load": None, "minutes": 0, "source": None}
             continue
-        resting, top = bounds.resting(day), bounds.max(day)
-        if resting is None or top is None or top <= resting:
+        if key not in limits:
             days[key] = {"load": None, "minutes": 0, "source": None}
             continue
+        resting, top = limits[key]
         base = n * 1440
         total, counted = 0.0, 0
-        for minute, avg in rows:
+        for minute, avg in by_date.get(key, []):
             x = (avg - resting) / (top - resting)
             if x < FLOOR:
                 continue

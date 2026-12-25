@@ -116,14 +116,10 @@ def compute_sedentary_by_date(
         if key not in dates_with_steps or key not in dates_with_sleep:
             out[key] = None
         else:
-            day_start = datetime.combine(day, datetime.min.time(), tzinfo=TZ)
             n_minutes = now.hour * 60 + now.minute if day == today else 1440
-            minutes = (
-                sedentary.minute_key(day_start + timedelta(minutes=i)) for i in range(n_minutes)
-            )
             out[key] = float(
                 sedentary.count_sedentary_minutes(
-                    minutes,
+                    sedentary.day_minute_keys(key, n_minutes),
                     steps=steps,
                     max_bpm=max_bpm,
                     asleep=asleep,

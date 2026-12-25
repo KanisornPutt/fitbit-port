@@ -13,6 +13,9 @@ On the phone the app opens blank for a while, then the page appears. Tailscale s
 - **LS-03. The phone gets the built app.** `make phone` builds into `frontend/dist-phone` and serves it on `127.0.0.1:4174` from a systemd user service, gzipped, with hashed files cached for good. Tailscale serve points there. The dev server on :5173 is unchanged.
 - **LS-04.** The page outlines (skeletons) stay: they show while a page waits for its data, after the loading screen.
 
+- **LS-05. Data placeholders pulse** (your pick 2026-12-26, option A from mockups). They fade 45% to 100% with `fp-breathe`, like the coach's lines, in their own colour `--skeleton`, darker in light mode. Still with reduced motion. This replaces RM-07d's "no loop".
+- **LS-06. Faster answers, same numbers.** The minute-by-minute maths no longer formats dates the slow way, `config.yaml` is parsed only when it changes, and heart load reads only the minutes that can count. Nothing calculated is stored, so nothing can go stale. Activity asks for sitting time after its headline is up.
+
 ## Approaches considered
 
 - **Look:** A Pulse (logo and name fading), **B Growing leaves (picked)**, C Page outline (wrong on any page but Today).
@@ -28,3 +31,4 @@ On the phone the app opens blank for a while, then the page appears. Tailscale s
 - **BUILT 2026-12-26** on `release-0.14`. `make check`: 1151 backend and 883 frontend tests pass, plus tsc and the build. `make e2e`: 6/6.
 - **Simulated slow link** (20 Mbit/s, 60 ms, Chrome): first open 10.0 s on the dev server, 3.0 s built; opening again 4.7 s and 2.5 s.
 - **Checked on the user's iPhone 2026-12-26** over Tailscale: works, and opens before the leaves finish growing.
+- **LS-05, LS-06 BUILT 2026-12-26.** Old and new code compared on a copy of the real database: 30 of 30 answers identical.

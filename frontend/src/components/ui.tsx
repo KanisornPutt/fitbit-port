@@ -206,7 +206,7 @@ export function Masthead({ kicker, title, meta }: { kicker: ReactNode; title: Re
     and line heights (two headline lines, two lede lines), so the story lands without pushing
     the page down. */
 export function StorySkeleton() {
-  const bar = 'block rounded-[10px] bg-surface-2'
+  const bar = 'fp-breathe block rounded-[10px] bg-skeleton'
   return (
     <div aria-hidden="true" className="grid gap-3.5 pt-5 pb-6 md:pt-7 md:pb-8">
       <div className="max-w-[28ch] font-heading text-[clamp(1.75rem,1.15rem+1.9vw,2.75rem)] leading-[1.16]">

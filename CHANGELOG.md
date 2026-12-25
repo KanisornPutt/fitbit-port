@@ -17,6 +17,7 @@ The app is ready to run on a server, and runs in Docker. Requirements: [requirem
 - `GET /api/app-info` (deploy mode and version).
 - **Loading screen** ([requirements-loading-screen.md](docs/requirements/requirements-loading-screen.md)). The logo's two leaves grow while the app is on its way, instead of a blank page. Web fonts no longer hold up the first paint.
 - **`make phone`** builds the app and serves it to your phone (port 4174, gzipped), in place of the much heavier dev server.
+- **Pages load their data faster**, with the same numbers, and the placeholders pulse while you wait.
 
 ### Changed
 - **The coach keeps answering until you press Stop** ([requirements-coach-background-chat.md](docs/requirements/requirements-coach-background-chat.md), backlog 31). A chat answer now runs on the server: leaving the app, reloading, closing the tab, New chat, opening another chat or the phone dropping the connection no longer stop it. Coming back to the chat (also after a reload, or from another device) picks the answer up where it is. History marks a chat that is still answering ("Answering…") and one that finished while you were away ("New answer"). New API: `GET /api/chat/conversations/{id}/run` (re-attach) and `POST /api/chat/conversations/{id}/stop`; `running` on the chat list and on a chat; a second message in a chat that is still answering gets 409. The 90 s timeout and the limit of 2 answers at once stay.

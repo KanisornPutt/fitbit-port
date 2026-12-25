@@ -56,7 +56,6 @@ export function Activity() {
 
   const steps = useQuery({ queryKey: ['trend', 'steps', 365], queryFn: () => fetchTrend('steps', 365) })
   const azm = useQuery({ queryKey: ['trend', 'active_zone_minutes_total', 365], queryFn: () => fetchTrend('active_zone_minutes_total', 365) })
-  const sedentary = useQuery({ queryKey: ['trend', 'sedentary_minutes', 365], queryFn: () => fetchTrend('sedentary_minutes', 365) })
   const workouts = useQuery({ queryKey: ['workouts', 365], queryFn: () => fetchWorkoutTrend(365) })
   const goals = useQuery({ queryKey: ['goals'], queryFn: fetchGoals })
   const heartLoad = useQuery({ queryKey: ['heart-load', 8], queryFn: () => fetchHeartLoad(8) })
@@ -64,6 +63,8 @@ export function Activity() {
   // The story and the top cards read steps, AZM, the goals and heart load: land once all four are in
   // (or failed), so the headline doesn't rewrite itself and push the cards (Release 0.10).
   const ready = [steps, azm, goals, heartLoad].every((q) => q.isFetched)
+  // The slowest read, and the headline doesn't need it: ask once the page is up, so it doesn't hold the others back.
+  const sedentary = useQuery({ queryKey: ['trend', 'sedentary_minutes', 365], queryFn: () => fetchTrend('sedentary_minutes', 365), enabled: ready })
   const isLoading = !ready
   const isError = steps.isError
 

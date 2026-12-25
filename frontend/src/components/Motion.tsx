@@ -63,8 +63,8 @@ export function Crossfade({ k, children, className }: { k: string | number | nul
   )
 }
 
-/** RM-07d: a static placeholder block (no shimmer), sized like the content it stands in for,
+/** RM-07d, LS-05: a placeholder block that gently pulses (still with reduced motion), sized like the content it stands in for,
     so nothing jumps when data lands. Pair with a visually hidden "Loading …" status line. */
 export function Skeleton({ className, style }: { className?: string; style?: CSSProperties }) {
-  return <div aria-hidden="true" className={`rounded-[10px] bg-surface-2 ${className ?? ''}`} style={style} />
+  return <div aria-hidden="true" className={`fp-breathe rounded-[10px] bg-skeleton ${className ?? ''}`} style={style} />
 }

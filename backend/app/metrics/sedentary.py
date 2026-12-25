@@ -43,8 +43,12 @@ def detect_sedentary_pattern(
 MinuteKey = str  # local wall-clock minute, "YYYY-MM-DDTHH:MM"
 
 
+_MINUTE = timedelta(minutes=1)
+
+
 def minute_key(dt: datetime) -> MinuteKey:
-    return dt.strftime("%Y-%m-%dT%H:%M")
+    # Not strftime: this runs for every minute of a long range, and isoformat is ~10x faster.
+    return dt.isoformat()[:16]
 
 
 def steps_by_minute(intervals: Iterable[tuple[datetime, datetime, str, int]]) -> dict[MinuteKey, float]:
@@ -58,18 +62,29 @@ def steps_by_minute(intervals: Iterable[tuple[datetime, datetime, str, int]]) ->
         if span <= 0:
             per_source[source][minute_key(start)] += count
             continue
-        cursor = start
+        if span <= 60 and start.second == 0 and start.microsecond == 0:
+            per_source[source][minute_key(start)] += count  # inside one minute, as the Fitbit sends them
+            continue
+        minutes = per_source[source]
+        cursor, minute_start = start, start.replace(second=0, microsecond=0)
         while cursor < end:
-            minute_start = cursor.replace(second=0, microsecond=0)
-            segment_end = min(end, minute_start + timedelta(minutes=1))
+            segment_end = min(end, minute_start + _MINUTE)
             share = (segment_end - cursor).total_seconds() / span
-            per_source[source][minute_key(minute_start)] += count * share
-            cursor = segment_end
+            minutes[minute_key(minute_start)] += count * share
+            cursor = minute_start = segment_end  # a whole minute, or the end
     merged: dict[MinuteKey, float] = {}
     for minutes in per_source.values():
         for key, value in minutes.items():
             merged[key] = max(merged.get(key, 0.0), value)
     return merged
+
+
+_CLOCK = [f"T{m // 60:02d}:{m % 60:02d}" for m in range(1440)]
+
+
+def day_minute_keys(day: str, n_minutes: int = 1440) -> list[MinuteKey]:
+    """The first `n_minutes` minute keys of the local date `day` ("YYYY-MM-DD")."""
+    return [day + clock for clock in _CLOCK[:n_minutes]]
 
 
 def sleep_minute_keys(sessions: Iterable[tuple[datetime, datetime]]) -> set[MinuteKey]:
