@@ -4,6 +4,19 @@ _Researched 2026-11-30. All "accessed" dates are 2026-11-30. Items marked **[UNC
 
 > **Decision 2026-11-30:** the user is staying in Testing mode for now and reconnecting about weekly. Revisit Personal mode if weekly reconnects become a nuisance.
 
+## Tested 2026-12-23
+
+### Q4: a `.ts.net` redirect URI works
+
+Google accepts `https://<machine>.<tailnet>.ts.net/auth/callback` as an authorized redirect URI on a Web client. Tested once on this PC's tailnet address (2026-12-23):
+
+- The address was added to the existing client's redirect URIs, next to the localhost one. The client stays in Testing mode.
+- A throwaway backend took the callback. It had its own database, and the OS keyring was off (`PYTHON_KEYRING_BACKEND=keyring.backends.fail.Keyring`), so the real token wasn't touched. Tailscale serve sent `/auth` to it for the test only.
+- Google redirected back over the tailnet, and the sign-in finished with all four Health scopes (`connected=1`). Afterwards, the real token's fingerprint was unchanged and the serve config was restored exactly.
+- The address only has to resolve in the browser that signs in, which is a tailnet device. Google never connects to it.
+
+**Result:** a server can sign in directly at `https://<vm>.<tailnet>.ts.net`, with `PUBLIC_URL` set and its `/auth/callback` added to the client. The `tailscale ssh -L` tunnel stays as the fallback.
+
 ## TL;DR recommendation
 
 For a single-user personal app, the best option is **Personal mode** (see Q2). It's Google's own "personal use" route: no verification, no unverified-app warning, and, if the doc's wording holds, no Testing-mode expiry. It is **irreversible** (the project can't later be shared or converted), and the Console behaviour for the Health scopes is **[UNCONFIRMED]**. Check it on a throwaway project first. Don't flip the real project blind.

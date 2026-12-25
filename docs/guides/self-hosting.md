@@ -173,6 +173,37 @@ Check you can log in (Ubuntu images use the user `ubuntu`):
 ssh -i ~/.ssh/oracle_fitbit ubuntu@<public-ip>
 ```
 
+### Step 3. Tailscale, then close public SSH
+
+After this step nothing on the server is reachable from the internet, only from your own Tailscale devices.
+
+1. On the VM, install Tailscale and join your network. `--ssh` lets Tailscale handle the logins, so no SSH key is needed later:
+
+   ```bash
+   curl -fsSL https://tailscale.com/install.sh | sh
+   sudo tailscale up --ssh --hostname=fitbit-vm
+   ```
+
+2. Open the link it prints and sign in with the account your other devices use. In the [admin page](https://login.tailscale.com/admin/machines), open the VM's **⋯** menu and choose **Disable key expiry**. Otherwise it drops off your network after about six months.
+3. From your PC, log in over Tailscale:
+
+   ```bash
+   ssh ubuntu@fitbit-vm
+   ```
+
+   The first time, it prints a link to confirm in the browser. Tailscale asks again now and then (every 12 hours by default). If the command seems to hang, look for that link.
+4. **Only when that login works**, close port 22. In the Oracle console: *Networking → Virtual cloud networks → your VCN → Security → Default Security List*, then delete the ingress rule with source `0.0.0.0/0`, TCP, port 22. Leave the two ICMP rules; they open no service.
+5. Check from your PC. The first command must time out, the second must still log in:
+
+   ```bash
+   ssh -o ConnectTimeout=5 -i ~/.ssh/oracle_fitbit ubuntu@<public-ip>
+   ssh ubuntu@fitbit-vm
+   ```
+
+6. Delete the Oracle API key if you made one for the retry loop (*your profile → API keys*).
+
+**Locked out?** Add the port 22 rule back in the Oracle console, log in with the SSH key from step 2, and fix Tailscale. Keep that key for this.
+
 ---
 
 ## Reference
