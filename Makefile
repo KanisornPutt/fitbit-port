@@ -1,4 +1,4 @@
-.PHONY: dev sync sleep-refetch mcp test eval install check demo demo-stop service-install service-uninstall service-render service-on service-off e2e e2e-docker up down images-multiarch deploy-update
+.PHONY: dev sync sleep-refetch mcp test eval install check demo demo-stop service-install service-uninstall service-render service-on service-off e2e e2e-docker up down images-multiarch deploy-update phone phone-off
 
 install:
 	cd backend && uv sync --all-extras
@@ -94,6 +94,24 @@ service-uninstall:
 	-systemctl --user disable $(SERVICE_NAME)
 	rm -f $(SERVICE_DIR)/$(SERVICE_NAME)
 	systemctl --user daemon-reload
+
+# The built app for your phone (requirements-loading-screen.md): build it, then serve it on
+# 127.0.0.1:4174 from a systemd user service; Tailscale serve points there. Run it again after
+# code changes. It has its own folder, so `make check` never changes what the phone gets.
+PHONE_SERVICE := fitbit-port-phone.service
+
+phone:
+	cd frontend && pnpm exec tsc -b && pnpm exec vite build --outDir dist-phone
+	mkdir -p $(SERVICE_DIR)
+	sed -e 's|@REPO_DIR@|$(CURDIR)|g' -e 's|@NODE_BIN@|$(shell command -v node)|g' deploy/fitbit-port-phone.service.in > $(SERVICE_DIR)/$(PHONE_SERVICE)
+	systemctl --user daemon-reload
+	systemctl --user enable $(PHONE_SERVICE)
+	systemctl --user restart $(PHONE_SERVICE)
+	@echo "Built app for the phone: http://127.0.0.1:4174"
+
+phone-off:
+	systemctl --user disable --now $(PHONE_SERVICE)
+	@echo "Phone app server off."
 
 # Smoke end-to-end test (R14-A08): Playwright in the installed Google Chrome against `make demo`
 # (synthetic data, coach off). Starts the demo if it isn't running, and stops it again after.

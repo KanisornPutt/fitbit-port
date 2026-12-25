@@ -1,5 +1,6 @@
 node_modules/
 dist/
+dist-phone/
 .vite/
 **/*.test.ts
 **/*.test.tsx

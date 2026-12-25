@@ -28,7 +28,7 @@ make frontend                          # app on http://localhost:5173
 - Every setting is listed with a comment in [`backend/.env.example`](../../backend/.env.example). The local defaults need nothing more than the Google client.
 - To keep it syncing when the dashboard is closed, use the [background service](background-service.md) (`make service-on`).
 - The coach uses the `claude` command installed on the machine and its sign-in, as before.
-- **Phone access:** `tailscale serve --bg --https=443 http://127.0.0.1:5173`, then add your `https://<pc>.<tailnet>.ts.net` address to `ALLOWED_ORIGINS` in `backend/.env` (keep the localhost defaults in the list) and restart the backend.
+- **Phone access:** `make phone` builds the app and serves it on `127.0.0.1:4174` (a systemd user service that starts at login). Then run `tailscale serve --bg --https=443 http://127.0.0.1:4174` and add your `https://<pc>.<tailnet>.ts.net` address to `ALLOWED_ORIGINS` in `backend/.env` (keep the localhost defaults in the list) and restart the backend. Run `make phone` again after updating the code; `make phone-off` stops it.
 
 ## Way 2: Docker on one machine
 

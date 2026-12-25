@@ -8,6 +8,7 @@ __pycache__/
 
 frontend/node_modules/
 frontend/dist/
+frontend/dist-phone/
 
 .DS_Store
 

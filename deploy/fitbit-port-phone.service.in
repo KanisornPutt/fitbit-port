@@ -1,0 +1,12 @@
+[Unit]
+Description=FitBit Port built app for the phone (vite preview on 127.0.0.1:4174)
+
+[Service]
+Type=simple
+WorkingDirectory=@REPO_DIR@/frontend
+ExecStart=@NODE_BIN@ node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 4174 --strictPort --outDir dist-phone
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target
