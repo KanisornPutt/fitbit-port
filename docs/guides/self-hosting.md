@@ -144,7 +144,7 @@ Then: **☰ → Compute → Instances → Create instance.**
 
 - **Name:** `fitbit-port`.
 - **Image:** *Change image* → **Canonical Ubuntu 24.04** (the plain one, not "Minimal"). Oracle picks the aarch64 build to match the shape.
-- **Shape:** *Change shape* → *Ampere* → **VM.Standard.A1.Flex**, **2 OCPUs, 12 GB memory**. It should say *Always Free-eligible*. (The free allowance is 4 OCPUs / 24 GB in total, so half is left for later.)
+- **Shape:** *Change shape* → *Ampere* → **VM.Standard.A1.Flex**, **2 OCPUs, 12 GB memory**. It should say *Always Free-eligible*. (That is the whole free ARM allowance: 1,500 OCPU-hours and 9,000 GB-hours a month, which is 2 OCPUs / 12 GB running nonstop. On Pay As You Go, a bigger VM or a second ARM one is billed. Limits checked December 2026 in [Oracle's Always Free docs](https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm).)
 - **Security:** leave *Shielded instance* (Secure Boot, Measured Boot, TPM) off.
 - **Networking:** *Select existing virtual cloud network* → `fitbit-vcn`, *Select existing subnet* → the **public** subnet, and turn **Automatically assign public IPv4 address** on. The VM needs it to reach the internet (Tailscale, Docker Hub, GitHub, Google, Anthropic). Nothing will listen on it once step 3 is done. IPv6 off.
 - **SSH keys:** *Paste public keys* and paste the one line from `cat ~/.ssh/oracle_fitbit.pub` (or *Upload public key files*; on Linux the file dialog hides `.ssh`, press Ctrl+H). Don't let Oracle generate a key pair.

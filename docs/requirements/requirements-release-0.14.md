@@ -109,7 +109,7 @@ Changes to the app itself. Each is useful on this PC as well, so Part A can be b
 
 ### Decisions (recommended)
 
-- **D-C1 — The VM.** One Always Free Ampere A1 VM (start with 2 cores / 12 GB, half the free allowance), Ubuntu LTS, Docker Engine + Compose plugin. Check Oracle's current Always Free terms when signing up (region capacity, idle reclaim).
+- **D-C1 — The VM.** One Always Free Ampere A1 VM (2 cores / 12 GB, the whole free ARM allowance), Ubuntu LTS, Docker Engine + Compose plugin. Check Oracle's current Always Free terms when signing up (region capacity, idle reclaim).
 - **D-C2 — No inbound ports at all.** Oracle's security list and the VM firewall allow nothing inbound. SSH only through `tailscale ssh`; the public SSH port is closed once Tailscale works.
 - **D-C3 — Tailscale serve** on the VM (`https://<vm>.<tailnet>.ts.net` → nginx on 127.0.0.1). Never Funnel. Your devices: the phone and this PC today; others added in the Tailscale admin, removed there to cut them off.
 - **D-C4 — Accounts.** Two-step login on Oracle, Tailscale, Google and GitHub before the VM holds anything. These accounts are the real keys: whoever takes one of them gets around everything on the server.
