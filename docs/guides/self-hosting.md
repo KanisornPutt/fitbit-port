@@ -240,6 +240,85 @@ All of this runs on the VM (`ssh ubuntu@fitbit-vm`).
 
 Security updates need nothing: Ubuntu's Oracle image has `unattended-upgrades` on (`systemctl is-enabled unattended-upgrades`). The image's own firewall also refuses everything except port 22, which step 3 closed at Oracle's side.
 
+### Step 5. Settings and first start
+
+1. Tell Git on the VM to use the key, then download the app. Pick the newest tag from the repo's tag list:
+
+   ```bash
+   printf 'Host github.com\n  IdentityFile ~/.ssh/fitbit_deploy\n  IdentitiesOnly yes\n' >> ~/.ssh/config
+   git clone git@github.com:<you>/fitbit-port.git ~/fitbit-port
+   cd ~/fitbit-port && git checkout <tag>
+   cp deploy/docker.env.example .env && chmod 600 .env
+   ```
+
+2. Fill in `.env` (`nano .env`):
+   - `TIMEZONE`: yours, for example `Asia/Bangkok`.
+   - `PUBLIC_URL`: `https://<vm>.<tailnet>.ts.net`, with no slash at the end.
+   - `TOKEN_ENCRYPTION_KEY`: `python3 -c 'import os,base64;print(base64.urlsafe_b64encode(os.urandom(32)).decode())'`
+   - `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`: the same values as on your PC.
+   - `CLAUDE_CODE_OAUTH_TOKEN`: run `claude setup-token` on your PC and paste the result. Make a new one for the server, so you can revoke it on its own.
+3. Start it:
+
+   ```bash
+   docker compose up -d --build --wait
+   curl http://127.0.0.1:8080/health
+   ```
+
+4. Give it its private address. Use `serve`, never `funnel`, which would make it public:
+
+   ```bash
+   sudo tailscale serve --bg --https=443 http://127.0.0.1:8080
+   ```
+
+   `https://<vm>.<tailnet>.ts.net` now opens on your Tailscale devices only.
+
+### Step 6. Move your data
+
+1. On your PC, make a backup: *Settings → Backups → Back up now*.
+2. Open the server's address, then *Settings → Backups → Restore a backup*, and upload that file. Do this **before** signing in to Google there. Backup settings (folder, time, warnings) aren't carried over, so check them.
+3. In the Google Cloud Console, add `https://<vm>.<tailnet>.ts.net/auth/callback` to your web client's redirect URIs. Then press **Connect** on the server and use the same Google account.
+4. Ask the coach something. Old chats carry on too: Claude's own session records stay on the old machine, so the coach starts a new one from the chat's messages.
+5. Turn off the copy on your PC, so that only one syncs:
+
+   ```bash
+   make service-off
+   ```
+
+From now on, write journal entries, goals and chats on the server only. A later restore replaces everything there.
+
+If the server's own address ever stops working for sign-in, use a tunnel (not tried yet): `ssh -L 8080:127.0.0.1:8080 ubuntu@<vm>`, with `PUBLIC_URL=http://localhost:8080` in `.env` for as long as it takes and `http://localhost:8080/auth/callback` in the Google client.
+
+### Step 7. Check it from outside
+
+From a computer that reaches the server's **public** address over the internet:
+
+```bash
+nmap -Pn -p- <public-ip>
+```
+
+No port may be open. The app must load at its `.ts.net` address on a Tailscale device, and not on one with Tailscale off.
+
+### Updating
+
+On the VM:
+
+```bash
+cd ~/fitbit-port && make deploy-update TAG=<tag>
+```
+
+It backs up the database, builds the tag and restarts. If the build or the health check fails, it goes back to the version that was running. Once the new version works, clear the old one to save space (about 3 GB):
+
+```bash
+docker rmi fitbit-port-backend:previous fitbit-port-web:previous
+docker builder prune -f
+```
+
+The nightly backups are on the same disk as the database. Copy one to another machine now and then:
+
+```bash
+ssh ubuntu@<vm> 'cd fitbit-port && docker compose exec -T backend sh -c "cat \$(ls -t /data/backups/fitbit-2*.db.gz | head -1)"' > fitbit-vm.db.gz
+```
+
 ---
 
 ## Reference

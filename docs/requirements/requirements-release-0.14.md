@@ -304,3 +304,34 @@ Commits: Part A `9be1d3f`, Part B `c328087` (local, not pushed, no version bump)
 **Not done yet (needs the user)**
 - **R14-B05:** the arm64 image built and smoke-tested under emulation needs QEMU binfmt installed on this PC (`tonistiigi/binfmt`, a privileged container that changes a kernel setting). Otherwise it is checked natively on the VM in 0.14.1.
 - **Way 1:** `make dev` and the background service still work: the defaults are unchanged and the tests pass. The running service on :8000 has **not** been restarted onto `release-0.14`.
+
+### 0.14.1, Parts C, E and F (2026-12-21 to 2026-12-27, branch `release-0.14`)
+
+Commits: `9764a30` (CI, `make deploy-update`), `580c8d1`, `601c2ea`, `8e7733b` (guide), `4fb8dc4` (old chats). Test tags `v0.14.1-rc.1` and `v0.14.1-rc.2`; no release and no version bump yet.
+
+**Part F**
+- **R14-F01, DONE:** the `containers` job (amd64 build, compose up, Playwright smoke, down) and the arm64 build-only job. First runs on GitHub: both tags passed all four jobs.
+
+**Part C**
+- **R14-C01, DONE:** the guide's way 3, steps 1–7 and Updating, written while doing it. Steps 5–7 were run by hand with the same commands or their API equivalents, not replayed from the finished text.
+- **The VM:** Always Free A1, 2 cores / 12 GB, Ubuntu 24.04, Singapore. Oracle had no capacity for four days; a retry loop got it on try 1205.
+- **R14-C02, DONE 2026-12-27:** a connect scan of TCP 1–65535 on the public address, over the internet and not the tailnet: nothing open, nothing even refused. UDP wasn't scanned; Oracle's security list has no UDP ingress. From the tailnet the app loads, on this PC and the phone.
+  - **D-C2, one exception:** the VM image's own firewall still allows port 22, as a way back in if Tailscale breaks. Oracle's security list blocks it.
+- **R14-C03, DONE:** backup on this PC, uploaded and restored with the app's own Restore. All 28 tables compared by count and content: 27 identical, and `app_settings` differed by one backup setting that Restore leaves out by design.
+  - **The switch (2026-12-27):** by then the VM was the copy in use, so nothing was copied again. A comparison found no user entry that existed only on this PC. Both sides were backed up, then this PC's service, phone server and Tailscale serve were turned off with the user's OK.
+- **R14-C04, DONE:** `make deploy-update TAG=v0.14.1-rc.2` on the VM: backup, build, restart, healthy. The two failure paths were tested earlier in a scratch clone, not on the VM.
+- **R14-B05, DONE:** native arm64 build, both containers healthy, the bundled `claude` runs and answers.
+- **D-C5:** `unattended-upgrades` was already on in Oracle's Ubuntu image.
+
+**Found and fixed:** continuing an old chat failed on the VM, because a backup doesn't hold Claude Code's session records. The coach now starts a new session with the chat's earlier messages (the newest 12,000 characters).
+
+**Coach on the VM:** chats, page notes, the daily digest and the weekly review all ran there with no errors (the usage log, 2026-12-25 to 27).
+
+**Part E**
+- **Q4, answered 2026-12-23:** Google accepts a `.ts.net` redirect. The VM's sign-in works directly at its address, so R14-E01's tunnel is only the fallback; the tunnel itself wasn't tried.
+- **R14-E02 / Q2, OPEN:** Personal mode still has to be tried on a throwaway Google Cloud project. Until then the client is in Testing mode, with a reconnect about every 7 days.
+
+**Not done yet**
+- Q2 (above).
+- Backups stay on the VM's own disk until Part D; one copy was saved to this PC by hand.
+- Claude Code on this PC still reads this PC's old database until Part G.

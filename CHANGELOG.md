@@ -15,6 +15,9 @@ The app is ready to run on a server, and runs in Docker. Requirements: [requirem
 - **Docker.** `backend/Dockerfile` (uv, non-root, the `claude` bundled in `claude-agent-sdk`), `frontend/Dockerfile` (the built app on nginx: `/api`, `/auth`, `/sync` and `/health` proxied, an unbuffered chat stream, security headers, gzip), and `compose.yaml` (one `/data` volume, secrets only from a host `.env`, nginx on `127.0.0.1` only, health checks). `make up` / `make down`; `make images-multiarch` for amd64 + arm64.
 - **Smoke end-to-end test.** Playwright, `make e2e` against the demo and `make e2e-docker` against the built containers (its own project and volume), at phone and desktop widths.
 - `GET /api/app-info` (deploy mode and version).
+- **`make deploy-update TAG=…`** updates a server to a tag: backup, build, restart, health check, and back to the running version if one of them fails.
+- **CI** builds the containers and runs the smoke test in them, and builds the arm64 images.
+- **A server setup guide**: [self-hosting.md, way 3](docs/guides/self-hosting.md), from the Oracle account to moving your data.
 - **Loading screen** ([requirements-loading-screen.md](docs/requirements/requirements-loading-screen.md)). The logo's two leaves grow while the app is on its way, instead of a blank page. Web fonts no longer hold up the first paint.
 - **`make phone`** builds the app and serves it to your phone (port 4174, gzipped), in place of the much heavier dev server.
 - **Pages load their data faster**, with the same numbers, and the placeholders pulse while you wait.
@@ -24,6 +27,7 @@ The app is ready to run on a server, and runs in Docker. Requirements: [requirem
 
 ### Fixed
 - The Vite dev server now proxies `/health`.
+- **An old chat can be continued on another machine.** After a backup was restored elsewhere, continuing a chat failed, because Claude Code's own session record stays on the old machine. The coach now starts a new session from the chat's earlier messages.
 
 ## [0.13.0] — 2026-12-20
 
