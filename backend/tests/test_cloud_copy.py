@@ -26,7 +26,7 @@ def backup_bytes(tmp_path, rows: int = 3) -> bytes:
     conn = sqlite3.connect(db)
     conn.execute("CREATE TABLE daily_summary (date TEXT)")
     conn.execute("CREATE TABLE tokens (id INTEGER, encrypted_payload BLOB)")
-    conn.execute("INSERT INTO tokens VALUES (1, x'00')")
+    conn.execute("INSERT INTO tokens VALUES (1, CAST('SECRET-SIGN-IN' AS BLOB))")
     conn.executemany("INSERT INTO daily_summary VALUES (?)", [(str(i),) for i in range(rows)])
     conn.commit()
     conn.close()
@@ -207,6 +207,9 @@ def test_dev_copy_unpacks_the_newest_without_the_sign_in(scratch):
     assert conn.execute("SELECT COUNT(*) FROM tokens").fetchone()[0] == 0
     conn.close()
     assert (copies / name(2)).read_bytes() == before
+    assert b"SECRET-SIGN-IN" in gzip.decompress(before)
+    assert b"SECRET-SIGN-IN" not in db.read_bytes()
+    assert db.stat().st_mode & 0o777 == 0o600
 
 
 def test_dev_copy_refuses_the_real_database(scratch, monkeypatch, tmp_path):

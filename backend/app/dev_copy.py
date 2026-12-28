@@ -6,6 +6,7 @@ Refuses anything but `backend/data/dev-copy.db` with sync off, so it can never r
 database or fetch from Google. The copies themselves are only read."""
 
 import gzip
+import os
 import shutil
 import sqlite3
 import sys
@@ -27,13 +28,19 @@ def prepare(copies: Path | None = None) -> Path:
     if not found:
         raise SystemExit("No copy here yet: run `make copy-now` first.")
     tmp = DEV_COPY_DB.with_name("dev-copy.db.tmp")
+    tmp.unlink(missing_ok=True)
     try:
-        with gzip.open(found[-1], "rb") as fin, tmp.open("wb") as fout:
+        # Health data: readable by this user only, from the first byte.
+        with gzip.open(found[-1], "rb") as fin, open(
+            tmp, "wb", opener=lambda p, flags: os.open(p, flags | os.O_EXCL, 0o600)
+        ) as fout:
             shutil.copyfileobj(fin, fout, 1024 * 1024)
         conn = sqlite3.connect(tmp)
         try:  # the server's Google sign-in has no business here
+            conn.execute("PRAGMA secure_delete = ON")  # overwrite it, not just unlink the row
             conn.execute("DELETE FROM tokens")
             conn.commit()
+            conn.execute("VACUUM")
         finally:
             conn.close()
         for suffix in ("-wal", "-shm"):
