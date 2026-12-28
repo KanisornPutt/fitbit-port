@@ -80,6 +80,14 @@ class Settings(BaseSettings):
     (R14-D01, env `COPY_SHARE_KEY`). Empty = that route doesn't exist (404). At least 32
     characters; make one with: python -c "import secrets; print(secrets.token_urlsafe(32))" """
 
+    cloud_copy_url: str = ""
+    """Address of your FitBit Port server, e.g. `https://vm.tailnet.ts.net`, to keep copies of
+    its backups on this computer (`make copy-now`, R14-D02). Empty = off."""
+    cloud_copy_key: str = ""
+    """The server's `COPY_SHARE_KEY`."""
+    cloud_copy_dir: Path = Path.home() / ".local" / "share" / "fitbit-port" / "cloud-copies"
+    """Where those copies go: a folder of their own, never this app's `backup_dir`."""
+
     coach_enabled: bool = True
     """Dashboard chat switch (env `COACH_ENABLED`). `make demo` sets it false: with it off
     `POST /api/chat` answers 503 and Claude Code is never started."""

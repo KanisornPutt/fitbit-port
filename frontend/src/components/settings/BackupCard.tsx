@@ -23,6 +23,8 @@ export type BackupStatus = {
   schedule?: BackupSchedule
   stale?: boolean
   check_minutes?: number
+  /** The copy another computer keeps of these backups; null when that is off. */
+  other_computer?: { last_saved_at: string | null; stale: boolean } | null
 }
 
 export async function fetchBackupStatus(): Promise<BackupStatus> {
@@ -43,6 +45,27 @@ export function formatBytes(n: number): string {
   return `${(n / (1024 * 1024)).toFixed(1)} MB`
 }
 
+/** When another computer last saved a copy (R14-D02). Without one, a lost server loses its backups too. */
+function OtherComputerCopy({ copy }: { copy: NonNullable<BackupStatus['other_computer']> }) {
+  return (
+    <div className="mt-4 border-t border-rule pt-4">
+      <h3 className="m-0 text-sm font-semibold tracking-[0.08em] text-fg-muted uppercase">Copy on another computer</h3>
+      {copy.last_saved_at ? (
+        <p className="m-0 mt-1 text-sm text-fg-muted">
+          Last saved {relativeTime(copy.last_saved_at)} · {formatStamp(copy.last_saved_at)}
+        </p>
+      ) : (
+        <p className="m-0 mt-1 text-sm text-fg-muted">No copy saved yet. The other computer checks for a new backup every hour while it is on.</p>
+      )}
+      {copy.stale && (
+        <p className="m-0 mt-1 text-sm font-semibold text-warn-text">
+          No new copy for over 2 days. Turn that computer on and connect it to Tailscale.
+        </p>
+      )}
+    </div>
+  )
+}
+
 export function BackupCard({ onGoToWipe }: { onGoToWipe?: () => void } = {}) {
   const [restoreOpen, setRestoreOpen] = useState(false)
   const restoreOpener = useRef<HTMLButtonElement>(null)
@@ -60,6 +83,7 @@ export function BackupCard({ onGoToWipe }: { onGoToWipe?: () => void } = {}) {
   else if (backup.isSuccess) pill = <StatusPill status="good">Backup done</StatusPill>
   else if (data && data.count === 0) pill = <StatusPill status="warn" icon="alert">No backups yet</StatusPill>
   else if (data?.stale) pill = <StatusPill status="warn" icon="alert">Backup overdue</StatusPill>
+  else if (data?.other_computer?.stale) pill = <StatusPill status="warn" icon="alert">Copy overdue</StatusPill>
   const daysAgo = data?.stale && data.last_backup_at ? Math.max(2, Math.floor((Date.now() - new Date(data.last_backup_at).getTime()) / 86_400_000)) : null
 
   return (
@@ -111,6 +135,7 @@ export function BackupCard({ onGoToWipe }: { onGoToWipe?: () => void } = {}) {
       </p>
       {data?.schedule && <BackupScheduleSection schedule={data.schedule} checkMinutes={data.check_minutes} />}
       {data && <BackupFolderRow status={data} />}
+      {data?.other_computer && <OtherComputerCopy copy={data.other_computer} />}
       {backup.isError && (
         <p role="alert" className="m-0 mt-2 text-sm font-semibold text-warn-text">
           {backup.error.message}

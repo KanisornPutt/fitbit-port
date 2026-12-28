@@ -46,6 +46,30 @@ describe('BackupCard', () => {
     expect(fetchMock).toHaveBeenCalledWith('/api/backup/now', { method: 'POST' })
   })
 
+  it('says nothing about another computer when copies are off', async () => {
+    setup({ status: { ...base, other_computer: null } })
+    await screen.findByText(/3 backups kept/)
+    expect(screen.queryByText('Copy on another computer')).not.toBeInTheDocument()
+  })
+
+  it('shows when another computer last saved a copy', async () => {
+    setup({ status: { ...base, other_computer: { last_saved_at: '2026-12-05T04:00:00+00:00', stale: false } } })
+    expect(await screen.findByText('Copy on another computer')).toBeInTheDocument()
+    expect(screen.getByText(/^Last saved/)).toBeInTheDocument()
+    expect(screen.queryByText(/No new copy for over 2 days/)).not.toBeInTheDocument()
+  })
+
+  it('shows that no copy was saved yet', async () => {
+    setup({ status: { ...base, other_computer: { last_saved_at: null, stale: false } } })
+    expect(await screen.findByText(/No copy saved yet/)).toBeInTheDocument()
+  })
+
+  it('warns when the copy is overdue', async () => {
+    setup({ status: { ...base, other_computer: { last_saved_at: '2026-12-01T04:00:00+00:00', stale: true } } })
+    expect(await screen.findByText(/No new copy for over 2 days/)).toBeInTheDocument()
+    expect(screen.getByText('Copy overdue')).toBeInTheDocument()
+  })
+
   it('reports failure', async () => {
     setup({ status: base, now: {}, nowOk: false })
     fireEvent.click(await screen.findByRole('button', { name: 'Back up now' }))

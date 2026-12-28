@@ -20,7 +20,7 @@ import tempfile
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from app import backup, backup_check, maintenance
+from app import backup, backup_check, copy_share, maintenance
 from app.app_settings import ACCOUNT_HEALTH_KEY, ACCOUNT_LEGACY_KEY
 from app.db import session as db_session
 from app.sync import history_import
@@ -35,6 +35,7 @@ logger = logging.getLogger(__name__)
 MACHINE_SETTING_KEYS = (
     backup.BACKUP_DIR_KEY, backup.PREVIOUS_DIR_KEY,
     "backup_time", "backup_auto", "backup_catch_up", "backup_warn_stale",
+    *copy_share.SETTING_KEYS,
 )
 # D-B5: with an account saved, the sign-in and account rows of the live database win.
 ACCOUNT_SETTING_KEYS = (ACCOUNT_HEALTH_KEY, ACCOUNT_LEGACY_KEY)

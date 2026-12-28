@@ -163,6 +163,7 @@ def status(backup_dir: Path | None = None) -> dict:
     files = list_backups(d)
     last = files[-1] if files else None
     from app import backup_schedule as sched_mod
+    from app import copy_share
 
     now = datetime.now().astimezone()
     sched = sched_mod.get_schedule()
@@ -179,4 +180,5 @@ def status(backup_dir: Path | None = None) -> dict:
         "count": len(files),
         "last_backup_at": parse_backup_time(last.name).astimezone().isoformat() if last else None,
         "last_size_bytes": last.stat().st_size if last else None,
+        "other_computer": copy_share.status(last.name if last else None, now),
     }

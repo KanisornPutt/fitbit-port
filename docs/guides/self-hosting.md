@@ -313,11 +313,31 @@ docker rmi fitbit-port-backend:previous fitbit-port-web:previous
 docker builder prune -f
 ```
 
-The nightly backups are on the same disk as the database. Copy one to another machine now and then:
+### Keep a copy on your own computer
 
-```bash
-ssh ubuntu@<vm> 'cd fitbit-port && docker compose exec -T backend sh -c "cat \$(ls -t /data/backups/fitbit-2*.db.gz | head -1)"' > fitbit-vm.db.gz
-```
+The nightly backups are on the same disk as the database, so if the server is lost, they are too. Your computer can fetch each new one by itself. It checks once an hour while it is on, and downloads only when there is a new backup.
+
+1. Make a key: `python3 -c "import secrets; print(secrets.token_urlsafe(32))"`
+2. On the server, put it in `.env` as `COPY_SHARE_KEY=...`, then `docker compose up -d`.
+3. On your computer (Linux with systemd, repo cloned and `make install` done), put these in `backend/.env`:
+
+   ```
+   CLOUD_COPY_URL=https://<vm>.<tailnet>.ts.net
+   CLOUD_COPY_KEY=<the same key>
+   ```
+
+4. Fetch the first copy and turn the hourly check on:
+
+   ```bash
+   make copy-on
+   ```
+
+- **Where they are:** `~/.local/share/fitbit-port/cloud-copies`. The newest 14 are kept, plus one a month for 6 months. Each download is checked before it counts.
+- **Is it working?** The server's *Settings → Backups* shows when the last copy was saved, and warns after 2 days without a new one. The log is `journalctl --user -u fitbit-port-copy`.
+- **By hand:** `make copy-now`. **Off:** `make copy-off`, which keeps the copies.
+- **If the server is lost:** set up a new one (steps 2 to 5) and restore the newest copy there (step 6). The copy holds the Google sign-in in encrypted form, but not its key. Keep `TOKEN_ENCRYPTION_KEY` somewhere safe, or simply connect to Google again.
+
+**Develop against your real data:** `make dev-copy` unpacks the newest copy into a scratch database and runs the app on it at port 8000, with Google sync off. Nothing you do there reaches the server or the copies, and the next `make dev-copy` starts afresh.
 
 ---
 

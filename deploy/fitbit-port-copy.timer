@@ -1,0 +1,10 @@
+[Unit]
+Description=FitBit Port: check hourly for a new backup on the server
+
+[Timer]
+OnCalendar=hourly
+RandomizedDelaySec=5min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

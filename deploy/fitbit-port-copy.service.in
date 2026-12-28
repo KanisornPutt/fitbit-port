@@ -1,0 +1,9 @@
+[Unit]
+Description=FitBit Port: copy the server's newest backup to this computer
+
+[Service]
+Type=oneshot
+WorkingDirectory=@REPO_DIR@/backend
+ExecStart=@REPO_DIR@/backend/.venv/bin/python -m app.cloud_copy
+Nice=10
+TimeoutStartSec=10min

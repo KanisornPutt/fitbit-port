@@ -3,10 +3,12 @@ regular backup. Invented file contents only."""
 
 import hashlib
 import logging
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
 
+from app import backup, copy_share, restore
 from app.config import settings
 from app.main import app
 
@@ -64,3 +66,44 @@ def test_off_by_default():
 def test_no_backup_yet(web, monkeypatch, tmp_path):
     monkeypatch.setattr(settings, "backup_dir", tmp_path / "none")
     assert web.get(URL, headers={"X-Copy-Key": KEY}).status_code == 409
+
+
+# -- what the server's app shows (D-D6) -------------------------------------------------------
+
+NOW = datetime(2026, 1, 10, tzinfo=UTC)
+
+
+def test_the_other_computer_reports_a_saved_copy(web):
+    assert backup.status()["other_computer"] == {"last_saved_at": None, "stale": False}
+    r = web.post("/api/backup/copied", json={"name": NEW}, headers={"X-Copy-Key": KEY})
+    assert r.status_code == 200
+    assert backup.status()["other_computer"]["last_saved_at"] is not None
+
+
+def test_reporting_needs_the_key_and_a_backup_name(web):
+    assert web.post("/api/backup/copied", json={"name": NEW}).status_code == 404
+    r = web.post("/api/backup/copied", json={"name": "../x"}, headers={"X-Copy-Key": KEY})
+    assert r.status_code == 422 and copy_share.status(NEW, NOW)["last_saved_at"] is None
+
+
+def test_status_is_absent_when_copies_are_off(web, monkeypatch):
+    monkeypatch.setattr(settings, "copy_share_key", "")
+    assert backup.status()["other_computer"] is None
+
+
+def test_hourly_checks_do_not_move_the_saved_time(web):
+    copy_share.record(NEW, NOW)
+    copy_share.record(NEW, NOW + timedelta(hours=1))
+    assert copy_share.status(NEW, NOW)["last_saved_at"] == NOW.isoformat()
+
+
+def test_stale_after_two_days_only_when_a_newer_backup_waits(web):
+    copy_share.record(OLD, NOW)
+    later = NOW + timedelta(days=2, minutes=1)
+    assert copy_share.status(NEW, later)["stale"] is True
+    assert copy_share.status(OLD, later)["stale"] is False
+    assert copy_share.status(NEW, NOW + timedelta(days=1))["stale"] is False
+
+
+def test_a_restore_keeps_this_servers_copy_status():
+    assert set(copy_share.SETTING_KEYS) <= set(restore.MACHINE_SETTING_KEYS)

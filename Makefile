@@ -1,4 +1,4 @@
-.PHONY: dev sync sleep-refetch mcp test eval install check demo demo-stop service-install service-uninstall service-render service-on service-off e2e e2e-docker up down images-multiarch deploy-update phone phone-off
+.PHONY: dev sync sleep-refetch mcp test eval install check demo demo-stop service-install service-uninstall service-render service-on service-off e2e e2e-docker up down images-multiarch deploy-update phone phone-off copy-now copy-on copy-off dev-copy
 
 install:
 	cd backend && uv sync --all-extras
@@ -112,6 +112,34 @@ phone:
 phone-off:
 	systemctl --user disable --now $(PHONE_SERVICE)
 	@echo "Phone app server off."
+
+# Copies of the server's backups on this computer (R14-D02). Set CLOUD_COPY_URL and
+# CLOUD_COPY_KEY in backend/.env first. copy-on = fetch now and check every hour.
+COPY_UNIT := fitbit-port-copy
+
+copy-now:
+	@cd backend && uv run python -m app.cloud_copy
+
+copy-on: copy-now
+	mkdir -p $(SERVICE_DIR)
+	sed -e 's|@REPO_DIR@|$(CURDIR)|g' deploy/$(COPY_UNIT).service.in > $(SERVICE_DIR)/$(COPY_UNIT).service
+	cp deploy/$(COPY_UNIT).timer $(SERVICE_DIR)/$(COPY_UNIT).timer
+	systemctl --user daemon-reload
+	systemctl --user enable --now $(COPY_UNIT).timer
+	@echo "Hourly copy on. Log: journalctl --user -u $(COPY_UNIT)"
+
+copy-off:
+	systemctl --user disable --now $(COPY_UNIT).timer
+	@echo "Hourly copy off. The copies already made are kept."
+
+# Develop against your real data without touching it (R14-D05): unpacks the newest copy into
+# backend/data/dev-copy.db (replaced every time) and runs the app on it, with sync off.
+DEV_COPY_ENV := DATABASE_URL=sqlite:///$(CURDIR)/backend/data/dev-copy.db SYNC_ENABLED=false \
+	LOG_DIR=$(CURDIR)/backend/data/dev-copy-logs BACKUP_DIR=$(CURDIR)/backend/data/dev-copy-backups
+
+dev-copy:
+	cd backend && $(DEV_COPY_ENV) uv run python -m app.dev_copy
+	cd backend && $(DEV_COPY_ENV) uv run uvicorn app.main:app --reload --port 8000
 
 # Smoke end-to-end test (R14-A08): Playwright in the installed Google Chrome against `make demo`
 # (synthetic data, coach off). Starts the demo if it isn't running, and stops it again after.

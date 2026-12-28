@@ -140,10 +140,18 @@ Changes to the app itself. Each is useful on this PC as well, so Part A can be b
   - Not done: pointing a local frontend at the cloud backend. That would write to your live data while you develop, which breaks "read-only".
   - Not done: a two-way merge (declined, option C).
 
+- **D-D6 — Who fetches the copy, now that this PC's app is off (agreed with the user 2026-12-28).** Since the switch on 2026-12-27 the app no longer runs on this PC, so a job inside it would never run. This replaces D-D1's "this PC's app", and all of D-D4 except the retention rule:
+  - **A small command plus a systemd user timer**, every hour. It asks for the newest backup and downloads only a new one, so about once a day. It runs without the app, and never contacts Google. After sleep it catches up by itself. It never uses SSH, which can ask for a browser approval.
+  - **Its own folder**, `~/.local/share/fitbit-port/cloud-copies`, so this PC's old backups and the VM's copies never share a retention rule.
+  - **A copy counts only after it is checked:** the checksum, then SQLite's own check on the unpacked file.
+  - **The status is in the VM's app** (Settings → Backups): when another computer last saved a copy, and a warning after 2 days without the newest one. It is also visible on the phone, and still works when this PC is the broken part.
+  - **`make copy-now`** replaces the "Copy now" button, because the VM can't reach into this PC. `make copy-on` and `make copy-off` switch the timer.
+  - **Names:** the VM's key is `COPY_SHARE_KEY`. This PC uses `CLOUD_COPY_URL` and `CLOUD_COPY_KEY` (the same value), so setting up the copy here doesn't open the endpoint on this PC too.
+
 ### Requirements
 
 - **R14-D01** `GET /api/backup/latest` (cloud), off without `COPY_SHARE_KEY`, streams the newest backup file.
-- **R14-D02** Pull job + "Cloud copy" card on this PC, off without `CLOUD_COPY_URL`; the schedule rides on the existing 30-min tick like the backup catch-up.
+- **R14-D02** The pull command, the hourly timer and the status in the VM's app, per D-D6. Off without `CLOUD_COPY_URL`. (Was: a job on this PC's 30-minute tick and a card in its Settings.)
 - **R14-D03** Tests: off by default on both sides, wrong key refused, partial download never replaces a good copy, retention applied.
 - **R14-D04** A real round trip: copy from the cloud, restore it on a throwaway copy on this PC, row counts match.
 - **R14-D05** `make dev-copy` per D-D5; a test that it refuses to start on the real database path and with sync on.
@@ -335,3 +343,15 @@ Commits: `9764a30` (CI, `make deploy-update`), `580c8d1`, `601c2ea`, `8e7733b` (
 - Q2 (above).
 - Backups stay on the VM's own disk until Part D; one copy was saved to this PC by hand.
 - Claude Code on this PC still reads this PC's old database until Part G.
+
+### 0.14.2, Part D (2026-12-28, branch `release-0.14`)
+
+- **R14-D01, DONE:** `GET /api/backup/latest` (`3deebbe`). `X-Copy-Key` header; the file name is the `ETag`, so a caller that has it gets 304; a SHA-256 header. A wrong, missing or too short key (under 32 characters) gives 404.
+- **R14-D02, DONE per D-D6:** `app/cloud_copy.py` (standard library only), `deploy/fitbit-port-copy.{service.in,timer}`, `make copy-now`, `copy-on` and `copy-off`. `POST /api/backup/copied` lets the server's Settings → Backups show the last copy. A restore keeps the server's own copy status.
+  - **Safety:** HTTPS only (except to this computer), redirects refused so the key can't leak, one run at a time, and a `.partial` file until the checksum and SQLite's check pass. When the server can't be reached it tries again after 20 and 60 seconds, then at the next hour.
+  - **Load, measured on this PC with demo data:** a check with nothing new takes about 0.3 s of CPU and 38 MB of memory for a moment; a 1st download with its checks about 0.4 s.
+- **R14-D03, DONE:** `tests/test_cloud_copy_endpoint.py` and `tests/test_cloud_copy.py`.
+- **R14-D04, on demo data:** a stand-in server → the real command → Restore into an empty app. All 28 tables have the same content, except the two copy-status settings written after the backup. **Still to do with the VM's real backup**, once the VM has this version and a key.
+- **R14-D05, DONE:** `make dev-copy` and `app/dev_copy.py`. It refuses any database but `backend/data/dev-copy.db`, and refuses with sync on. The Google sign-in is removed from the scratch copy.
+- **Browser:** the Settings card at 375, 1512 and 1920 wide, with no overflow or contrast failures. The layout shift on desktop (about 0.1) is the one already noted for 0.14.0.
+- **Needs the user:** push and tag, update the VM, set the key on both sides, turn on the timer.

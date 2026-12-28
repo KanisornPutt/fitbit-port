@@ -1,7 +1,5 @@
 import asyncio
 import hashlib
-import logging
-import secrets
 import shutil
 import subprocess
 import sys
@@ -12,28 +10,19 @@ from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, 
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, StrictBool
 
-from app import backup, backup_folder, backup_schedule, maintenance, restore, retention, uploads
+from app import backup, backup_folder, backup_schedule, copy_share, maintenance, restore, retention, uploads
 from app.api.app_info import require_local
 from app.config import settings
 from app.db.session import get_connection
 
-logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/backup", tags=["backup"])
-
-COPY_KEY_MIN_CHARS = 32
 
 
 def require_copy_key(x_copy_key: str = Header(default="")) -> None:
     """The shared key of the copy routes (D-D3). Off, too short or wrong all look the same
     from outside: 404, as if the route didn't exist."""
-    key = settings.copy_share_key.strip()
-    if key and len(key) < COPY_KEY_MIN_CHARS:
-        logger.warning("COPY_SHARE_KEY is shorter than %s characters: copies are off", COPY_KEY_MIN_CHARS)
-    elif key:
-        if secrets.compare_digest(x_copy_key.encode(), key.encode()):
-            return
-        logger.warning("backup copy refused: wrong or missing key")
-    raise HTTPException(status_code=404, detail="Not Found")
+    if not copy_share.key_matches(x_copy_key):
+        raise HTTPException(status_code=404, detail="Not Found")
 
 
 @router.get("/latest", dependencies=[Depends(require_copy_key)])
@@ -55,6 +44,19 @@ def latest_backup(if_none_match: str = Header(default="")) -> Response:
         filename=newest.name,
         headers={"ETag": etag, "X-Backup-SHA256": digest, "Cache-Control": "no-store"},
     )
+
+
+class CopiedBody(BaseModel):
+    name: str
+
+
+@router.post("/copied", dependencies=[Depends(require_copy_key)])
+def backup_copied(body: CopiedBody) -> dict:
+    """The other computer has saved and checked this backup (D-D6)."""
+    if not backup.parse_backup_time(body.name):
+        raise HTTPException(status_code=422, detail="Not a backup name.")
+    copy_share.record(body.name)
+    return {"ok": True}
 
 
 @router.get("/status")
