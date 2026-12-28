@@ -75,6 +75,11 @@ class Settings(BaseSettings):
     backup_keep_daily: int = 14
     backup_keep_monthly: int = 6
 
+    copy_share_key: str = ""
+    """Lets another computer of yours fetch the newest backup from `GET /api/backup/latest`
+    (R14-D01, env `COPY_SHARE_KEY`). Empty = that route doesn't exist (404). At least 32
+    characters; make one with: python -c "import secrets; print(secrets.token_urlsafe(32))" """
+
     coach_enabled: bool = True
     """Dashboard chat switch (env `COACH_ENABLED`). `make demo` sets it false: with it off
     `POST /api/chat` answers 503 and Claude Code is never started."""

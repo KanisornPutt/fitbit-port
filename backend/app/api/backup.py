@@ -1,11 +1,15 @@
 import asyncio
+import hashlib
+import logging
+import secrets
 import shutil
 import subprocess
 import sys
 from datetime import datetime
 from typing import Literal
 
-from fastapi import APIRouter, BackgroundTasks, HTTPException, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, Request, Response
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, StrictBool
 
 from app import backup, backup_folder, backup_schedule, maintenance, restore, retention, uploads
@@ -13,7 +17,44 @@ from app.api.app_info import require_local
 from app.config import settings
 from app.db.session import get_connection
 
+logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/backup", tags=["backup"])
+
+COPY_KEY_MIN_CHARS = 32
+
+
+def require_copy_key(x_copy_key: str = Header(default="")) -> None:
+    """The shared key of the copy routes (D-D3). Off, too short or wrong all look the same
+    from outside: 404, as if the route didn't exist."""
+    key = settings.copy_share_key.strip()
+    if key and len(key) < COPY_KEY_MIN_CHARS:
+        logger.warning("COPY_SHARE_KEY is shorter than %s characters: copies are off", COPY_KEY_MIN_CHARS)
+    elif key:
+        if secrets.compare_digest(x_copy_key.encode(), key.encode()):
+            return
+        logger.warning("backup copy refused: wrong or missing key")
+    raise HTTPException(status_code=404, detail="Not Found")
+
+
+@router.get("/latest", dependencies=[Depends(require_copy_key)])
+def latest_backup(if_none_match: str = Header(default="")) -> Response:
+    """The newest regular backup, for the copy on another computer (R14-D01). `ETag` is the
+    file name, so a caller that already has it gets 304 and no download."""
+    files = [p for p in backup.list_backups() if p.name.endswith(".gz")]
+    if not files:
+        raise HTTPException(status_code=409, detail="There is no backup yet.")
+    newest = files[-1]
+    etag = f'"{newest.name}"'
+    if if_none_match == etag:
+        return Response(status_code=304, headers={"ETag": etag})
+    with newest.open("rb") as f:
+        digest = hashlib.file_digest(f, "sha256").hexdigest()
+    return FileResponse(
+        newest,
+        media_type="application/gzip",
+        filename=newest.name,
+        headers={"ETag": etag, "X-Backup-SHA256": digest, "Cache-Control": "no-store"},
+    )
 
 
 @router.get("/status")
