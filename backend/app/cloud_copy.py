@@ -95,7 +95,8 @@ def _check(partial: Path, sha256: str) -> None:
     try:
         with gzip.open(partial, "rb") as fin, unpacked.open("wb") as fout:
             shutil.copyfileobj(fin, fout, 1024 * 1024)
-        conn = sqlite3.connect(f"file:{unpacked}?mode=ro", uri=True)
+        # immutable: nobody else uses this file, so SQLite leaves no -wal/-shm files behind
+        conn = sqlite3.connect(f"file:{unpacked}?mode=ro&immutable=1", uri=True)
         try:
             ok = conn.execute("PRAGMA quick_check").fetchone()[0] == "ok"
             conn.execute("SELECT COUNT(*) FROM daily_summary").fetchone()

@@ -24,6 +24,7 @@ def backup_bytes(tmp_path, rows: int = 3) -> bytes:
     db = tmp_path / "make.db"
     db.unlink(missing_ok=True)
     conn = sqlite3.connect(db)
+    conn.execute("PRAGMA journal_mode = WAL")  # like the real database
     conn.execute("CREATE TABLE daily_summary (date TEXT)")
     conn.execute("CREATE TABLE tokens (id INTEGER, encrypted_payload BLOB)")
     conn.execute("INSERT INTO tokens VALUES (1, CAST('SECRET-SIGN-IN' AS BLOB))")
