@@ -69,6 +69,10 @@ Claude will call `log_journal` with the right fields. Entries are upserted by
 calendar date — re-logging the same date updates it instead of creating a
 duplicate, and the 1-5 `felt_rating` is required on every call.
 
+Updating a day keeps whatever you don't mention: habits, note, feelings and
+factors all stay as saved. To clear something, say so ("no caffeine after all",
+"remove the note"). On a new day, a habit you don't mention is saved as "no".
+
 ## The read tools (ask about your data)
 
 The three read tools return **daily summaries only** — never minute-by-minute

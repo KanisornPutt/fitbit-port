@@ -13,6 +13,11 @@ plain SQL. The habit booleans and `felt_rating` stay in the JSON blob.
 Omitted-array semantics (mood_tags AND factors alike, R3-06): an omitted
 (None) array KEEPS that date's existing set; an explicit [] CLEARS it; a list
 of values REPLACES it. The dashboard always sends both arrays explicitly.
+
+The habits and the note follow the same rule in `log_journal`: omitted (None)
+KEEPS the saved value (False / "" on a new day), an explicit False or "" clears
+it. `POST /api/journal` takes the whole form instead: `JournalEntry` fills a
+habit or note left out of the request with False / "".
 """
 
 import json
@@ -128,6 +133,17 @@ class JournalEntry(BaseModel):
     factors: list[str] | None = None  # None = keep existing, [] = clear
 
 
+def keep_saved_fields(entry: JournalEntry, saved: dict | None) -> JournalEntry:
+    """`entry` with every habit and the note it wasn't given taken from `saved`
+    (that date's stored entry, or None for a new day)."""
+    kept = {
+        key: saved[key]
+        for key in (*(habit for habit, _ in HABITS), "note")
+        if key not in entry.model_fields_set and (saved or {}).get(key) is not None
+    }
+    return entry.model_copy(update=kept)
+
+
 def _mood_tags_for_date(conn, date_str: str) -> list[str]:
     rows = conn.execute(
         "SELECT tag FROM journal_mood_tags WHERE journal_date = ? ORDER BY tag", (date_str,)
@@ -179,17 +195,20 @@ def factors_for_dates(dates: list[str]) -> dict[str, list[str]]:
 def log_journal(
     date: date_cls | str,
     felt_rating: int,
-    caffeine: bool = False,
-    alcohol: bool = False,
-    late_meal: bool = False,
-    stress: bool = False,
-    gym: bool = False,
-    note: str = "",
+    caffeine: bool | None = None,
+    alcohol: bool | None = None,
+    late_meal: bool | None = None,
+    stress: bool | None = None,
+    gym: bool | None = None,
+    note: str | None = None,
     mood_tags: list[str] | None = None,
     factors: list[str] | None = None,
 ) -> dict:
     """Upsert a journal entry for `date`. One entry per calendar date;
     re-calling for the same date updates it rather than creating a duplicate.
+
+    An omitted (None) habit or `note` KEEPS the saved value (False / "" on a new
+    day); an explicit False or "" clears it.
 
     `mood_tags` / `factors`, if given, must be subsets of the fixed presets
     (`MOOD_TAGS`, `FACTOR_IDS`) or InvalidMoodTagError / InvalidFactorError is
@@ -198,20 +217,27 @@ def log_journal(
     """
     tags, facs = validate_journal_vocabulary(mood_tags, factors)
 
+    optional = {
+        "caffeine": caffeine,
+        "alcohol": alcohol,
+        "late_meal": late_meal,
+        "stress": stress,
+        "gym": gym,
+        "note": note,
+    }
     entry = JournalEntry(
         date=date,
-        caffeine=caffeine,
-        alcohol=alcohol,
-        late_meal=late_meal,
-        stress=stress,
-        gym=gym,
-        note=note,
         felt_rating=felt_rating,
+        **{key: value for key, value in optional.items() if value is not None},
     )
     date_str = entry.date.isoformat()
-    payload = entry.model_dump(mode="json", exclude={"mood_tags", "factors"})
     now = datetime.now(UTC).isoformat(timespec="seconds").replace("+00:00", "Z")
     with get_connection() as conn:
+        row = conn.execute(
+            "SELECT entry_json FROM journal WHERE date = ?", (date_str,)
+        ).fetchone()
+        entry = keep_saved_fields(entry, json.loads(row[0]) if row else None)
+        payload = entry.model_dump(mode="json", exclude={"mood_tags", "factors"})
         conn.execute(
             """
             INSERT INTO journal (date, entry_json, logged_at, updated_at) VALUES (?, ?, ?, ?)

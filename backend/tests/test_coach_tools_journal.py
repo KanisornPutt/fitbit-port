@@ -187,3 +187,34 @@ def test_habits_and_felt_rating_blob_unchanged_and_correlations_unaffected(tmp_d
     with get_connection() as conn:
         results = compute_journal_correlations(conn)
     assert all(r["n"] == 0 or r["sufficient"] is False for r in results)
+
+
+FULL_DAY = dict(
+    date="2026-11-20", felt_rating=4, caffeine=True, alcohol=True, late_meal=True,
+    stress=True, gym=True, note="felt good",
+)
+
+
+def test_log_journal_omitted_habits_and_note_keep_saved_values(tmp_db):
+    log_journal(**FULL_DAY)
+    result = log_journal(date="2026-11-20", felt_rating=2)
+
+    assert _entry_row("2026-11-20") == {**FULL_DAY, "felt_rating": 2}
+    assert {k: result[k] for k in FULL_DAY} == {**FULL_DAY, "felt_rating": 2}
+
+
+def test_log_journal_explicit_false_and_empty_note_clear(tmp_db):
+    log_journal(**FULL_DAY)
+    log_journal(date="2026-11-20", felt_rating=4, alcohol=False, note="")
+
+    assert _entry_row("2026-11-20") == {**FULL_DAY, "alcohol": False, "note": ""}
+
+
+def test_log_journal_new_day_defaults_omitted_habits_and_note(tmp_db):
+    log_journal(**FULL_DAY)
+    log_journal(date="2026-11-21", felt_rating=3, gym=True)
+
+    assert _entry_row("2026-11-21") == {
+        "date": "2026-11-21", "caffeine": False, "alcohol": False, "late_meal": False,
+        "stress": False, "gym": True, "note": "", "felt_rating": 3,
+    }

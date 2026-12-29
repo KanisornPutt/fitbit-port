@@ -205,7 +205,8 @@ def _existing_journal(date_str: str) -> dict | None:
 
 
 def _prepare_log_journal(args: dict) -> Prepared:
-    details = {k: args[k] for k in _JOURNAL_FIELDS if k in args}
+    # None means "not given", as in log_journal: the saved value is kept.
+    details = {k: args[k] for k in _JOURNAL_FIELDS if args.get(k) is not None}
     if "date" not in details or "felt_rating" not in details:
         raise ActionInvalidError("date (YYYY-MM-DD) and felt_rating (1-5) are required.")
     tags, facs = journal_tools.validate_journal_vocabulary(
@@ -215,6 +216,7 @@ def _prepare_log_journal(args: dict) -> Prepared:
                                           if k not in ("mood_tags", "factors")})
     date_str = entry.date.isoformat()
     before = _existing_journal(date_str)
+    entry = journal_tools.keep_saved_fields(entry, before)
     after = entry.model_dump(mode="json", exclude={"mood_tags", "factors"})
     after["mood_tags"] = tags if "mood_tags" in details else (before or {}).get("mood_tags", [])
     after["factors"] = facs if "factors" in details else (before or {}).get("factors", [])

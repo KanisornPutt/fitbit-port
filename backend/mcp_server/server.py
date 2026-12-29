@@ -317,21 +317,23 @@ def set_goal(metric: str, target: float | str, kind: str | None = None, days_per
 def log_journal(
     date: str,
     felt_rating: int,
-    caffeine: bool = False,
-    alcohol: bool = False,
-    late_meal: bool = False,
-    stress: bool = False,
-    gym: bool = False,
-    note: str = "",
+    caffeine: bool | None = None,
+    alcohol: bool | None = None,
+    late_meal: bool | None = None,
+    stress: bool | None = None,
+    gym: bool | None = None,
+    note: str | None = None,
     mood_tags: list[str] | None = None,
     factors: list[str] | None = None,
 ) -> dict:
     """Log (or update) today's — or any date's — journal entry.
 
     One entry per calendar date; calling this again for a date that already
-    has an entry updates it rather than creating a duplicate.
+    has an entry updates it rather than creating a duplicate. An update keeps
+    whatever you leave out, so pass only what the user told you.
 
-    Habits (booleans): caffeine, alcohol, late_meal, stress, gym.
+    Habits (booleans): caffeine, alcohol, late_meal, stress, gym. Omitting one
+    keeps its saved value (false on a new day); an explicit false sets it to no.
 
     Args:
         date: Calendar date in YYYY-MM-DD format.
@@ -342,7 +344,8 @@ def log_journal(
         late_meal: Whether a meal was eaten late (close to bedtime).
         stress: Whether today was notably stressful.
         gym: Whether a gym/workout session happened today.
-        note: Optional free-text note.
+        note: Optional free-text note. Replaces the saved note; omitting it
+            keeps the saved note, and an empty string "" clears it.
         mood_tags: Optional named mood tags (lowercase ids), from the fixed
             preset list only. Pleasant: content, calm, grateful, energized,
             happy, relaxed, hopeful, proud, confident, focused, motivated,

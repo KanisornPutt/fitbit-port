@@ -61,6 +61,18 @@ def test_resubmitting_same_date_updates_instead_of_duplicating(tmp_db):
     assert entries[0]["note"] == "rough day"
 
 
+def test_post_still_replaces_the_full_form(tmp_db):
+    """The dashboard sends the whole form: an unticked habit or emptied note is cleared,
+    and a habit left out of the request is still a "no" (unlike the log_journal tool)."""
+    client = TestClient(app)
+    client.post("/api/journal", json=VALID_ENTRY)
+    client.post("/api/journal", json={"date": RECENT, "felt_rating": 3, "gym": False, "note": ""})
+
+    (entry,) = client.get("/api/journal").json()["entries"]
+    assert not any(entry[h] for h in ("caffeine", "alcohol", "late_meal", "stress", "gym"))
+    assert entry["note"] == ""
+
+
 def test_range_query_returns_only_entries_within_inclusive_bounds(tmp_db):
     client = TestClient(app)
     client.post("/api/journal", json=dict(VALID_ENTRY, date="2026-10-31"))

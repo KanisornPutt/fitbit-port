@@ -61,6 +61,21 @@ async def test_log_journal_invalid_felt_rating_gives_clean_error(tmp_db):
             assert "UnexpectedToolError" not in message
 
 
+async def test_log_journal_update_keeps_what_was_not_passed(tmp_db):
+    day = {"date": "2026-11-23", "felt_rating": 4}
+    await _call("log_journal", {**day, "caffeine": True, "gym": True, "note": "long walk"})
+
+    kept = json.loads((await _call("log_journal", {**day, "felt_rating": 2})).content[0].text)
+    assert (kept["felt_rating"], kept["caffeine"], kept["gym"], kept["note"]) == (
+        2, True, True, "long walk",
+    )
+
+    cleared = json.loads(
+        (await _call("log_journal", {**day, "gym": False, "note": ""})).content[0].text
+    )
+    assert (cleared["caffeine"], cleared["gym"], cleared["note"]) == (True, False, "")
+
+
 async def test_log_journal_with_mood_tags_round_trips(tmp_db):
     async with InMemoryTransport(mcp) as (read, write):
         async with ClientSession(read, write) as session:

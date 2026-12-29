@@ -364,5 +364,5 @@ Commits: `9764a30` (CI, `make deploy-update`), `580c8d1`, `601c2ea`, `8e7733b` (
 - **Shared rules:** `app/share_key.py` (both server keys) and `app/server_link.py` (both commands on this PC).
 - **R14-G02, on demo data:** the real containers and the real Claude Code, directly and through the bridge: read a day, saved a journal entry, and the app's API showed it. **Still to do with the VM.**
 - **R14-G03, DONE:** the "Cloud" section in `docs/guides/mcp-server-setup.md`.
-- **Found, not changed:** `log_journal` on a day that already has an entry sets every habit it isn't given back to "no" and empties the note. It did this before Part G too.
+- **Found, fixed separately (2026-12-29):** `log_journal` on a day that already has an entry set every habit it wasn't given back to "no" and emptied the note. It did this before Part G too. Omitted now means "keep".
 - **Needs the user:** push and tag, update the VM, set the key, switch Claude Code and Claude Desktop over.

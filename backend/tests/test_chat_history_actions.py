@@ -149,6 +149,23 @@ def test_journal_and_update_note_proposals():
     assert rows("SELECT status FROM coach_notes")[0][0] == "done"
 
 
+@pytest.mark.parametrize("extra", [{}, {"alcohol": None, "note": None, "mood_tags": None}])
+def test_journal_update_card_shows_what_will_be_saved(extra):
+    """Fields the coach leaves out (or sends as null) are kept, and the card says so."""
+    from app.coach_tools import log_journal
+
+    log_journal(
+        date="2026-12-06", felt_rating=4, alcohol=True, gym=True, note="long walk", mood_tags=["calm"]
+    )
+    client = use(propose("log_journal", {"date": "2026-12-06", "felt_rating": 2, "gym": False, **extra}))
+    c = chat(client)[1][1]
+    assert c["after"] == {**c["before"], "felt_rating": 2, "gym": False}
+    assert c["summary"].endswith("felt 2/5 (mildly unpleasant), alcohol")
+
+    saved = client.post(f"/api/chat/actions/{c['action_id']}/confirm").json()["result"]
+    assert {k: saved[k] for k in c["after"]} == c["after"]
+
+
 def test_reject_leaves_everything_alone():
     client = use(propose("save_coach_note", {"note": "Nope"}))
     action_id = chat(client)[1][1]["action_id"]

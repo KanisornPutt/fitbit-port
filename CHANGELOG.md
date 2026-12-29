@@ -30,6 +30,7 @@ The app is ready to run on a server, and runs in Docker. Requirements: [requirem
 
 ### Fixed
 - The Vite dev server now proxies `/health`.
+- **Updating a journal day through Claude or the coach keeps what you didn't mention.** `log_journal` used to set every habit it wasn't given back to "no" and empty the note. Now a habit or note left out stays as saved, and an explicit "no" or empty note still clears it. The coach's confirmation card shows the entry as it will be saved. The dashboard form works as before.
 - **An old chat can be continued on another machine.** After a backup was restored elsewhere, continuing a chat failed, because Claude Code's own session record stays on the old machine. The coach now starts a new session from the chat's earlier messages.
 
 ## [0.13.0] — 2026-12-20
