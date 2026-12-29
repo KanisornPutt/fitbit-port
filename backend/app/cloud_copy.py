@@ -11,7 +11,6 @@ import fcntl
 import gzip
 import hashlib
 import http.client
-import ipaddress
 import json
 import os
 import shutil
@@ -21,10 +20,10 @@ import time
 import urllib.error
 import urllib.request
 from pathlib import Path
-from urllib.parse import urlsplit
 
 from app import backup
 from app.config import settings
+from app.server_link import LinkError, checked_url
 
 TIMEOUT_S = 30
 RETRY_WAITS_S = (20, 60)
@@ -49,21 +48,11 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 _opener = urllib.request.build_opener(_NoRedirect)
 
 
-def _this_computer(host: str | None) -> bool:
-    try:
-        return ipaddress.ip_address(host or "").is_loopback
-    except ValueError:
-        return False
-
-
 def _base_url() -> str:
-    url = settings.cloud_copy_url.strip().rstrip("/")
-    parts = urlsplit(url)
-    if parts.scheme != "https" and not (parts.scheme == "http" and _this_computer(parts.hostname)):
-        raise CopyError("CLOUD_COPY_URL must start with https://")
-    if not settings.cloud_copy_key.strip():
-        raise CopyError("CLOUD_COPY_KEY is empty")
-    return url
+    try:
+        return checked_url(settings.cloud_copy_url, settings.cloud_copy_key, "CLOUD_COPY_URL", "CLOUD_COPY_KEY")
+    except LinkError as exc:
+        raise CopyError(str(exc)) from None
 
 
 def _request(path: str, headers: dict[str, str] | None = None, body: dict | None = None):

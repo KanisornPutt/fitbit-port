@@ -18,6 +18,7 @@ The app is ready to run on a server, and runs in Docker. Requirements: [requirem
 - **`make deploy-update TAG=…`** updates a server to a tag: backup, build, restart, health check, and back to the running version if one of them fails.
 - **CI** builds the containers and runs the smoke test in them, and builds the arm64 images.
 - **A copy of the server's backups on your own computer** (`make copy-on`, 0.14.2). A small hourly check fetches each new backup over Tailscale, verifies it, and keeps 14 daily and 6 monthly copies. Settings → Backups on the server shows the last copy and warns after 2 days without one. Off unless you set a key on both sides.
+- **Claude on your computer can use the server's data** (0.14.2). The server offers the coach tools at `/mcp`, over Tailscale and with a key; Claude Code connects directly, Claude Desktop through a small bridge (`make mcp-remote`). Off unless you set `MCP_SHARE_KEY`.
 - **`make dev-copy`** runs the app on a scratch copy of your real data, with sync off.
 - **A server setup guide**: [self-hosting.md, way 3](docs/guides/self-hosting.md), from the Oracle account to moving your data.
 - **Loading screen** ([requirements-loading-screen.md](docs/requirements/requirements-loading-screen.md)). The logo's two leaves grow while the app is on its way, instead of a blank page. Web fonts no longer hold up the first paint.

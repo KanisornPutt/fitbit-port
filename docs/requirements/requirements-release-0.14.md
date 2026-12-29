@@ -355,3 +355,14 @@ Commits: `9764a30` (CI, `make deploy-update`), `580c8d1`, `601c2ea`, `8e7733b` (
 - **R14-D05, DONE:** `make dev-copy` and `app/dev_copy.py`. It refuses any database but `backend/data/dev-copy.db`, and refuses with sync on. The Google sign-in is removed from the scratch copy.
 - **Browser:** the Settings card at 375, 1512 and 1920 wide, with no overflow or contrast failures. The layout shift on desktop (about 0.1) is the one already noted for 0.14.0.
 - **Live since 2026-12-28, with the user's OK:** `v0.14.2-rc.1` on the VM, the key on both sides, the hourly timer on this PC. One fix after the tag, needed only on this PC: the check no longer leaves SQLite's empty `-wal` and `-shm` files in the copies folder.
+
+### 0.14.2, Part G (2026-12-29, branch `release-0.14`)
+
+- **R14-G01, DONE:** `app/mcp_http.py` serves the same server object as `make mcp` at `/mcp`, so the two can't drift apart. The key is `Authorization: Bearer <MCP_SHARE_KEY>`; off, too short, wrong or missing all give 404. Each request stands alone, so a server restart doesn't break a running Claude. nginx passes `/mcp`.
+  - The MCP library switches on request logging for every library in the process, which would have put Google request addresses in the server's log. The app undoes that (tested).
+- **Claude Desktop (D-G3):** `mcp_server/remote.py`, a stdio bridge using the MCP library already installed, instead of a third-party package. HTTPS only; the key stays in `backend/.env`. A lost connection fails one request and the bridge carries on.
+- **Shared rules:** `app/share_key.py` (both server keys) and `app/server_link.py` (both commands on this PC).
+- **R14-G02, on demo data:** the real containers and the real Claude Code, directly and through the bridge: read a day, saved a journal entry, and the app's API showed it. **Still to do with the VM.**
+- **R14-G03, DONE:** the "Cloud" section in `docs/guides/mcp-server-setup.md`.
+- **Found, not changed:** `log_journal` on a day that already has an entry sets every habit it isn't given back to "no" and empties the note. It did this before Part G too.
+- **Needs the user:** push and tag, update the VM, set the key, switch Claude Code and Claude Desktop over.

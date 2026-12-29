@@ -288,10 +288,47 @@ Errors (an empty or over-long note, an unknown kind or status, a status on an ob
 `morning_checkin` and `weekly_review` prompts may offer to save a one-line note,
 and only call the tool after you agree.
 
+## Cloud: use your server's data (0.14.2)
+
+If FitBit Port runs on a server ([self-hosting](self-hosting.md)), the setup above reads the
+**old database on your computer**. Point Claude at the server instead. The tools, prompts and
+confirm-first rules are the same. It works only for devices on your tailnet that have the key.
+
+**1. On the server:** make a key with
+`python3 -c "import secrets; print(secrets.token_urlsafe(32))"`, put it in `.env` as
+`MCP_SHARE_KEY=...` (not the same key as `COPY_SHARE_KEY`), then run `docker compose up -d`.
+
+**2. Claude Code:** replace the local entry. The key is stored in `~/.claude.json`.
+
+```bash
+claude mcp remove --scope user fitbit-port
+```
+
+```bash
+claude mcp add --scope user --transport http fitbit-port https://<vm>.<tailnet>.ts.net/mcp --header "Authorization: Bearer <key>"
+```
+
+**3. Claude Desktop** can only start local programs, so a small bridge from this repo passes the
+messages on. It keeps no data. In `backend/.env`:
+
+```
+MCP_REMOTE_URL=https://<vm>.<tailnet>.ts.net
+MCP_REMOTE_KEY=<the same key>
+```
+
+In Claude Desktop's config (section 2 above), change the last argument from
+`mcp_server.server` to `mcp_server.remote`, then restart Claude Desktop.
+
+- **Does it work?** Ask Claude for yesterday's steps and compare with the app.
+- **Not connecting:** Tailscale must be on. A wrong key looks like "Not Found"; the server's log
+  says `mcp refused`.
+- **Stop access:** empty `MCP_SHARE_KEY` on the server and run `docker compose up -d`.
+- `make mcp` still serves the local database, for development.
+
 ## Logging on days you don't have laptop access
 
-This server only runs when the laptop is on and reachable — there's no phone
-app or cloud fallback, by design (the project stays local-only). If some days
+With only the local setup, this server runs when the laptop is on and reachable. (With FitBit
+Port on a server, just open the app on your phone.) If some days
 you genuinely won't have the laptop, don't try to log in the moment from your
 phone — there's nothing here that reaches it. Instead:
 

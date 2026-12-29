@@ -80,6 +80,14 @@ class Settings(BaseSettings):
     (R14-D01, env `COPY_SHARE_KEY`). Empty = that route doesn't exist (404). At least 32
     characters; make one with: python -c "import secrets; print(secrets.token_urlsafe(32))" """
 
+    mcp_share_key: str = ""
+    """Lets Claude on another computer use this server's coach tools at `/mcp` (R14-G01): it
+    must send this key as `Authorization: Bearer <key>`. Empty = off. 32+ characters."""
+    mcp_remote_url: str = ""
+    """On your own computer: the server's address, for the Claude Desktop bridge (R14-G02)."""
+    mcp_remote_key: str = ""
+    """The server's `MCP_SHARE_KEY`."""
+
     cloud_copy_url: str = ""
     """Address of your FitBit Port server, e.g. `https://vm.tailnet.ts.net`, to keep copies of
     its backups on this computer (`make copy-now`, R14-D02). Empty = off."""

@@ -1,4 +1,4 @@
-.PHONY: dev sync sleep-refetch mcp test eval install check demo demo-stop service-install service-uninstall service-render service-on service-off e2e e2e-docker up down images-multiarch deploy-update phone phone-off copy-now copy-on copy-off dev-copy
+.PHONY: dev sync sleep-refetch mcp mcp-remote test eval install check demo demo-stop service-install service-uninstall service-render service-on service-off e2e e2e-docker up down images-multiarch deploy-update phone phone-off copy-now copy-on copy-off dev-copy
 
 install:
 	cd backend && uv sync --all-extras
@@ -20,6 +20,10 @@ sleep-refetch:
 
 mcp:
 	cd backend && uv run python -m mcp_server.server
+
+# The same tools on your server's data, for Claude Desktop (R14-G02).
+mcp-remote:
+	cd backend && uv run python -m mcp_server.remote
 
 test:
 	cd backend && uv run pytest

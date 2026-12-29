@@ -6,7 +6,7 @@ from datetime import datetime, timedelta
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from fastapi import FastAPI
 
-from app import backup_schedule, maintenance
+from app import backup_schedule, maintenance, mcp_http
 from app.api import app_info as app_info_router
 from app.api import auth as auth_router
 from app.api import backup as backup_router
@@ -78,7 +78,7 @@ async def lifespan(app: FastAPI):
     init_db()
     warm_sweeper = asyncio.create_task(warm.sweeper())  # R8-05: closes idle warm coaches
     try:
-        async with _lifespan_inner():
+        async with mcp_http.endpoint.running(), _lifespan_inner():
             yield
     finally:
         await chat_runs.stop_all()  # D-B7: running answers are saved as stopped
@@ -165,6 +165,9 @@ app.include_router(coach_router.router)
 app.include_router(chat_router.router)
 app.include_router(page_notes_router.router)
 app.include_router(profile_router.router)
+
+
+app.add_route(mcp_http.PATH, mcp_http.endpoint, include_in_schema=False)
 
 
 @app.get("/health")
