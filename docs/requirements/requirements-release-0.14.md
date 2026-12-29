@@ -342,7 +342,7 @@ Commits: `9764a30` (CI, `make deploy-update`), `580c8d1`, `601c2ea`, `8e7733b` (
 **Not done yet**
 - Q2 (above).
 - Backups stay on the VM's own disk until Part D; one copy was saved to this PC by hand.
-- Claude Code on this PC still reads this PC's old database until Part G.
+- Claude Code on this PC still reads this PC's old database until Part G (done 2026-12-29).
 
 ### 0.14.2, Part D (2026-12-28, branch `release-0.14`)
 
@@ -362,7 +362,7 @@ Commits: `9764a30` (CI, `make deploy-update`), `580c8d1`, `601c2ea`, `8e7733b` (
   - The MCP library switches on request logging for every library in the process, which would have put Google request addresses in the server's log. The app undoes that (tested).
 - **Claude Desktop (D-G3):** `mcp_server/remote.py`, a stdio bridge using the MCP library already installed, instead of a third-party package. HTTPS only; the key stays in `backend/.env`. A lost connection fails one request and the bridge carries on.
 - **Shared rules:** `app/share_key.py` (both server keys) and `app/server_link.py` (both commands on this PC).
-- **R14-G02, on demo data:** the real containers and the real Claude Code, directly and through the bridge: read a day, saved a journal entry, and the app's API showed it. **Still to do with the VM.**
+- **R14-G02, on demo data:** the real containers and the real Claude Code, directly and through the bridge: read a day, saved a journal entry, and the app's API showed it. **With the VM (2026-12-29):** the real Claude Code, and the bridge started from Claude Desktop's own config, read the same day as the server; no key or a wrong key gives 404. **Still to do:** one real journal entry, and the Claude Desktop app itself after a restart.
 - **R14-G03, DONE:** the "Cloud" section in `docs/guides/mcp-server-setup.md`.
 - **Found, fixed separately (2026-12-29):** `log_journal` on a day that already has an entry set every habit it wasn't given back to "no" and emptied the note. It did this before Part G too. Omitted now means "keep".
-- **Needs the user:** push and tag, update the VM, set the key, switch Claude Code and Claude Desktop over.
+- **Live since 2026-12-29, with the user's OK:** `v0.14.2-rc.3` on the VM (rc.2 was tagged but never deployed; rc.3 adds the journal fix), a separate key on both sides, Claude Code and Claude Desktop's config on this PC pointed at the VM.
