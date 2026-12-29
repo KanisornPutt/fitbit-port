@@ -281,3 +281,15 @@ describe('Today page: coach notes placement', () => {
     expect(coach.nextElementSibling).toHaveTextContent('Health monitor')
   })
 })
+
+describe('Today: irregular rhythm alert (RR-05)', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('comes before the story', async () => {
+    mockApi(summary({ rhythm_alerts: [{ id: 'a', start: '2026-11-29T02:10:00+07:00', end: '2026-11-29T05:40:00+07:00', seen: false }] }))
+    renderToday()
+    const banner = await screen.findByTestId('rhythm-banner')
+    const story = document.getElementById('today-story')!
+    expect(banner.compareDocumentPosition(story) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+})

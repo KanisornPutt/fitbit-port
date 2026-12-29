@@ -26,7 +26,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
-from app import app_settings
+from app import app_settings, rhythm
 from app.config import SYNC_DISABLED_MESSAGE, settings
 from app.db.session import get_connection
 from app.health_api.client import LOCAL_TZ, HealthApiClient
@@ -152,8 +152,8 @@ JOBS: list[SyncJob] = [
     SyncJob("sleep", "get_sleep_sessions", store.upsert_sleep_sessions),
     SyncJob(
         "irregular-rhythm-notification",
-        "get_afib_notifications",
-        store.upsert_afib_notifications,
+        "get_rhythm_alerts",
+        store.upsert_rhythm_alerts,
     ),
 ]
 
@@ -321,6 +321,7 @@ async def sync_all() -> list[dict]:
             return await _sync_one(job, client)
 
     results = list(await asyncio.gather(*(run(job) for job in JOBS)))
+    await rhythm.sync_status(client)  # RR-03: at most once a day, never raises
     await body_measures.sync_body_measures(client)  # R11-05: at most once a day, never raises
     logger.info("%s", describe_sync(results, time.monotonic() - t0))
     return results

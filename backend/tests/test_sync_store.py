@@ -121,20 +121,6 @@ def test_daily_heart_rate_zones_expands_to_vitals_rows(tmp_db):
     assert rows["heart_rate_zone_peak_max_bpm"] == 220
 
 
-def test_afib_notifications_dedup_across_runs(tmp_db):
-    record = [{"detected": "something"}]
-
-    store.upsert_afib_notifications(tmp_db, record)
-    store.upsert_afib_notifications(tmp_db, record)
-    tmp_db.commit()
-
-    import datetime as dt
-
-    today = dt.date.today().isoformat()
-    row = tmp_db.execute("SELECT payload_json FROM daily_summary WHERE date = ?", (today,)).fetchone()
-    assert len(json.loads(row[0])["afib_notifications"]) == 1
-
-
 def test_daily_steps_count_each_minute_once_across_sources(tmp_db):
     """Regression: the Fitbit's 1-minute buckets and overlapping phone
     (HEALTH_KIT) intervals used to be summed, double counting every minute

@@ -206,6 +206,22 @@ export type SummaryResponse = {
   hrv_quality?: HrvQuality | null
   /** 0.12.2 REW-02: several vitals drifting the worse way together; optional for an older API. */
   early_warning?: EarlyWarning | null
+  /** Irregular-rhythm alerts not marked "Got it" yet, newest first. */
+  rhythm_alerts?: RhythmAlert[]
+}
+
+/** One of Google's irregular-rhythm (AFib) alerts; local ISO times. */
+export type RhythmAlert = { id: string; start: string; end: string; seen: boolean }
+
+/** RR-04: marks only the alerts that were on screen; answers with the ones still unread. */
+export async function markRhythmAlertsSeen(ids: string[]): Promise<{ unseen: RhythmAlert[] }> {
+  const res = await fetch('/api/rhythm-alerts/seen', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ids }),
+  })
+  if (!res.ok) throw new Error('failed to mark the alerts as read')
+  return res.json()
 }
 
 /** 0.12.2 Part A: one signal when 2+ vitals sit on their worse side of usual for 2+ nights. */
@@ -296,6 +312,8 @@ export type VitalsResponse = {
   early_warning?: EarlyWarning | null
   /** Nights in the range when the signal was on. */
   early_warning_days?: Record<string, EarlyWarning>
+  /** Every irregular-rhythm alert, newest first; status is null while it isn't known whether they are on. */
+  rhythm?: { alerts: RhythmAlert[]; status: { on: boolean; checked_until: string | null } | null }
 }
 
 export async function fetchVitals(days = 28): Promise<VitalsResponse> {

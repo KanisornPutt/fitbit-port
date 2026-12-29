@@ -12,7 +12,7 @@ import logging
 import re
 from datetime import UTC, date, datetime, timedelta
 
-from app import app_settings
+from app import app_settings, rhythm
 from app.api._queries import today_str
 from app.chat import page_notes
 from app.chat.engine import ChatEngine, ChatRequest, DoneEvent, ErrorEvent, TokenEvent
@@ -102,6 +102,15 @@ calmly: it can be an early sign of getting run-down or ill, and a lighter day, a
 and easy training help if I feel off. Never name an illness or diagnose. Add one bullet first, \
 e.g. "- Heads-up: resting HR and skin temp above usual, 2 nights"."""
 
+# RR-07: an irregular-rhythm alert not marked "Got it" comes before everything else.
+RHYTHM_PROMPT = """\
+
+IRREGULAR-RHYTHM ALERT from Google's own check, not marked as read yet: {when}. Open the recap \
+with it, before anything else, calmly and in one or two sentences: Google found signs of an \
+irregular rhythm that can be AFib, it is not a diagnosis, and it is worth showing a doctor even \
+if I feel fine. Don't explain it away with sleep, training or stress. Add one bullet first, e.g. \
+"- Rhythm alert: Dec 3, show a doctor"."""
+
 HRV_PROMPT = """\
 
 My HRV verdict today, the same one the Vitals page shows, is "{verdict}". If you mention HRV, agree \
@@ -118,7 +127,7 @@ _WARNING_WORDS = {
 
 def digest_prompt() -> str:
     """DIGEST_PROMPT, plus the HRV verdict (RV-06), the early-warning signal when it is on
-    (REW-03) and yesterday's naps when there were any (RN-03)."""
+    (REW-03), unread irregular-rhythm alerts (RR-07) and yesterday's naps when there were any (RN-03)."""
     yesterday = (date.fromisoformat(today_str()) - timedelta(days=1)).isoformat()
     with get_connection() as conn:
         naps = _naps(conn, yesterday)
@@ -132,7 +141,10 @@ def digest_prompt() -> str:
         except Exception:
             logger.exception("could not work out the HRV verdict for the digest")
             verdict = None
+        unread = rhythm.alerts(conn, unseen_only=True)
     prompt = DIGEST_PROMPT
+    if unread:
+        prompt += RHYTHM_PROMPT.format(when=", ".join(a["start"][:16].replace("T", " at ") for a in unread[:3]))
     if verdict:
         prompt += HRV_PROMPT.format(verdict=HRV_VERDICT_WORDS[verdict])
     if warning:

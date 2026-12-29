@@ -103,6 +103,7 @@ or unparseable dates are an error). About 0.7 KB for a typical day.
  "recovery": 60.8,
  "flags": [{"metric": "rhr", "side": "high", "nights": 2}],
  "early_warning": {"level": "watch", "nights": 2, "since": "2026-12-04", "measures": [{"vital": "rhr", "side": "high", "z": 1.8}, {"vital": "skin_temp", "side": "high", "z": 1.6}]},
+ "rhythm_alerts": {"this_day": [], "latest_date": null, "last_90_days": 0, "alerts_on": true},
  "missing": [{"field": "azm", "reason": "not recorded"}]}
 ```
 
@@ -111,6 +112,9 @@ or unparseable dates are an error). About 0.7 KB for a typical day.
   Flags mean "worth paying attention to", not a diagnosis. `early_warning` (0.12.2) is
   `null` unless 2+ vitals have sat 1.5+ SD on their worse side of usual for 2+
   nights in a row (`level` "watch", or "strong" with 3+ vitals or 3+ nights).
+- `rhythm_alerts` (0.14.2) are Google's own irregular-rhythm (AFib) alerts: this day's, the
+  latest one's date, how many in 90 days, and whether alerts are on (`null` = not known). A
+  reason to see a doctor, never a diagnosis.
 - `habits` lists the habits logged as *yes* for the day; `sleep` is the main
   sleep of the night; `naps` lists that day's other sleeps (never counted in
   sleep figures; `[]` when none).

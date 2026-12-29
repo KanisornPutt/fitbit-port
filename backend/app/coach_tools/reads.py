@@ -24,6 +24,7 @@ import json
 import sqlite3
 from datetime import date, datetime, timedelta
 
+from app import rhythm
 from app.api._queries import VITALS_METRICS, get_metric_series, hrv_quality, today_str
 from app.api._vital_meta import annotate_flags
 from app.coach_tools.journal import MOODS, factors_for_dates, mood_tags_for_dates
@@ -390,6 +391,7 @@ def get_day(date: str = "today") -> dict:  # noqa: A002 - public parameter name 
         hr_day = load_day(conn, parsed)
         _attach_workout_hr(workouts, hr_day)
         load_block = _heart_load_block(conn, parsed, cfg)
+        rhythm_block = rhythm.day_block(conn, day)
 
     sleep = None
     if session is None:
@@ -464,6 +466,9 @@ def get_day(date: str = "today") -> dict:  # noqa: A002 - public parameter name 
         "heart_load": load_block,
         # 0.12.2 REW-03: several vitals drifting the worse way together; None when off.
         "early_warning": _early_warning_block(warning),
+        # Google's irregular-rhythm (AFib) alerts: this day's, the latest one's date, how many in
+        # 90 days, and whether alerts are on (None = not known). See a doctor, never a diagnosis.
+        "rhythm_alerts": rhythm_block,
         "missing": missing,
     }
     if recent:

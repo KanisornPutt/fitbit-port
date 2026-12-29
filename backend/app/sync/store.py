@@ -9,7 +9,7 @@ the cursor ahead of data that was never committed.
 import json
 import sqlite3
 from collections import defaultdict
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 from app import retention
 from app.metrics import sedentary
@@ -555,25 +555,18 @@ def upsert_time_in_heart_rate_zone(conn: sqlite3.Connection, records: list[dict]
     return len(records)
 
 
-def upsert_afib_notifications(conn: sqlite3.Connection, records: list[dict]) -> int:
-    if not records:
-        return 0
-    today = date.today().isoformat()
-    row = conn.execute("SELECT payload_json FROM daily_summary WHERE date = ?", (today,)).fetchone()
-    payload = json.loads(row[0]) if row else {}
-    existing = payload.get("afib_notifications", [])
-    serialized = {json.dumps(r, default=str, sort_keys=True) for r in existing}
-    for r in records:
-        key = json.dumps(r, default=str, sort_keys=True)
-        if key not in serialized:
-            existing.append(json.loads(json.dumps(r, default=str)))
-            serialized.add(key)
-    payload["afib_notifications"] = existing
-    conn.execute(
+def upsert_rhythm_alerts(conn: sqlite3.Connection, records: list[dict]) -> int:
+    """RR-01: every sync brings every alert again, so a known one is refreshed in place and
+    keeps its `seen_at`. The id is the start in UTC (a new TIMEZONE can't duplicate it)."""
+    conn.executemany(
         """
-        INSERT INTO daily_summary (date, payload_json) VALUES (?, ?)
-        ON CONFLICT(date) DO UPDATE SET payload_json = excluded.payload_json
+        INSERT INTO rhythm_alerts (id, start_time, end_time, payload_json) VALUES (?, ?, ?, ?)
+        ON CONFLICT(id) DO UPDATE SET
+            start_time = excluded.start_time, end_time = excluded.end_time, payload_json = excluded.payload_json
         """,
-        (today, json.dumps(payload)),
+        [
+            (r["start"].astimezone(UTC).isoformat(), r["start"].isoformat(), r["end"].isoformat(), json.dumps(r["payload"]))
+            for r in records
+        ],
     )
     return len(records)

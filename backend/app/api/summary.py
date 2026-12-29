@@ -5,6 +5,7 @@ from datetime import datetime, timedelta
 
 from fastapi import APIRouter
 
+from app import rhythm
 from app.api._queries import TZ, hrv_quality, metric_summary, today_str
 from app.api._vital_meta import annotate_flags
 from app.db.session import get_connection
@@ -121,6 +122,7 @@ def get_summary() -> dict:
         # is never shown as in range on Today.
         all_flags = compute_anomaly_flags(conn)
         early_warning = compute_early_warning(conn)
+        rhythm_alerts = rhythm.alerts(conn, unseen_only=True)
     return {
         "date": today,
         "last_night_sleep": last_night_sleep,
@@ -133,4 +135,6 @@ def get_summary() -> dict:
         "anomaly_flags": annotate_flags({m: all_flags[m] for m in VITALS_FOR_SUMMARY if m in all_flags}),
         # 0.12.2 REW-02: several vitals drifting the worse way together, or None.
         "early_warning": early_warning,
+        # RR-04: irregular-rhythm alerts not marked "Got it" yet, newest first.
+        "rhythm_alerts": rhythm_alerts,
     }

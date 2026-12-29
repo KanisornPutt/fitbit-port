@@ -29,6 +29,8 @@ export type StoryInput = {
   rhr: VitalFlagInput | null
   hrv: VitalFlagInput | null
   stepsToday: number | null
+  /** An unread irregular-rhythm alert is on the page: never add that the heart looks fine. */
+  rhythmAlert?: boolean
 }
 
 /** Signed duration with a real minus: −1h 7m, +21m. */
@@ -68,12 +70,12 @@ function nightIsShort(input: StoryInput): boolean | null {
 export function buildHeadline(input: StoryInput): Segment[] {
   const short = nightIsShort(input)
   const nightPhrase = short === null ? null : short ? 'A short night' : 'A full night'
-  const hrvSteady = !!input.hrv && !input.hrv.flagged && input.hrv.z !== null && Math.abs(input.hrv.z) < 1
+  const hrvSteady = !input.rhythmAlert && !!input.hrv && !input.hrv.flagged && input.hrv.z !== null && Math.abs(input.hrv.z) < 1
 
   // 1. A genuine anomaly leads the story.
   if (input.rhr?.flagged) {
     const phrase = `resting heart rate has run high ${numberWord(input.rhr.consecutive)} nights running`
-    if (nightPhrase) return [`${nightPhrase}${hrvSteady ? ' and a steady heart rhythm' : ''} — but your `, { em: phrase }, '.']
+    if (nightPhrase) return [`${nightPhrase}${hrvSteady ? ' and steady HRV' : ''} — but your `, { em: phrase }, '.']
     return ['Your ', { em: phrase }, '.']
   }
   if (input.hrv?.flagged) {
@@ -83,7 +85,7 @@ export function buildHeadline(input: StoryInput): Segment[] {
   }
 
   // 2. Otherwise the night is the story.
-  const calm = !!input.rhr && !!input.hrv && !input.rhr.flagged && !input.hrv.flagged
+  const calm = !input.rhythmAlert && !!input.rhr && !!input.hrv && !input.rhr.flagged && !input.hrv.flagged
   if (input.night && nightPhrase && input.sleepGoalMinutes) {
     const asleep = formatDuration(input.night.asleepMinutes)
     const tail = calm ? ', and your heart is within its usual range.' : '.'

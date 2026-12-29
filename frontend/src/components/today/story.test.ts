@@ -18,12 +18,12 @@ describe('buildHeadline', () => {
   it('leads with the RHR anomaly and highlights it', () => {
     const segs = buildHeadline(base)
     expect(segmentsText(segs)).toBe(
-      'A short night and a steady heart rhythm — but your resting heart rate has run high four nights running.',
+      'A short night and steady HRV — but your resting heart rate has run high four nights running.',
     )
     expect(segs).toContainEqual({ em: 'resting heart rate has run high four nights running' })
   })
 
-  it('drops "steady heart rhythm" when HRV is far from usual', () => {
+  it('drops "steady HRV" when HRV is far from usual', () => {
     expect(headline({ ...base, hrv: { flagged: false, consecutive: 0, z: -1.5 } })).toMatch(/^A short night — but your/)
   })
 
@@ -43,6 +43,12 @@ describe('buildHeadline', () => {
     expect(headline({ ...calm, night: { ...base.night!, asleepMinutes: 500 } })).toBe(
       'A full night: 8h 20m asleep, and your heart is within its usual range.',
     )
+  })
+
+  it('never says the heart looks fine beside an unread rhythm alert', () => {
+    const calm = { ...base, rhr: { flagged: false, consecutive: 0, z: 0.1 }, rhythmAlert: true }
+    expect(headline(calm)).toBe('A short night: 6h 53m asleep, 1h 7m under your goal.')
+    expect(headline({ ...base, rhythmAlert: true })).toMatch(/^A short night — but your/)
   })
 
   it('falls back to recovery, then to an honest nothing-synced line', () => {

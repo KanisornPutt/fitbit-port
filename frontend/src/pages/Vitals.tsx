@@ -10,6 +10,7 @@ import { addDays } from '../components/vitals/chartMath'
 import { InfoTip } from '../components/InfoTip'
 import { type AnomalyFlag, type HrvQuality, type HrvTrend, type MetricSummary, fetchVitals } from '../lib/api'
 import { HrvQualityNote } from '../components/HrvQualityNote'
+import { RhythmAlertsCard } from '../components/RhythmAlerts'
 import { EarlyWarningNote } from '../components/EarlyWarningNote'
 import { formatShortDate, localDateKey } from '../lib/dates'
 import { formatNumber, plural } from '../lib/format'
@@ -491,6 +492,8 @@ export function Vitals() {
     : localDateKey()
   const start = addDays(end, -(WINDOW_DAYS - 1))
   const story = data ? vitalsStory(keys, data.anomaly_flags, data.hrv_trend) : null
+  // An unread alert goes first; after "Got it" the card sits at the bottom.
+  const rhythmFirst = !!data?.rhythm?.alerts.some((a) => !a.seen)
   const signalDates = Object.keys(data?.early_warning_days ?? {}).sort()
 
   return (
@@ -507,6 +510,7 @@ export function Vitals() {
       {story ? <StoryHeadline coachPage="vitals" headline={story.headline} lede={story.lede} /> : isLoading && <StorySkeleton />}
 
       {data && <EarlyWarningNote warning={data.early_warning} className="mb-5 @[704px]:mb-6" />}
+      {data && rhythmFirst && <RhythmAlertsCard rhythm={data.rhythm} className="mb-5 @[704px]:mb-6" />}
       {!isLoading && <HeartRateDayCard />}
 
       {isLoading && (
@@ -548,6 +552,7 @@ export function Vitals() {
           ))}
         </div>
       )}
+      {data && !rhythmFirst && <RhythmAlertsCard rhythm={data.rhythm} className="mt-5 @[704px]:mt-6" />}
     </div>
   )
 }

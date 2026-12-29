@@ -3,7 +3,7 @@ import { render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { addDays } from '../components/vitals/chartMath'
-import type { AnomalyFlag, HrvTrend } from '../lib/api'
+import type { AnomalyFlag, HrvTrend, VitalsResponse } from '../lib/api'
 import { localDateKey } from '../lib/dates'
 import { Vitals } from './Vitals'
 
@@ -55,7 +55,7 @@ function hrvTrend(over: Partial<HrvTrend> = {}): HrvTrend {
   }
 }
 
-function renderVitals(flags: Record<string, AnomalyFlag>, trend?: HrvTrend) {
+function renderVitals(flags: Record<string, AnomalyFlag>, trend?: HrvTrend, rhythm?: VitalsResponse['rhythm']) {
   vi.stubGlobal(
     'fetch',
     vi.fn(async (url: string) => ({
@@ -69,6 +69,7 @@ function renderVitals(flags: Record<string, AnomalyFlag>, trend?: HrvTrend) {
               metrics: Object.fromEntries(KEYS.map((k) => [k, metric(k, [56, 57, 55, 61, 61, 60, 62])])),
               anomaly_flags: flags,
               ...(trend ? { hrv_trend: trend } : {}),
+              ...(rhythm ? { rhythm } : {}),
             },
     })),
   )
@@ -90,6 +91,15 @@ describe('Vitals', () => {
     const card = await screen.findByTestId('hr-day-card')
     const first = (await screen.findAllByRole('article'))[0]
     expect(card.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it.each([[false, 'above'], [true, 'below']])('an alert with seen=%s puts the rhythm card %s the others (D-R2)', async (seen, side) => {
+    const alerts = [{ id: 'a', start: '2026-11-29T02:10:00+07:00', end: '2026-11-29T05:40:00+07:00', seen }]
+    renderVitals({ resting_heart_rate_bpm: ok(56, 1.5) }, undefined, { alerts, status: null })
+    const rhythm = await screen.findByRole('region', { name: 'Irregular rhythm alerts' })
+    const hr = await screen.findByTestId('hr-day-card')
+    const mask = side === 'above' ? Node.DOCUMENT_POSITION_FOLLOWING : Node.DOCUMENT_POSITION_PRECEDING
+    expect(rhythm.compareDocumentPosition(hr) & mask).toBeTruthy()
   })
 
 

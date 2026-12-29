@@ -3,6 +3,7 @@ SpO2, breathing rate, and skin temperature. Anomaly flags are a later phase."""
 
 from fastapi import APIRouter, Query
 
+from app import rhythm
 from app.api._queries import hrv_quality, metric_summary
 from app.api._vital_meta import annotate_flags
 from app.db.session import get_connection
@@ -30,6 +31,7 @@ def get_vitals(days: int = Query(28, ge=1, le=365)) -> dict:
         hrv_q = hrv_quality(conn)
         # 0.12.2 REW-02: the early-warning signal now, and each night in range it was on.
         early_warning = compute_early_warning(conn)
+        rhythm_alerts = rhythm.alerts(conn)
         early_warning_days = early_warning_by_day(conn, cutoff_str(days), today_str())
     return {
         "days": days,
@@ -39,4 +41,6 @@ def get_vitals(days: int = Query(28, ge=1, le=365)) -> dict:
         "hrv_quality": hrv_q,
         "early_warning": early_warning,
         "early_warning_days": early_warning_days,
+        # RR-04: every irregular-rhythm alert, and whether Google has them on (None = not known).
+        "rhythm": {"alerts": rhythm_alerts, "status": rhythm.status()},
     }

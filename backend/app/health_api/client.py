@@ -19,6 +19,7 @@ responses). Two things worth knowing if this drifts from the docs later:
 """
 
 import asyncio
+import logging
 import time
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
@@ -28,6 +29,8 @@ import httpx
 from app.auth.oauth import refresh_access_token
 from app.auth.token_store import StoredToken, load_token, save_token
 from app.config import SYNC_DISABLED_MESSAGE, settings
+
+logger = logging.getLogger(__name__)
 
 BASE_URL = "https://health.googleapis.com/v4"
 LOCAL_TZ = ZoneInfo(settings.timezone)
@@ -679,24 +682,29 @@ class HealthApiClient:
 
     # -- Rhythm -----------------------------------------------------------
 
-    async def get_afib_notifications(self, start: datetime, end: datetime) -> list[dict]:
-        # No real notification has ever been observed on this account, and
-        # Google's data-types docs don't publish the dataPoint field shape
-        # for this type the way they do for the others — so this stays
-        # deliberately permissive: pass the raw point through, with best-
-        # effort local-time conversion of any ISO-8601 leaf strings it has.
-        raw = await self._list("irregular-rhythm-notification", None)
-        return [_localize_strings(p) for p in raw]
+    async def get_rhythm_alerts(self, start: datetime, end: datetime) -> list[dict]:
+        """Every irregular-rhythm (AFib) alert: this list takes no date filter, so the
+        window is ignored and the store sorts out which ones are new (RR-01)."""
+        alerts = []
+        for point in await self._list("irregular-rhythm-notification", None):
+            try:
+                body = point["irregularRhythmNotification"]
+                alerts.append(
+                    {
+                        "start": _to_local(body["interval"]["startTime"]),
+                        "end": _to_local(body["interval"]["endTime"]),
+                        "payload": body,
+                    }
+                )
+            except (KeyError, TypeError, ValueError):
+                logger.error("an irregular-rhythm alert from Google couldn't be read; the others were kept")
+        return alerts
 
-
-def _localize_strings(value):
-    if isinstance(value, dict):
-        return {k: _localize_strings(v) for k, v in value.items()}
-    if isinstance(value, list):
-        return [_localize_strings(v) for v in value]
-    if isinstance(value, str):
-        try:
-            return _to_local(value)
-        except ValueError:
-            return value
-    return value
+    async def get_irn_profile(self) -> dict:
+        """Whether irregular-rhythm alerts are set up and on, and the last data checked (RR-03)."""
+        raw = await self._request("GET", "users/me/irnProfile")
+        checked = raw.get("updateTime")
+        return {
+            "on": bool(raw.get("onboardingStatus") and raw.get("enrollmentStatus")),
+            "checked_until": _to_local(checked).isoformat() if checked else None,
+        }

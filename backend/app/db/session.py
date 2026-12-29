@@ -237,6 +237,16 @@ CREATE TABLE IF NOT EXISTS hrv_samples (
     rmssd_ms REAL NOT NULL
 );
 
+-- RR-01: Google's irregular-rhythm (AFib) alerts, by when they happened. `seen_at` is set by
+-- "Got it" on Today; until then the banner stays.
+CREATE TABLE IF NOT EXISTS rhythm_alerts (
+    id TEXT PRIMARY KEY,
+    start_time TEXT NOT NULL,
+    end_time TEXT NOT NULL,
+    payload_json TEXT NOT NULL,
+    seen_at TEXT
+);
+
 -- 0.11.1: the Takeout importer (R7-03) was removed; drop its tables (they were only
 -- ever bookkeeping for that importer).
 DROP TABLE IF EXISTS takeout_import_state;

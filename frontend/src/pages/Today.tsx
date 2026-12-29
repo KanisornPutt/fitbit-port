@@ -9,6 +9,7 @@ import { CoachNotesCard } from '../components/today/CoachNotesCard'
 import { WeeklyReadyLine } from '../components/insights/CoachViewCard'
 import { referenceGoal } from '../components/goals/goalMeta'
 import { HeartLoadTile } from '../components/heartload/HeartLoadTile'
+import { RhythmAlertBanner } from '../components/RhythmAlerts'
 import { GoalsStrip } from '../components/today/GoalsStrip'
 import { JournalCard } from '../components/today/JournalCard'
 import { HealthMonitor } from '../components/today/HealthMonitor'
@@ -75,6 +76,7 @@ export function Today() {
     rhr: flagInput(flags?.resting_heart_rate_bpm),
     hrv: flagInput(flags?.heart_rate_variability_ms),
     stepsToday,
+    rhythmAlert: !!data?.rhythm_alerts?.length,
   }
   const place = placeName()
   // The story reads the summary, the sleep goal and the steps goal, and the heart-load tile its week: show the page
@@ -96,6 +98,8 @@ export function Today() {
           </>
         }
       />
+
+      {ready && <RhythmAlertBanner alerts={data?.rhythm_alerts} />}
 
       {!ready ? (
         <>
